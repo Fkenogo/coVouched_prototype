@@ -103,7 +103,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
                           : 'text-[#8A4B00]'
                     }`}
                   >
-                    {scoped.isExpired ? t('evidence.lifecycle.expired') : inv.status}
+                    {scoped.isExpired ? t('evidence.lifecycle.expired') : t(`req.status.${inv.status}`)}
                   </span>
                 </div>
 
@@ -211,7 +211,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
                     {inv.responseNote && ` · "${inv.responseNote}"`}
                   </p>
                 </div>
-                <span className="font-semibold text-[#101820]">{inv.status}</span>
+                <span className="font-semibold text-[#101820]">{t(`req.status.${inv.status}`)}</span>
               </div>
             );
           })
@@ -224,7 +224,9 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
           <div className="mt-4 rounded border border-[#D9E0E3] bg-[#F8F8F8] p-3 space-y-2">
             <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#101820]">
               <ShieldAlert className="h-4 w-4 text-[#8A4B00]" aria-hidden="true" />
-              <span>{t('requests.lifecycleTools')}</span>
+              <span>
+                {t('ws.demoSimSection')} · {t('requests.lifecycleTools')}
+              </span>
             </p>
             {myRecords.map((rec) => {
               const eff = resolveEffectiveEvidence(
@@ -286,7 +288,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
                   <span className="font-semibold text-[#101820]">
                     From {enq.fromName} · {enq.purpose}
                   </span>
-                  <span className="font-medium text-[#176480]">{enq.status}</span>
+                  <span className="font-medium text-[#176480]">{t(`req.status.${enq.status}`)}</span>
                 </div>
                 <p className="text-[#101820]">{enq.message}</p>
                 {enq.status === 'pending' && (
@@ -319,8 +321,10 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
 
             {outgoingEnquiries.map((enq) => (
               <div key={enq.id} className="border-t border-[#D9E0E3] pt-2 text-xs text-[#52616B]">
-                <strong className="text-[#101820]">To {enq.toName}</strong> · {enq.purpose} ·{' '}
-                <span>{enq.status}</span>
+                <strong className="text-[#101820]">
+                  {lang === 'fr' ? 'À' : 'To'} {enq.toName}
+                </strong>{' '}
+                · {enq.purpose} · <span>{t(`req.status.${enq.status}`)}</span>
               </div>
             ))}
           </div>

@@ -368,21 +368,43 @@ export function expireOrRevokeAttestation(
   };
 }
 
-export function orgConfirmSharedRecord(
+export function orgRespondToSharedRecord(
   state: DemoState,
   orgId: string,
   repPersonId: Exclude<PersonaId, 'visitor'>,
   recordId: string,
-  note?: string
+  decision: 'confirmed' | 'declined' | 'clarification_requested',
+  note?: string,
+  allowReReview = false
 ): { nextState: DemoState; errorKey?: string } {
-  const org = state.organisations.find((o) => o.id === orgId);
+  const org = state.organisations.find((o) => o.id === orgId && !o.isPartnerWorkspace);
   const rep = org?.representatives.find((r) => r.personId === repPersonId);
-  if (!org || org.claimStatus !== 'approved' || !rep || rep.authorityStatus !== 'active') {
+  if (
+    !org ||
+    org.claimStatus !== 'approved' ||
+    !rep ||
+    rep.authorityStatus !== 'active' ||
+    !rep.canVerifyRecords
+  ) {
     return { nextState: state, errorKey: 'error.orgUnauthorized' };
   }
   const record = state.workRecords.find((r) => r.id === recordId);
   if (!record || !record.sharedWithOrgIds.includes(orgId)) {
     return { nextState: state, errorKey: 'error.recordNotSharedWithOrg' };
+  }
+
+  const latestOnActive = state.attestations.find(
+    (a) =>
+      a.recordId === record.id &&
+      a.versionId === record.activeVersionId &&
+      a.issuerOrgId === orgId
+  );
+  if (
+    latestOnActive &&
+    (latestOnActive.status === 'confirmed' || latestOnActive.status === 'declined') &&
+    !allowReReview
+  ) {
+    return { nextState: state, errorKey: 'error.alreadyProcessedNeedsReview' };
   }
 
   const newAttestation: Attestation = {
@@ -395,8 +417,15 @@ export function orgConfirmSharedRecord(
     issuerOrgId: org.id,
     issuerOrgName: org.name,
     relationshipLabel: rep.roleTitle,
-    scopeSummary: note?.trim() || `Confirmed by ${org.name} delegated representative`,
-    status: 'confirmed',
+    scopeSummary:
+      note?.trim() ||
+      (decision === 'confirmed'
+        ? `Confirmed by ${org.name} delegated representative`
+        : decision === 'declined'
+          ? `Declined by ${org.name} delegated representative`
+          : `Clarification requested by ${org.name}`),
+    status: decision,
+    comment: note?.trim() || undefined,
     issuedAt: state.currentReferenceDate,
   };
 
@@ -406,6 +435,16 @@ export function orgConfirmSharedRecord(
       attestations: [newAttestation, ...state.attestations],
     },
   };
+}
+
+export function orgConfirmSharedRecord(
+  state: DemoState,
+  orgId: string,
+  repPersonId: Exclude<PersonaId, 'visitor'>,
+  recordId: string,
+  note?: string
+): { nextState: DemoState; errorKey?: string } {
+  return orgRespondToSharedRecord(state, orgId, repPersonId, recordId, 'confirmed', note, false);
 }
 
 export function toggleRepAuthority(
@@ -471,9 +510,15 @@ export function issueOrgRecordOffer(
     skills: string[];
   }
 ): { nextState: DemoState; errorKey?: string } {
-  const org = state.organisations.find((o) => o.id === params.orgId);
+  const org = state.organisations.find((o) => o.id === params.orgId && !o.isPartnerWorkspace);
   const rep = org?.representatives.find((r) => r.personId === params.issuedByPersonId);
-  if (!org || org.claimStatus !== 'approved' || !rep || rep.authorityStatus !== 'active') {
+  if (
+    !org ||
+    org.claimStatus !== 'approved' ||
+    !rep ||
+    rep.authorityStatus !== 'active' ||
+    !rep.canIssueOffers
+  ) {
     return { nextState: state, errorKey: 'error.orgUnauthorized' };
   }
 
@@ -782,14 +827,38 @@ export function stageSyntheticPartnerBatch(
   operatorId: Exclude<PersonaId, 'visitor'>,
   title: string,
   consentConfirmed: boolean,
-  consentBasisNote: string
-): { nextState: DemoState; errorKey?: string } {
+  consentBasisNote: string,
+  customExtractedRecords?: PartnerDraftItem['extractedRecords'],
+  initialDuplicateStatus: PartnerDraftItem['duplicateStatus'] = 'unresolved_duplicate'
+): { nextState: DemoState; errorKey?: string; batchId?: string; draftId?: string } {
   if (!consentConfirmed) {
     return { nextState: state, errorKey: 'error.partnerConsentRequired' };
   }
+  const partnerPerson = state.people[operatorId];
+  if (!partnerPerson || partnerPerson.partnerOrgId !== partnerOrgId) {
+    return { nextState: state, errorKey: 'partner.denied' };
+  }
+
   const batchId = makeId('batch');
+  const draftId = makeId('draft');
+  const extractedRecords = customExtractedRecords ?? [
+    {
+      tempId: makeId('tmp'),
+      engagementType: 'contract',
+      organisationName: 'Programme Santé Gitega',
+      roleTitle: 'Superviseure de campagne vaccinale',
+      startDate: '2025-09',
+      endDate: '2026-06',
+      isOngoing: false,
+      location: 'Gitega',
+      description: 'Coordination logistique de 8 équipes mobiles de vaccination.',
+      skills: ['Community Training', 'Field Data Collection'],
+      uncertainFields: ['endDate'],
+    },
+  ];
+
   const newDraft: PartnerDraftItem = {
-    id: makeId('draft'),
+    id: draftId,
     batchId,
     partnerOrgId,
     intendedPersonId: 'jeanne',
@@ -799,29 +868,17 @@ export function stageSyntheticPartnerBatch(
     country: 'Burundi',
     sector: 'Community Health & Training',
     headline: 'Coordinatrice de santé communautaire',
-    duplicateCandidateId: 'draft-jeanne-primary',
-    duplicateStatus: 'unresolved_duplicate',
+    duplicateCandidateId: initialDuplicateStatus === 'unresolved_duplicate' ? 'draft-jeanne-primary' : undefined,
+    duplicateStatus: initialDuplicateStatus,
     invitationToken: `invite-${Math.random().toString(36).slice(2, 8)}`,
     invitationStatus: 'not_sent',
     retentionExpiresAt: '2027-02-15',
-    extractedRecords: [
-      {
-        tempId: makeId('tmp'),
-        engagementType: 'contract',
-        organisationName: 'Programme Santé Gitega',
-        roleTitle: 'Superviseure de campagne vaccinale',
-        startDate: '2025-09',
-        endDate: '2026-06',
-        isOngoing: false,
-        location: 'Gitega',
-        description: 'Coordination logistique de 8 équipes mobiles de vaccination.',
-        skills: ['Community Training', 'Field Data Collection'],
-        uncertainFields: ['endDate'],
-      },
-    ],
+    extractedRecords,
   };
 
   return {
+    batchId,
+    draftId,
     nextState: {
       ...state,
       partnerBatches: [
@@ -839,6 +896,27 @@ export function stageSyntheticPartnerBatch(
       ],
       partnerDrafts: [newDraft, ...state.partnerDrafts],
     },
+  };
+}
+
+export function updatePartnerDraftRecord(
+  state: DemoState,
+  draftId: string,
+  tempId: string,
+  patch: Partial<PartnerDraftItem['extractedRecords'][number]>
+): DemoState {
+  return {
+    ...state,
+    partnerDrafts: state.partnerDrafts.map((d) =>
+      d.id === draftId
+        ? {
+            ...d,
+            extractedRecords: d.extractedRecords.map((rec) =>
+              rec.tempId === tempId ? { ...rec, ...patch } : rec
+            ),
+          }
+        : d
+    ),
   };
 }
 
@@ -870,11 +948,17 @@ export function resolvePartnerDuplicate(
 
 export function sendPartnerInvitation(
   state: DemoState,
-  draftId: string
+  draftId: string,
+  operatorId?: PersonaId
 ): { nextState: DemoState; errorKey?: string } {
   const draft = state.partnerDrafts.find((d) => d.id === draftId);
   if (!draft || draft.deletedAt) {
     return { nextState: state, errorKey: 'error.draftUnavailable' };
+  }
+  if (operatorId !== undefined) {
+    if (operatorId === 'visitor' || state.people[operatorId].partnerOrgId !== draft.partnerOrgId) {
+      return { nextState: state, errorKey: 'partner.denied' };
+    }
   }
   if (draft.duplicateStatus === 'unresolved_duplicate') {
     return { nextState: state, errorKey: 'error.resolveDuplicatesFirst' };
@@ -901,32 +985,62 @@ export function sendPartnerInvitation(
   };
 }
 
-export function claimPartnerDraftByToken(
+/**
+ * Pure validation & draft lookup for an individual claiming a partner invitation.
+ * Never mutates state or auto-activates a passport on token entry.
+ */
+export function validatePartnerInvitationForCandidate(
   state: DemoState,
   token: string,
-  claimingPersonId: PersonaId,
-  chosenVisibility: VisibilityLevel
-): { nextState: DemoState; errorKey?: string } {
-  const draft = state.partnerDrafts.find((d) => d.invitationToken === token);
+  claimingPersonId: PersonaId
+): { ok: true; draft: PartnerDraftItem } | { ok: false; errorKey: string } {
+  const cleanToken = token.trim();
+  const draft = state.partnerDrafts.find((d) => d.invitationToken === cleanToken);
   if (!draft || draft.deletedAt) {
-    return { nextState: state, errorKey: 'error.invitationNotFound' };
+    return { ok: false, errorKey: 'error.invitationNotFound' };
   }
-  if (claimingPersonId === 'visitor' || claimingPersonId !== draft.intendedPersonId) {
-    return { nextState: state, errorKey: 'error.wrongPersonInvite' };
+  const batch = state.partnerBatches.find((b) => b.id === draft.batchId);
+  if (!batch?.consentConfirmed) {
+    return { ok: false, errorKey: 'error.partnerConsentRequired' };
+  }
+  if (draft.duplicateStatus === 'unresolved_duplicate') {
+    return { ok: false, errorKey: 'error.resolveDuplicatesFirst' };
+  }
+  if (draft.invitationStatus === 'not_sent') {
+    return { ok: false, errorKey: 'error.invitationNotSent' };
   }
   if (draft.invitationStatus === 'claimed') {
-    return { nextState: state, errorKey: 'error.invitationAlreadyUsed' };
+    return { ok: false, errorKey: 'error.invitationAlreadyUsed' };
+  }
+  if (draft.invitationStatus === 'declined') {
+    return { ok: false, errorKey: 'error.invitationDeclined' };
   }
   if (
     draft.invitationStatus === 'expired' ||
     (draft.invitationExpiresAt && draft.invitationExpiresAt < state.currentReferenceDate)
   ) {
-    return { nextState: state, errorKey: 'error.invitationExpired' };
+    return { ok: false, errorKey: 'error.invitationExpired' };
   }
-  if (draft.invitationStatus === 'declined') {
-    return { nextState: state, errorKey: 'error.invitationDeclined' };
+  if (claimingPersonId === 'visitor' || claimingPersonId !== draft.intendedPersonId) {
+    return { ok: false, errorKey: 'error.wrongPersonInvite' };
   }
 
+  return { ok: true, draft };
+}
+
+export function completePartnerCandidateClaim(
+  state: DemoState,
+  token: string,
+  claimingPersonId: PersonaId,
+  reviewedRecords: PartnerDraftItem['extractedRecords'],
+  chosenVisibility: VisibilityLevel
+): { nextState: DemoState; errorKey?: string } {
+  const check = validatePartnerInvitationForCandidate(state, token, claimingPersonId);
+  if (!check.ok) {
+    return { nextState: state, errorKey: check.errorKey };
+  }
+
+  const { draft } = check;
   let nextState: DemoState = {
     ...state,
     partnerDrafts: state.partnerDrafts.map((d) =>
@@ -944,7 +1058,7 @@ export function claimPartnerDraftByToken(
     ),
   };
 
-  for (const rec of draft.extractedRecords) {
+  for (const rec of reviewedRecords) {
     nextState = addWorkRecord(
       nextState,
       draft.intendedPersonId,
@@ -968,6 +1082,25 @@ export function claimPartnerDraftByToken(
   }
 
   return { nextState };
+}
+
+export function claimPartnerDraftByToken(
+  state: DemoState,
+  token: string,
+  claimingPersonId: PersonaId,
+  chosenVisibility: VisibilityLevel
+): { nextState: DemoState; errorKey?: string } {
+  const check = validatePartnerInvitationForCandidate(state, token, claimingPersonId);
+  if (!check.ok) {
+    return { nextState: state, errorKey: check.errorKey };
+  }
+  return completePartnerCandidateClaim(
+    state,
+    token,
+    claimingPersonId,
+    check.draft.extractedRecords,
+    chosenVisibility
+  );
 }
 
 export function deletePartnerDraft(state: DemoState, draftId: string): DemoState {

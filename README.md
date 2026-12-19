@@ -21,27 +21,20 @@ npm run dev
 - **Reset demo data** (in the collapsible top demo bar and Settings): Restores `covouched_demo_state_v1` in `localStorage` back to the initial deterministic fixtures without clearing cached app assets.
 - **Reset app cache** (in the collapsible top demo bar and Settings): Unregisters active Service Workers and clears browser `Cache Storage` entries, forcing a clean reload without deleting your demo workspace data.
 
-## Route & Workspace Map
+## Route & Workspace Map (`v0.2.3`)
 
-- **Public & Visitor**: `Discover` (landing, search, filters), `Public Passport` (public records, attributed evidence, collaboration enquiry with simulated sign-in).
-- **Personal Mobile Bottom Nav / Sidebar**: `For You`, `My Passport`, `Discover`, `Requests`.
-- **Account & Workspaces Menu**: `CV Import`, `Connections`, `Share & Privacy`, `Organisation Workspace`, `Partner Workspace`, `Settings & PWA`, plus Persona Switcher and In-App PWA Install.
+- **Shared Workspace Switcher**: Switch between `Personal`, authorised `Organisation`, and authorised `Recruitment Partner Onboarding` contexts in the desktop sidebar or mobile `Account & Workspaces` drawer. Unauthorised workspaces render clean access-denied / no-workspace states with zero leaked records.
+- **Personal Workspace**: `For You`, `My Passport`, `Discover`, `Requests`, `CV Import`, `Claim Partner Invitation` (two-step verify + draft review/correction before explicit activation; test tokens live inside the collapsible Demo controls bar), `Connections`, `Share & Privacy`, `Organisation Directory`, and `Settings & PWA`. Bottom mobile navigation appears strictly in Personal mode.
+- **Organisation Workspace (`Samuel Kato` · `Cedar Bridge Communications`)**: `Overview` (operational counts), `Verification requests` (split into `Pending verification queue` and `Verification history (completed)`, plus `Request Detail` with source, version, renewal notice, facts shared, Confirm / Clarify / Decline, and representative authority), `Record offers` (preview, issue, pending & declined/accepted lists), `Directory & claims` (keeps Organisation navigation consistent while submitting claims like `Lakeview Project Studio` into pending review without granting authority), and `Representatives` (plain-language scope permissions & Admin-restricted notice).
+- **Recruitment Partner Onboarding (`Daniel Okello` · `Northfield Talent Partners`, fictional recruitment agency)**: `Overview` (explicit role & trust boundary summary, Daniel+Jeanne example, and 5-step onboarding path), `Batches` (5-step guided staging wizard with separated demo read-error control), `Draft review` (inline correction + side-by-side duplicate comparison), `Invitations` (plain-language statuses, disabled/explained blocked actions, no exposed tokens), and `Retention` (expiry dates & confirmed deletion), strictly isolated from `Rift Valley Staffing Hub`.
 
 ## Seeded Synthetic Fixtures
 
 - **People**: Aline Ndayizeye (Burundi), Daniel Okello (Uganda, partner operator), Grace Mutesi (Rwanda), Kevin Mwangi (Kenya), Mariam Niyonzima (Rwanda, invited verifier), Samuel Kato (Uganda, Cedar Bridge rep), Jeanne Habimana (Burundi, no active passport yet).
-- **Organisations**: Cedar Bridge Communications (approved, Samuel has active scoped authority), Lakeview Project Studio (unclaimed), Horizon Skills Institute (approved, automatic verification disabled; cross-org access denied for Samuel), Northfield Talent Partners (synthetic partner staging), Great Lakes Civic Lab (declined claim with appeal path).
+- **Organisations**: Cedar Bridge Communications (approved, Samuel has active scoped authority without Admin representative-management rights), Lakeview Project Studio (unclaimed), Horizon Skills Institute (approved, cross-org access denied for Samuel), Northfield Talent Partners (fictional recruitment agency, Daniel's partner workspace), Rift Valley Staffing Hub (isolated second partner), Great Lakes Civic Lab (declined claim with appeal path).
 
-## Acceptance Walkthroughs (Checks A–P)
+## Acceptance Walkthroughs (Checks A–P & v0.2.3)
 
-- **A**: Start as Visitor → Search & filter public passports → Open Aline or Grace → Verify private records/credentials/contacts are hidden.
-- **B**: Switch to Jeanne → Add work record or preview visibility → Activate as Public or Private; verify overlapping roles do not inflate elapsed months.
-- **C**: Open CV Import → Load synthetic French or English CV, test simulated error/retry, edit uncertain fields, save as private Self-declared drafts.
-- **D & K**: Aline edits a confirmed record (creating v2 and moving v1's attestation to `Historical (prior version)`), or simulates expiry/revocation in `Requests` (`Demo lifecycle controls`). Switch to Mariam to confirm/decline/request clarification on scoped facts; confirm expired invitation is blocked.
-- **E & L**: Switch to Samuel → Open `Organisation Workspace` → Confirm scoped record or issue offer in Cedar Bridge Communications → Suspend/Revoke Samuel's authority and verify Aline's record immediately loses active `Organisation-confirmed` status; verify Horizon Skills Institute shows `Access denied`.
-- **F**: Switch to Grace → `Connections` → Send relationship request, endorse observed skill, write recommendation without public counts/scores.
-- **G**: Switch between Grace and Kevin → Compare `For You` public-context suggestions, toggle personalisation, and exchange a `Collaboration enquiry`.
-- **H**: Switch to Aline → `Share & Privacy` → Preview recipient view, create link + QR, test link, revoke link, and confirm live access is immediately blocked.
-- **I & N**: Switch to Daniel → `Partner Workspace` → Confirm consent requirement before staging, resolve Jeanne's duplicate draft before sending single-use invitation → Switch to Jeanne to claim token `invite-jeanne-single-use-2026`; test wrong-person, reused, and expired token rejection.
-- **J & O**: Switch EN/FR mid-form and compare fonts (`Instrument Sans + IBM Plex Sans`, `Geist`, `Bricolage Grotesque + Inter`) on mobile (`360–390px`) with collapsible demo bar and unobstructed bottom navigation.
-- **P**: Toggle optional offline caching in `Settings & PWA`, inspect online/offline banner, and verify `Reset demo data` vs `Reset app cache`.
+- **A–H, J–M, O–P**: Preserved across EN/FR, font presets, versioned evidence lifecycle, scoped verification, share link revocation, and PWA cache/demo resets.
+- **E & L (Cedar Bridge Organisation Walkthrough)**: Switch to `Samuel Kato` → inspect `Pending verification queue` (`Grace Mutesi`) and `Verification history` (`Aline Ndayizeye`) → record Confirm/Clarify/Decline on `Grace Mutesi`, inspect `Record offers` (`Kevin Mwangi` pending & `Grace Mutesi` declined), submit an unclaimed claim for `Lakeview Project Studio` inside `Directory & claims` (remains non-authoritative), verify plain-language permissions in `Representatives`, and simulate authority change via Demo Bar `Sim Cedar Rep`.
+- **I & N (Recruitment Partner Onboarding & Candidate Flow)**: Switch to `Daniel Okello` → read the role boundary & Daniel+Jeanne example on `Overview`, resolve Jeanne's duplicate side-by-side in `Draft review`, unblock and issue the single-use invitation in `Invitations` → use `Demo claim tokens` inside the top Demo controls bar to open `Claim Partner Invitation` as `Jeanne Habimana` (`invite-jeanne-single-use-2026`), review/edit draft records without auto-publishing, and choose `Public` or `Private` visibility to activate.

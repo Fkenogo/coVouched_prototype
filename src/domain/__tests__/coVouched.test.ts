@@ -1,16 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  PROTOTYPE_VERSION,
   calculateUniqueElapsedMonths,
   claimPartnerDraftByToken,
+  completePartnerCandidateClaim,
   createInitialDemoState,
   createShareGrant,
   editWorkRecord,
   expireOrRevokeAttestation,
+  getAuthorizedWorkspaces,
   orgConfirmSharedRecord,
+  orgRespondToSharedRecord,
   projectForYouSuggestions,
   projectInvitedVerifier,
   projectOrganisationWorkspace,
+  projectPartnerWorkspace,
   projectPublicPassport,
   projectPublicSearch,
   projectShareRecipient,
@@ -20,7 +25,10 @@ import {
   revokeShareGrant,
   sendPartnerInvitation,
   stageSyntheticPartnerBatch,
+  submitOrgClaim,
   toggleRepAuthority,
+  updatePartnerDraftRecord,
+  validatePartnerInvitationForCandidate,
 } from '../index';
 
 test('Check A & M: Public search and passport projections strictly exclude private records, credentials, contacts, and unclaimed drafts', () => {
@@ -274,3 +282,226 @@ test('Check I & N: Partner consent gate, duplicate gating, single-use & intended
   });
   assert.equal(searchAfter.length, 1);
 });
+
+test('v0.2.2 Workspace Access: Authorised workspaces per persona & cross-partner isolation', () => {
+  const state = createInitialDemoState();
+
+  const visitorWs = getAuthorizedWorkspaces(state, 'visitor');
+  assert.equal(visitorWs.personalAvailable, false);
+  assert.equal(visitorWs.organisations.length, 0);
+  assert.equal(visitorWs.partners.length, 0);
+
+  const samuelWs = getAuthorizedWorkspaces(state, 'samuel');
+  assert.equal(samuelWs.organisations.length, 1);
+  assert.equal(samuelWs.organisations[0].org.id, 'org-cedar');
+  assert.equal(samuelWs.organisations[0].rep.canManageRepresentatives, false);
+  assert.equal(samuelWs.partners.length, 0);
+
+  const danielWs = getAuthorizedWorkspaces(state, 'daniel');
+  assert.equal(danielWs.partners.length, 1);
+  assert.equal(danielWs.partners[0].id, 'org-northfield');
+
+  // Cross-partner isolation: Daniel sees org-northfield drafts only, denied org-riftvalley
+  const northfield = projectPartnerWorkspace(state, 'org-northfield', 'daniel');
+  assert.equal(northfield.authorized, true);
+  if (northfield.authorized) {
+    assert.ok(!northfield.drafts.some((d) => d.id === 'draft-riftvalley-isolated'));
+  }
+  const riftvalley = projectPartnerWorkspace(state, 'org-riftvalley', 'daniel');
+  assert.equal(riftvalley.authorized, false);
+});
+
+test('v0.2.2 Organisation Workspace: Scoped decisions, already-processed block, and re-review flag', () => {
+  let state = createInitialDemoState();
+
+  // First decision on Grace's pending Cedar Bridge record: clarification_requested
+  const clarRes = orgRespondToSharedRecord(
+    state,
+    'org-cedar',
+    'samuel',
+    'wr-grace-cedar-pending',
+    'clarification_requested',
+    'Please confirm August 2024 end month.'
+  );
+  assert.equal(clarRes.errorKey, undefined);
+  state = clarRes.nextState;
+
+  // Then confirm after clarification
+  const confRes = orgRespondToSharedRecord(
+    state,
+    'org-cedar',
+    'samuel',
+    'wr-grace-cedar-pending',
+    'confirmed',
+    'Confirmed against Cedar Bridge archive.'
+  );
+  assert.equal(confRes.errorKey, undefined);
+  state = confRes.nextState;
+
+  // Attempting another decision without allowReReview is blocked
+  const duplicateDecision = orgRespondToSharedRecord(
+    state,
+    'org-cedar',
+    'samuel',
+    'wr-grace-cedar-pending',
+    'declined',
+    'Duplicate attempt'
+  );
+  assert.equal(duplicateDecision.errorKey, 'error.alreadyProcessedNeedsReview');
+
+  // With allowReReview = true, decision updates cleanly
+  const reReviewDecision = orgRespondToSharedRecord(
+    state,
+    'org-cedar',
+    'samuel',
+    'wr-grace-cedar-pending',
+    'declined',
+    'Corrected upon re-review',
+    true
+  );
+  assert.equal(reReviewDecision.errorKey, undefined);
+});
+
+test('v0.2.2 Candidate Token Gates & Two-Step Review (never auto-publishes before explicit activation)', () => {
+  let state = createInitialDemoState();
+
+  // 1. Unresolved duplicate blocks candidate validation even if token string matches
+  const unresolvedCheck = validatePartnerInvitationForCandidate(
+    state,
+    'invite-jeanne-single-use-2026',
+    'jeanne'
+  );
+  assert.equal(unresolvedCheck.ok, false);
+  if (!unresolvedCheck.ok) {
+    assert.equal(unresolvedCheck.errorKey, 'error.resolveDuplicatesFirst');
+  }
+
+  // 2. Resolved duplicate but unsent invitation is rejected
+  state = resolvePartnerDuplicate(state, 'draft-jeanne-primary', 'resolved_separate');
+  const unsentCheck = validatePartnerInvitationForCandidate(
+    state,
+    'invite-jeanne-single-use-2026',
+    'jeanne'
+  );
+  assert.equal(unsentCheck.ok, false);
+  if (!unsentCheck.ok) {
+    assert.equal(unsentCheck.errorKey, 'error.invitationNotSent');
+  }
+
+  // 3. Unconsented batch blocks invitation and candidate validation
+  const unconsentedState: typeof state = {
+    ...state,
+    partnerBatches: state.partnerBatches.map((b) =>
+      b.id === 'batch-northfield-2026-q4' ? { ...b, consentConfirmed: false } : b
+    ),
+  };
+  const unconsentedSend = sendPartnerInvitation(unconsentedState, 'draft-jeanne-primary', 'daniel');
+  assert.equal(unconsentedSend.errorKey, 'error.partnerConsentRequired');
+  const unconsentedValidate = validatePartnerInvitationForCandidate(
+    unconsentedState,
+    'invite-jeanne-single-use-2026',
+    'jeanne'
+  );
+  assert.equal(unconsentedValidate.ok, false);
+  if (!unconsentedValidate.ok) {
+    assert.equal(unconsentedValidate.errorKey, 'error.partnerConsentRequired');
+  }
+
+  // 4. Declined token is rejected
+  const declinedCheck = validatePartnerInvitationForCandidate(
+    state,
+    'invite-grace-declined-2026',
+    'grace'
+  );
+  assert.equal(declinedCheck.ok, false);
+  if (!declinedCheck.ok) {
+    assert.equal(declinedCheck.errorKey, 'error.invitationDeclined');
+  }
+
+  // 5. Partner sends invite -> Step 1 validation returns draft WITHOUT publishing Jeanne's passport
+  const sent = sendPartnerInvitation(state, 'draft-jeanne-primary', 'daniel');
+  assert.equal(sent.errorKey, undefined);
+  state = sent.nextState;
+
+  const validCheck = validatePartnerInvitationForCandidate(
+    state,
+    'invite-jeanne-single-use-2026',
+    'jeanne'
+  );
+  assert.equal(validCheck.ok, true);
+  // Confirm Jeanne still does NOT appear in public search before explicit activation
+  assert.equal(
+    projectPublicSearch(state, 'Jeanne', {
+      country: 'all',
+      sector: 'all',
+      skill: 'all',
+      availability: 'all',
+      evidenceSource: 'all',
+    }).length,
+    0
+  );
+
+  // 6. Candidate edits extracted record and chooses Private visibility during Step 2 activation
+  if (validCheck.ok) {
+    const editedRecords = validCheck.draft.extractedRecords.map((r, i) =>
+      i === 0 ? { ...r, roleTitle: 'Coordinatrice de santé communautaire (Relue)' } : r
+    );
+    const completeRes = completePartnerCandidateClaim(
+      state,
+      'invite-jeanne-single-use-2026',
+      'jeanne',
+      editedRecords,
+      'private'
+    );
+    assert.equal(completeRes.errorKey, undefined);
+    state = completeRes.nextState;
+
+    const jeannePassport = state.passports.find((p) => p.ownerId === 'jeanne')!;
+    assert.equal(jeannePassport.status, 'active');
+    assert.equal(jeannePassport.visibility, 'private');
+    assert.ok(
+      state.workRecords.some(
+        (wr) =>
+          wr.ownerId === 'jeanne' &&
+          wr.versions[0].roleTitle === 'Coordinatrice de santé communautaire (Relue)'
+      )
+    );
+  }
+});
+
+test('v0.2.3 Seed & Walkthrough: Schema version, Cedar Bridge queue/history, offer states, and Lakeview non-authority claim', () => {
+  const state = createInitialDemoState();
+  assert.equal(PROTOTYPE_VERSION, 'coVouched-EX-001-v0.2.3');
+  assert.equal(state.schemaVersion, PROTOTYPE_VERSION);
+
+  const cedarProj = projectOrganisationWorkspace(state, 'org-cedar', 'samuel');
+  assert.equal(cedarProj.authorized, true);
+  if (cedarProj.authorized) {
+    assert.equal(typeof cedarProj.representative.canVerifyRecords, 'boolean');
+    assert.equal(typeof cedarProj.representative.canIssueOffers, 'boolean');
+    assert.equal(typeof cedarProj.representative.canManageRepresentatives, 'boolean');
+
+    // 1 pending + 1 completed verification record seeded for Cedar Bridge
+    const pending = cedarProj.sharedRecordsForVerification.filter(
+      (i) => i.decisionState === 'pending'
+    );
+    const completed = cedarProj.sharedRecordsForVerification.filter(
+      (i) => i.decisionState === 'confirmed'
+    );
+    assert.ok(pending.some((i) => i.record.id === 'wr-grace-cedar-pending'));
+    assert.ok(completed.some((i) => i.record.id === 'wr-aline-cedar'));
+
+    // Both pending and declined offers present
+    assert.ok(cedarProj.issuedOffers.some((o) => o.status === 'pending_acceptance'));
+    assert.ok(cedarProj.issuedOffers.some((o) => o.status === 'declined'));
+  }
+
+  // Lakeview claim transitions to under_review WITHOUT granting representative authority
+  const claimed = submitOrgClaim(state, 'org-lakeview', 'grace', 'Demo certificate #1');
+  const lakeview = claimed.organisations.find((o) => o.id === 'org-lakeview')!;
+  assert.equal(lakeview.claimStatus, 'under_review');
+  assert.equal(lakeview.representatives.length, 0);
+  const lakeviewWs = projectOrganisationWorkspace(claimed, 'org-lakeview', 'grace');
+  assert.equal(lakeviewWs.authorized, false);
+});
+

@@ -4,31 +4,37 @@ import {
   FontPreset,
   Language,
   PersonaId,
+  RepAuthorityStatus,
+  WorkspaceMode,
   addEndorsementOrRecommendation,
   addWorkRecord,
-  claimPartnerDraftByToken,
+  completePartnerCandidateClaim,
   createShareGrant,
   deletePartnerDraft,
   editWorkRecord,
   expireOrRevokeAttestation,
+  getAuthorizedWorkspaces,
   inviteVerifier,
   issueOrgRecordOffer,
-  orgConfirmSharedRecord,
+  orgRespondToSharedRecord,
+  projectOrganisationWorkspace,
+  projectPartnerWorkspace,
   requestRelationship,
+  resolvePartnerDuplicate,
   respondToEnquiry,
   respondToOrgOffer,
   respondToRelationship,
   respondToVerificationInvitation,
   revokeShareGrant,
   sendCollaborationEnquiry,
+  sendPartnerInvitation,
   setPassportVisibilityAndActivate,
   setRecordVisibility,
   stageSyntheticPartnerBatch,
   submitOrgClaim,
   toggleRepAuthority,
+  updatePartnerDraftRecord,
   updatePersonalisationSettings,
-  resolvePartnerDuplicate,
-  sendPartnerInvitation,
 } from './domain';
 import { createTranslator } from './i18n/dictionary';
 import {
@@ -43,15 +49,17 @@ import {
   syncOfflineCachingMode,
   useOnlineStatus,
 } from './services/pwaManager';
-import { AppRoute, AppShell } from './components/AppShell';
+import { AppRoute, AppShell, OrgTab, PartnerTab, PersonalRoute } from './components/AppShell';
 import { DiscoverView } from './views/DiscoverView';
 import { PublicPassportView } from './views/PublicPassportView';
 import { MyPassportView } from './views/MyPassportView';
 import { CvImportView } from './views/CvImportView';
+import { ClaimPartnerInviteView } from './views/ClaimPartnerInviteView';
 import { ForYouView } from './views/ForYouView';
 import { RequestsView } from './views/RequestsView';
 import { ConnectionsView } from './views/ConnectionsView';
 import { SharePrivacyView } from './views/SharePrivacyView';
+import { OrganisationDirectoryView } from './views/OrganisationDirectoryView';
 import { OrganisationWorkspaceView } from './views/OrganisationWorkspaceView';
 import { PartnerWorkspaceView } from './views/PartnerWorkspaceView';
 import { SettingsView } from './views/SettingsView';
@@ -61,12 +69,23 @@ export default function App() {
     ...loadDemoState(),
     offlineCachingEnabled: loadOfflineCachePref(),
   }));
-  const [routeStack, setRouteStack] = useState<AppRoute[]>(['discover']);
+  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>('personal');
+  const [routeStack, setRouteStack] = useState<PersonalRoute[]>(['discover']);
+  const [orgTab, setOrgTab] = useState<OrgTab>('overview');
+  const [partnerTab, setPartnerTab] = useState<PartnerTab>('overview');
   const [selectedPassportId, setSelectedPassportId] = useState<string>('pp-aline');
+  const [demoClaimToken, setDemoClaimToken] = useState<string | undefined>(undefined);
   const [statusToast, setStatusToast] = useState<string | null>(null);
   const isOnline = useOnlineStatus();
 
-  const currentRoute = routeStack[routeStack.length - 1];
+  const currentPersonalRoute = routeStack[routeStack.length - 1];
+  const currentAppRoute: AppRoute =
+    workspaceMode === 'organisation'
+      ? 'org-workspace'
+      : workspaceMode === 'partner'
+        ? 'partner-workspace'
+        : currentPersonalRoute;
+
   const t = useMemo(() => createTranslator(state.language), [state.language]);
 
   useEffect(() => {
@@ -84,10 +103,23 @@ export default function App() {
   }, [state.offlineCachingEnabled]);
 
   const navigate = (next: AppRoute) => {
+    if (next === 'org-workspace') {
+      setWorkspaceMode('organisation');
+      return;
+    }
+    if (next === 'partner-workspace') {
+      setWorkspaceMode('partner');
+      return;
+    }
+    setWorkspaceMode('personal');
     setRouteStack((prev) => (prev[prev.length - 1] === next ? prev : [...prev, next]));
   };
 
   const goBack = () => {
+    if (workspaceMode !== 'personal') {
+      setWorkspaceMode('personal');
+      return;
+    }
     setRouteStack((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev));
   };
 
@@ -97,15 +129,21 @@ export default function App() {
   };
 
   const handlePersonaChange = (persona: PersonaId) => {
+    setStatusToast(null);
     setState((prev) => ({ ...prev, activePersona: persona }));
-    if (persona === 'samuel' && currentRoute === 'discover') {
-      navigate('org-workspace');
-    } else if (persona === 'daniel' && currentRoute === 'discover') {
-      navigate('partner-workspace');
-    } else if (persona === 'mariam' && currentRoute === 'discover') {
+    if (persona === 'samuel' && workspaceMode === 'personal' && currentPersonalRoute === 'discover') {
+      setWorkspaceMode('organisation');
+      setOrgTab('overview');
+    } else if (persona === 'daniel' && workspaceMode === 'personal' && currentPersonalRoute === 'discover') {
+      setWorkspaceMode('partner');
+      setPartnerTab('overview');
+    } else if (persona === 'mariam' && workspaceMode === 'personal' && currentPersonalRoute === 'discover') {
       navigate('requests');
-    } else if (persona === 'visitor' && currentRoute !== 'discover' && currentRoute !== 'public-passport') {
-      setRouteStack(['discover']);
+    } else if (persona === 'visitor') {
+      if (workspaceMode !== 'personal' || (currentPersonalRoute !== 'discover' && currentPersonalRoute !== 'public-passport' && currentPersonalRoute !== 'org-directory' && currentPersonalRoute !== 'claim-invite')) {
+        setWorkspaceMode('personal');
+        setRouteStack(['discover']);
+      }
     }
   };
 
@@ -117,9 +155,18 @@ export default function App() {
       fontPreset: state.fontPreset,
       offlineCachingEnabled: state.offlineCachingEnabled,
     });
+    setWorkspaceMode('personal');
     setRouteStack(['discover']);
+    setOrgTab('overview');
+    setPartnerTab('overview');
+    setDemoClaimToken(undefined);
     showToast(t('app.resetDemoDone'));
   };
+
+  const authorizedWorkspaces = useMemo(
+    () => getAuthorizedWorkspaces(state, state.activePersona),
+    [state]
+  );
 
   const pendingRequestCount = useMemo(() => {
     if (state.activePersona === 'visitor') return 0;
@@ -132,13 +179,73 @@ export default function App() {
     return invCount + enqCount;
   }, [state.activePersona, state.invitations, state.enquiries]);
 
+  const firstAuthOrg = authorizedWorkspaces.organisations[0];
+  const orgPendingCount = useMemo(() => {
+    if (!firstAuthOrg) return 0;
+    const proj = projectOrganisationWorkspace(state, firstAuthOrg.org.id, state.activePersona);
+    if (!proj.authorized) return 0;
+    return proj.sharedRecordsForVerification.filter(
+      (item) =>
+        item.decisionState === 'pending' ||
+        item.decisionState === 'clarification_requested' ||
+        item.decisionState === 'needs_new_decision'
+    ).length;
+  }, [firstAuthOrg, state]);
+
+  const firstAuthPartner = authorizedWorkspaces.partners[0];
+  const partnerAlertCount = useMemo(() => {
+    if (!firstAuthPartner) return 0;
+    const proj = projectPartnerWorkspace(state, firstAuthPartner.id, state.activePersona);
+    if (!proj.authorized) return 0;
+    return proj.drafts.filter(
+      (d) =>
+        !d.deletedAt &&
+        (d.duplicateStatus === 'unresolved_duplicate' ||
+          d.extractedRecords.some((rec) => rec.uncertainFields.length > 0))
+    ).length;
+  }, [firstAuthPartner, state]);
+
+  const samuelCedarAuthority: RepAuthorityStatus =
+    state.organisations
+      .find((o) => o.id === 'org-cedar')
+      ?.representatives.find((r) => r.personId === 'samuel')?.authorityStatus ?? 'active';
+
   const activePerson =
     state.activePersona === 'visitor' ? undefined : state.people[state.activePersona];
 
+  const activeOrgScope = firstAuthOrg
+    ? [
+        firstAuthOrg.rep.roleTitle,
+        firstAuthOrg.rep.canVerifyRecords ? t('orgNav.requests') : null,
+        firstAuthOrg.rep.canIssueOffers ? t('orgNav.offers') : null,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : undefined;
+
+  const activePartnerScope = firstAuthPartner
+    ? `${firstAuthPartner.city}, ${firstAuthPartner.country} · ${t('partner.agencyBadge')}`
+    : undefined;
+
   return (
     <AppShell
-      route={currentRoute}
-      canGoBack={routeStack.length > 1}
+      workspaceMode={workspaceMode}
+      onSwitchWorkspace={(mode) => {
+        setWorkspaceMode(mode);
+        if (mode === 'organisation') setOrgTab('overview');
+        if (mode === 'partner') setPartnerTab('overview');
+      }}
+      authorizedWorkspaces={authorizedWorkspaces}
+      activeOrgName={firstAuthOrg?.org.name}
+      activeOrgScope={activeOrgScope}
+      activePartnerName={firstAuthPartner?.name}
+      activePartnerScope={activePartnerScope}
+      orgTab={orgTab}
+      onChangeOrgTab={setOrgTab}
+      partnerTab={partnerTab}
+      onChangePartnerTab={setPartnerTab}
+      route={currentAppRoute}
+      canGoBack={workspaceMode !== 'personal' || routeStack.length > 1}
       onBack={goBack}
       onNavigate={navigate}
       activePersona={state.activePersona}
@@ -146,10 +253,23 @@ export default function App() {
       language={state.language}
       fontPreset={state.fontPreset}
       isOnline={isOnline}
+      samuelCedarAuthority={samuelCedarAuthority}
       pendingRequestCount={pendingRequestCount}
+      orgPendingCount={orgPendingCount}
+      partnerAlertCount={partnerAlertCount}
       onChangePersona={handlePersonaChange}
       onChangeLanguage={(language: Language) => setState((prev) => ({ ...prev, language }))}
       onChangeFont={(fontPreset: FontPreset) => setState((prev) => ({ ...prev, fontPreset }))}
+      onSimulateSamuelAuthority={(status) =>
+        setState((prev) => toggleRepAuthority(prev, 'org-cedar', 'samuel', status))
+      }
+      onSelectDemoClaimToken={(token) => {
+        setDemoClaimToken(token);
+        setWorkspaceMode('personal');
+        setRouteStack((prev) =>
+          prev[prev.length - 1] === 'claim-invite' ? prev : [...prev, 'claim-invite']
+        );
+      }}
       onResetDemo={handleResetDemo}
       onResetCache={() => {
         void resetApplicationCachesAndReload();
@@ -165,7 +285,95 @@ export default function App() {
         </div>
       )}
 
-      {currentRoute === 'discover' && (
+      {workspaceMode === 'organisation' && (
+        <OrganisationWorkspaceView
+          state={state}
+          lang={state.language}
+          t={t}
+          activeTab={orgTab}
+          onChangeTab={setOrgTab}
+          onRespondVerification={(orgId, recordId, decision, note, allowReReview) => {
+            if (state.activePersona === 'visitor') return 'error.orgUnauthorized';
+            const res = orgRespondToSharedRecord(
+              state,
+              orgId,
+              state.activePersona,
+              recordId,
+              decision,
+              note,
+              Boolean(allowReReview)
+            );
+            if (res.errorKey) return res.errorKey;
+            setState(res.nextState);
+            return null;
+          }}
+          onIssueOrgOffer={(params) => {
+            if (state.activePersona === 'visitor') return 'error.orgUnauthorized';
+            const res = issueOrgRecordOffer(state, {
+              ...params,
+              issuedByPersonId: state.activePersona,
+            });
+            if (res.errorKey) return res.errorKey;
+            setState(res.nextState);
+            return null;
+          }}
+          onSubmitOrgClaim={(orgId, evidenceNote) => {
+            if (state.activePersona === 'visitor') return;
+            const subId = state.activePersona;
+            setState((prev) => submitOrgClaim(prev, orgId, subId, evidenceNote));
+            showToast(t('org.claimSubmittedNotice'));
+          }}
+        />
+      )}
+
+      {workspaceMode === 'partner' && (
+        <PartnerWorkspaceView
+          state={state}
+          lang={state.language}
+          t={t}
+          activeTab={partnerTab}
+          onChangeTab={setPartnerTab}
+          onStageBatch={(
+            partnerOrgId,
+            title,
+            consentConfirmed,
+            basisNote,
+            extractedRecords,
+            initialDuplicateStatus
+          ) => {
+            if (state.activePersona === 'visitor') return 'partner.denied';
+            const res = stageSyntheticPartnerBatch(
+              state,
+              partnerOrgId,
+              state.activePersona,
+              title,
+              consentConfirmed,
+              basisNote,
+              extractedRecords,
+              initialDuplicateStatus
+            );
+            if (res.errorKey) return res.errorKey;
+            setState(res.nextState);
+            return null;
+          }}
+          onUpdateDraftRecord={(draftId, tempId, patch) =>
+            setState((prev) => updatePartnerDraftRecord(prev, draftId, tempId, patch))
+          }
+          onResolveDuplicate={(draftId, resolution) =>
+            setState((prev) => resolvePartnerDuplicate(prev, draftId, resolution))
+          }
+          onSendInvitation={(draftId) => {
+            const res = sendPartnerInvitation(state, draftId, state.activePersona);
+            if (res.errorKey) return res.errorKey;
+            setState(res.nextState);
+            return null;
+          }}
+          onDeleteDraft={(draftId) => setState((prev) => deletePartnerDraft(prev, draftId))}
+          onBackToPersonal={() => setWorkspaceMode('personal')}
+        />
+      )}
+
+      {workspaceMode === 'personal' && currentPersonalRoute === 'discover' && (
         <DiscoverView
           state={state}
           lang={state.language}
@@ -178,7 +386,7 @@ export default function App() {
         />
       )}
 
-      {currentRoute === 'public-passport' && (
+      {workspaceMode === 'personal' && currentPersonalRoute === 'public-passport' && (
         <PublicPassportView
           state={state}
           passportId={selectedPassportId}
@@ -194,7 +402,7 @@ export default function App() {
         />
       )}
 
-      {currentRoute === 'for-you' && (
+      {workspaceMode === 'personal' && currentPersonalRoute === 'for-you' && (
         <ForYouView
           state={state}
           lang={state.language}
@@ -216,7 +424,7 @@ export default function App() {
         />
       )}
 
-      {currentRoute === 'my-passport' && (
+      {workspaceMode === 'personal' && currentPersonalRoute === 'my-passport' && (
         <MyPassportView
           state={state}
           lang={state.language}
@@ -250,11 +458,11 @@ export default function App() {
             setState((prev) => respondToOrgOffer(prev, offerId, pid, accept));
           }}
           onNavigateCvImport={() => navigate('cv-import')}
-          onNavigatePartnerClaim={() => navigate('partner-workspace')}
+          onNavigatePartnerClaim={() => navigate('claim-invite')}
         />
       )}
 
-      {currentRoute === 'cv-import' && (
+      {workspaceMode === 'personal' && currentPersonalRoute === 'cv-import' && (
         <CvImportView
           lang={state.language}
           organisations={state.organisations}
@@ -263,9 +471,10 @@ export default function App() {
             const ownerId =
               state.activePersona === 'visitor' ? 'jeanne' : state.activePersona;
             setState((prev) => {
-              let next = prev.activePersona === 'visitor'
-                ? { ...prev, activePersona: 'jeanne' as const }
-                : prev;
+              let next =
+                prev.activePersona === 'visitor'
+                  ? { ...prev, activePersona: 'jeanne' as const }
+                  : prev;
               for (const rec of records) {
                 next = addWorkRecord(next, ownerId, rec, 'cv_import', false);
               }
@@ -276,7 +485,30 @@ export default function App() {
         />
       )}
 
-      {currentRoute === 'requests' && (
+      {workspaceMode === 'personal' && currentPersonalRoute === 'claim-invite' && (
+        <ClaimPartnerInviteView
+          state={state}
+          lang={state.language}
+          prefillToken={demoClaimToken}
+          t={t}
+          onSelectPersona={(id) => setState((prev) => ({ ...prev, activePersona: id }))}
+          onCompleteClaim={(token, reviewedRecords, visibility) => {
+            const res = completePartnerCandidateClaim(
+              state,
+              token,
+              state.activePersona,
+              reviewedRecords,
+              visibility
+            );
+            if (res.errorKey) return res.errorKey;
+            setState(res.nextState);
+            return null;
+          }}
+          onOpenMyPassport={() => navigate('my-passport')}
+        />
+      )}
+
+      {workspaceMode === 'personal' && currentPersonalRoute === 'requests' && (
         <RequestsView
           state={state}
           lang={state.language}
@@ -302,7 +534,7 @@ export default function App() {
         />
       )}
 
-      {currentRoute === 'connections' && (
+      {workspaceMode === 'personal' && currentPersonalRoute === 'connections' && (
         <ConnectionsView
           state={state}
           lang={state.language}
@@ -325,7 +557,7 @@ export default function App() {
         />
       )}
 
-      {currentRoute === 'share' && (
+      {workspaceMode === 'personal' && currentPersonalRoute === 'share' && (
         <SharePrivacyView
           state={state}
           lang={state.language}
@@ -343,73 +575,21 @@ export default function App() {
         />
       )}
 
-      {currentRoute === 'org-workspace' && (
-        <OrganisationWorkspaceView
+      {workspaceMode === 'personal' && currentPersonalRoute === 'org-directory' && (
+        <OrganisationDirectoryView
           state={state}
           lang={state.language}
           t={t}
-          onConfirmOrgRecord={(orgId, recordId) => {
-            if (state.activePersona === 'visitor') return;
-            const repId = state.activePersona;
-            setState((prev) => orgConfirmSharedRecord(prev, orgId, repId, recordId).nextState);
-          }}
-          onToggleRepAuthority={(orgId, repId, status) =>
-            setState((prev) => toggleRepAuthority(prev, orgId, repId, status))
-          }
-          onSubmitOrgClaim={(orgId, note) => {
+          onSubmitOrgClaim={(orgId, evidenceNote) => {
             if (state.activePersona === 'visitor') return;
             const subId = state.activePersona;
-            setState((prev) => submitOrgClaim(prev, orgId, subId, note));
-          }}
-          onIssueOrgOffer={(params) => {
-            if (state.activePersona === 'visitor') return;
-            const issuedByPersonId = state.activePersona;
-            setState((prev) =>
-              issueOrgRecordOffer(prev, { ...params, issuedByPersonId }).nextState
-            );
+            setState((prev) => submitOrgClaim(prev, orgId, subId, evidenceNote));
+            showToast(t('org.claimSubmittedNotice'));
           }}
         />
       )}
 
-      {currentRoute === 'partner-workspace' && (
-        <PartnerWorkspaceView
-          state={state}
-          lang={state.language}
-          t={t}
-          onStageBatch={(title, consentConfirmed, basisNote) => {
-            if (state.activePersona === 'visitor') return 'partner.denied';
-            const res = stageSyntheticPartnerBatch(
-              state,
-              'org-northfield',
-              state.activePersona,
-              title,
-              consentConfirmed,
-              basisNote
-            );
-            if (res.errorKey) return res.errorKey;
-            setState(res.nextState);
-            return null;
-          }}
-          onResolveDuplicate={(draftId, resolution) =>
-            setState((prev) => resolvePartnerDuplicate(prev, draftId, resolution))
-          }
-          onSendInvitation={(draftId) => {
-            const res = sendPartnerInvitation(state, draftId);
-            if (res.errorKey) return res.errorKey;
-            setState(res.nextState);
-            return null;
-          }}
-          onDeleteDraft={(draftId) => setState((prev) => deletePartnerDraft(prev, draftId))}
-          onClaimToken={(token, visibility) => {
-            const res = claimPartnerDraftByToken(state, token, state.activePersona, visibility);
-            if (res.errorKey) return res.errorKey;
-            setState(res.nextState);
-            return null;
-          }}
-        />
-      )}
-
-      {currentRoute === 'settings' && (
+      {workspaceMode === 'personal' && currentPersonalRoute === 'settings' && (
         <SettingsView
           language={state.language}
           fontPreset={state.fontPreset}

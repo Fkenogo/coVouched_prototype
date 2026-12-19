@@ -1,24 +1,67 @@
-import { CACHE_PREF_KEY, DEMO_STORAGE_KEY, DemoState, createInitialDemoState } from '../domain';
+import {
+  CACHE_PREF_KEY,
+  DEMO_STORAGE_KEY,
+  DemoState,
+  PROTOTYPE_VERSION,
+  createInitialDemoState,
+} from '../domain';
 
 export function loadDemoState(): DemoState {
+  const seed = createInitialDemoState();
   try {
     const raw = window.localStorage.getItem(DEMO_STORAGE_KEY);
-    if (!raw) return createInitialDemoState();
+    if (!raw) return seed;
     const parsed = JSON.parse(raw) as Partial<DemoState>;
-    const seed = createInitialDemoState();
+    // Reset stale prototype revisions cleanly while retaining UI preferences
+    if (parsed.schemaVersion !== PROTOTYPE_VERSION) {
+      return {
+        ...seed,
+        language: parsed.language === 'fr' ? 'fr' : seed.language,
+        fontPreset:
+          parsed.fontPreset === 'geist' ||
+          parsed.fontPreset === 'bricolage-inter' ||
+          parsed.fontPreset === 'instrument-ibm'
+            ? parsed.fontPreset
+            : seed.fontPreset,
+        offlineCachingEnabled:
+          typeof parsed.offlineCachingEnabled === 'boolean'
+            ? parsed.offlineCachingEnabled
+            : seed.offlineCachingEnabled,
+      };
+    }
+
     return {
       ...seed,
       ...parsed,
       people: parsed.people ? { ...seed.people, ...parsed.people } : seed.people,
+      organisations: (parsed.organisations ?? seed.organisations).map((org) => {
+        const seedOrg = seed.organisations.find((s) => s.id === org.id);
+        return {
+          ...org,
+          representatives: (org.representatives ?? []).map((rep) => {
+            const seedRep = seedOrg?.representatives.find((sr) => sr.personId === rep.personId);
+            return {
+              ...rep,
+              canVerifyRecords: rep.canVerifyRecords ?? seedRep?.canVerifyRecords ?? false,
+              canIssueOffers: rep.canIssueOffers ?? seedRep?.canIssueOffers ?? false,
+              canManageRepresentatives:
+                rep.canManageRepresentatives ?? seedRep?.canManageRepresentatives ?? false,
+            };
+          }),
+        };
+      }),
     };
   } catch {
-    return createInitialDemoState();
+    return seed;
   }
 }
 
 export function saveDemoState(state: DemoState): void {
   try {
-    window.localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(state));
+    window.localStorage.setItem(
+      DEMO_STORAGE_KEY,
+      JSON.stringify({ ...state, schemaVersion: PROTOTYPE_VERSION })
+    );
   } catch {
     // Ignore storage quota errors in demo mode
   }

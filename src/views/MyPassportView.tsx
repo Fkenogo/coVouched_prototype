@@ -399,14 +399,15 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
                   {cred.expiryDate && ` → ${formatFullDate(cred.expiryDate, lang)}`}
                 </p>
                 <p className="mt-1 text-[#101820]">
-                  {t('myPassport.credentialAuth')}: <strong>{cred.authenticity}</strong> ·{' '}
+                  {t('myPassport.credentialAuth')}:{' '}
+                  <strong>{t(`cred.auth.${cred.authenticity}`)}</strong> ·{' '}
                   {t('myPassport.credentialValidity')}:{' '}
                   <strong
                     className={
                       cred.validity === 'current' ? 'text-[#35642B]' : 'text-[#8A4B00]'
                     }
                   >
-                    {cred.validity}
+                    {t(`cred.val.${cred.validity}`)}
                   </strong>
                 </p>
                 {cred.notes && <p className="mt-0.5 text-[#52616B]">{cred.notes}</p>}
@@ -577,18 +578,24 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
             <div className="space-y-1.5 text-xs">
               <p className="font-medium text-[#101820]">Scoped facts shared:</p>
               <div className="flex flex-wrap gap-2">
-                {(['roleTitle', 'organisationName', 'dates', 'description', 'skills'] as const).map(
-                  (f) => (
-                    <label key={f} className="inline-flex items-center gap-1.5">
-                      <input
-                        type="checkbox"
-                        checked={scopeFields.includes(f)}
-                        onChange={() => toggleScopeField(f)}
-                      />
-                      <span>{f}</span>
-                    </label>
-                  )
-                )}
+                {(
+                  [
+                    ['roleTitle', t('form.roleTitle')],
+                    ['organisationName', t('form.organisation')],
+                    ['dates', lang === 'fr' ? 'Dates' : 'Dates'],
+                    ['description', t('form.description')],
+                    ['skills', lang === 'fr' ? 'Compétences' : 'Skills'],
+                  ] as const
+                ).map(([f, label]) => (
+                  <label key={f} className="inline-flex items-center gap-1.5">
+                    <input
+                      type="checkbox"
+                      checked={scopeFields.includes(f)}
+                      onChange={() => toggleScopeField(f)}
+                    />
+                    <span>{label}</span>
+                  </label>
+                ))}
               </div>
             </div>
             <div className="flex justify-end gap-2">

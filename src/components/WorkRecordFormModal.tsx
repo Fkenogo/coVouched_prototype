@@ -203,7 +203,7 @@ export const WorkRecordFormModal: React.FC<WorkRecordFormModalProps> = ({
                           : 'border-[#D9E0E3] bg-white text-[#101820] hover:border-[#176480]'
                       }`}
                     >
-                      {org.name} ({org.claimStatus === 'approved' ? 'Claimed' : org.claimStatus})
+                      {org.name} ({t(`org.claimStatus.${org.claimStatus}`)})
                     </button>
                   ))}
                 </div>

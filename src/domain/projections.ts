@@ -7,6 +7,7 @@ import {
   EffectiveEvidenceCategory,
   EffectiveRecordEvidence,
   Organisation,
+  OrgRepresentative,
   PartnerBatch,
   PartnerDraftItem,
   Passport,
@@ -18,6 +19,43 @@ import {
   WorkRecord,
   WorkRecordVersion,
 } from './types';
+
+export interface AuthorizedWorkspaces {
+  personalAvailable: boolean;
+  organisations: { org: Organisation; rep: OrgRepresentative }[];
+  partners: Organisation[];
+}
+
+export function getAuthorizedWorkspaces(
+  state: DemoState,
+  viewerId: PersonaId
+): AuthorizedWorkspaces {
+  if (viewerId === 'visitor') {
+    return { personalAvailable: false, organisations: [], partners: [] };
+  }
+  const person = state.people[viewerId];
+  const organisations: { org: Organisation; rep: OrgRepresentative }[] = [];
+
+  for (const org of state.organisations) {
+    if (org.isPartnerWorkspace || org.claimStatus !== 'approved') continue;
+    const rep = org.representatives.find(
+      (r) => r.personId === viewerId && r.authorityStatus === 'active'
+    );
+    if (rep) {
+      organisations.push({ org, rep });
+    }
+  }
+
+  const partners = state.organisations.filter(
+    (org) => org.isPartnerWorkspace && person.partnerOrgId === org.id
+  );
+
+  return {
+    personalAvailable: true,
+    organisations,
+    partners,
+  };
+}
 
 export interface PublicSearchFilters {
   country: Country | 'all';
@@ -372,16 +410,30 @@ export function projectInvitedVerifier(
   };
 }
 
+export type OrgRequestDecisionState =
+  | 'pending'
+  | 'confirmed'
+  | 'declined'
+  | 'clarification_requested'
+  | 'needs_new_decision';
+
+export interface OrgSharedVerificationItem {
+  record: WorkRecord;
+  ownerName: string;
+  activeVersion: WorkRecordVersion;
+  evidence: EffectiveRecordEvidence;
+  latestOrgAttestation?: Attestation;
+  decisionState: OrgRequestDecisionState;
+  isAlreadyProcessed: boolean;
+  needsReviewFlag: boolean;
+  requestedScopeSummary: string;
+}
+
 export interface OrganisationWorkspaceProjection {
   authorized: true;
   organisation: Organisation;
   representative: Organisation['representatives'][number];
-  sharedRecordsForVerification: {
-    record: WorkRecord;
-    ownerName: string;
-    activeVersion: WorkRecordVersion;
-    evidence: EffectiveRecordEvidence;
-  }[];
+  sharedRecordsForVerification: OrgSharedVerificationItem[];
   issuedOffers: DemoState['orgIssuedOffers'];
   issuedAttestations: Attestation[];
 }
@@ -391,7 +443,7 @@ export function projectOrganisationWorkspace(
   orgId: string,
   viewerId: PersonaId
 ): OrganisationWorkspaceProjection | DeniedProjection {
-  const org = state.organisations.find((o) => o.id === orgId);
+  const org = state.organisations.find((o) => o.id === orgId && !o.isPartnerWorkspace);
   if (!org || viewerId === 'visitor') {
     return { authorized: false, reasonCode: 'org_not_authorized' };
   }
@@ -403,17 +455,61 @@ export function projectOrganisationWorkspace(
 
   const sharedRecords = state.workRecords
     .filter((r) => r.sharedWithOrgIds.includes(orgId))
-    .map((record) => ({
-      record,
-      ownerName: state.people[record.ownerId].fullName,
-      activeVersion: getActiveVersion(record),
-      evidence: resolveEffectiveEvidence(
+    .map((record): OrgSharedVerificationItem => {
+      const activeVersion = getActiveVersion(record);
+      const evidence = resolveEffectiveEvidence(
         record,
         state.attestations,
         state.organisations,
         state.currentReferenceDate
-      ),
-    }));
+      );
+      const orgAtts = state.attestations.filter(
+        (a) => a.recordId === record.id && a.issuerOrgId === orgId
+      );
+      const latestOrgAttestation = orgAtts[0];
+
+      let decisionState: OrgRequestDecisionState = 'pending';
+      let isAlreadyProcessed = false;
+      let needsReviewFlag = false;
+
+      if (latestOrgAttestation) {
+        if (latestOrgAttestation.versionId !== record.activeVersionId) {
+          decisionState = 'needs_new_decision';
+          needsReviewFlag = true;
+        } else if (
+          latestOrgAttestation.status === 'expired' ||
+          latestOrgAttestation.status === 'revoked' ||
+          (latestOrgAttestation.expiresAt &&
+            latestOrgAttestation.expiresAt < state.currentReferenceDate)
+        ) {
+          decisionState = 'needs_new_decision';
+          needsReviewFlag = true;
+        } else if (latestOrgAttestation.status === 'clarification_requested') {
+          decisionState = 'clarification_requested';
+          needsReviewFlag = true;
+        } else if (latestOrgAttestation.status === 'confirmed') {
+          decisionState = 'confirmed';
+          isAlreadyProcessed = true;
+        } else if (latestOrgAttestation.status === 'declined') {
+          decisionState = 'declined';
+          isAlreadyProcessed = true;
+        }
+      }
+
+      return {
+        record,
+        ownerName: state.people[record.ownerId].fullName,
+        activeVersion,
+        evidence,
+        latestOrgAttestation,
+        decisionState,
+        isAlreadyProcessed,
+        needsReviewFlag,
+        requestedScopeSummary: `${activeVersion.roleTitle} · ${activeVersion.startDate}–${
+          activeVersion.isOngoing ? 'Ongoing' : activeVersion.endDate ?? ''
+        }`,
+      };
+    });
 
   return {
     authorized: true,

@@ -191,11 +191,16 @@ export interface Credential {
   notes?: string;
 }
 
+export type WorkspaceMode = 'personal' | 'organisation' | 'partner';
+
 export interface OrgRepresentative {
   personId: Exclude<PersonaId, 'visitor'>;
   personName: string;
   roleTitle: string;
   authorityStatus: RepAuthorityStatus;
+  canVerifyRecords: boolean;
+  canIssueOffers: boolean;
+  canManageRepresentatives: boolean;
   scopeNote: string;
   updatedAt: string;
 }
@@ -341,6 +346,7 @@ export interface PartnerBatch {
 }
 
 export interface DemoState {
+  schemaVersion?: string;
   activePersona: PersonaId;
   language: Language;
   fontPreset: FontPreset;

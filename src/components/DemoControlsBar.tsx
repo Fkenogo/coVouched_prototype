@@ -1,15 +1,33 @@
 import React, { useState } from 'react';
-import { ChevronDown, ChevronUp, RotateCcw, RefreshCw, Wifi, WifiOff } from 'lucide-react';
-import { FontPreset, Language, PROTOTYPE_VERSION, PersonaId } from '../domain';
+import {
+  ChevronDown,
+  ChevronUp,
+  KeyRound,
+  RefreshCw,
+  RotateCcw,
+  ShieldAlert,
+  Wifi,
+  WifiOff,
+} from 'lucide-react';
+import {
+  FontPreset,
+  Language,
+  PROTOTYPE_VERSION,
+  PersonaId,
+  RepAuthorityStatus,
+} from '../domain';
 
 interface DemoControlsBarProps {
   activePersona: PersonaId;
   language: Language;
   fontPreset: FontPreset;
   isOnline: boolean;
+  samuelCedarAuthority: RepAuthorityStatus;
   onChangePersona: (id: PersonaId) => void;
   onChangeLanguage: (lang: Language) => void;
   onChangeFont: (font: FontPreset) => void;
+  onSimulateSamuelAuthority: (status: RepAuthorityStatus) => void;
+  onSelectDemoClaimToken: (token: string) => void;
   onResetDemo: () => void;
   onResetCache: () => void;
   t: (k: string) => string;
@@ -26,19 +44,46 @@ const PERSONA_OPTIONS: { id: PersonaId; labelEn: string; labelFr: string }[] = [
   { id: 'daniel', labelEn: 'Daniel Okello (Partner)', labelFr: 'Daniel Okello (Partenaire)' },
 ];
 
+const DEMO_CLAIM_TOKENS: { token: string; labelEn: string; labelFr: string }[] = [
+  {
+    token: 'invite-jeanne-single-use-2026',
+    labelEn: 'Jeanne (valid)',
+    labelFr: 'Jeanne (valide)',
+  },
+  {
+    token: 'invite-kevin-expired-2025',
+    labelEn: 'Kevin (expired)',
+    labelFr: 'Kevin (expiré)',
+  },
+  {
+    token: 'invite-grace-declined-2026',
+    labelEn: 'Grace (declined)',
+    labelFr: 'Grace (refusé)',
+  },
+  {
+    token: 'invite-riftvalley-isolated-2026',
+    labelEn: 'Isolated partner',
+    labelFr: 'Partenaire isolé',
+  },
+];
+
 export const DemoControlsBar: React.FC<DemoControlsBarProps> = ({
   activePersona,
   language,
   fontPreset,
   isOnline,
+  samuelCedarAuthority,
   onChangePersona,
   onChangeLanguage,
   onChangeFont,
+  onSimulateSamuelAuthority,
+  onSelectDemoClaimToken,
   onResetDemo,
   onResetCache,
   t,
 }) => {
   const [mobileExpanded, setMobileExpanded] = useState(false);
+  const [showTokens, setShowTokens] = useState(false);
 
   const activeOption = PERSONA_OPTIONS.find((p) => p.id === activePersona) ?? PERSONA_OPTIONS[0];
 
@@ -126,6 +171,37 @@ export const DemoControlsBar: React.FC<DemoControlsBarProps> = ({
               <option value="bricolage-inter">Bricolage Grotesque + Inter</option>
             </select>
           </label>
+
+          <label className="flex items-center gap-1.5">
+            <ShieldAlert className="h-3.5 w-3.5 text-[#8A4B00]" aria-hidden="true" />
+            <span className="text-[#52616B]">Sim Cedar Rep:</span>
+            <select
+              value={samuelCedarAuthority}
+              onChange={(e) =>
+                onSimulateSamuelAuthority(e.target.value as RepAuthorityStatus)
+              }
+              aria-label="Simulate Samuel Cedar Bridge authority"
+              className="min-h-[36px] rounded border border-[#D9E0E3] bg-white px-2 py-1 text-xs font-medium text-[#101820]"
+            >
+              <option value="active">{t('org.repStatus.active')}</option>
+              <option value="suspended">{t('org.repStatus.suspended')}</option>
+              <option value="revoked">{t('org.repStatus.revoked')}</option>
+            </select>
+          </label>
+
+          <button
+            type="button"
+            onClick={() => setShowTokens((prev) => !prev)}
+            aria-expanded={showTokens}
+            className={`inline-flex min-h-[36px] items-center gap-1.5 rounded border px-2.5 py-1 text-xs font-medium ${
+              showTokens
+                ? 'border-[#176480] bg-[#EEF6FA] text-[#176480]'
+                : 'border-[#D9E0E3] bg-white text-[#101820] hover:bg-[#F8F8F8]'
+            }`}
+          >
+            <KeyRound className="h-3.5 w-3.5 text-[#176480]" aria-hidden="true" />
+            <span>{t('demo.tokensLabel')}</span>
+          </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -189,6 +265,29 @@ export const DemoControlsBar: React.FC<DemoControlsBarProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Collapsible Fictional Claim Tokens Drawer inside Demo Controls ONLY */}
+      {showTokens && (
+        <div className="border-t border-[#D9E0E3] bg-[#E8EEF2] px-3 py-2 md:px-6">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-medium text-[#52616B]">{t('claim.sampleTokensLabel')}:</span>
+            {DEMO_CLAIM_TOKENS.map((item) => (
+              <button
+                key={item.token}
+                type="button"
+                onClick={() => {
+                  onSelectDemoClaimToken(item.token);
+                  setShowTokens(false);
+                }}
+                className="min-h-[32px] rounded border border-[#D9E0E3] bg-white px-2.5 py-1 text-[11px] font-medium text-[#101820] hover:border-[#176480]"
+              >
+                <span className="tabular-nums text-[#176480]">{item.token}</span> ·{' '}
+                <span>{language === 'fr' ? item.labelFr : item.labelEn}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 };
