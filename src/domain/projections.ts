@@ -601,7 +601,7 @@ export function projectShareRecipient(
   if (!grant) {
     return { authorized: false, reasonCode: 'share_not_found' };
   }
-  if (grant.revoked) {
+  if (grant.revoked || !isPlatformAccountActive(state, grant.ownerId)) {
     return { authorized: false, reasonCode: 'share_revoked' };
   }
   if (grant.expiresAt && grant.expiresAt < state.currentReferenceDate) {

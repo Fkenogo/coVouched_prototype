@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createInitialDemoState, applyOperatorCommand, getOperatorOperations, getAuthorizedWorkspaces,
-  projectPublicSearch, projectPublicPassport, projectOrganisationWorkspace, projectPartnerWorkspace } from '../index';
+  projectPublicSearch, projectPublicPassport, projectOrganisationWorkspace, projectPartnerWorkspace, projectShareRecipient, createShareGrant } from '../index';
 
 const filters = { country: 'all', sector: 'all', skill: 'all', availability: 'all', evidenceSource: 'all' } as const;
 
@@ -47,4 +47,12 @@ test('Health, release, notice and commercial proposals retain audit and protect 
   assert.equal(ops.maintenanceNotice, true);
   assert.equal(ops.catalogue.find(o => o.id === 'assisted')?.price, 10);
   assert.equal(ops.audit.length, 4);
+});
+
+test('Suspended accounts cannot share records through existing grants', () => {
+  const initial = createInitialDemoState();
+  const grant = createShareGrant(initial, 'aline', 'Review', ['rec-aline-comms'], false);
+  const token = grant.grant.token;
+  const suspended = applyOperatorCommand(grant.nextState, 'operator', { kind: 'account', personId: 'aline', suspended: true, reason: 'Review' }).nextState;
+  assert.equal(projectShareRecipient(suspended, token).authorized, false);
 });
