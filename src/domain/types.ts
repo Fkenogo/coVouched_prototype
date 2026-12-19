@@ -1,0 +1,396 @@
+export type Language = 'en' | 'fr';
+
+export type FontPreset = 'instrument-ibm' | 'geist' | 'bricolage-inter';
+
+export type Country = 'Uganda' | 'Kenya' | 'Rwanda' | 'Burundi';
+
+export type EngagementType =
+  | 'employment'
+  | 'contract'
+  | 'consultancy'
+  | 'freelance'
+  | 'project'
+  | 'internship'
+  | 'volunteer'
+  | 'learning';
+
+export type VisibilityLevel = 'public' | 'private';
+
+export type PassportStatus = 'unclaimed_draft' | 'inactive' | 'active';
+
+export type AvailabilityStatus =
+  | 'open_to_consultancy'
+  | 'open_to_collaboration'
+  | 'open_to_roles'
+  | 'not_currently_seeking';
+
+export type EvidenceSourceType =
+  | 'organisation'
+  | 'supervisor_client'
+  | 'peer'
+  | 'external'
+  | 'document'
+  | 'self_declaration';
+
+export type AttestationStatus =
+  | 'confirmed'
+  | 'declined'
+  | 'clarification_requested'
+  | 'expired'
+  | 'revoked';
+
+export type InvitationStatus =
+  | 'pending'
+  | 'confirmed'
+  | 'declined'
+  | 'clarification_requested'
+  | 'expired'
+  | 'cancelled';
+
+export type OrgClaimStatus =
+  | 'unclaimed'
+  | 'requested'
+  | 'under_review'
+  | 'approved'
+  | 'declined';
+
+export type RepAuthorityStatus = 'active' | 'suspended' | 'revoked';
+
+export type RelationshipType =
+  | 'supervisor_to_report'
+  | 'report_to_supervisor'
+  | 'collaborator'
+  | 'client_to_consultant';
+
+export type RelationshipStatus = 'suggested' | 'pending' | 'accepted' | 'declined';
+
+export type EnquiryStatus = 'pending' | 'accepted' | 'declined' | 'ignored';
+
+export type CredentialValidity = 'current' | 'expired' | 'revoked' | 'unknown';
+
+export type PersonaId =
+  | 'visitor'
+  | 'aline'
+  | 'daniel'
+  | 'grace'
+  | 'kevin'
+  | 'mariam'
+  | 'samuel'
+  | 'jeanne';
+
+export interface Person {
+  id: Exclude<PersonaId, 'visitor'>;
+  fullName: string;
+  headlineEn: string;
+  headlineFr: string;
+  country: Country;
+  city: string;
+  sectorEn: string;
+  sectorFr: string;
+  bioEn: string;
+  bioFr: string;
+  availability: AvailabilityStatus;
+  skills: string[];
+  interests: string[];
+  personalisationEnabled: boolean;
+  /** Private contact email - MUST NEVER appear in public projections */
+  privateEmail: string;
+  /** Private phone - MUST NEVER appear in public projections */
+  privatePhone: string;
+  roleSummaryEn: string;
+  roleSummaryFr: string;
+  partnerOrgId?: string;
+}
+
+export interface Passport {
+  id: string;
+  ownerId: Exclude<PersonaId, 'visitor'>;
+  status: PassportStatus;
+  visibility: VisibilityLevel;
+  activatedAt?: string;
+}
+
+export interface WorkRecordVersion {
+  versionId: string;
+  versionNumber: number;
+  engagementType: EngagementType;
+  organisationId?: string;
+  organisationName: string;
+  roleTitle: string;
+  startDate: string; // YYYY-MM
+  endDate?: string; // YYYY-MM
+  isOngoing: boolean;
+  location: string;
+  country: Country;
+  sector: string;
+  description: string;
+  skills: string[];
+  createdAt: string;
+  materialChangeNote?: string;
+}
+
+export interface WorkRecord {
+  id: string;
+  ownerId: Exclude<PersonaId, 'visitor'>;
+  visibility: VisibilityLevel;
+  activeVersionId: string;
+  versions: WorkRecordVersion[];
+  /** Explicit org IDs this record has been shared with for verification */
+  sharedWithOrgIds: string[];
+  sourceOrigin: 'manual' | 'cv_import' | 'org_issued' | 'partner_draft';
+}
+
+export interface Attestation {
+  id: string;
+  recordId: string;
+  versionId: string;
+  sourceType: Exclude<EvidenceSourceType, 'self_declaration'>;
+  issuerPersonId?: Exclude<PersonaId, 'visitor'>;
+  issuerName: string;
+  issuerOrgId?: string;
+  issuerOrgName?: string;
+  relationshipLabel: string;
+  scopeSummary: string;
+  status: AttestationStatus;
+  comment?: string;
+  issuedAt: string;
+  expiresAt?: string;
+  revokedAt?: string;
+  revocationReason?: string;
+}
+
+export interface VerificationInvitation {
+  id: string;
+  recordId: string;
+  versionId: string;
+  invitedById: Exclude<PersonaId, 'visitor'>;
+  intendedVerifierId: Exclude<PersonaId, 'visitor'>;
+  intendedVerifierName: string;
+  intendedVerifierOrgId?: string;
+  sourceType: 'organisation' | 'supervisor_client' | 'peer';
+  relationshipLabel: string;
+  scopeFields: ('roleTitle' | 'organisationName' | 'dates' | 'description' | 'skills')[];
+  status: InvitationStatus;
+  createdAt: string;
+  expiresAt: string;
+  respondedAt?: string;
+  responseNote?: string;
+}
+
+export interface Credential {
+  id: string;
+  ownerId: Exclude<PersonaId, 'visitor'>;
+  title: string;
+  issuerOrgId?: string;
+  issuerName: string;
+  issuedDate: string;
+  expiryDate?: string;
+  authenticity: 'authentic_copy' | 'issuer_signed' | 'self_uploaded';
+  validity: CredentialValidity;
+  visibility: VisibilityLevel;
+  notes?: string;
+}
+
+export interface OrgRepresentative {
+  personId: Exclude<PersonaId, 'visitor'>;
+  personName: string;
+  roleTitle: string;
+  authorityStatus: RepAuthorityStatus;
+  scopeNote: string;
+  updatedAt: string;
+}
+
+export interface Organisation {
+  id: string;
+  name: string;
+  typeEn: string;
+  typeFr: string;
+  country: Country;
+  city: string;
+  isPartnerWorkspace?: boolean;
+  claimStatus: OrgClaimStatus;
+  claimSubmittedBy?: Exclude<PersonaId, 'visitor'>;
+  claimEvidenceNote?: string;
+  claimDeclineReason?: string;
+  appealNote?: string;
+  representatives: OrgRepresentative[];
+}
+
+export interface OrgIssuedRecordOffer {
+  id: string;
+  orgId: string;
+  orgName: string;
+  issuedByPersonId: Exclude<PersonaId, 'visitor'>;
+  recipientPersonId: Exclude<PersonaId, 'visitor'>;
+  engagementType: EngagementType;
+  roleTitle: string;
+  startDate: string;
+  endDate?: string;
+  isOngoing: boolean;
+  location: string;
+  country: Country;
+  sector: string;
+  description: string;
+  skills: string[];
+  status: 'pending_acceptance' | 'accepted' | 'declined';
+  createdAt: string;
+}
+
+export interface Relationship {
+  id: string;
+  fromPersonId: Exclude<PersonaId, 'visitor'>;
+  toPersonId: Exclude<PersonaId, 'visitor'>;
+  type: RelationshipType;
+  sharedContext: string;
+  status: RelationshipStatus;
+  createdAt: string;
+  respondedAt?: string;
+}
+
+export interface SkillEndorsement {
+  id: string;
+  recipientPersonId: Exclude<PersonaId, 'visitor'>;
+  endorserPersonId: Exclude<PersonaId, 'visitor'>;
+  endorserName: string;
+  skill: string;
+  observedContext: string;
+  visibility: VisibilityLevel;
+  issuedAt: string;
+}
+
+export interface Recommendation {
+  id: string;
+  recipientPersonId: Exclude<PersonaId, 'visitor'>;
+  authorPersonId: Exclude<PersonaId, 'visitor'>;
+  authorName: string;
+  authorRole: string;
+  context: string;
+  body: string;
+  visibility: VisibilityLevel;
+  issuedAt: string;
+}
+
+export interface CollaborationEnquiry {
+  id: string;
+  fromPersonId: Exclude<PersonaId, 'visitor'>;
+  fromName: string;
+  toPersonId: Exclude<PersonaId, 'visitor'>;
+  toName: string;
+  purpose: string;
+  message: string;
+  status: EnquiryStatus;
+  createdAt: string;
+  respondedAt?: string;
+}
+
+export interface ShareGrant {
+  id: string;
+  ownerId: Exclude<PersonaId, 'visitor'>;
+  label: string;
+  token: string;
+  recordIds: string[];
+  includeRecommendations: boolean;
+  expiresAt?: string;
+  revoked: boolean;
+  revokedAt?: string;
+  createdAt: string;
+}
+
+export interface PartnerDraftItem {
+  id: string;
+  batchId: string;
+  partnerOrgId: string;
+  intendedPersonId: Exclude<PersonaId, 'visitor'>;
+  intendedName: string;
+  intendedEmail: string;
+  sourceLabel: string;
+  country: Country;
+  sector: string;
+  headline: string;
+  extractedRecords: {
+    tempId: string;
+    engagementType: EngagementType;
+    organisationName: string;
+    roleTitle: string;
+    startDate: string;
+    endDate?: string;
+    isOngoing: boolean;
+    location: string;
+    description: string;
+    skills: string[];
+    uncertainFields: string[];
+  }[];
+  duplicateCandidateId?: string;
+  duplicateStatus: 'none' | 'unresolved_duplicate' | 'resolved_merged' | 'resolved_separate';
+  invitationToken?: string;
+  invitationStatus: 'not_sent' | 'sent' | 'claimed' | 'declined' | 'expired';
+  invitationExpiresAt?: string;
+  retentionExpiresAt: string;
+  deletedAt?: string;
+}
+
+export interface PartnerBatch {
+  id: string;
+  partnerOrgId: string;
+  title: string;
+  createdByPersonId: Exclude<PersonaId, 'visitor'>;
+  consentConfirmed: boolean;
+  consentBasisNote: string;
+  consentConfirmedAt?: string;
+  createdAt: string;
+}
+
+export interface DemoState {
+  activePersona: PersonaId;
+  language: Language;
+  fontPreset: FontPreset;
+  offlineCachingEnabled: boolean;
+  currentReferenceDate: string; // YYYY-MM-DD deterministic clock for demo
+  people: Record<Exclude<PersonaId, 'visitor'>, Person>;
+  passports: Passport[];
+  workRecords: WorkRecord[];
+  attestations: Attestation[];
+  invitations: VerificationInvitation[];
+  credentials: Credential[];
+  organisations: Organisation[];
+  orgIssuedOffers: OrgIssuedRecordOffer[];
+  relationships: Relationship[];
+  endorsements: SkillEndorsement[];
+  recommendations: Recommendation[];
+  enquiries: CollaborationEnquiry[];
+  shareGrants: ShareGrant[];
+  partnerBatches: PartnerBatch[];
+  partnerDrafts: PartnerDraftItem[];
+}
+
+export type EffectiveEvidenceCategory =
+  | 'organisation_confirmed'
+  | 'supervisor_confirmed'
+  | 'peer_confirmed'
+  | 'document_supported'
+  | 'self_declared';
+
+export type AttestationLifecycleState =
+  | 'current'
+  | 'historical_version'
+  | 'expired'
+  | 'revoked'
+  | 'authority_invalidated'
+  | 'declined'
+  | 'clarification_requested';
+
+export interface ResolvedAttestation {
+  attestation: Attestation;
+  lifecycleState: AttestationLifecycleState;
+  isCurrentlyValid: boolean;
+  statusReasonKey: string;
+}
+
+export interface EffectiveRecordEvidence {
+  primaryCategory: EffectiveEvidenceCategory;
+  needsRenewedConfirmation: boolean;
+  resolvedAttestations: ResolvedAttestation[];
+  activeConfirmedCount: number;
+  historicalCount: number;
+  invalidatedOrExpiredCount: number;
+}

@@ -1,0 +1,980 @@
+import { getActiveVersion } from './evidence';
+import {
+  Attestation,
+  AvailabilityStatus,
+  Country,
+  DemoState,
+  EngagementType,
+  OrgClaimStatus,
+  Organisation,
+  PartnerDraftItem,
+  PersonaId,
+  RelationshipType,
+  RepAuthorityStatus,
+  ShareGrant,
+  VisibilityLevel,
+  WorkRecord,
+  WorkRecordVersion,
+} from './types';
+
+function makeId(prefix: string): string {
+  return `${prefix}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export interface WorkRecordInput {
+  engagementType: EngagementType;
+  organisationId?: string;
+  organisationName: string;
+  roleTitle: string;
+  startDate: string;
+  endDate?: string;
+  isOngoing: boolean;
+  location: string;
+  country: Country;
+  sector: string;
+  description: string;
+  skills: string[];
+  visibility: VisibilityLevel;
+  materialChangeNote?: string;
+}
+
+export function validateWorkRecordInput(input: WorkRecordInput): string | null {
+  if (!input.roleTitle.trim()) return 'validation.roleRequired';
+  if (!input.organisationName.trim()) return 'validation.orgRequired';
+  if (!input.startDate || !/^\d{4}-\d{2}$/.test(input.startDate)) {
+    return 'validation.startDateRequired';
+  }
+  if (!input.isOngoing) {
+    if (!input.endDate || !/^\d{4}-\d{2}$/.test(input.endDate)) {
+      return 'validation.endDateRequired';
+    }
+    if (input.endDate < input.startDate) {
+      return 'validation.dateOrderInvalid';
+    }
+  }
+  if (!input.description.trim()) return 'validation.descriptionRequired';
+  return null;
+}
+
+export function addWorkRecord(
+  state: DemoState,
+  ownerId: Exclude<PersonaId, 'visitor'>,
+  input: WorkRecordInput,
+  sourceOrigin: WorkRecord['sourceOrigin'] = 'manual',
+  shareWithMatchedOrg = true
+): DemoState {
+  const versionId = makeId('wrv');
+  const recordId = makeId('wr');
+  const version: WorkRecordVersion = {
+    versionId,
+    versionNumber: 1,
+    engagementType: input.engagementType,
+    organisationId: input.organisationId,
+    organisationName: input.organisationName.trim(),
+    roleTitle: input.roleTitle.trim(),
+    startDate: input.startDate,
+    endDate: input.isOngoing ? undefined : input.endDate,
+    isOngoing: input.isOngoing,
+    location: input.location.trim() || input.country,
+    country: input.country,
+    sector: input.sector.trim() || state.people[ownerId].sectorEn,
+    description: input.description.trim(),
+    skills: input.skills,
+    createdAt: state.currentReferenceDate,
+  };
+
+  let organisations = state.organisations;
+  let orgId = input.organisationId;
+  if (!orgId && input.organisationName.trim()) {
+    const existing = organisations.find(
+      (o) => o.name.toLowerCase() === input.organisationName.trim().toLowerCase()
+    );
+    if (existing) {
+      orgId = existing.id;
+    } else {
+      const newOrg: Organisation = {
+        id: makeId('org'),
+        name: input.organisationName.trim(),
+        typeEn: 'Unclaimed Directory Entry',
+        typeFr: 'Entrée d’annuaire non revendiquée',
+        country: input.country,
+        city: input.location.trim() || input.country,
+        claimStatus: 'unclaimed',
+        representatives: [],
+      };
+      organisations = [...organisations, newOrg];
+      orgId = newOrg.id;
+      version.organisationId = orgId;
+    }
+  }
+
+  const newRecord: WorkRecord = {
+    id: recordId,
+    ownerId,
+    visibility: input.visibility,
+    activeVersionId: versionId,
+    versions: [version],
+    sharedWithOrgIds: shareWithMatchedOrg && orgId ? [orgId] : [],
+    sourceOrigin,
+  };
+
+  return {
+    ...state,
+    organisations,
+    workRecords: [newRecord, ...state.workRecords],
+  };
+}
+
+/**
+ * Updates a work record. Material edits (roleTitle, organisationName, dates,
+ * engagementType) generate a new WorkRecordVersion so existing attestations stay
+ * attached to the original version and never auto-confirm the edited facts.
+ */
+export function editWorkRecord(
+  state: DemoState,
+  recordId: string,
+  input: WorkRecordInput
+): { nextState: DemoState; createdNewVersion: boolean } {
+  const existing = state.workRecords.find((r) => r.id === recordId);
+  if (!existing) return { nextState: state, createdNewVersion: false };
+
+  const active = getActiveVersion(existing);
+  const isMaterialChange =
+    active.roleTitle !== input.roleTitle.trim() ||
+    active.organisationName !== input.organisationName.trim() ||
+    active.startDate !== input.startDate ||
+    (active.endDate ?? '') !== (input.isOngoing ? '' : input.endDate ?? '') ||
+    active.isOngoing !== input.isOngoing ||
+    active.engagementType !== input.engagementType;
+
+  if (!isMaterialChange) {
+    const updatedVersion: WorkRecordVersion = {
+      ...active,
+      location: input.location.trim(),
+      country: input.country,
+      sector: input.sector.trim(),
+      description: input.description.trim(),
+      skills: input.skills,
+    };
+    return {
+      createdNewVersion: false,
+      nextState: {
+        ...state,
+        workRecords: state.workRecords.map((r) =>
+          r.id === recordId
+            ? {
+                ...r,
+                visibility: input.visibility,
+                versions: r.versions.map((v) =>
+                  v.versionId === active.versionId ? updatedVersion : v
+                ),
+              }
+            : r
+        ),
+      },
+    };
+  }
+
+  const newVersionId = makeId('wrv');
+  const nextVersion: WorkRecordVersion = {
+    versionId: newVersionId,
+    versionNumber: existing.versions.length + 1,
+    engagementType: input.engagementType,
+    organisationId: input.organisationId ?? active.organisationId,
+    organisationName: input.organisationName.trim(),
+    roleTitle: input.roleTitle.trim(),
+    startDate: input.startDate,
+    endDate: input.isOngoing ? undefined : input.endDate,
+    isOngoing: input.isOngoing,
+    location: input.location.trim(),
+    country: input.country,
+    sector: input.sector.trim(),
+    description: input.description.trim(),
+    skills: input.skills,
+    createdAt: state.currentReferenceDate,
+    materialChangeNote: input.materialChangeNote?.trim() || 'Material details updated',
+  };
+
+  return {
+    createdNewVersion: true,
+    nextState: {
+      ...state,
+      workRecords: state.workRecords.map((r) =>
+        r.id === recordId
+          ? {
+              ...r,
+              visibility: input.visibility,
+              activeVersionId: newVersionId,
+              versions: [...r.versions, nextVersion],
+            }
+          : r
+      ),
+    },
+  };
+}
+
+export function setPassportVisibilityAndActivate(
+  state: DemoState,
+  ownerId: Exclude<PersonaId, 'visitor'>,
+  visibility: VisibilityLevel,
+  activate: boolean
+): DemoState {
+  return {
+    ...state,
+    passports: state.passports.map((p) =>
+      p.ownerId === ownerId
+        ? {
+            ...p,
+            visibility,
+            status: activate ? 'active' : p.status,
+            activatedAt: activate ? p.activatedAt ?? state.currentReferenceDate : p.activatedAt,
+          }
+        : p
+    ),
+  };
+}
+
+export function setRecordVisibility(
+  state: DemoState,
+  recordId: string,
+  visibility: VisibilityLevel
+): DemoState {
+  return {
+    ...state,
+    workRecords: state.workRecords.map((r) =>
+      r.id === recordId ? { ...r, visibility } : r
+    ),
+  };
+}
+
+export function inviteVerifier(
+  state: DemoState,
+  params: {
+    recordId: string;
+    invitedById: Exclude<PersonaId, 'visitor'>;
+    intendedVerifierId: Exclude<PersonaId, 'visitor'>;
+    sourceType: 'organisation' | 'supervisor_client' | 'peer';
+    relationshipLabel: string;
+    scopeFields: ('roleTitle' | 'organisationName' | 'dates' | 'description' | 'skills')[];
+    expiresAt: string;
+  }
+): DemoState {
+  const record = state.workRecords.find((r) => r.id === params.recordId);
+  if (!record) return state;
+
+  const verifier = state.people[params.intendedVerifierId];
+  const newInv = {
+    id: makeId('inv'),
+    recordId: record.id,
+    versionId: record.activeVersionId,
+    invitedById: params.invitedById,
+    intendedVerifierId: params.intendedVerifierId,
+    intendedVerifierName: verifier.fullName,
+    sourceType: params.sourceType,
+    relationshipLabel: params.relationshipLabel,
+    scopeFields: params.scopeFields,
+    status: 'pending' as const,
+    createdAt: state.currentReferenceDate,
+    expiresAt: params.expiresAt,
+  };
+
+  return {
+    ...state,
+    invitations: [newInv, ...state.invitations],
+  };
+}
+
+export function respondToVerificationInvitation(
+  state: DemoState,
+  invitationId: string,
+  responderId: PersonaId,
+  decision: 'confirmed' | 'declined' | 'clarification_requested',
+  note?: string
+): { nextState: DemoState; errorKey?: string } {
+  const inv = state.invitations.find((i) => i.id === invitationId);
+  if (!inv) return { nextState: state, errorKey: 'error.invitationNotFound' };
+  if (inv.intendedVerifierId !== responderId) {
+    return { nextState: state, errorKey: 'error.wrongVerifier' };
+  }
+  if (inv.status === 'expired' || inv.expiresAt < state.currentReferenceDate) {
+    return { nextState: state, errorKey: 'error.invitationExpired' };
+  }
+  if (inv.status !== 'pending' && inv.status !== 'clarification_requested') {
+    return { nextState: state, errorKey: 'error.invitationAlreadyResponded' };
+  }
+
+  const verifier = state.people[inv.intendedVerifierId];
+  const record = state.workRecords.find((r) => r.id === inv.recordId);
+  const version = record?.versions.find((v) => v.versionId === inv.versionId);
+
+  const newAttestation: Attestation = {
+    id: makeId('att'),
+    recordId: inv.recordId,
+    versionId: inv.versionId,
+    sourceType: inv.sourceType,
+    issuerPersonId: verifier.id,
+    issuerName: verifier.fullName,
+    issuerOrgId: inv.sourceType === 'organisation' ? version?.organisationId : undefined,
+    issuerOrgName: inv.sourceType === 'organisation' ? version?.organisationName : undefined,
+    relationshipLabel: inv.relationshipLabel,
+    scopeSummary: `Scoped facts (${inv.scopeFields.join(', ')})`,
+    status: decision,
+    comment: note?.trim() || undefined,
+    issuedAt: state.currentReferenceDate,
+  };
+
+  return {
+    nextState: {
+      ...state,
+      invitations: state.invitations.map((i) =>
+        i.id === invitationId
+          ? {
+              ...i,
+              status: decision,
+              respondedAt: state.currentReferenceDate,
+              responseNote: note?.trim() || undefined,
+            }
+          : i
+      ),
+      attestations: [newAttestation, ...state.attestations],
+    },
+  };
+}
+
+export function expireOrRevokeAttestation(
+  state: DemoState,
+  attestationId: string,
+  action: 'expire' | 'revoke',
+  reason?: string
+): DemoState {
+  return {
+    ...state,
+    attestations: state.attestations.map((att) =>
+      att.id === attestationId
+        ? action === 'expire'
+          ? {
+              ...att,
+              status: 'expired',
+              expiresAt: '2026-01-01',
+            }
+          : {
+              ...att,
+              status: 'revoked',
+              revokedAt: state.currentReferenceDate,
+              revocationReason: reason?.trim() || 'Revoked in demo lifecycle walkthrough',
+            }
+        : att
+    ),
+  };
+}
+
+export function orgConfirmSharedRecord(
+  state: DemoState,
+  orgId: string,
+  repPersonId: Exclude<PersonaId, 'visitor'>,
+  recordId: string,
+  note?: string
+): { nextState: DemoState; errorKey?: string } {
+  const org = state.organisations.find((o) => o.id === orgId);
+  const rep = org?.representatives.find((r) => r.personId === repPersonId);
+  if (!org || org.claimStatus !== 'approved' || !rep || rep.authorityStatus !== 'active') {
+    return { nextState: state, errorKey: 'error.orgUnauthorized' };
+  }
+  const record = state.workRecords.find((r) => r.id === recordId);
+  if (!record || !record.sharedWithOrgIds.includes(orgId)) {
+    return { nextState: state, errorKey: 'error.recordNotSharedWithOrg' };
+  }
+
+  const newAttestation: Attestation = {
+    id: makeId('att'),
+    recordId: record.id,
+    versionId: record.activeVersionId,
+    sourceType: 'organisation',
+    issuerPersonId: repPersonId,
+    issuerName: rep.personName,
+    issuerOrgId: org.id,
+    issuerOrgName: org.name,
+    relationshipLabel: rep.roleTitle,
+    scopeSummary: note?.trim() || `Confirmed by ${org.name} delegated representative`,
+    status: 'confirmed',
+    issuedAt: state.currentReferenceDate,
+  };
+
+  return {
+    nextState: {
+      ...state,
+      attestations: [newAttestation, ...state.attestations],
+    },
+  };
+}
+
+export function toggleRepAuthority(
+  state: DemoState,
+  orgId: string,
+  repPersonId: Exclude<PersonaId, 'visitor'>,
+  nextStatus: RepAuthorityStatus
+): DemoState {
+  return {
+    ...state,
+    organisations: state.organisations.map((org) =>
+      org.id === orgId
+        ? {
+            ...org,
+            representatives: org.representatives.map((r) =>
+              r.personId === repPersonId
+                ? { ...r, authorityStatus: nextStatus, updatedAt: state.currentReferenceDate }
+                : r
+            ),
+          }
+        : org
+    ),
+  };
+}
+
+export function submitOrgClaim(
+  state: DemoState,
+  orgId: string,
+  submittedBy: Exclude<PersonaId, 'visitor'>,
+  evidenceNote: string
+): DemoState {
+  return {
+    ...state,
+    organisations: state.organisations.map((org) =>
+      org.id === orgId
+        ? {
+            ...org,
+            claimStatus: 'under_review' as OrgClaimStatus,
+            claimSubmittedBy: submittedBy,
+            claimEvidenceNote: evidenceNote.trim(),
+            appealNote: org.claimStatus === 'declined' ? evidenceNote.trim() : org.appealNote,
+          }
+        : org
+    ),
+  };
+}
+
+export function issueOrgRecordOffer(
+  state: DemoState,
+  params: {
+    orgId: string;
+    issuedByPersonId: Exclude<PersonaId, 'visitor'>;
+    recipientPersonId: Exclude<PersonaId, 'visitor'>;
+    engagementType: EngagementType;
+    roleTitle: string;
+    startDate: string;
+    endDate?: string;
+    isOngoing: boolean;
+    location: string;
+    country: Country;
+    sector: string;
+    description: string;
+    skills: string[];
+  }
+): { nextState: DemoState; errorKey?: string } {
+  const org = state.organisations.find((o) => o.id === params.orgId);
+  const rep = org?.representatives.find((r) => r.personId === params.issuedByPersonId);
+  if (!org || org.claimStatus !== 'approved' || !rep || rep.authorityStatus !== 'active') {
+    return { nextState: state, errorKey: 'error.orgUnauthorized' };
+  }
+
+  return {
+    nextState: {
+      ...state,
+      orgIssuedOffers: [
+        {
+          id: makeId('offer'),
+          orgId: org.id,
+          orgName: org.name,
+          issuedByPersonId: params.issuedByPersonId,
+          recipientPersonId: params.recipientPersonId,
+          engagementType: params.engagementType,
+          roleTitle: params.roleTitle,
+          startDate: params.startDate,
+          endDate: params.isOngoing ? undefined : params.endDate,
+          isOngoing: params.isOngoing,
+          location: params.location,
+          country: params.country,
+          sector: params.sector,
+          description: params.description,
+          skills: params.skills,
+          status: 'pending_acceptance',
+          createdAt: state.currentReferenceDate,
+        },
+        ...state.orgIssuedOffers,
+      ],
+    },
+  };
+}
+
+export function respondToOrgOffer(
+  state: DemoState,
+  offerId: string,
+  personId: Exclude<PersonaId, 'visitor'>,
+  accept: boolean
+): DemoState {
+  const offer = state.orgIssuedOffers.find((o) => o.id === offerId && o.recipientPersonId === personId);
+  if (!offer || offer.status !== 'pending_acceptance') return state;
+
+  let nextState: DemoState = {
+    ...state,
+    orgIssuedOffers: state.orgIssuedOffers.map((o) =>
+      o.id === offerId ? { ...o, status: accept ? 'accepted' : 'declined' } : o
+    ),
+  };
+
+  if (accept) {
+    const versionId = makeId('wrv');
+    const recordId = makeId('wr');
+    const org = state.organisations.find((o) => o.id === offer.orgId);
+    const rep = org?.representatives.find((r) => r.personId === offer.issuedByPersonId);
+    const newRecord: WorkRecord = {
+      id: recordId,
+      ownerId: personId,
+      visibility: 'public',
+      activeVersionId: versionId,
+      sharedWithOrgIds: [offer.orgId],
+      sourceOrigin: 'org_issued',
+      versions: [
+        {
+          versionId,
+          versionNumber: 1,
+          engagementType: offer.engagementType,
+          organisationId: offer.orgId,
+          organisationName: offer.orgName,
+          roleTitle: offer.roleTitle,
+          startDate: offer.startDate,
+          endDate: offer.endDate,
+          isOngoing: offer.isOngoing,
+          location: offer.location,
+          country: offer.country,
+          sector: offer.sector,
+          description: offer.description,
+          skills: offer.skills,
+          createdAt: state.currentReferenceDate,
+        },
+      ],
+    };
+
+    const att: Attestation = {
+      id: makeId('att'),
+      recordId,
+      versionId,
+      sourceType: 'organisation',
+      issuerPersonId: offer.issuedByPersonId,
+      issuerName: rep?.personName ?? offer.orgName,
+      issuerOrgId: offer.orgId,
+      issuerOrgName: offer.orgName,
+      relationshipLabel: rep?.roleTitle ?? 'Authorised representative',
+      scopeSummary: 'Organisation-issued record accepted by passport owner.',
+      status: 'confirmed',
+      issuedAt: state.currentReferenceDate,
+    };
+
+    nextState = {
+      ...nextState,
+      workRecords: [newRecord, ...nextState.workRecords],
+      attestations: [att, ...nextState.attestations],
+    };
+  }
+
+  return nextState;
+}
+
+export function requestRelationship(
+  state: DemoState,
+  fromPersonId: Exclude<PersonaId, 'visitor'>,
+  toPersonId: Exclude<PersonaId, 'visitor'>,
+  type: RelationshipType,
+  sharedContext: string
+): DemoState {
+  return {
+    ...state,
+    relationships: [
+      {
+        id: makeId('rel'),
+        fromPersonId,
+        toPersonId,
+        type,
+        sharedContext: sharedContext.trim(),
+        status: 'pending',
+        createdAt: state.currentReferenceDate,
+      },
+      ...state.relationships.filter(
+        (r) => !(r.status === 'suggested' && r.fromPersonId === fromPersonId && r.toPersonId === toPersonId)
+      ),
+    ],
+  };
+}
+
+export function respondToRelationship(
+  state: DemoState,
+  relId: string,
+  accept: boolean
+): DemoState {
+  return {
+    ...state,
+    relationships: state.relationships.map((r) =>
+      r.id === relId
+        ? {
+            ...r,
+            status: accept ? 'accepted' : 'declined',
+            respondedAt: state.currentReferenceDate,
+          }
+        : r
+    ),
+  };
+}
+
+export function addEndorsementOrRecommendation(
+  state: DemoState,
+  kind: 'endorsement' | 'recommendation',
+  params: {
+    authorId: Exclude<PersonaId, 'visitor'>;
+    recipientId: Exclude<PersonaId, 'visitor'>;
+    skillOrTitle: string;
+    context: string;
+    body?: string;
+    visibility: VisibilityLevel;
+  }
+): DemoState {
+  const author = state.people[params.authorId];
+  if (kind === 'endorsement') {
+    return {
+      ...state,
+      endorsements: [
+        {
+          id: makeId('end'),
+          recipientPersonId: params.recipientId,
+          endorserPersonId: params.authorId,
+          endorserName: author.fullName,
+          skill: params.skillOrTitle,
+          observedContext: params.context.trim(),
+          visibility: params.visibility,
+          issuedAt: state.currentReferenceDate,
+        },
+        ...state.endorsements,
+      ],
+    };
+  }
+
+  return {
+    ...state,
+    recommendations: [
+      {
+        id: makeId('rec'),
+        recipientPersonId: params.recipientId,
+        authorPersonId: params.authorId,
+        authorName: author.fullName,
+        authorRole: author.headlineEn,
+        context: params.context.trim(),
+        body: (params.body ?? '').trim(),
+        visibility: params.visibility,
+        issuedAt: state.currentReferenceDate,
+      },
+      ...state.recommendations,
+    ],
+  };
+}
+
+export function sendCollaborationEnquiry(
+  state: DemoState,
+  fromPersonId: Exclude<PersonaId, 'visitor'>,
+  toPersonId: Exclude<PersonaId, 'visitor'>,
+  purpose: string,
+  message: string
+): DemoState {
+  const from = state.people[fromPersonId];
+  const to = state.people[toPersonId];
+  return {
+    ...state,
+    enquiries: [
+      {
+        id: makeId('enq'),
+        fromPersonId,
+        fromName: from.fullName,
+        toPersonId,
+        toName: to.fullName,
+        purpose: purpose.trim(),
+        message: message.trim(),
+        status: 'pending',
+        createdAt: state.currentReferenceDate,
+      },
+      ...state.enquiries,
+    ],
+  };
+}
+
+export function respondToEnquiry(
+  state: DemoState,
+  enquiryId: string,
+  status: 'accepted' | 'declined' | 'ignored'
+): DemoState {
+  return {
+    ...state,
+    enquiries: state.enquiries.map((e) =>
+      e.id === enquiryId ? { ...e, status, respondedAt: state.currentReferenceDate } : e
+    ),
+  };
+}
+
+export function updatePersonalisationSettings(
+  state: DemoState,
+  personId: Exclude<PersonaId, 'visitor'>,
+  personalisationEnabled: boolean,
+  availability?: AvailabilityStatus
+): DemoState {
+  return {
+    ...state,
+    people: {
+      ...state.people,
+      [personId]: {
+        ...state.people[personId],
+        personalisationEnabled,
+        availability: availability ?? state.people[personId].availability,
+      },
+    },
+  };
+}
+
+export function createShareGrant(
+  state: DemoState,
+  ownerId: Exclude<PersonaId, 'visitor'>,
+  label: string,
+  recordIds: string[],
+  includeRecommendations: boolean,
+  expiresAt?: string
+): { nextState: DemoState; grant: ShareGrant } {
+  const grant: ShareGrant = {
+    id: makeId('share'),
+    ownerId,
+    label: label.trim(),
+    token: `cv-share-${Math.random().toString(36).slice(2, 9)}`,
+    recordIds,
+    includeRecommendations,
+    expiresAt: expiresAt || undefined,
+    revoked: false,
+    createdAt: state.currentReferenceDate,
+  };
+
+  return {
+    grant,
+    nextState: {
+      ...state,
+      shareGrants: [grant, ...state.shareGrants],
+    },
+  };
+}
+
+export function revokeShareGrant(state: DemoState, grantId: string): DemoState {
+  return {
+    ...state,
+    shareGrants: state.shareGrants.map((g) =>
+      g.id === grantId ? { ...g, revoked: true, revokedAt: state.currentReferenceDate } : g
+    ),
+  };
+}
+
+// --- Partner Safeguards (Journey I & Check N) ---
+
+export function stageSyntheticPartnerBatch(
+  state: DemoState,
+  partnerOrgId: string,
+  operatorId: Exclude<PersonaId, 'visitor'>,
+  title: string,
+  consentConfirmed: boolean,
+  consentBasisNote: string
+): { nextState: DemoState; errorKey?: string } {
+  if (!consentConfirmed) {
+    return { nextState: state, errorKey: 'error.partnerConsentRequired' };
+  }
+  const batchId = makeId('batch');
+  const newDraft: PartnerDraftItem = {
+    id: makeId('draft'),
+    batchId,
+    partnerOrgId,
+    intendedPersonId: 'jeanne',
+    intendedName: 'Jeanne Habimana (Staged Batch)',
+    intendedEmail: 'jeanne.habimana@example.com',
+    sourceLabel: 'Synthetic_Batch_Field_Health_2026.csv',
+    country: 'Burundi',
+    sector: 'Community Health & Training',
+    headline: 'Coordinatrice de santé communautaire',
+    duplicateCandidateId: 'draft-jeanne-primary',
+    duplicateStatus: 'unresolved_duplicate',
+    invitationToken: `invite-${Math.random().toString(36).slice(2, 8)}`,
+    invitationStatus: 'not_sent',
+    retentionExpiresAt: '2027-02-15',
+    extractedRecords: [
+      {
+        tempId: makeId('tmp'),
+        engagementType: 'contract',
+        organisationName: 'Programme Santé Gitega',
+        roleTitle: 'Superviseure de campagne vaccinale',
+        startDate: '2025-09',
+        endDate: '2026-06',
+        isOngoing: false,
+        location: 'Gitega',
+        description: 'Coordination logistique de 8 équipes mobiles de vaccination.',
+        skills: ['Community Training', 'Field Data Collection'],
+        uncertainFields: ['endDate'],
+      },
+    ],
+  };
+
+  return {
+    nextState: {
+      ...state,
+      partnerBatches: [
+        {
+          id: batchId,
+          partnerOrgId,
+          title: title.trim() || 'Synthetic Partner Cohort',
+          createdByPersonId: operatorId,
+          consentConfirmed: true,
+          consentBasisNote: consentBasisNote.trim() || 'Simulated partner consent confirmed',
+          consentConfirmedAt: state.currentReferenceDate,
+          createdAt: state.currentReferenceDate,
+        },
+        ...state.partnerBatches,
+      ],
+      partnerDrafts: [newDraft, ...state.partnerDrafts],
+    },
+  };
+}
+
+export function resolvePartnerDuplicate(
+  state: DemoState,
+  draftId: string,
+  resolution: 'resolved_merged' | 'resolved_separate'
+): DemoState {
+  const target = state.partnerDrafts.find((d) => d.id === draftId);
+  if (!target) return state;
+
+  return {
+    ...state,
+    partnerDrafts: state.partnerDrafts.map((d) => {
+      if (d.id === draftId) {
+        return { ...d, duplicateStatus: resolution };
+      }
+      if (target.duplicateCandidateId && d.id === target.duplicateCandidateId) {
+        return {
+          ...d,
+          duplicateStatus: resolution,
+          deletedAt: resolution === 'resolved_merged' ? state.currentReferenceDate : d.deletedAt,
+        };
+      }
+      return d;
+    }),
+  };
+}
+
+export function sendPartnerInvitation(
+  state: DemoState,
+  draftId: string
+): { nextState: DemoState; errorKey?: string } {
+  const draft = state.partnerDrafts.find((d) => d.id === draftId);
+  if (!draft || draft.deletedAt) {
+    return { nextState: state, errorKey: 'error.draftUnavailable' };
+  }
+  if (draft.duplicateStatus === 'unresolved_duplicate') {
+    return { nextState: state, errorKey: 'error.resolveDuplicatesFirst' };
+  }
+  const batch = state.partnerBatches.find((b) => b.id === draft.batchId);
+  if (!batch?.consentConfirmed) {
+    return { nextState: state, errorKey: 'error.partnerConsentRequired' };
+  }
+
+  return {
+    nextState: {
+      ...state,
+      partnerDrafts: state.partnerDrafts.map((d) =>
+        d.id === draftId
+          ? {
+              ...d,
+              invitationStatus: 'sent',
+              invitationToken: d.invitationToken ?? `invite-${d.intendedPersonId}-${makeId('tok')}`,
+              invitationExpiresAt: '2027-01-15',
+            }
+          : d
+      ),
+    },
+  };
+}
+
+export function claimPartnerDraftByToken(
+  state: DemoState,
+  token: string,
+  claimingPersonId: PersonaId,
+  chosenVisibility: VisibilityLevel
+): { nextState: DemoState; errorKey?: string } {
+  const draft = state.partnerDrafts.find((d) => d.invitationToken === token);
+  if (!draft || draft.deletedAt) {
+    return { nextState: state, errorKey: 'error.invitationNotFound' };
+  }
+  if (claimingPersonId === 'visitor' || claimingPersonId !== draft.intendedPersonId) {
+    return { nextState: state, errorKey: 'error.wrongPersonInvite' };
+  }
+  if (draft.invitationStatus === 'claimed') {
+    return { nextState: state, errorKey: 'error.invitationAlreadyUsed' };
+  }
+  if (
+    draft.invitationStatus === 'expired' ||
+    (draft.invitationExpiresAt && draft.invitationExpiresAt < state.currentReferenceDate)
+  ) {
+    return { nextState: state, errorKey: 'error.invitationExpired' };
+  }
+  if (draft.invitationStatus === 'declined') {
+    return { nextState: state, errorKey: 'error.invitationDeclined' };
+  }
+
+  let nextState: DemoState = {
+    ...state,
+    partnerDrafts: state.partnerDrafts.map((d) =>
+      d.id === draft.id ? { ...d, invitationStatus: 'claimed' } : d
+    ),
+    passports: state.passports.map((p) =>
+      p.ownerId === draft.intendedPersonId
+        ? {
+            ...p,
+            status: 'active',
+            visibility: chosenVisibility,
+            activatedAt: state.currentReferenceDate,
+          }
+        : p
+    ),
+  };
+
+  for (const rec of draft.extractedRecords) {
+    nextState = addWorkRecord(
+      nextState,
+      draft.intendedPersonId,
+      {
+        engagementType: rec.engagementType,
+        organisationName: rec.organisationName,
+        roleTitle: rec.roleTitle,
+        startDate: rec.startDate,
+        endDate: rec.endDate,
+        isOngoing: rec.isOngoing,
+        location: rec.location,
+        country: draft.country,
+        sector: draft.sector,
+        description: rec.description,
+        skills: rec.skills,
+        visibility: chosenVisibility,
+      },
+      'partner_draft',
+      false
+    );
+  }
+
+  return { nextState };
+}
+
+export function deletePartnerDraft(state: DemoState, draftId: string): DemoState {
+  return {
+    ...state,
+    partnerDrafts: state.partnerDrafts.map((d) =>
+      d.id === draftId ? { ...d, deletedAt: state.currentReferenceDate } : d
+    ),
+  };
+}

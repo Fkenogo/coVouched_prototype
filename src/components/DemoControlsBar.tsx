@@ -1,0 +1,194 @@
+import React, { useState } from 'react';
+import { ChevronDown, ChevronUp, RotateCcw, RefreshCw, Wifi, WifiOff } from 'lucide-react';
+import { FontPreset, Language, PROTOTYPE_VERSION, PersonaId } from '../domain';
+
+interface DemoControlsBarProps {
+  activePersona: PersonaId;
+  language: Language;
+  fontPreset: FontPreset;
+  isOnline: boolean;
+  onChangePersona: (id: PersonaId) => void;
+  onChangeLanguage: (lang: Language) => void;
+  onChangeFont: (font: FontPreset) => void;
+  onResetDemo: () => void;
+  onResetCache: () => void;
+  t: (k: string) => string;
+}
+
+const PERSONA_OPTIONS: { id: PersonaId; labelEn: string; labelFr: string }[] = [
+  { id: 'visitor', labelEn: 'Visitor (Signed out)', labelFr: 'Visiteur (déconnecté)' },
+  { id: 'aline', labelEn: 'Aline Ndayizeye (Burundi)', labelFr: 'Aline Ndayizeye (Burundi)' },
+  { id: 'jeanne', labelEn: 'Jeanne Habimana (New / FR CV)', labelFr: 'Jeanne Habimana (Nouvelle / CV FR)' },
+  { id: 'grace', labelEn: 'Grace Mutesi (Rwanda)', labelFr: 'Grace Mutesi (Rwanda)' },
+  { id: 'kevin', labelEn: 'Kevin Mwangi (Kenya)', labelFr: 'Kevin Mwangi (Kenya)' },
+  { id: 'mariam', labelEn: 'Mariam Niyonzima (Verifier)', labelFr: 'Mariam Niyonzima (Vérificatrice)' },
+  { id: 'samuel', labelEn: 'Samuel Kato (Cedar Bridge Rep)', labelFr: 'Samuel Kato (Rep. Cedar Bridge)' },
+  { id: 'daniel', labelEn: 'Daniel Okello (Partner)', labelFr: 'Daniel Okello (Partenaire)' },
+];
+
+export const DemoControlsBar: React.FC<DemoControlsBarProps> = ({
+  activePersona,
+  language,
+  fontPreset,
+  isOnline,
+  onChangePersona,
+  onChangeLanguage,
+  onChangeFont,
+  onResetDemo,
+  onResetCache,
+  t,
+}) => {
+  const [mobileExpanded, setMobileExpanded] = useState(false);
+
+  const activeOption = PERSONA_OPTIONS.find((p) => p.id === activePersona) ?? PERSONA_OPTIONS[0];
+
+  return (
+    <div
+      className="border-b border-[#D9E0E3] bg-[#F1F4F6] text-xs text-[#101820]"
+      role="region"
+      aria-label={t('app.demoIndicator')}
+    >
+      {/* Mobile compact summary row (collapsible so it never obstructs journeys) */}
+      <div className="flex items-center justify-between gap-2 px-3 py-1.5 md:hidden">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="truncate font-medium text-[#101820]">
+            Demo: {language === 'fr' ? activeOption.labelFr : activeOption.labelEn}
+          </span>
+          <span className="inline-flex items-center gap-1 text-[11px] text-[#52616B]">
+            {isOnline ? (
+              <Wifi className="h-3 w-3 text-[#35642B]" aria-hidden="true" />
+            ) : (
+              <WifiOff className="h-3 w-3 text-[#8A4B00]" aria-hidden="true" />
+            )}
+          </span>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => onChangeLanguage(language === 'en' ? 'fr' : 'en')}
+            className="min-h-[36px] rounded border border-[#D9E0E3] bg-white px-2.5 text-xs font-medium text-[#101820] hover:bg-[#F8F8F8]"
+            aria-label="Switch language"
+          >
+            {language.toUpperCase()}
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileExpanded((prev) => !prev)}
+            aria-expanded={mobileExpanded}
+            className="inline-flex min-h-[36px] items-center gap-1 rounded border border-[#D9E0E3] bg-white px-2.5 text-xs font-medium text-[#176480]"
+          >
+            <span>{mobileExpanded ? t('app.demoCollapse') : t('app.demoExpand')}</span>
+            {mobileExpanded ? (
+              <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Expanded mobile controls OR persistent desktop bar */}
+      <div
+        className={`${
+          mobileExpanded ? 'flex' : 'hidden'
+        } flex-col gap-2 border-t border-[#D9E0E3] px-3 py-2 md:flex md:flex-row md:flex-wrap md:items-center md:justify-between md:border-t-0 md:px-6 md:py-1.5`}
+      >
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <span className="font-medium text-[#52616B]">{t('app.demoIndicator')}</span>
+          <span className="hidden text-[#D9E0E3] md:inline" aria-hidden="true">
+            |
+          </span>
+          <label className="flex items-center gap-1.5">
+            <span className="text-[#52616B]">{t('app.personaLabel')}:</span>
+            <select
+              value={activePersona}
+              onChange={(e) => onChangePersona(e.target.value as PersonaId)}
+              className="min-h-[36px] rounded border border-[#D9E0E3] bg-white px-2 py-1 text-xs font-medium text-[#101820]"
+            >
+              {PERSONA_OPTIONS.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {language === 'fr' ? p.labelFr : p.labelEn}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="flex items-center gap-1.5">
+            <span className="text-[#52616B]">{t('app.fontLabel')}:</span>
+            <select
+              value={fontPreset}
+              onChange={(e) => onChangeFont(e.target.value as FontPreset)}
+              className="min-h-[36px] rounded border border-[#D9E0E3] bg-white px-2 py-1 text-xs font-medium text-[#101820]"
+            >
+              <option value="instrument-ibm">Instrument Sans + IBM Plex Sans</option>
+              <option value="geist">Geist</option>
+              <option value="bricolage-inter">Bricolage Grotesque + Inter</option>
+            </select>
+          </label>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="hidden items-center gap-1 text-[11px] text-[#52616B] lg:inline-flex">
+            {isOnline ? (
+              <>
+                <Wifi className="h-3.5 w-3.5 text-[#35642B]" aria-hidden="true" />
+                <span>{t('app.onlineLabel')}</span>
+              </>
+            ) : (
+              <>
+                <WifiOff className="h-3.5 w-3.5 text-[#8A4B00]" aria-hidden="true" />
+                <span>{t('app.offlineLabel')}</span>
+              </>
+            )}
+            <span aria-hidden="true">·</span>
+            <span className="tabular-nums">{PROTOTYPE_VERSION}</span>
+          </span>
+
+          <div className="hidden items-center rounded border border-[#D9E0E3] bg-white p-0.5 md:inline-flex">
+            <button
+              type="button"
+              onClick={() => onChangeLanguage('en')}
+              className={`rounded px-2 py-1 text-xs font-medium transition-colors ${
+                language === 'en'
+                  ? 'bg-[#176480] text-white'
+                  : 'text-[#52616B] hover:text-[#101820]'
+              }`}
+            >
+              EN
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeLanguage('fr')}
+              className={`rounded px-2 py-1 text-xs font-medium transition-colors ${
+                language === 'fr'
+                  ? 'bg-[#176480] text-white'
+                  : 'text-[#52616B] hover:text-[#101820]'
+              }`}
+            >
+              FR
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={onResetDemo}
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded border border-[#D9E0E3] bg-white px-2.5 py-1 text-xs font-medium text-[#101820] hover:bg-[#F8F8F8]"
+          >
+            <RotateCcw className="h-3.5 w-3.5 text-[#52616B]" aria-hidden="true" />
+            <span>{t('app.resetDemo')}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onResetCache}
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded border border-[#D9E0E3] bg-white px-2.5 py-1 text-xs font-medium text-[#176480] hover:bg-[#F8F8F8]"
+          >
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{t('app.resetCache')}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

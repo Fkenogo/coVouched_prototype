@@ -1,0 +1,624 @@
+import { getActiveVersion, resolveEffectiveEvidence, calculateUniqueElapsedMonths } from './evidence';
+import {
+  Attestation,
+  AvailabilityStatus,
+  Country,
+  DemoState,
+  EffectiveEvidenceCategory,
+  EffectiveRecordEvidence,
+  Organisation,
+  PartnerBatch,
+  PartnerDraftItem,
+  Passport,
+  Person,
+  PersonaId,
+  Recommendation,
+  SkillEndorsement,
+  VerificationInvitation,
+  WorkRecord,
+  WorkRecordVersion,
+} from './types';
+
+export interface PublicSearchFilters {
+  country: Country | 'all';
+  sector: string | 'all';
+  skill: string | 'all';
+  availability: AvailabilityStatus | 'all';
+  evidenceSource: EffectiveEvidenceCategory | 'all';
+}
+
+export interface PublicPassportSummary {
+  passportId: string;
+  ownerId: Exclude<PersonaId, 'visitor'>;
+  fullName: string;
+  headlineEn: string;
+  headlineFr: string;
+  country: Country;
+  city: string;
+  sectorEn: string;
+  sectorFr: string;
+  availability: AvailabilityStatus;
+  skills: string[];
+  publicRecordCount: number;
+  uniqueMonths: number;
+  evidenceCategories: EffectiveEvidenceCategory[];
+  matchReasons: string[];
+}
+
+export interface PublicWorkRecordView {
+  recordId: string;
+  activeVersion: WorkRecordVersion;
+  evidence: EffectiveRecordEvidence;
+  versionCount: number;
+}
+
+export interface PublicPassportDetail {
+  authorized: true;
+  passportId: string;
+  ownerId: Exclude<PersonaId, 'visitor'>;
+  fullName: string;
+  headlineEn: string;
+  headlineFr: string;
+  country: Country;
+  city: string;
+  sectorEn: string;
+  sectorFr: string;
+  bioEn: string;
+  bioFr: string;
+  availability: AvailabilityStatus;
+  skills: string[];
+  uniqueMonths: number;
+  records: PublicWorkRecordView[];
+  endorsements: SkillEndorsement[];
+  recommendations: Recommendation[];
+}
+
+export interface DeniedProjection {
+  authorized: false;
+  reasonCode:
+    | 'private_passport'
+    | 'unclaimed_draft'
+    | 'wrong_verifier'
+    | 'org_not_authorized'
+    | 'partner_not_authorized'
+    | 'share_revoked'
+    | 'share_expired'
+    | 'share_not_found'
+    | 'invitation_not_found';
+}
+
+export function projectPublicSearch(
+  state: DemoState,
+  query: string,
+  filters: PublicSearchFilters
+): PublicPassportSummary[] {
+  const q = query.trim().toLowerCase();
+  const results: PublicPassportSummary[] = [];
+
+  for (const passport of state.passports) {
+    if (passport.status !== 'active' || passport.visibility !== 'public') {
+      continue;
+    }
+
+    const person = state.people[passport.ownerId];
+    const publicRecords = state.workRecords.filter(
+      (r) => r.ownerId === person.id && r.visibility === 'public'
+    );
+
+    if (filters.country !== 'all' && person.country !== filters.country) {
+      continue;
+    }
+    if (
+      filters.sector !== 'all' &&
+      person.sectorEn !== filters.sector &&
+      person.sectorFr !== filters.sector
+    ) {
+      continue;
+    }
+    if (filters.availability !== 'all' && person.availability !== filters.availability) {
+      continue;
+    }
+    if (
+      filters.skill !== 'all' &&
+      !person.skills.some((s) => s.toLowerCase() === filters.skill.toLowerCase()) &&
+      !publicRecords.some((r) =>
+        getActiveVersion(r).skills.some((s) => s.toLowerCase() === filters.skill.toLowerCase())
+      )
+    ) {
+      continue;
+    }
+
+    const recordEvidences = publicRecords.map((r) =>
+      resolveEffectiveEvidence(r, state.attestations, state.organisations, state.currentReferenceDate)
+    );
+    const categories = Array.from(new Set(recordEvidences.map((e) => e.primaryCategory)));
+
+    if (filters.evidenceSource !== 'all' && !categories.includes(filters.evidenceSource)) {
+      continue;
+    }
+
+    const matchReasons: string[] = [];
+    if (q) {
+      if (person.fullName.toLowerCase().includes(q)) {
+        matchReasons.push(`name:${person.fullName}`);
+      }
+      if (
+        person.headlineEn.toLowerCase().includes(q) ||
+        person.headlineFr.toLowerCase().includes(q)
+      ) {
+        matchReasons.push(`headline`);
+      }
+      if (
+        person.city.toLowerCase().includes(q) ||
+        person.country.toLowerCase().includes(q)
+      ) {
+        matchReasons.push(`location:${person.city}, ${person.country}`);
+      }
+      for (const s of person.skills) {
+        if (s.toLowerCase().includes(q)) {
+          matchReasons.push(`skill:${s}`);
+          break;
+        }
+      }
+      for (const rec of publicRecords) {
+        const v = getActiveVersion(rec);
+        if (v.organisationName.toLowerCase().includes(q)) {
+          matchReasons.push(`org:${v.organisationName}`);
+          break;
+        }
+        if (v.roleTitle.toLowerCase().includes(q) || v.description.toLowerCase().includes(q)) {
+          matchReasons.push(`role:${v.roleTitle}`);
+          break;
+        }
+      }
+      if (matchReasons.length === 0) {
+        continue;
+      }
+    } else {
+      if (filters.country !== 'all') matchReasons.push(`location:${person.country}`);
+      if (filters.skill !== 'all') matchReasons.push(`skill:${filters.skill}`);
+      if (filters.evidenceSource !== 'all') matchReasons.push(`evidence:${filters.evidenceSource}`);
+      if (matchReasons.length === 0) matchReasons.push(`public_passport`);
+    }
+
+    results.push({
+      passportId: passport.id,
+      ownerId: person.id,
+      fullName: person.fullName,
+      headlineEn: person.headlineEn,
+      headlineFr: person.headlineFr,
+      country: person.country,
+      city: person.city,
+      sectorEn: person.sectorEn,
+      sectorFr: person.sectorFr,
+      availability: person.availability,
+      skills: person.skills,
+      publicRecordCount: publicRecords.length,
+      uniqueMonths: calculateUniqueElapsedMonths(publicRecords, state.currentReferenceDate),
+      evidenceCategories: categories,
+      matchReasons,
+    });
+  }
+
+  return results;
+}
+
+export function projectPublicPassport(
+  state: DemoState,
+  passportId: string,
+  viewerId: PersonaId
+): PublicPassportDetail | DeniedProjection {
+  const passport = state.passports.find((p) => p.id === passportId);
+  if (!passport) {
+    return { authorized: false, reasonCode: 'unclaimed_draft' };
+  }
+  if (passport.status === 'unclaimed_draft' || passport.status === 'inactive') {
+    if (viewerId !== passport.ownerId) {
+      return { authorized: false, reasonCode: 'unclaimed_draft' };
+    }
+  }
+  if (passport.visibility === 'private' && viewerId !== passport.ownerId) {
+    return { authorized: false, reasonCode: 'private_passport' };
+  }
+
+  const person = state.people[passport.ownerId];
+  const publicRecords = state.workRecords.filter(
+    (r) => r.ownerId === person.id && r.visibility === 'public'
+  );
+
+  // Strictly strip private credentials, private contacts, verification correspondence, and partner drafts
+  return {
+    authorized: true,
+    passportId: passport.id,
+    ownerId: person.id,
+    fullName: person.fullName,
+    headlineEn: person.headlineEn,
+    headlineFr: person.headlineFr,
+    country: person.country,
+    city: person.city,
+    sectorEn: person.sectorEn,
+    sectorFr: person.sectorFr,
+    bioEn: person.bioEn,
+    bioFr: person.bioFr,
+    availability: person.availability,
+    skills: person.skills,
+    uniqueMonths: calculateUniqueElapsedMonths(publicRecords, state.currentReferenceDate),
+    records: publicRecords.map((r) => ({
+      recordId: r.id,
+      activeVersion: getActiveVersion(r),
+      evidence: resolveEffectiveEvidence(
+        r,
+        state.attestations,
+        state.organisations,
+        state.currentReferenceDate
+      ),
+      versionCount: r.versions.length,
+    })),
+    endorsements: state.endorsements.filter(
+      (e) => e.recipientPersonId === person.id && e.visibility === 'public'
+    ),
+    recommendations: state.recommendations.filter(
+      (rec) => rec.recipientPersonId === person.id && rec.visibility === 'public'
+    ),
+  };
+}
+
+export interface OwnerPassportProjection {
+  person: Person;
+  passport: Passport;
+  records: {
+    record: WorkRecord;
+    activeVersion: WorkRecordVersion;
+    evidence: EffectiveRecordEvidence;
+  }[];
+  credentials: DemoState['credentials'];
+  uniqueMonths: number;
+  endorsements: SkillEndorsement[];
+  recommendations: Recommendation[];
+}
+
+export function projectOwnerPassport(
+  state: DemoState,
+  ownerId: Exclude<PersonaId, 'visitor'>
+): OwnerPassportProjection {
+  const person = state.people[ownerId];
+  const passport = state.passports.find((p) => p.ownerId === ownerId)!;
+  const records = state.workRecords
+    .filter((r) => r.ownerId === ownerId)
+    .map((record) => ({
+      record,
+      activeVersion: getActiveVersion(record),
+      evidence: resolveEffectiveEvidence(
+        record,
+        state.attestations,
+        state.organisations,
+        state.currentReferenceDate
+      ),
+    }));
+
+  return {
+    person,
+    passport,
+    records,
+    credentials: state.credentials.filter((c) => c.ownerId === ownerId),
+    uniqueMonths: calculateUniqueElapsedMonths(
+      records.map((r) => r.record),
+      state.currentReferenceDate
+    ),
+    endorsements: state.endorsements.filter((e) => e.recipientPersonId === ownerId),
+    recommendations: state.recommendations.filter((r) => r.recipientPersonId === ownerId),
+  };
+}
+
+export interface InvitedVerifierProjection {
+  authorized: true;
+  invitation: VerificationInvitation;
+  requesterName: string;
+  targetVersion: WorkRecordVersion;
+  isExpired: boolean;
+  isCurrentVersion: boolean;
+  scopedContent: {
+    roleTitle?: string;
+    organisationName?: string;
+    dates?: string;
+    description?: string;
+    skills?: string[];
+  };
+}
+
+export function projectInvitedVerifier(
+  state: DemoState,
+  invitationId: string,
+  viewerId: PersonaId
+): InvitedVerifierProjection | DeniedProjection {
+  const invitation = state.invitations.find((inv) => inv.id === invitationId);
+  if (!invitation) {
+    return { authorized: false, reasonCode: 'invitation_not_found' };
+  }
+  if (viewerId !== invitation.intendedVerifierId && viewerId !== invitation.invitedById) {
+    return { authorized: false, reasonCode: 'wrong_verifier' };
+  }
+
+  const record = state.workRecords.find((r) => r.id === invitation.recordId);
+  const version = record?.versions.find((v) => v.versionId === invitation.versionId);
+  if (!record || !version) {
+    return { authorized: false, reasonCode: 'invitation_not_found' };
+  }
+
+  const isExpired =
+    invitation.status === 'expired' || invitation.expiresAt < state.currentReferenceDate;
+  const requester = state.people[invitation.invitedById];
+
+  const scopedContent: InvitedVerifierProjection['scopedContent'] = {};
+  if (invitation.scopeFields.includes('roleTitle')) scopedContent.roleTitle = version.roleTitle;
+  if (invitation.scopeFields.includes('organisationName'))
+    scopedContent.organisationName = version.organisationName;
+  if (invitation.scopeFields.includes('dates'))
+    scopedContent.dates = version.isOngoing
+      ? `${version.startDate} — ongoing`
+      : `${version.startDate} — ${version.endDate ?? ''}`;
+  if (invitation.scopeFields.includes('description'))
+    scopedContent.description = version.description;
+  if (invitation.scopeFields.includes('skills')) scopedContent.skills = version.skills;
+
+  return {
+    authorized: true,
+    invitation,
+    requesterName: requester.fullName,
+    targetVersion: version,
+    isExpired,
+    isCurrentVersion: record.activeVersionId === version.versionId,
+    scopedContent,
+  };
+}
+
+export interface OrganisationWorkspaceProjection {
+  authorized: true;
+  organisation: Organisation;
+  representative: Organisation['representatives'][number];
+  sharedRecordsForVerification: {
+    record: WorkRecord;
+    ownerName: string;
+    activeVersion: WorkRecordVersion;
+    evidence: EffectiveRecordEvidence;
+  }[];
+  issuedOffers: DemoState['orgIssuedOffers'];
+  issuedAttestations: Attestation[];
+}
+
+export function projectOrganisationWorkspace(
+  state: DemoState,
+  orgId: string,
+  viewerId: PersonaId
+): OrganisationWorkspaceProjection | DeniedProjection {
+  const org = state.organisations.find((o) => o.id === orgId);
+  if (!org || viewerId === 'visitor') {
+    return { authorized: false, reasonCode: 'org_not_authorized' };
+  }
+
+  const rep = org.representatives.find((r) => r.personId === viewerId);
+  if (org.claimStatus !== 'approved' || !rep || rep.authorityStatus !== 'active') {
+    return { authorized: false, reasonCode: 'org_not_authorized' };
+  }
+
+  const sharedRecords = state.workRecords
+    .filter((r) => r.sharedWithOrgIds.includes(orgId))
+    .map((record) => ({
+      record,
+      ownerName: state.people[record.ownerId].fullName,
+      activeVersion: getActiveVersion(record),
+      evidence: resolveEffectiveEvidence(
+        record,
+        state.attestations,
+        state.organisations,
+        state.currentReferenceDate
+      ),
+    }));
+
+  return {
+    authorized: true,
+    organisation: org,
+    representative: rep,
+    sharedRecordsForVerification: sharedRecords,
+    issuedOffers: state.orgIssuedOffers.filter((o) => o.orgId === orgId),
+    issuedAttestations: state.attestations.filter((a) => a.issuerOrgId === orgId),
+  };
+}
+
+export interface PartnerWorkspaceProjection {
+  authorized: true;
+  partnerOrg: Organisation;
+  batches: PartnerBatch[];
+  drafts: PartnerDraftItem[];
+}
+
+export function projectPartnerWorkspace(
+  state: DemoState,
+  partnerOrgId: string,
+  viewerId: PersonaId
+): PartnerWorkspaceProjection | DeniedProjection {
+  if (viewerId === 'visitor') {
+    return { authorized: false, reasonCode: 'partner_not_authorized' };
+  }
+  const person = state.people[viewerId];
+  const org = state.organisations.find((o) => o.id === partnerOrgId && o.isPartnerWorkspace);
+  if (!org || person.partnerOrgId !== partnerOrgId) {
+    return { authorized: false, reasonCode: 'partner_not_authorized' };
+  }
+
+  return {
+    authorized: true,
+    partnerOrg: org,
+    batches: state.partnerBatches.filter((b) => b.partnerOrgId === partnerOrgId),
+    drafts: state.partnerDrafts.filter((d) => d.partnerOrgId === partnerOrgId),
+  };
+}
+
+export interface ShareRecipientProjection {
+  authorized: true;
+  label: string;
+  ownerName: string;
+  ownerHeadlineEn: string;
+  ownerHeadlineFr: string;
+  country: Country;
+  city: string;
+  expiresAt?: string;
+  records: PublicWorkRecordView[];
+  recommendations: Recommendation[];
+}
+
+export function projectShareRecipient(
+  state: DemoState,
+  shareToken: string
+): ShareRecipientProjection | DeniedProjection {
+  const grant = state.shareGrants.find((g) => g.token === shareToken);
+  if (!grant) {
+    return { authorized: false, reasonCode: 'share_not_found' };
+  }
+  if (grant.revoked) {
+    return { authorized: false, reasonCode: 'share_revoked' };
+  }
+  if (grant.expiresAt && grant.expiresAt < state.currentReferenceDate) {
+    return { authorized: false, reasonCode: 'share_expired' };
+  }
+
+  const owner = state.people[grant.ownerId];
+  const selectedRecords = state.workRecords
+    .filter((r) => r.ownerId === grant.ownerId && grant.recordIds.includes(r.id))
+    .map((r) => ({
+      recordId: r.id,
+      activeVersion: getActiveVersion(r),
+      evidence: resolveEffectiveEvidence(
+        r,
+        state.attestations,
+        state.organisations,
+        state.currentReferenceDate
+      ),
+      versionCount: r.versions.length,
+    }));
+
+  // Strictly excludes private credentials, contact details, and internal verification notes
+  return {
+    authorized: true,
+    label: grant.label,
+    ownerName: owner.fullName,
+    ownerHeadlineEn: owner.headlineEn,
+    ownerHeadlineFr: owner.headlineFr,
+    country: owner.country,
+    city: owner.city,
+    expiresAt: grant.expiresAt,
+    records: selectedRecords,
+    recommendations: grant.includeRecommendations
+      ? state.recommendations.filter(
+          (rec) => rec.recipientPersonId === grant.ownerId && rec.visibility === 'public'
+        )
+      : [],
+  };
+}
+
+export interface ForYouSuggestion {
+  passportId: string;
+  personId: Exclude<PersonaId, 'visitor'>;
+  fullName: string;
+  headlineEn: string;
+  headlineFr: string;
+  country: Country;
+  city: string;
+  availability: AvailabilityStatus;
+  explanationEn: string;
+  explanationFr: string;
+}
+
+export function projectForYouSuggestions(
+  state: DemoState,
+  viewerId: PersonaId
+): ForYouSuggestion[] {
+  if (viewerId === 'visitor') return [];
+  const viewer = state.people[viewerId];
+  if (!viewer.personalisationEnabled) return [];
+
+  const suggestions: ForYouSuggestion[] = [];
+  for (const passport of state.passports) {
+    if (passport.status !== 'active' || passport.visibility !== 'public') continue;
+    if (passport.ownerId === viewerId) continue;
+
+    const candidate = state.people[passport.ownerId];
+    const candidatePublicRecords = state.workRecords.filter(
+      (r) => r.ownerId === candidate.id && r.visibility === 'public'
+    );
+    if (candidatePublicRecords.length === 0) continue;
+
+    const reasonsEn: string[] = [];
+    const reasonsFr: string[] = [];
+
+    if (
+      candidate.availability === 'open_to_collaboration' ||
+      candidate.availability === 'open_to_consultancy'
+    ) {
+      if (viewer.id === 'grace' && candidate.id === 'kevin') {
+        reasonsEn.push(
+          'Complementary capabilities: your Field Operations & Procurement work pairs with his public Mobile & Print Information Design availability.'
+        );
+        reasonsFr.push(
+          'Compétences complémentaires : votre expérience en opérations de terrain s’associe à sa disponibilité en design d’information mobile et imprimé.'
+        );
+      } else if (viewer.id === 'kevin' && candidate.id === 'grace') {
+        reasonsEn.push(
+          'Complementary capabilities: your public field-guide design focus matches her Kigali logistics & operations consultancy availability.'
+        );
+        reasonsFr.push(
+          'Compétences complémentaires : votre design de guides de terrain complète son conseil en logistique et opérations à Kigali.'
+        );
+      } else if (viewer.id === 'grace' && candidate.id === 'aline') {
+        reasonsEn.push(
+          'Regional & bilingual overlap: public communications work across Burundi & Rwanda matches your bilingual project delivery interest.'
+        );
+        reasonsFr.push(
+          'Recoupement régional et bilingue : sa communication publique au Burundi et au Rwanda rejoint votre intérêt pour la livraison de projets bilingues.'
+        );
+      } else {
+        reasonsEn.push(
+          `Publicly open to collaboration in ${candidate.sectorEn} (${candidate.city}, ${candidate.country}).`
+        );
+        reasonsFr.push(
+          `Ouvert publiquement aux collaborations dans le secteur « ${candidate.sectorFr} » (${candidate.city}, ${candidate.country}).`
+        );
+      }
+    }
+
+    if (reasonsEn.length === 0) {
+      reasonsEn.push(`Public work record in ${candidate.sectorEn} (${candidate.country}).`);
+      reasonsFr.push(`Expérience publique dans le secteur « ${candidate.sectorFr} » (${candidate.country}).`);
+    }
+
+    suggestions.push({
+      passportId: passport.id,
+      personId: candidate.id,
+      fullName: candidate.fullName,
+      headlineEn: candidate.headlineEn,
+      headlineFr: candidate.headlineFr,
+      country: candidate.country,
+      city: candidate.city,
+      availability: candidate.availability,
+      explanationEn: reasonsEn[0],
+      explanationFr: reasonsFr[0],
+    });
+  }
+
+  return suggestions;
+}
+
+export function suggestMatchingOrganisations(
+  organisations: Organisation[],
+  inputName: string
+): Organisation[] {
+  const q = inputName.trim().toLowerCase();
+  if (!q) return organisations.slice(0, 4);
+
+  const tokens = q.split(/\s+/).filter((t) => t.length >= 3);
+  return organisations.filter((org) => {
+    const name = org.name.toLowerCase();
+    if (name.includes(q) || q.includes(name)) return true;
+    return tokens.some((tok) => name.includes(tok));
+  });
+}

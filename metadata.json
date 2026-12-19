@@ -1,0 +1,6 @@
+{
+  "name": "coVouched",
+  "description": "Verified Work Passport mobile-first interactive prototype for portable work histories, attributable confirmation, and scoped sharing.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

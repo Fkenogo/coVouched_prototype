@@ -1,0 +1,615 @@
+import React, { useState } from 'react';
+import {
+  CheckCircle2,
+  Edit3,
+  Eye,
+  EyeOff,
+  FileSpreadsheet,
+  Lock,
+  Plus,
+  Send,
+  UserPlus,
+} from 'lucide-react';
+import {
+  DemoState,
+  Language,
+  PersonaId,
+  VisibilityLevel,
+  WorkRecord,
+  WorkRecordInput,
+  getActiveVersion,
+  projectOwnerPassport,
+} from '../domain';
+import { AttestationBreakdown, EvidenceBadge } from '../components/EvidenceBadge';
+import { WorkRecordFormModal } from '../components/WorkRecordFormModal';
+import { formatFullDate, formatMonthYear } from '../i18n/dictionary';
+
+interface MyPassportViewProps {
+  state: DemoState;
+  lang: Language;
+  t: (k: string) => string;
+  onSelectPersona: (id: Exclude<PersonaId, 'visitor'>) => void;
+  onAddRecord: (input: WorkRecordInput) => void;
+  onEditRecord: (recordId: string, input: WorkRecordInput) => void;
+  onToggleRecordVisibility: (recordId: string, visibility: VisibilityLevel) => void;
+  onActivatePassport: (visibility: VisibilityLevel) => void;
+  onInviteVerifier: (params: {
+    recordId: string;
+    intendedVerifierId: Exclude<PersonaId, 'visitor'>;
+    sourceType: 'organisation' | 'supervisor_client' | 'peer';
+    relationshipLabel: string;
+    scopeFields: ('roleTitle' | 'organisationName' | 'dates' | 'description' | 'skills')[];
+    expiresAt: string;
+  }) => void;
+  onRespondOffer: (offerId: string, accept: boolean) => void;
+  onNavigateCvImport: () => void;
+  onNavigatePartnerClaim: () => void;
+}
+
+export const MyPassportView: React.FC<MyPassportViewProps> = ({
+  state,
+  lang,
+  t,
+  onSelectPersona,
+  onAddRecord,
+  onEditRecord,
+  onToggleRecordVisibility,
+  onActivatePassport,
+  onInviteVerifier,
+  onRespondOffer,
+  onNavigateCvImport,
+  onNavigatePartnerClaim,
+}) => {
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [editingRecord, setEditingRecord] = useState<WorkRecord | null>(null);
+  const [inviteRecord, setInviteRecord] = useState<WorkRecord | null>(null);
+  const [showActivationPreview, setShowActivationPreview] = useState(false);
+  const [chosenActivationVis, setChosenActivationVis] = useState<VisibilityLevel>('public');
+  const [editVersionNotice, setEditVersionNotice] = useState(false);
+
+  // Verifier invite form state
+  const [verifierId, setVerifierId] = useState<Exclude<PersonaId, 'visitor'>>('mariam');
+  const [sourceType, setSourceType] = useState<'organisation' | 'supervisor_client' | 'peer'>(
+    'supervisor_client'
+  );
+  const [relLabel, setRelLabel] = useState('Former programme supervisor');
+  const [scopeFields, setScopeFields] = useState<
+    ('roleTitle' | 'organisationName' | 'dates' | 'description' | 'skills')[]
+  >(['roleTitle', 'organisationName', 'dates']);
+
+  if (state.activePersona === 'visitor') {
+    return (
+      <div className="rounded-lg border border-[#D9E0E3] bg-white p-6 space-y-4">
+        <h1 className="text-xl font-semibold text-[#101820]">{t('term.createPassport')}</h1>
+        <p className="text-sm text-[#52616B]">
+          {lang === 'fr'
+            ? 'Choisissez un profil de démonstration pour créer ou gérer un passeport professionnel (essayez Jeanne Habimana pour démarrer sans passeport actif).'
+            : 'Choose a demo persona to create or manage a Work Passport (try Jeanne Habimana to start from zero without an active passport).'}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => onSelectPersona('jeanne')}
+            className="min-h-[44px] rounded bg-[#176480] px-4 py-2 text-sm font-medium text-white hover:bg-[#125066]"
+          >
+            Jeanne Habimana ({lang === 'fr' ? 'Nouvelle inscrite' : 'New registrant'})
+          </button>
+          <button
+            type="button"
+            onClick={() => onSelectPersona('aline')}
+            className="min-h-[44px] rounded border border-[#D9E0E3] bg-white px-4 py-2 text-sm font-medium text-[#101820]"
+          >
+            Aline Ndayizeye (Burundi)
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const projection = projectOwnerPassport(state, state.activePersona);
+  const pendingOffers = state.orgIssuedOffers.filter(
+    (o) => o.recipientPersonId === state.activePersona && o.status === 'pending_acceptance'
+  );
+
+  const toggleScopeField = (
+    field: 'roleTitle' | 'organisationName' | 'dates' | 'description' | 'skills'
+  ) => {
+    setScopeFields((prev) =>
+      prev.includes(field) ? prev.filter((f) => f !== field) : [...prev, field]
+    );
+  };
+
+  return (
+    <div className="space-y-5">
+      {/* Header & Passport status */}
+      <section className="rounded-lg border border-[#D9E0E3] bg-white p-4 md:p-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="space-y-1">
+            <h1 className="text-xl font-semibold text-[#101820]">{projection.person.fullName}</h1>
+            <p className="text-sm text-[#52616B]">
+              {lang === 'fr' ? projection.person.headlineFr : projection.person.headlineEn}
+            </p>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#52616B]">
+              <span>
+                {t('myPassport.statusLabel')}:{' '}
+                <strong className="text-[#101820]">
+                  {t(`myPassport.status.${projection.passport.status}`)}
+                </strong>
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                {t('myPassport.visibilityLabel')}:{' '}
+                <strong className="text-[#101820]">
+                  {projection.passport.visibility === 'public' ? t('term.public') : t('term.private')}
+                </strong>
+              </span>
+              <span aria-hidden="true">·</span>
+              <span className="tabular-nums">
+                {projection.uniqueMonths} {t('discover.elapsedUnit')}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setShowAddModal(true)}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded bg-[#176480] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#125066]"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>{t('myPassport.addRecord')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onNavigateCvImport}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded border border-[#D9E0E3] bg-white px-3.5 py-2 text-xs font-medium text-[#101820] hover:bg-[#F8F8F8]"
+            >
+              <FileSpreadsheet className="h-4 w-4 text-[#176480]" aria-hidden="true" />
+              <span>{t('nav.cvImport')}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Pre-activation preview & visibility gate */}
+        {projection.passport.status !== 'active' && (
+          <div className="mt-4 rounded border border-[#D9E0E3] bg-[#F8F8F8] p-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="space-y-1">
+                <h2 className="text-sm font-semibold text-[#101820]">
+                  {projection.records.length === 0
+                    ? t('myPassport.emptyTitle')
+                    : t('myPassport.previewActivate')}
+                </h2>
+                <p className="text-xs text-[#52616B]">
+                  {projection.records.length === 0
+                    ? t('myPassport.emptyBody')
+                    : t('myPassport.publicDefaultNotice')}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {projection.records.length === 0 && (
+                  <button
+                    type="button"
+                    onClick={onNavigatePartnerClaim}
+                    className="min-h-[40px] rounded border border-[#D9E0E3] bg-white px-3 py-1.5 text-xs font-medium text-[#176480]"
+                  >
+                    {t('myPassport.claimInvite')}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowActivationPreview(true)}
+                  className="min-h-[40px] rounded bg-[#487838] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#35642B]"
+                >
+                  {t('myPassport.previewActivate')}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {editVersionNotice && (
+        <div
+          role="status"
+          className="rounded border border-[#F2D3A8] bg-[#FDF4E7] px-4 py-2.5 text-xs font-medium text-[#8A4B00]"
+        >
+          {t('evidence.needsReconfirm')} — {t('evidence.reason.historicalVersion')}
+        </div>
+      )}
+
+      {/* Pending Organisation-issued Offers */}
+      {pendingOffers.length > 0 && (
+        <section className="rounded-lg border border-[#D9E0E3] bg-white p-4 space-y-3">
+          <h2 className="text-sm font-semibold text-[#101820]">{t('myPassport.pendingOffers')}</h2>
+          {pendingOffers.map((offer) => (
+            <div
+              key={offer.id}
+              className="flex flex-col gap-3 border-t border-[#D9E0E3] pt-3 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div>
+                <p className="text-sm font-semibold text-[#101820]">
+                  {offer.roleTitle} — {offer.orgName}
+                </p>
+                <p className="text-xs text-[#52616B]">
+                  {formatMonthYear(offer.startDate, lang)} — {formatMonthYear(offer.endDate, lang)} ·{' '}
+                  {offer.location}
+                </p>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => onRespondOffer(offer.id, true)}
+                  className="min-h-[40px] rounded bg-[#35642B] px-3 py-1.5 text-xs font-medium text-white"
+                >
+                  {t('myPassport.acceptOffer')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onRespondOffer(offer.id, false)}
+                  className="min-h-[40px] rounded border border-[#D9E0E3] bg-white px-3 py-1.5 text-xs font-medium text-[#52616B]"
+                >
+                  {t('myPassport.declineOffer')}
+                </button>
+              </div>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {/* Work Records List */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-semibold text-[#101820]">{t('passport.workHistory')}</h2>
+          <span className="text-xs text-[#52616B]">{t('discover.overlapNote')}</span>
+        </div>
+
+        {projection.records.length === 0 ? (
+          <div className="rounded-lg border border-[#D9E0E3] bg-white p-6 text-center space-y-3">
+            <p className="text-sm text-[#52616B]">{t('myPassport.emptyBody')}</p>
+            <div className="flex flex-wrap justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowAddModal(true)}
+                className="min-h-[44px] rounded bg-[#176480] px-4 py-2 text-sm font-medium text-white"
+              >
+                {t('myPassport.startManual')}
+              </button>
+              <button
+                type="button"
+                onClick={onNavigateCvImport}
+                className="min-h-[44px] rounded border border-[#D9E0E3] bg-white px-4 py-2 text-sm font-medium text-[#101820]"
+              >
+                {t('myPassport.startCv')}
+              </button>
+            </div>
+          </div>
+        ) : (
+          projection.records.map(({ record, activeVersion, evidence }) => (
+            <article key={record.id} className="rounded-lg border border-[#D9E0E3] bg-white p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-base font-semibold text-[#101820]">
+                    {activeVersion.roleTitle}
+                  </h3>
+                  <p className="text-sm font-medium text-[#176480]">
+                    {activeVersion.organisationName}
+                  </p>
+                </div>
+                <EvidenceBadge
+                  category={evidence.primaryCategory}
+                  needsReconfirm={evidence.needsRenewedConfirmation}
+                  t={t}
+                />
+              </div>
+
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#52616B]">
+                <span>{t(`engagement.${activeVersion.engagementType}`)}</span>
+                <span aria-hidden="true">·</span>
+                <span className="tabular-nums">
+                  {formatMonthYear(activeVersion.startDate, lang)} —{' '}
+                  {activeVersion.isOngoing
+                    ? lang === 'fr'
+                      ? 'En cours'
+                      : 'Ongoing'
+                    : formatMonthYear(activeVersion.endDate, lang)}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {activeVersion.location}, {activeVersion.country}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="tabular-nums">v{activeVersion.versionNumber}</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-medium text-[#101820]">
+                  {record.visibility === 'public' ? t('term.public') : t('term.private')}
+                </span>
+              </div>
+
+              <p className="mt-2.5 text-sm leading-relaxed text-[#101820]">
+                {activeVersion.description}
+              </p>
+
+              <AttestationBreakdown evidence={evidence} lang={lang} t={t} />
+
+              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#D9E0E3] pt-3">
+                <button
+                  type="button"
+                  onClick={() => setEditingRecord(record)}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded border border-[#D9E0E3] bg-white px-3 py-1.5 text-xs font-medium text-[#101820] hover:bg-[#F8F8F8]"
+                >
+                  <Edit3 className="h-3.5 w-3.5 text-[#176480]" aria-hidden="true" />
+                  <span>{t('myPassport.editRecord')}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    onToggleRecordVisibility(
+                      record.id,
+                      record.visibility === 'public' ? 'private' : 'public'
+                    )
+                  }
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded border border-[#D9E0E3] bg-white px-3 py-1.5 text-xs font-medium text-[#101820] hover:bg-[#F8F8F8]"
+                >
+                  {record.visibility === 'public' ? (
+                    <EyeOff className="h-3.5 w-3.5 text-[#52616B]" aria-hidden="true" />
+                  ) : (
+                    <Eye className="h-3.5 w-3.5 text-[#176480]" aria-hidden="true" />
+                  )}
+                  <span>
+                    {record.visibility === 'public'
+                      ? `${t('term.private')}`
+                      : `${t('term.public')}`}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={projection.passport.status !== 'active'}
+                  onClick={() => setInviteRecord(record)}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded border border-[#176480] bg-white px-3 py-1.5 text-xs font-medium text-[#176480] hover:bg-[#EEF6FA] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{t('myPassport.inviteVerifier')}</span>
+                </button>
+              </div>
+            </article>
+          ))
+        )}
+      </section>
+
+      {/* Private Credentials (strictly owner-only) */}
+      <section className="rounded-lg border border-[#D9E0E3] bg-white p-4 space-y-3">
+        <div className="flex items-center gap-2">
+          <Lock className="h-4 w-4 text-[#52616B]" aria-hidden="true" />
+          <h2 className="text-base font-semibold text-[#101820]">
+            {t('myPassport.privateCredentials')}
+          </h2>
+        </div>
+        {projection.credentials.length === 0 ? (
+          <p className="text-xs text-[#52616B]">—</p>
+        ) : (
+          <div className="space-y-2.5">
+            {projection.credentials.map((cred) => (
+              <div key={cred.id} className="border-t border-[#D9E0E3] pt-2.5 text-xs">
+                <p className="text-sm font-semibold text-[#101820]">{cred.title}</p>
+                <p className="text-[#52616B]">
+                  {cred.issuerName} · {formatFullDate(cred.issuedDate, lang)}
+                  {cred.expiryDate && ` → ${formatFullDate(cred.expiryDate, lang)}`}
+                </p>
+                <p className="mt-1 text-[#101820]">
+                  {t('myPassport.credentialAuth')}: <strong>{cred.authenticity}</strong> ·{' '}
+                  {t('myPassport.credentialValidity')}:{' '}
+                  <strong
+                    className={
+                      cred.validity === 'current' ? 'text-[#35642B]' : 'text-[#8A4B00]'
+                    }
+                  >
+                    {cred.validity}
+                  </strong>
+                </p>
+                {cred.notes && <p className="mt-0.5 text-[#52616B]">{cred.notes}</p>}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Add / Edit Record Modals */}
+      {showAddModal && (
+        <WorkRecordFormModal
+          title={t('myPassport.addRecord')}
+          organisations={state.organisations}
+          initialValue={{ country: projection.person.country, sector: projection.person.sectorEn }}
+          onSubmit={(input) => {
+            onAddRecord(input);
+            setShowAddModal(false);
+          }}
+          onClose={() => setShowAddModal(false)}
+          t={t}
+        />
+      )}
+
+      {editingRecord && (
+        <WorkRecordFormModal
+          title={t('myPassport.editRecord')}
+          isEditing
+          organisations={state.organisations}
+          initialValue={{
+            ...getActiveVersion(editingRecord),
+            visibility: editingRecord.visibility,
+          }}
+          onSubmit={(input) => {
+            onEditRecord(editingRecord.id, input);
+            setEditingRecord(null);
+            setEditVersionNotice(true);
+          }}
+          onClose={() => setEditingRecord(null)}
+          t={t}
+        />
+      )}
+
+      {/* Preview & Activation Modal */}
+      {showActivationPreview && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-[#101820]/45 md:items-center md:p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md rounded-t-2xl border border-[#D9E0E3] bg-white p-5 md:rounded-xl space-y-4">
+            <h2 className="text-base font-semibold text-[#101820]">
+              {t('myPassport.previewActivate')}
+            </h2>
+            <p className="text-xs leading-relaxed text-[#52616B]">
+              {t('myPassport.publicDefaultNotice')}
+            </p>
+            <div className="space-y-2">
+              <label className="flex min-h-[44px] items-center gap-2 rounded border border-[#D9E0E3] p-2.5 text-sm">
+                <input
+                  type="radio"
+                  name="passportVis"
+                  checked={chosenActivationVis === 'public'}
+                  onChange={() => setChosenActivationVis('public')}
+                />
+                <span>{t('myPassport.activatePublic')}</span>
+              </label>
+              <label className="flex min-h-[44px] items-center gap-2 rounded border border-[#D9E0E3] p-2.5 text-sm">
+                <input
+                  type="radio"
+                  name="passportVis"
+                  checked={chosenActivationVis === 'private'}
+                  onChange={() => setChosenActivationVis('private')}
+                />
+                <span>{t('myPassport.activatePrivate')}</span>
+              </label>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowActivationPreview(false)}
+                className="min-h-[44px] rounded border border-[#D9E0E3] px-4 py-2 text-sm"
+              >
+                {t('form.cancel')}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onActivatePassport(chosenActivationVis);
+                  setShowActivationPreview(false);
+                }}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded bg-[#35642B] px-4 py-2 text-sm font-medium text-white"
+              >
+                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                <span>{t('myPassport.previewActivate')}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Invite Verifier Modal */}
+      {inviteRecord && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-[#101820]/45 md:items-center md:p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              onInviteVerifier({
+                recordId: inviteRecord.id,
+                intendedVerifierId: verifierId,
+                sourceType,
+                relationshipLabel: relLabel,
+                scopeFields,
+                expiresAt: '2027-02-01',
+              });
+              setInviteRecord(null);
+            }}
+            className="w-full max-w-md rounded-t-2xl border border-[#D9E0E3] bg-white p-5 md:rounded-xl space-y-4"
+          >
+            <h2 className="text-base font-semibold text-[#101820]">
+              {t('myPassport.inviteVerifier')} — {getActiveVersion(inviteRecord).roleTitle}
+            </h2>
+            <label className="block text-sm">
+              <span className="font-medium text-[#101820]">Verifier persona</span>
+              <select
+                value={verifierId}
+                onChange={(e) =>
+                  setVerifierId(e.target.value as Exclude<PersonaId, 'visitor'>)
+                }
+                className="mt-1 min-h-[44px] w-full rounded border border-[#D9E0E3] bg-white px-3 text-sm"
+              >
+                {(['mariam', 'grace', 'samuel', 'kevin'] as const)
+                  .filter((id) => id !== state.activePersona)
+                  .map((id) => (
+                    <option key={id} value={id}>
+                      {state.people[id].fullName}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label className="block text-sm">
+              <span className="font-medium text-[#101820]">Evidence source</span>
+              <select
+                value={sourceType}
+                onChange={(e) =>
+                  setSourceType(e.target.value as 'organisation' | 'supervisor_client' | 'peer')
+                }
+                className="mt-1 min-h-[44px] w-full rounded border border-[#D9E0E3] bg-white px-3 text-sm"
+              >
+                <option value="supervisor_client">{t('term.supervisorConfirmed')}</option>
+                <option value="peer">{t('term.peerConfirmed')}</option>
+                <option value="organisation">{t('term.orgConfirmed')}</option>
+              </select>
+            </label>
+            <label className="block text-sm">
+              <span className="font-medium text-[#101820]">Relationship context</span>
+              <input
+                type="text"
+                value={relLabel}
+                onChange={(e) => setRelLabel(e.target.value)}
+                className="mt-1 min-h-[44px] w-full rounded border border-[#D9E0E3] bg-white px-3 text-sm"
+              />
+            </label>
+            <div className="space-y-1.5 text-xs">
+              <p className="font-medium text-[#101820]">Scoped facts shared:</p>
+              <div className="flex flex-wrap gap-2">
+                {(['roleTitle', 'organisationName', 'dates', 'description', 'skills'] as const).map(
+                  (f) => (
+                    <label key={f} className="inline-flex items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        checked={scopeFields.includes(f)}
+                        onChange={() => toggleScopeField(f)}
+                      />
+                      <span>{f}</span>
+                    </label>
+                  )
+                )}
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setInviteRecord(null)}
+                className="min-h-[44px] rounded border border-[#D9E0E3] px-4 py-2 text-sm"
+              >
+                {t('form.cancel')}
+              </button>
+              <button
+                type="submit"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded bg-[#176480] px-4 py-2 text-sm font-medium text-white"
+              >
+                <Send className="h-4 w-4" aria-hidden="true" />
+                <span>{t('myPassport.inviteVerifier')}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+};

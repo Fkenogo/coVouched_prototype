@@ -1,0 +1,93 @@
+@import "tailwindcss";
+
+:root {
+  --brand-blue: #3098C0;
+  --brand-green: #487838;
+  --brand-ink: #101820;
+  --bg-canvas: #F8F8F8;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #F1F4F6;
+  --action-blue: #176480;
+  --action-blue-hover: #125066;
+  --confirmed-green: #35642B;
+  --confirmed-bg: #EEF5EC;
+  --confirmed-border: #C5DEC0;
+  --muted-text: #52616B;
+  --border-hairline: #D9E0E3;
+  --warning-text: #8A4B00;
+  --warning-bg: #FDF4E7;
+  --warning-border: #F2D3A8;
+  --error-text: #B42318;
+  --error-bg: #FEF2F2;
+  --error-border: #F5C2C0;
+
+  --font-heading: 'Instrument Sans', system-ui, -apple-system, sans-serif;
+  --font-body: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+}
+
+[data-font-preset="instrument-ibm"] {
+  --font-heading: 'Instrument Sans', system-ui, -apple-system, sans-serif;
+  --font-body: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+}
+
+[data-font-preset="geist"] {
+  --font-heading: 'Geist', system-ui, -apple-system, sans-serif;
+  --font-body: 'Geist', system-ui, -apple-system, sans-serif;
+}
+
+[data-font-preset="bricolage-inter"] {
+  --font-heading: 'Bricolage Grotesque', system-ui, -apple-system, sans-serif;
+  --font-body: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--brand-ink);
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-heading {
+    font-family: var(--font-heading);
+    text-wrap: balance;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    outline-color: var(--action-blue);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--action-blue);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
