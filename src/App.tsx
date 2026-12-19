@@ -79,7 +79,7 @@ export default function App() {
     ...loadDemoState(),
     offlineCachingEnabled: loadOfflineCachePref(),
   }));
-  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>('personal');
+  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>(() => canOperatePlatform(state, state.activePersona) ? 'operator' : 'personal');
   const [routeStack, setRouteStack] = useState<PersonalRoute[]>(['discover']);
   const [orgTab, setOrgTab] = useState<OrgTab>('overview');
   const [partnerTab, setPartnerTab] = useState<PartnerTab>('overview');
@@ -114,6 +114,7 @@ export default function App() {
   }, [state.offlineCachingEnabled]);
 
   const navigate = (next: AppRoute) => {
+    if (isOperatorPersona(state.activePersona) && next !== 'operator-workspace') return;
     if (next === 'operator-workspace') {
       if (canOperatePlatform(state, state.activePersona)) setWorkspaceMode('operator');
       return;
@@ -131,6 +132,7 @@ export default function App() {
   };
 
   const goBack = () => {
+    if (workspaceMode === 'operator') return;
     if (workspaceMode !== 'personal') {
       setWorkspaceMode('personal');
       return;
@@ -259,6 +261,7 @@ export default function App() {
       maintenanceNotice={getOperatorOperations(state).maintenanceNotice}
       workspaceMode={workspaceMode}
       onSwitchWorkspace={(mode) => {
+        if (isOperatorPersona(state.activePersona) && mode !== 'operator') return;
         if (mode === 'operator' && !canOperatePlatform(state, state.activePersona)) return;
         setWorkspaceMode(mode);
         if (mode === 'organisation') setOrgTab('overview');
@@ -274,7 +277,7 @@ export default function App() {
       partnerTab={partnerTab}
       onChangePartnerTab={setPartnerTab}
       route={currentAppRoute}
-      canGoBack={workspaceMode !== 'personal' || routeStack.length > 1}
+      canGoBack={workspaceMode !== 'operator' && (workspaceMode !== 'personal' || routeStack.length > 1)}
       onBack={goBack}
       onNavigate={navigate}
       activePersona={state.activePersona}

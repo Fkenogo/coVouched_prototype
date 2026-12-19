@@ -304,6 +304,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                 {t('ws.switcherLabel')}
               </p>
               <div className="mt-2 grid grid-cols-1 gap-1">
+                {!isOperatorPersona(activePersona) && <>
                 <button
                   type="button"
                   onClick={() => onSwitchWorkspace('personal')}
@@ -350,6 +351,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                     <span className="truncate">{t('ws.partner')}</span>
                   </span>
                 </button>
+                </>}
                 {isOperatorPersona(activePersona) && (
                   <button type="button" onClick={() => onSwitchWorkspace('operator')}
                     className={`min-h-[42px] rounded border px-2.5 py-1.5 text-left text-xs font-medium ${workspaceMode === 'operator' ? 'border-[#176480] bg-[#EEF6FA] text-[#176480]' : 'border-[#D9E0E3] bg-white'}`}>
@@ -715,6 +717,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                 <p className="px-1 text-[11px] font-semibold text-[#52616B]">
                   {t('ws.switcherLabel')}
                 </p>
+                {!isOperatorPersona(activePersona) && <>
                 <button
                   type="button"
                   onClick={() => switchAndClose('personal')}
@@ -756,6 +759,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                       : t('ws.noPartnerAccess')}
                   </span>
                 </button>
+                </>}
                 {isOperatorPersona(activePersona) && (
                   <button type="button" onClick={() => switchAndClose('operator')}
                     className="min-h-[44px] w-full rounded border border-[#D9E0E3] bg-white px-3 py-2 text-left text-xs font-medium text-[#176480]">
@@ -765,7 +769,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               </div>
 
               {/* Personal Secondary & Tools */}
-              <div className="mt-5 space-y-1 border-t border-[#D9E0E3] pt-4">
+              {!isOperatorPersona(activePersona) && <div className="mt-5 space-y-1 border-t border-[#D9E0E3] pt-4">
                 <p className="px-1 text-[11px] font-semibold text-[#52616B]">
                   {t('ws.personal')}
                 </p>
@@ -787,7 +791,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                     </button>
                   );
                 })}
-              </div>
+              </div>}
 
               {/* Demo Persona Quick Switcher */}
               <div className="mt-5 space-y-2 border-t border-[#D9E0E3] pt-4">
