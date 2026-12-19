@@ -1,6 +1,6 @@
 import { DemoState } from './types';
 
-export const PROTOTYPE_VERSION = 'coVouched-EX-001-v0.2.4';
+export const PROTOTYPE_VERSION = 'coVouched-EX-001-v0.2.6';
 export const DEMO_STORAGE_KEY = 'covouched_demo_state_v1';
 export const CACHE_PREF_KEY = 'covouched_offline_cache_pref_v1';
 
@@ -13,6 +13,39 @@ export function createInitialDemoState(): DemoState {
     offlineCachingEnabled: true,
     currentReferenceDate: '2026-12-19',
     people: {
+      operator: {
+        id: 'operator', fullName: 'Alex Nkurunziza',
+        headlineEn: 'Platform Operator', headlineFr: 'Opérateur de plateforme',
+        country: 'Burundi', city: 'Gitega',
+        sectorEn: 'Platform Operations', sectorFr: 'Opérations de plateforme',
+        bioEn: '', bioFr: '', availability: 'not_currently_seeking',
+        skills: [], interests: [], personalisationEnabled: false,
+        privateEmail: 'alex.operator@example.com', privatePhone: '',
+        roleSummaryEn: 'Global platform operator · Synthetic administration',
+        roleSummaryFr: 'Opérateur global · Administration synthétique',
+      },
+      'operator-support': {
+        id: 'operator-support', fullName: 'Maya Niyonzima',
+        headlineEn: 'Support Operator', headlineFr: 'Opératrice d’assistance',
+        country: 'Burundi', city: 'Gitega',
+        sectorEn: 'Platform Operations', sectorFr: 'Opérations de plateforme',
+        bioEn: '', bioFr: '', availability: 'not_currently_seeking',
+        skills: [], interests: [], personalisationEnabled: false,
+        privateEmail: 'maya.support@example.com', privatePhone: '',
+        roleSummaryEn: 'Support operator · Case management',
+        roleSummaryFr: 'Opératrice d’assistance · Gestion des dossiers',
+      },
+      'operator-commercial': {
+        id: 'operator-commercial', fullName: 'David Mugisha',
+        headlineEn: 'Commercial Operator', headlineFr: 'Opérateur commercial',
+        country: 'Burundi', city: 'Gitega',
+        sectorEn: 'Platform Operations', sectorFr: 'Opérations de plateforme',
+        bioEn: '', bioFr: '', availability: 'not_currently_seeking',
+        skills: [], interests: [], personalisationEnabled: false,
+        privateEmail: 'david.commercial@example.com', privatePhone: '',
+        roleSummaryEn: 'Commercial operator · Service proposals',
+        roleSummaryFr: 'Opérateur commercial · Propositions de services',
+      },
       aline: {
         id: 'aline',
         fullName: 'Aline Ndayizeye',
@@ -175,6 +208,9 @@ export function createInitialDemoState(): DemoState {
       },
     },
     passports: [
+      { id: 'pp-operator', ownerId: 'operator', status: 'inactive', visibility: 'private' },
+      { id: 'pp-operator-support', ownerId: 'operator-support', status: 'inactive', visibility: 'private' },
+      { id: 'pp-operator-commercial', ownerId: 'operator-commercial', status: 'inactive', visibility: 'private' },
       {
         id: 'pp-aline',
         ownerId: 'aline',

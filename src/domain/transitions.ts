@@ -1,3 +1,4 @@
+import { getExtendedOperations } from './operatorExtended';
 import { getActiveVersion } from './evidence';
 import {
   Attestation,
@@ -832,6 +833,7 @@ export function stageSyntheticPartnerBatch(
   customExtractedRecords?: PartnerDraftItem['extractedRecords'],
   initialDuplicateStatus: PartnerDraftItem['duplicateStatus'] = 'unresolved_duplicate'
 ): { nextState: DemoState; errorKey?: string; batchId?: string; draftId?: string } {
+  if (getExtendedOperations(state).partnerOnboardingPaused) return { nextState: state, errorKey: 'error.partnerOnboardingPaused' };
   if (!consentConfirmed) {
     return { nextState: state, errorKey: 'error.partnerConsentRequired' };
   }

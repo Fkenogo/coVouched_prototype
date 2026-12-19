@@ -6,6 +6,12 @@ import {
   PersonaId,
   RepAuthorityStatus,
   WorkspaceMode,
+  isOperatorPersona,
+  applyOperatorCommand,
+  canOperatePlatform,
+  getOperatorOperations,
+  isPlatformAccountActive,
+  OperatorCommand,
   addEndorsementOrRecommendation,
   addToPartnerShortlist,
   addWorkRecord,
@@ -65,6 +71,7 @@ import { SharePrivacyView } from './views/SharePrivacyView';
 import { OrganisationDirectoryView } from './views/OrganisationDirectoryView';
 import { OrganisationWorkspaceView } from './views/OrganisationWorkspaceView';
 import { PartnerWorkspaceView } from './views/PartnerWorkspaceView';
+import { OperatorConsoleView } from './views/OperatorConsoleView';
 import { SettingsView } from './views/SettingsView';
 
 export default function App() {
@@ -72,7 +79,7 @@ export default function App() {
     ...loadDemoState(),
     offlineCachingEnabled: loadOfflineCachePref(),
   }));
-  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>('personal');
+  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>(() => canOperatePlatform(state, state.activePersona) ? 'operator' : 'personal');
   const [routeStack, setRouteStack] = useState<PersonalRoute[]>(['discover']);
   const [orgTab, setOrgTab] = useState<OrgTab>('overview');
   const [partnerTab, setPartnerTab] = useState<PartnerTab>('overview');
@@ -83,6 +90,7 @@ export default function App() {
 
   const currentPersonalRoute = routeStack[routeStack.length - 1];
   const currentAppRoute: AppRoute =
+    workspaceMode === 'operator' ? 'operator-workspace' :
     workspaceMode === 'organisation'
       ? 'org-workspace'
       : workspaceMode === 'partner'
@@ -106,6 +114,11 @@ export default function App() {
   }, [state.offlineCachingEnabled]);
 
   const navigate = (next: AppRoute) => {
+    if (isOperatorPersona(state.activePersona) && next !== 'operator-workspace') return;
+    if (next === 'operator-workspace') {
+      if (canOperatePlatform(state, state.activePersona)) setWorkspaceMode('operator');
+      return;
+    }
     if (next === 'org-workspace') {
       setWorkspaceMode('organisation');
       return;
@@ -119,6 +132,7 @@ export default function App() {
   };
 
   const goBack = () => {
+    if (workspaceMode === 'operator') return;
     if (workspaceMode !== 'personal') {
       setWorkspaceMode('personal');
       return;
@@ -133,7 +147,19 @@ export default function App() {
 
   const handlePersonaChange = (persona: PersonaId) => {
     setStatusToast(null);
+    if (!isPlatformAccountActive(state, persona)) {
+      showToast(state.language === 'fr' ? 'Compte suspendu.' : 'Account suspended.');
+      return;
+    }
     setState((prev) => ({ ...prev, activePersona: persona }));
+    if (isOperatorPersona(persona)) {
+      setWorkspaceMode('operator');
+      return;
+    }
+    if (workspaceMode === 'operator') {
+      setWorkspaceMode('personal');
+      setRouteStack(['discover']);
+    }
     if (persona === 'samuel' && workspaceMode === 'personal' && currentPersonalRoute === 'discover') {
       setWorkspaceMode('organisation');
       setOrgTab('overview');
@@ -232,8 +258,11 @@ export default function App() {
 
   return (
     <AppShell
+      maintenanceNotice={getOperatorOperations(state).maintenanceNotice}
       workspaceMode={workspaceMode}
       onSwitchWorkspace={(mode) => {
+        if (isOperatorPersona(state.activePersona) && mode !== 'operator') return;
+        if (mode === 'operator' && !canOperatePlatform(state, state.activePersona)) return;
         setWorkspaceMode(mode);
         if (mode === 'organisation') setOrgTab('overview');
         if (mode === 'partner') setPartnerTab('overview');
@@ -248,7 +277,7 @@ export default function App() {
       partnerTab={partnerTab}
       onChangePartnerTab={setPartnerTab}
       route={currentAppRoute}
-      canGoBack={workspaceMode !== 'personal' || routeStack.length > 1}
+      canGoBack={workspaceMode !== 'operator' && (workspaceMode !== 'personal' || routeStack.length > 1)}
       onBack={goBack}
       onNavigate={navigate}
       activePersona={state.activePersona}
@@ -286,6 +315,15 @@ export default function App() {
         >
           {statusToast}
         </div>
+      )}
+
+      {workspaceMode === 'operator' && canOperatePlatform(state, state.activePersona) && (
+        <OperatorConsoleView key={state.activePersona} state={state} lang={state.language} onCommand={(command: OperatorCommand) => {
+          const result = applyOperatorCommand(state, state.activePersona, command);
+          if (result.error) return result.error;
+          setState(result.nextState);
+          return null;
+        }} />
       )}
 
       {workspaceMode === 'organisation' && (
@@ -433,7 +471,7 @@ export default function App() {
           lang={state.language}
           t={t}
           onBack={goBack}
-          onSignInAsPersona={(id) => setState((prev) => ({ ...prev, activePersona: id }))}
+          onSignInAsPersona={handlePersonaChange}
           onSendEnquiry={(toId, purpose, message) => {
             if (state.activePersona === 'visitor') return;
             const fromId = state.activePersona;
@@ -469,7 +507,7 @@ export default function App() {
           state={state}
           lang={state.language}
           t={t}
-          onSelectPersona={(id) => setState((prev) => ({ ...prev, activePersona: id }))}
+          onSelectPersona={handlePersonaChange}
           onAddRecord={(input) => {
             if (state.activePersona === 'visitor') return;
             const ownerId = state.activePersona;
@@ -531,7 +569,7 @@ export default function App() {
           lang={state.language}
           prefillToken={demoClaimToken}
           t={t}
-          onSelectPersona={(id) => setState((prev) => ({ ...prev, activePersona: id }))}
+          onSelectPersona={handlePersonaChange}
           onCompleteClaim={(token, reviewedRecords, visibility) => {
             const res = completePartnerCandidateClaim(
               state,

@@ -25,6 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  isOperatorPersona,
   AuthorizedWorkspaces,
   FontPreset,
   Language,
@@ -58,9 +59,10 @@ export type PartnerTab =
   | 'onboarding'
   | 'invitations';
 
-export type AppRoute = PersonalRoute | 'org-workspace' | 'partner-workspace';
+export type AppRoute = PersonalRoute | 'org-workspace' | 'partner-workspace' | 'operator-workspace';
 
 interface AppShellProps {
+  maintenanceNotice: boolean;
   workspaceMode: WorkspaceMode;
   onSwitchWorkspace: (mode: WorkspaceMode) => void;
   authorizedWorkspaces: AuthorizedWorkspaces;
@@ -97,6 +99,7 @@ interface AppShellProps {
 }
 
 export const AppShell: React.FC<AppShellProps> = ({
+  maintenanceNotice,
   workspaceMode,
   onSwitchWorkspace,
   authorizedWorkspaces,
@@ -205,7 +208,9 @@ export const AppShell: React.FC<AppShellProps> = ({
     { id: 'invitations', label: t('partnerNav.invitations'), icon: Send },
   ];
 
+  const operatorLabel = language === 'fr' ? 'Console opérateur' : 'Operator Console';
   const workspaceChipLabel =
+    workspaceMode === 'operator' ? operatorLabel :
     workspaceMode === 'organisation'
       ? activeOrgName ?? t('ws.organisation')
       : workspaceMode === 'partner'
@@ -299,6 +304,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                 {t('ws.switcherLabel')}
               </p>
               <div className="mt-2 grid grid-cols-1 gap-1">
+                {!isOperatorPersona(activePersona) && <>
                 <button
                   type="button"
                   onClick={() => onSwitchWorkspace('personal')}
@@ -345,6 +351,13 @@ export const AppShell: React.FC<AppShellProps> = ({
                     <span className="truncate">{t('ws.partner')}</span>
                   </span>
                 </button>
+                </>}
+                {isOperatorPersona(activePersona) && (
+                  <button type="button" onClick={() => onSwitchWorkspace('operator')}
+                    className={`min-h-[42px] rounded border px-2.5 py-1.5 text-left text-xs font-medium ${workspaceMode === 'operator' ? 'border-[#176480] bg-[#EEF6FA] text-[#176480]' : 'border-[#D9E0E3] bg-white'}`}>
+                    {operatorLabel}
+                  </button>
+                )}
               </div>
             </div>
 
@@ -499,6 +512,11 @@ export const AppShell: React.FC<AppShellProps> = ({
             workspaceMode === 'personal' ? 'pb-24' : 'pb-10'
           }`}
         >
+          {maintenanceNotice && (
+            <div role="status" className="mb-4 rounded border border-[#F2D3A8] bg-[#FDF4E7] px-3 py-2 text-sm text-[#8A4B00]">
+              {language === 'fr' ? 'Avis de maintenance simulé. Certaines fonctions peuvent être retardées.' : 'Simulated maintenance notice. Some features may be delayed.'}
+            </div>
+          )}
           {!isOnline && (
             <div
               role="status"
@@ -699,6 +717,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                 <p className="px-1 text-[11px] font-semibold text-[#52616B]">
                   {t('ws.switcherLabel')}
                 </p>
+                {!isOperatorPersona(activePersona) && <>
                 <button
                   type="button"
                   onClick={() => switchAndClose('personal')}
@@ -740,10 +759,17 @@ export const AppShell: React.FC<AppShellProps> = ({
                       : t('ws.noPartnerAccess')}
                   </span>
                 </button>
+                </>}
+                {isOperatorPersona(activePersona) && (
+                  <button type="button" onClick={() => switchAndClose('operator')}
+                    className="min-h-[44px] w-full rounded border border-[#D9E0E3] bg-white px-3 py-2 text-left text-xs font-medium text-[#176480]">
+                    {operatorLabel}
+                  </button>
+                )}
               </div>
 
               {/* Personal Secondary & Tools */}
-              <div className="mt-5 space-y-1 border-t border-[#D9E0E3] pt-4">
+              {!isOperatorPersona(activePersona) && <div className="mt-5 space-y-1 border-t border-[#D9E0E3] pt-4">
                 <p className="px-1 text-[11px] font-semibold text-[#52616B]">
                   {t('ws.personal')}
                 </p>
@@ -765,7 +791,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                     </button>
                   );
                 })}
-              </div>
+              </div>}
 
               {/* Demo Persona Quick Switcher */}
               <div className="mt-5 space-y-2 border-t border-[#D9E0E3] pt-4">
@@ -775,6 +801,9 @@ export const AppShell: React.FC<AppShellProps> = ({
                 <div className="grid grid-cols-1 gap-1.5">
                   {(
                     [
+                      ['operator', operatorLabel],
+                      ['operator-support', language === 'fr' ? 'Maya Niyonzima · Support' : 'Maya Niyonzima · Support'],
+                      ['operator-commercial', language === 'fr' ? 'David Mugisha · Commercial' : 'David Mugisha · Commercial'],
                       ['visitor', t('app.visitorLabel')],
                       ['aline', 'Aline Ndayizeye · Burundi'],
                       ['jeanne', 'Jeanne Habimana · Burundi'],

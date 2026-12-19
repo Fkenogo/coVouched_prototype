@@ -44,3 +44,50 @@ npm run dev
 - **A–H, J–M, O–P**: Preserved across EN/FR, font presets, versioned evidence lifecycle, scoped verification, share link revocation, and PWA cache/demo resets.
 - **E & L (Cedar Bridge Organisation Walkthrough)**: Switch to `Samuel Kato` → inspect `Pending verification queue` (`Grace Mutesi`) and `Verification history` (`Aline Ndayizeye`) → record Confirm/Clarify/Decline on `Grace Mutesi`, inspect `Record offers` (`Kevin Mwangi` pending & `Grace Mutesi` declined), submit an unclaimed claim for `Lakeview Project Studio` inside `Directory & claims` (remains non-authoritative), verify plain-language permissions in `Representatives`, and simulate authority change via Demo Bar `Sim Cedar Rep`.
 - **Partner Recruitment & Onboarding Walkthrough (`v0.2.4`)**: Switch to `Daniel Okello` → start in `Overview` → open `Discover`, filter public passports (confirming `Jeanne Habimana` is excluded while unclaimed), open `Grace Mutesi`, save her to `Saved profiles`, and send a purpose-specific private enquiry → switch to `Grace Mutesi` → open `Requests` and Accept/Decline → switch back to `Daniel Okello` → confirm updated status in `Enquiries` without private contact exposure → resolve Jeanne's duplicate in `Data onboarding`, send her invitation in `Invitations & retention`, claim `invite-jeanne-single-use-2026` as `Jeanne`, activate as `Public`, and confirm Jeanne now appears in Partner `Discover`.
+
+## Operator Console — v0.2.5
+
+Select **Alex Nkurunziza (Platform Operator)** in demo controls. The Operator Console
+provides global account access controls, a simulated incident and release register,
+a platform maintenance notice, proposed commercial services and an action audit trail.
+Enter a reason to perform an action. Suspend Aline and check public Discover, then
+restore her access. Switch to another persona to confirm the console is unavailable.
+The core passport remains free and paid proposals do not influence discovery or evidence.
+
+All actions use browser-local synthetic state. Release controls do not deploy software,
+incidents are not live telemetry, and catalogue listings do not process payments.
+Production operator identity, server-side authorization, immutable audit, monitoring,
+billing and release controls require separate engineering and security review.
+
+Run `npx tsx --test src/domain/__tests__/*.test.ts`, `npm run lint`, and `npm run build`.
+
+## Operator Console — v0.2.6
+
+Select **Alex Nkurunziza** in Demo controls to open the platform-wide console.
+The console is separate from Personal, Organisation and Partner workspaces.
+
+| Area | Demonstrated capability |
+| --- | --- |
+| Overview | Synthetic platform counts and maintenance notice |
+| Users & Access | Suspend/restore user access and manage operator staff roles |
+| Organisations | Review claims, then separately grant scoped representative authority |
+| Partners | Read partner directory and workspace scope |
+| Onboarding | Inspect passport, claim and partner batch readiness |
+| Usage & Analytics | Counts derived from current demo records |
+| Commercial | Review service proposals and optional listings/prices; core stays free |
+| Support | Triage synthetic cases |
+| Platform Health | Review incidents and simulate a staged release |
+| Audit | Review recorded operator actions, actors and reasons |
+| Configuration | Pause/resume new partner batch staging |
+
+### Walkthrough
+
+1. As Alex, suspend Aline with a reason. Confirm she disappears from public discovery, then restore access.
+2. Submit a Lakeview claim from the individual directory. As Alex, approve it in Organisations, then grant the claimant verification scope. Approval alone grants no workspace authority.
+3. Select Maya Niyonzima to triage a support case. Select David Mugisha to review a commercial request. Their available menus and actions differ.
+4. As Alex, pause partner onboarding in Configuration. Confirm new batch staging is blocked for Daniel, then resume it.
+5. Review Audit after each change. Switch to an individual to confirm the console is unavailable.
+
+All identities, records, permissions, metrics and actions are browser-local simulations. Commercial approval creates no payment or entitlement. Health and release actions do not monitor or deploy services. Production authentication, server-side authorisation, immutable audit, billing, telemetry and deployment controls remain separate work.
+
+Verification used `npm run lint`, `node --import tsx --test src/domain/__tests__/*.test.ts` and `npm run build`.
