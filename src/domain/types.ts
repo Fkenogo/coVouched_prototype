@@ -77,7 +77,9 @@ export type PersonaId =
   | 'mariam'
   | 'samuel'
   | 'jeanne'
-  | 'operator';
+  | 'operator'
+  | 'operator-support'
+  | 'operator-commercial';
 
 export interface Person {
   id: Exclude<PersonaId, 'visitor'>;

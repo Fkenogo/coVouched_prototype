@@ -25,6 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  isOperatorPersona,
   AuthorizedWorkspaces,
   FontPreset,
   Language,
@@ -349,7 +350,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                     <span className="truncate">{t('ws.partner')}</span>
                   </span>
                 </button>
-                {activePersona === 'operator' && (
+                {isOperatorPersona(activePersona) && (
                   <button type="button" onClick={() => onSwitchWorkspace('operator')}
                     className={`min-h-[42px] rounded border px-2.5 py-1.5 text-left text-xs font-medium ${workspaceMode === 'operator' ? 'border-[#176480] bg-[#EEF6FA] text-[#176480]' : 'border-[#D9E0E3] bg-white'}`}>
                     {operatorLabel}
@@ -755,7 +756,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                       : t('ws.noPartnerAccess')}
                   </span>
                 </button>
-                {activePersona === 'operator' && (
+                {isOperatorPersona(activePersona) && (
                   <button type="button" onClick={() => switchAndClose('operator')}
                     className="min-h-[44px] w-full rounded border border-[#D9E0E3] bg-white px-3 py-2 text-left text-xs font-medium text-[#176480]">
                     {operatorLabel}
@@ -797,6 +798,8 @@ export const AppShell: React.FC<AppShellProps> = ({
                   {(
                     [
                       ['operator', operatorLabel],
+                      ['operator-support', language === 'fr' ? 'Maya Niyonzima · Support' : 'Maya Niyonzima · Support'],
+                      ['operator-commercial', language === 'fr' ? 'David Mugisha · Commercial' : 'David Mugisha · Commercial'],
                       ['visitor', t('app.visitorLabel')],
                       ['aline', 'Aline Ndayizeye · Burundi'],
                       ['jeanne', 'Jeanne Habimana · Burundi'],

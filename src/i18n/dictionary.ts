@@ -529,6 +529,7 @@ export const DICTIONARY: Record<Language, TranslationDict> = {
       'Restores all personas, records, attestations, and partner drafts to the deterministic starting seed.',
 
     // Errors
+    'error.partnerOnboardingPaused': 'Partner data onboarding is temporarily paused.',
     'error.partnerConsentRequired': 'Confirm processing consent before staging or inviting.',
     'error.resolveDuplicatesFirst': 'Resolve duplicate flags before issuing an invitation.',
     'error.wrongPersonInvite':
@@ -1071,6 +1072,7 @@ export const DICTIONARY: Record<Language, TranslationDict> = {
       'Restaure tous les profils, expériences, attestations et brouillons partenaires à l’état initial.',
 
     // Errors
+    'error.partnerOnboardingPaused': 'L’intégration des données partenaire est temporairement suspendue.',
     'error.partnerConsentRequired': 'Confirmez le consentement de traitement avant de continuer.',
     'error.resolveDuplicatesFirst': 'Résolvez les doublons avant d’envoyer une invitation.',
     'error.wrongPersonInvite':

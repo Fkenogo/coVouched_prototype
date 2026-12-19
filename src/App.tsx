@@ -6,6 +6,7 @@ import {
   PersonaId,
   RepAuthorityStatus,
   WorkspaceMode,
+  isOperatorPersona,
   applyOperatorCommand,
   canOperatePlatform,
   getOperatorOperations,
@@ -149,7 +150,7 @@ export default function App() {
       return;
     }
     setState((prev) => ({ ...prev, activePersona: persona }));
-    if (persona === 'operator') {
+    if (isOperatorPersona(persona)) {
       setWorkspaceMode('operator');
       return;
     }
@@ -314,7 +315,7 @@ export default function App() {
       )}
 
       {workspaceMode === 'operator' && canOperatePlatform(state, state.activePersona) && (
-        <OperatorConsoleView state={state} lang={state.language} onCommand={(command: OperatorCommand) => {
+        <OperatorConsoleView key={state.activePersona} state={state} lang={state.language} onCommand={(command: OperatorCommand) => {
           const result = applyOperatorCommand(state, state.activePersona, command);
           if (result.error) return result.error;
           setState(result.nextState);

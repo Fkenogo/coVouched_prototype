@@ -34,6 +34,8 @@ interface DemoControlsBarProps {
 }
 
 const PERSONA_OPTIONS: { id: PersonaId; labelEn: string; labelFr: string }[] = [
+  { id: 'operator-support', labelEn: 'Maya Niyonzima (Platform Support)', labelFr: 'Maya Niyonzima (Support plateforme)' },
+  { id: 'operator-commercial', labelEn: 'David Mugisha (Platform Commercial)', labelFr: 'David Mugisha (Commercial plateforme)' },
   { id: 'operator', labelEn: 'Alex Nkurunziza (Platform Operator)', labelFr: 'Alex Nkurunziza (Opérateur de plateforme)' },
   { id: 'visitor', labelEn: 'Visitor (Signed out)', labelFr: 'Visiteur (déconnecté)' },
   { id: 'aline', labelEn: 'Aline Ndayizeye (Burundi)', labelFr: 'Aline Ndayizeye (Burundi)' },
