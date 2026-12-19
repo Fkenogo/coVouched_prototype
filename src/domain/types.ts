@@ -76,7 +76,8 @@ export type PersonaId =
   | 'kevin'
   | 'mariam'
   | 'samuel'
-  | 'jeanne';
+  | 'jeanne'
+  | 'operator';
 
 export interface Person {
   id: Exclude<PersonaId, 'visitor'>;
@@ -191,7 +192,7 @@ export interface Credential {
   notes?: string;
 }
 
-export type WorkspaceMode = 'personal' | 'organisation' | 'partner';
+export type WorkspaceMode = 'personal' | 'organisation' | 'partner' | 'operator';
 
 export interface OrgRepresentative {
   personId: Exclude<PersonaId, 'visitor'>;
@@ -359,6 +360,7 @@ export interface PartnerShortlistItem {
 }
 
 export interface DemoState {
+  operatorOps?: import('./operator').OperatorOperations;
   schemaVersion?: string;
   activePersona: PersonaId;
   language: Language;

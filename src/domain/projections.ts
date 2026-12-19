@@ -1,3 +1,4 @@
+import { isPlatformAccountActive } from './operator';
 import { getActiveVersion, resolveEffectiveEvidence, calculateUniqueElapsedMonths } from './evidence';
 import {
   Attestation,
@@ -32,7 +33,7 @@ export function getAuthorizedWorkspaces(
   state: DemoState,
   viewerId: PersonaId
 ): AuthorizedWorkspaces {
-  if (viewerId === 'visitor') {
+  if (viewerId === 'visitor' || viewerId === 'operator' || !isPlatformAccountActive(state, viewerId)) {
     return { personalAvailable: false, organisations: [], partners: [] };
   }
   const person = state.people[viewerId];
@@ -136,6 +137,7 @@ export function projectPublicSearch(
   const results: PublicPassportSummary[] = [];
 
   for (const passport of state.passports) {
+    if (passport.ownerId === 'operator' || !isPlatformAccountActive(state, passport.ownerId)) continue;
     if (passport.status !== 'active' || passport.visibility !== 'public') {
       continue;
     }
@@ -249,6 +251,9 @@ export function projectPublicPassport(
   viewerId: PersonaId
 ): PublicPassportDetail | DeniedProjection {
   const passport = state.passports.find((p) => p.id === passportId);
+  if (passport && (passport.ownerId === 'operator' || !isPlatformAccountActive(state, passport.ownerId))) {
+    return { authorized: false, reasonCode: 'private_passport' };
+  }
   if (!passport) {
     return { authorized: false, reasonCode: 'unclaimed_draft' };
   }
@@ -446,7 +451,7 @@ export function projectOrganisationWorkspace(
   viewerId: PersonaId
 ): OrganisationWorkspaceProjection | DeniedProjection {
   const org = state.organisations.find((o) => o.id === orgId && !o.isPartnerWorkspace);
-  if (!org || viewerId === 'visitor') {
+  if (!org || viewerId === 'visitor' || viewerId === 'operator' || !isPlatformAccountActive(state, viewerId)) {
     return { authorized: false, reasonCode: 'org_not_authorized' };
   }
 
@@ -544,7 +549,7 @@ export function projectPartnerWorkspace(
   partnerOrgId: string,
   viewerId: PersonaId
 ): PartnerWorkspaceProjection | DeniedProjection {
-  if (viewerId === 'visitor') {
+  if (viewerId === 'visitor' || viewerId === 'operator' || !isPlatformAccountActive(state, viewerId)) {
     return { authorized: false, reasonCode: 'partner_not_authorized' };
   }
   const person = state.people[viewerId];
@@ -654,12 +659,13 @@ export function projectForYouSuggestions(
   state: DemoState,
   viewerId: PersonaId
 ): ForYouSuggestion[] {
-  if (viewerId === 'visitor') return [];
+  if (viewerId === 'visitor' || viewerId === 'operator' || !isPlatformAccountActive(state, viewerId)) return [];
   const viewer = state.people[viewerId];
   if (!viewer.personalisationEnabled) return [];
 
   const suggestions: ForYouSuggestion[] = [];
   for (const passport of state.passports) {
+    if (passport.ownerId === 'operator' || !isPlatformAccountActive(state, passport.ownerId)) continue;
     if (passport.status !== 'active' || passport.visibility !== 'public') continue;
     if (passport.ownerId === viewerId) continue;
 

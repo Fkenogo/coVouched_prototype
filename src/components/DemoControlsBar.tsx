@@ -34,6 +34,7 @@ interface DemoControlsBarProps {
 }
 
 const PERSONA_OPTIONS: { id: PersonaId; labelEn: string; labelFr: string }[] = [
+  { id: 'operator', labelEn: 'Alex Nkurunziza (Platform Operator)', labelFr: 'Alex Nkurunziza (Opérateur de plateforme)' },
   { id: 'visitor', labelEn: 'Visitor (Signed out)', labelFr: 'Visiteur (déconnecté)' },
   { id: 'aline', labelEn: 'Aline Ndayizeye (Burundi)', labelFr: 'Aline Ndayizeye (Burundi)' },
   { id: 'jeanne', labelEn: 'Jeanne Habimana (New / FR CV)', labelFr: 'Jeanne Habimana (Nouvelle / CV FR)' },

@@ -1,6 +1,6 @@
 import { DemoState } from './types';
 
-export const PROTOTYPE_VERSION = 'coVouched-EX-001-v0.2.4';
+export const PROTOTYPE_VERSION = 'coVouched-EX-001-v0.2.5';
 export const DEMO_STORAGE_KEY = 'covouched_demo_state_v1';
 export const CACHE_PREF_KEY = 'covouched_offline_cache_pref_v1';
 
@@ -13,6 +13,17 @@ export function createInitialDemoState(): DemoState {
     offlineCachingEnabled: true,
     currentReferenceDate: '2026-12-19',
     people: {
+      operator: {
+        id: 'operator', fullName: 'Alex Nkurunziza',
+        headlineEn: 'Platform Operator', headlineFr: 'Opérateur de plateforme',
+        country: 'Burundi', city: 'Gitega',
+        sectorEn: 'Platform Operations', sectorFr: 'Opérations de plateforme',
+        bioEn: '', bioFr: '', availability: 'not_currently_seeking',
+        skills: [], interests: [], personalisationEnabled: false,
+        privateEmail: 'alex.operator@example.com', privatePhone: '',
+        roleSummaryEn: 'Global platform operator · Synthetic administration',
+        roleSummaryFr: 'Opérateur global · Administration synthétique',
+      },
       aline: {
         id: 'aline',
         fullName: 'Aline Ndayizeye',
@@ -133,135 +144,7 @@ export function createInitialDemoState(): DemoState {
         id: 'samuel',
         fullName: 'Samuel Kato',
         headlineEn: 'People & Operations Director',
-        headlineFr: 'Directeur des opérations et ressources humaines',
-        country: 'Uganda',
-        city: 'Kampala',
-        sectorEn: 'Communications & Advisory',
-        sectorFr: 'Communication et conseil',
-        bioEn:
-          'Delegated organisation representative for Cedar Bridge Communications handling record confirmations and official role issuance.',
-        bioFr:
-          'Représentant délégué de Cedar Bridge Communications pour la confirmation et l’émission de dossiers.',
-        availability: 'not_currently_seeking',
-        skills: ['HR Governance', 'Record Issuance', 'Compliance'],
-        interests: ['Employer Attestation'],
-        personalisationEnabled: false,
-        privateEmail: 'samuel.kato@example.com',
-        privatePhone: '+256 75 000 611',
-        roleSummaryEn: 'Org representative · Scoped authority for Cedar Bridge Communications only',
-        roleSummaryFr: 'Représentant d’organisation · Autorité limitée à Cedar Bridge Communications',
-      },
-      jeanne: {
-        id: 'jeanne',
-        fullName: 'Jeanne Habimana',
-        headlineEn: 'Community Health Field Officer',
-        headlineFr: 'Chargée de terrain en santé communautaire',
-        country: 'Burundi',
-        city: 'Gitega',
-        sectorEn: 'Community Health & Training',
-        sectorFr: 'Santé communautaire et formation',
-        bioEn:
-          'Coordinates district health training workshops and community data collection in French and Kirundi.',
-        bioFr:
-          'Coordonne les ateliers de formation sanitaire de district et la collecte de données communautaires en français et kirundi.',
-        availability: 'open_to_roles',
-        skills: ['Community Training', 'Field Data Collection', 'French Reporting'],
-        interests: ['Maternal Health Outreach', 'District Coordination'],
-        personalisationEnabled: true,
-        privateEmail: 'jeanne.habimana@example.com',
-        privatePhone: '+257 76 000 725',
-        roleSummaryEn: 'Direct registrant · No active passport yet · Has synthetic French CV & partner draft',
-        roleSummaryFr: 'Nouvelle inscrite · Sans passeport actif · CV français synthétique et brouillon partenaire',
-      },
-    },
-    passports: [
-      {
-        id: 'pp-aline',
-        ownerId: 'aline',
-        status: 'active',
-        visibility: 'public',
-        activatedAt: '2025-03-14',
-      },
-      {
-        id: 'pp-grace',
-        ownerId: 'grace',
-        status: 'active',
-        visibility: 'public',
-        activatedAt: '2025-05-02',
-      },
-      {
-        id: 'pp-kevin',
-        ownerId: 'kevin',
-        status: 'active',
-        visibility: 'public',
-        activatedAt: '2025-06-18',
-      },
-      {
-        id: 'pp-daniel',
-        ownerId: 'daniel',
-        status: 'inactive',
-        visibility: 'private',
-      },
-      {
-        id: 'pp-mariam',
-        ownerId: 'mariam',
-        status: 'active',
-        visibility: 'private',
-        activatedAt: '2025-04-10',
-      },
-      {
-        id: 'pp-samuel',
-        ownerId: 'samuel',
-        status: 'inactive',
-        visibility: 'private',
-      },
-      {
-        id: 'pp-jeanne',
-        ownerId: 'jeanne',
-        status: 'unclaimed_draft',
-        visibility: 'private',
-      },
-    ],
-    organisations: [
-      {
-        id: 'org-cedar',
-        name: 'Cedar Bridge Communications',
-        typeEn: 'Communications Agency (Fictional)',
-        typeFr: 'Agence de communication (fictive)',
-        country: 'Uganda',
-        city: 'Kampala',
-        claimStatus: 'approved',
-        claimSubmittedBy: 'samuel',
-        claimEvidenceNote: 'Verified registration extract and director delegation letter (demo fixture).',
-        representatives: [
-          {
-            personId: 'samuel',
-            personName: 'Samuel Kato',
-            roleTitle: 'People & Operations Director',
-            authorityStatus: 'active',
-            canVerifyRecords: true,
-            canIssueOffers: true,
-            canManageRepresentatives: false,
-            scopeNote: 'Confirm employment/consultancy records and issue official records for Cedar Bridge Communications.',
-            updatedAt: '2025-02-10',
-          },
-        ],
-      },
-      {
-        id: 'org-lakeview',
-        name: 'Lakeview Project Studio',
-        typeEn: 'Regional Consultancy (Fictional)',
-        typeFr: 'Cabinet de conseil régional (fictif)',
-        country: 'Rwanda',
-        city: 'Kigali',
-        claimStatus: 'unclaimed',
-        representatives: [],
-      },
-      {
-        id: 'org-horizon',
-        name: 'Horizon Skills Institute',
-        typeEn: 'Training Institution (Fictional)',
-        typeFr: 'Institut de formation (fictif)',
+        headlineFr: 'Directeur des opérati…1240 tokens truncated…'Institut de formation (fictif)',
         country: 'Kenya',
         city: 'Nairobi',
         claimStatus: 'approved',

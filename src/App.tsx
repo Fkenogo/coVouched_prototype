@@ -6,6 +6,11 @@ import {
   PersonaId,
   RepAuthorityStatus,
   WorkspaceMode,
+  applyOperatorCommand,
+  canOperatePlatform,
+  getOperatorOperations,
+  isPlatformAccountActive,
+  OperatorCommand,
   addEndorsementOrRecommendation,
   addToPartnerShortlist,
   addWorkRecord,
@@ -65,6 +70,7 @@ import { SharePrivacyView } from './views/SharePrivacyView';
 import { OrganisationDirectoryView } from './views/OrganisationDirectoryView';
 import { OrganisationWorkspaceView } from './views/OrganisationWorkspaceView';
 import { PartnerWorkspaceView } from './views/PartnerWorkspaceView';
+import { OperatorConsoleView } from './views/OperatorConsoleView';
 import { SettingsView } from './views/SettingsView';
 
 export default function App() {
@@ -83,6 +89,7 @@ export default function App() {
 
   const currentPersonalRoute = routeStack[routeStack.length - 1];
   const currentAppRoute: AppRoute =
+    workspaceMode === 'operator' ? 'operator-workspace' :
     workspaceMode === 'organisation'
       ? 'org-workspace'
       : workspaceMode === 'partner'
@@ -106,6 +113,10 @@ export default function App() {
   }, [state.offlineCachingEnabled]);
 
   const navigate = (next: AppRoute) => {
+    if (next === 'operator-workspace') {
+      if (canOperatePlatform(state, state.activePersona)) setWorkspaceMode('operator');
+      return;
+    }
     if (next === 'org-workspace') {
       setWorkspaceMode('organisation');
       return;
@@ -133,7 +144,19 @@ export default function App() {
 
   const handlePersonaChange = (persona: PersonaId) => {
     setStatusToast(null);
+    if (!isPlatformAccountActive(state, persona)) {
+      showToast(state.language === 'fr' ? 'Compte suspendu.' : 'Account suspended.');
+      return;
+    }
     setState((prev) => ({ ...prev, activePersona: persona }));
+    if (persona === 'operator') {
+      setWorkspaceMode('operator');
+      return;
+    }
+    if (workspaceMode === 'operator') {
+      setWorkspaceMode('personal');
+      setRouteStack(['discover']);
+    }
     if (persona === 'samuel' && workspaceMode === 'personal' && currentPersonalRoute === 'discover') {
       setWorkspaceMode('organisation');
       setOrgTab('overview');
@@ -232,8 +255,10 @@ export default function App() {
 
   return (
     <AppShell
+      maintenanceNotice={getOperatorOperations(state).maintenanceNotice}
       workspaceMode={workspaceMode}
       onSwitchWorkspace={(mode) => {
+        if (mode === 'operator' && !canOperatePlatform(state, state.activePersona)) return;
         setWorkspaceMode(mode);
         if (mode === 'organisation') setOrgTab('overview');
         if (mode === 'partner') setPartnerTab('overview');
@@ -286,6 +311,15 @@ export default function App() {
         >
           {statusToast}
         </div>
+      )}
+
+      {workspaceMode === 'operator' && canOperatePlatform(state, state.activePersona) && (
+        <OperatorConsoleView state={state} lang={state.language} onCommand={(command: OperatorCommand) => {
+          const result = applyOperatorCommand(state, state.activePersona, command);
+          if (result.error) return result.error;
+          setState(result.nextState);
+          return null;
+        }} />
       )}
 
       {workspaceMode === 'organisation' && (
@@ -433,7 +467,7 @@ export default function App() {
           lang={state.language}
           t={t}
           onBack={goBack}
-          onSignInAsPersona={(id) => setState((prev) => ({ ...prev, activePersona: id }))}
+          onSignInAsPersona={handlePersonaChange}
           onSendEnquiry={(toId, purpose, message) => {
             if (state.activePersona === 'visitor') return;
             const fromId = state.activePersona;
@@ -469,7 +503,7 @@ export default function App() {
           state={state}
           lang={state.language}
           t={t}
-          onSelectPersona={(id) => setState((prev) => ({ ...prev, activePersona: id }))}
+          onSelectPersona={handlePersonaChange}
           onAddRecord={(input) => {
             if (state.activePersona === 'visitor') return;
             const ownerId = state.activePersona;
@@ -531,7 +565,7 @@ export default function App() {
           lang={state.language}
           prefillToken={demoClaimToken}
           t={t}
-          onSelectPersona={(id) => setState((prev) => ({ ...prev, activePersona: id }))}
+          onSelectPersona={handlePersonaChange}
           onCompleteClaim={(token, reviewedRecords, visibility) => {
             const res = completePartnerCandidateClaim(
               state,
