@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   ArrowLeft,
+  Bookmark,
   Briefcase,
   Building2,
   ClipboardCheck,
@@ -11,14 +12,13 @@ import {
   Home,
   Inbox,
   KeyRound,
-  Layers,
+  Mail,
   Menu,
   Send,
   Settings,
   Share2,
   ShieldCheck,
   Sparkles,
-  Trash2,
   UserCircle2,
   Users,
   WifiOff,
@@ -50,7 +50,13 @@ export type PersonalRoute =
   | 'settings';
 
 export type OrgTab = 'overview' | 'requests' | 'offers' | 'directory' | 'settings';
-export type PartnerTab = 'overview' | 'batches' | 'drafts' | 'invitations' | 'retention';
+export type PartnerTab =
+  | 'overview'
+  | 'discover'
+  | 'saved'
+  | 'enquiries'
+  | 'onboarding'
+  | 'invitations';
 
 export type AppRoute = PersonalRoute | 'org-workspace' | 'partner-workspace';
 
@@ -187,22 +193,23 @@ export const AppShell: React.FC<AppShellProps> = ({
     badge?: number;
   }[] = [
     { id: 'overview', label: t('partnerNav.overview'), icon: Home },
-    { id: 'batches', label: t('partnerNav.batches'), icon: Layers },
+    { id: 'discover', label: t('partnerNav.discover'), icon: Compass },
+    { id: 'saved', label: t('partnerNav.saved'), icon: Bookmark },
+    { id: 'enquiries', label: t('partnerNav.enquiries'), icon: Mail },
     {
-      id: 'drafts',
-      label: t('partnerNav.drafts'),
+      id: 'onboarding',
+      label: t('partnerNav.onboarding'),
       icon: FolderKanban,
       badge: partnerAlertCount,
     },
     { id: 'invitations', label: t('partnerNav.invitations'), icon: Send },
-    { id: 'retention', label: t('partnerNav.retention'), icon: Trash2 },
   ];
 
   const workspaceChipLabel =
     workspaceMode === 'organisation'
       ? activeOrgName ?? t('ws.organisation')
       : workspaceMode === 'partner'
-        ? activePartnerName ?? t('ws.partner')
+        ? `${t('ws.partner')} · ${activePartnerName ?? ''}`.replace(/ · $/, '')
         : t('ws.personal');
 
   const switchAndClose = (mode: WorkspaceMode) => {

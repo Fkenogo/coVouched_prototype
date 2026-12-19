@@ -279,6 +279,8 @@ export interface CollaborationEnquiry {
   id: string;
   fromPersonId: Exclude<PersonaId, 'visitor'>;
   fromName: string;
+  partnerOrgId?: string;
+  partnerOrgName?: string;
   toPersonId: Exclude<PersonaId, 'visitor'>;
   toName: string;
   purpose: string;
@@ -345,6 +347,17 @@ export interface PartnerBatch {
   createdAt: string;
 }
 
+export interface PartnerShortlistItem {
+  id: string;
+  partnerOrgId: string;
+  assignmentLabel: string;
+  passportId: string;
+  ownerId: Exclude<PersonaId, 'visitor'>;
+  addedByPersonId: Exclude<PersonaId, 'visitor'>;
+  note?: string;
+  addedAt: string;
+}
+
 export interface DemoState {
   schemaVersion?: string;
   activePersona: PersonaId;
@@ -367,6 +380,7 @@ export interface DemoState {
   shareGrants: ShareGrant[];
   partnerBatches: PartnerBatch[];
   partnerDrafts: PartnerDraftItem[];
+  partnerShortlists: PartnerShortlistItem[];
 }
 
 export type EffectiveEvidenceCategory =

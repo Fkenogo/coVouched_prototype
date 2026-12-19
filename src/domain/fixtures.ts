@@ -1,6 +1,6 @@
 import { DemoState } from './types';
 
-export const PROTOTYPE_VERSION = 'coVouched-EX-001-v0.2.3';
+export const PROTOTYPE_VERSION = 'coVouched-EX-001-v0.2.4';
 export const DEMO_STORAGE_KEY = 'covouched_demo_state_v1';
 export const CACHE_PREF_KEY = 'covouched_offline_cache_pref_v1';
 
@@ -733,6 +733,48 @@ export function createInitialDemoState(): DemoState {
         status: 'pending',
         createdAt: '2026-12-14',
       },
+      {
+        id: 'enq-northfield-aline',
+        fromPersonId: 'daniel',
+        fromName: 'Daniel Okello',
+        partnerOrgId: 'org-northfield',
+        partnerOrgName: 'Northfield Talent Partners',
+        toPersonId: 'aline',
+        toName: 'Aline Ndayizeye',
+        purpose: 'Q1 Great Lakes Bilingual Health Communications Consultancy',
+        message:
+          'We saw your confirmed Cedar Bridge Communications record on your public Work Passport. Are you open to an introductory briefing for a 3-month bilingual public health consultancy?',
+        status: 'accepted',
+        createdAt: '2026-12-11',
+        respondedAt: '2026-12-13',
+      },
+      {
+        id: 'enq-northfield-kevin',
+        fromPersonId: 'daniel',
+        fromName: 'Daniel Okello',
+        partnerOrgId: 'org-northfield',
+        partnerOrgName: 'Northfield Talent Partners',
+        toPersonId: 'kevin',
+        toName: 'Kevin Mwangi',
+        purpose: 'Low-bandwidth community health field guide contract',
+        message:
+          'Northfield is supporting a regional NGO seeking mobile and print information design for community training guides. Would you like to receive the full brief?',
+        status: 'pending',
+        createdAt: '2026-12-16',
+      },
+      {
+        id: 'enq-riftvalley-isolated',
+        fromPersonId: 'daniel',
+        fromName: 'Other Partner Operator',
+        partnerOrgId: 'org-riftvalley',
+        partnerOrgName: 'Rift Valley Staffing Hub',
+        toPersonId: 'grace',
+        toName: 'Grace Mutesi',
+        purpose: 'Isolated Rift Valley assignment (Must Stay Hidden from Northfield)',
+        message: 'Synthetic isolation check enquiry belonging strictly to Rift Valley Staffing Hub.',
+        status: 'pending',
+        createdAt: '2026-12-15',
+      },
     ],
     shareGrants: [
       {
@@ -942,6 +984,28 @@ export function createInitialDemoState(): DemoState {
             uncertainFields: [],
           },
         ],
+      },
+    ],
+    partnerShortlists: [
+      {
+        id: 'sl-northfield-aline',
+        partnerOrgId: 'org-northfield',
+        assignmentLabel: 'Great Lakes Bilingual Health & Logistics Roster (Fictional)',
+        passportId: 'pp-aline',
+        ownerId: 'aline',
+        addedByPersonId: 'daniel',
+        note: 'Organisation-confirmed bilingual health communications experience across Burundi and Uganda.',
+        addedAt: '2026-12-11',
+      },
+      {
+        id: 'sl-riftvalley-isolated',
+        partnerOrgId: 'org-riftvalley',
+        assignmentLabel: 'Nairobi Civic UX Roster (Isolated Partner)',
+        passportId: 'pp-kevin',
+        ownerId: 'kevin',
+        addedByPersonId: 'daniel',
+        note: 'Isolated shortlist item belonging solely to Rift Valley Staffing Hub.',
+        addedAt: '2026-12-12',
       },
     ],
   };

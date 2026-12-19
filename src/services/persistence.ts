@@ -34,6 +34,7 @@ export function loadDemoState(): DemoState {
       ...seed,
       ...parsed,
       people: parsed.people ? { ...seed.people, ...parsed.people } : seed.people,
+      partnerShortlists: parsed.partnerShortlists ?? seed.partnerShortlists,
       organisations: (parsed.organisations ?? seed.organisations).map((org) => {
         const seedOrg = seed.organisations.find((s) => s.id === org.id);
         return {

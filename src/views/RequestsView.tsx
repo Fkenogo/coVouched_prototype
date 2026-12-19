@@ -284,12 +284,18 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
           <div className="space-y-3">
             {incomingEnquiries.map((enq) => (
               <div key={enq.id} className="rounded border border-[#D9E0E3] bg-[#F8F8F8] p-3 text-xs space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-semibold text-[#101820]">
-                    From {enq.fromName} · {enq.purpose}
+                    {t('requests.fromLabel')} {enq.fromName}
+                    {enq.partnerOrgName ? ` · ${enq.partnerOrgName}` : ''} · {enq.purpose}
                   </span>
                   <span className="font-medium text-[#176480]">{t(`req.status.${enq.status}`)}</span>
                 </div>
+                {enq.partnerOrgName && (
+                  <p className="text-[11px] text-[#52616B]">
+                    {t('requests.partnerContextPrefix')}: {enq.partnerOrgName} ({t('partner.agencyBadge')})
+                  </p>
+                )}
                 <p className="text-[#101820]">{enq.message}</p>
                 {enq.status === 'pending' && (
                   <div className="flex flex-wrap gap-2">

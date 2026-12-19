@@ -7,6 +7,7 @@ import {
   RepAuthorityStatus,
   WorkspaceMode,
   addEndorsementOrRecommendation,
+  addToPartnerShortlist,
   addWorkRecord,
   completePartnerCandidateClaim,
   createShareGrant,
@@ -19,6 +20,7 @@ import {
   orgRespondToSharedRecord,
   projectOrganisationWorkspace,
   projectPartnerWorkspace,
+  removeFromPartnerShortlist,
   requestRelationship,
   resolvePartnerDuplicate,
   respondToEnquiry,
@@ -27,6 +29,7 @@ import {
   respondToVerificationInvitation,
   revokeShareGrant,
   sendCollaborationEnquiry,
+  sendPartnerEnquiry,
   sendPartnerInvitation,
   setPassportVisibilityAndActivate,
   setRecordVisibility,
@@ -369,6 +372,43 @@ export default function App() {
             return null;
           }}
           onDeleteDraft={(draftId) => setState((prev) => deletePartnerDraft(prev, draftId))}
+          onAddShortlist={(partnerOrgId, passportId, assignmentLabel, note) => {
+            const res = addToPartnerShortlist(
+              state,
+              partnerOrgId,
+              state.activePersona,
+              passportId,
+              assignmentLabel,
+              note
+            );
+            if (res.errorKey) return res.errorKey;
+            setState(res.nextState);
+            return null;
+          }}
+          onRemoveShortlist={(partnerOrgId, shortlistId) => {
+            const res = removeFromPartnerShortlist(
+              state,
+              partnerOrgId,
+              state.activePersona,
+              shortlistId
+            );
+            if (res.errorKey) return res.errorKey;
+            setState(res.nextState);
+            return null;
+          }}
+          onSendPartnerEnquiry={(partnerOrgId, toPersonId, purpose, message) => {
+            const res = sendPartnerEnquiry(
+              state,
+              partnerOrgId,
+              state.activePersona,
+              toPersonId,
+              purpose,
+              message
+            );
+            if (res.errorKey) return res.errorKey;
+            setState(res.nextState);
+            return null;
+          }}
           onBackToPersonal={() => setWorkspaceMode('personal')}
         />
       )}

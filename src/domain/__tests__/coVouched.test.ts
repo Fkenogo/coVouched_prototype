@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PROTOTYPE_VERSION,
+  addToPartnerShortlist,
   calculateUniqueElapsedMonths,
   claimPartnerDraftByToken,
   completePartnerCandidateClaim,
@@ -19,11 +20,15 @@ import {
   projectPublicPassport,
   projectPublicSearch,
   projectShareRecipient,
+  removeFromPartnerShortlist,
   resolveEffectiveEvidence,
   resolvePartnerDuplicate,
+  respondToEnquiry,
   respondToVerificationInvitation,
   revokeShareGrant,
+  sendPartnerEnquiry,
   sendPartnerInvitation,
+  setPassportVisibilityAndActivate,
   stageSyntheticPartnerBatch,
   submitOrgClaim,
   toggleRepAuthority,
@@ -471,7 +476,7 @@ test('v0.2.2 Candidate Token Gates & Two-Step Review (never auto-publishes befor
 
 test('v0.2.3 Seed & Walkthrough: Schema version, Cedar Bridge queue/history, offer states, and Lakeview non-authority claim', () => {
   const state = createInitialDemoState();
-  assert.equal(PROTOTYPE_VERSION, 'coVouched-EX-001-v0.2.3');
+  assert.equal(PROTOTYPE_VERSION, 'coVouched-EX-001-v0.2.4');
   assert.equal(state.schemaVersion, PROTOTYPE_VERSION);
 
   const cedarProj = projectOrganisationWorkspace(state, 'org-cedar', 'samuel');
@@ -504,4 +509,118 @@ test('v0.2.3 Seed & Walkthrough: Schema version, Cedar Bridge queue/history, off
   const lakeviewWs = projectOrganisationWorkspace(claimed, 'org-lakeview', 'grace');
   assert.equal(lakeviewWs.authorized, false);
 });
+
+test('v0.2.4 Partner Walkthrough: Public-only shortlist isolation, private boundary enforcement, and Partner enquiry -> Candidate response', () => {
+  let state = createInitialDemoState();
+
+  // 1. Cross-partner isolation for shortlists & enquiries
+  const northfieldInitial = projectPartnerWorkspace(state, 'org-northfield', 'daniel');
+  assert.equal(northfieldInitial.authorized, true);
+  if (northfieldInitial.authorized) {
+    assert.ok(northfieldInitial.shortlist.some((s) => s.item.passportId === 'pp-aline'));
+    assert.ok(!northfieldInitial.shortlist.some((s) => s.item.id === 'sl-riftvalley-isolated'));
+    assert.ok(northfieldInitial.enquiries.some((e) => e.id === 'enq-northfield-aline'));
+    assert.ok(!northfieldInitial.enquiries.some((e) => e.id === 'enq-riftvalley-isolated'));
+  }
+
+  // 2. Unclaimed draft (Jeanne) & private passport (Mariam) cannot be added to shortlist or enquired
+  const blockedShortlistJeanne = addToPartnerShortlist(
+    state,
+    'org-northfield',
+    'daniel',
+    'pp-jeanne',
+    'Test Assignment'
+  );
+  assert.equal(blockedShortlistJeanne.errorKey, 'error.shortlistPublicOnly');
+
+  const blockedShortlistMariam = addToPartnerShortlist(
+    state,
+    'org-northfield',
+    'daniel',
+    'pp-mariam',
+    'Test Assignment'
+  );
+  assert.equal(blockedShortlistMariam.errorKey, 'error.shortlistPublicOnly');
+
+  const blockedEnquiryJeanne = sendPartnerEnquiry(
+    state,
+    'org-northfield',
+    'daniel',
+    'jeanne',
+    'Health brief',
+    'Message'
+  );
+  assert.equal(blockedEnquiryJeanne.errorKey, 'error.enquiryPublicOnly');
+
+  // 3. Adding Grace (public) to shortlist succeeds, excludes private audit record & private contacts
+  const addGrace = addToPartnerShortlist(
+    state,
+    'org-northfield',
+    'daniel',
+    'pp-grace',
+    'Great Lakes Roster',
+    'Kigali cold-chain operations'
+  );
+  assert.equal(addGrace.errorKey, undefined);
+  state = addGrace.nextState;
+
+  const afterGraceAdd = projectPartnerWorkspace(state, 'org-northfield', 'daniel');
+  assert.equal(afterGraceAdd.authorized, true);
+  if (afterGraceAdd.authorized) {
+    const serialized = JSON.stringify(afterGraceAdd.shortlist);
+    assert.ok(!serialized.includes('Confidential Internal Audit Advisor'));
+    assert.ok(!serialized.includes('grace.mutesi@example.com'));
+  }
+
+  // 4. If a shortlisted owner changes visibility to private, shortlist projection withholds profile details
+  const gracePrivateState = setPassportVisibilityAndActivate(state, 'grace', 'private', false);
+  const afterGracePrivate = projectPartnerWorkspace(gracePrivateState, 'org-northfield', 'daniel');
+  assert.equal(afterGracePrivate.authorized, true);
+  if (afterGracePrivate.authorized) {
+    const graceEntry = afterGracePrivate.shortlist.find((s) => s.item.passportId === 'pp-grace')!;
+    assert.equal(graceEntry.isCurrentlyDiscoverable, false);
+    assert.equal(graceEntry.publicDetail, null);
+  }
+
+  // 5. Removing all shortlist items yields clean empty shortlist
+  if (afterGraceAdd.authorized) {
+    for (const s of afterGraceAdd.shortlist) {
+      const rem = removeFromPartnerShortlist(state, 'org-northfield', 'daniel', s.item.id);
+      assert.equal(rem.errorKey, undefined);
+      state = rem.nextState;
+    }
+    const emptyProj = projectPartnerWorkspace(state, 'org-northfield', 'daniel');
+    assert.equal(emptyProj.authorized, true);
+    if (emptyProj.authorized) {
+      assert.equal(emptyProj.shortlist.length, 0);
+    }
+  }
+
+  // 6. Send purpose-specific enquiry to Grace -> Grace accepts -> reflected in Partner Enquiries without contact leak
+  const sentEnq = sendPartnerEnquiry(
+    state,
+    'org-northfield',
+    'daniel',
+    'grace',
+    'Q1 Rwanda Cold-Chain Procurement Advisory',
+    'Are you available for a 4-week logistics review in Kigali?'
+  );
+  assert.equal(sentEnq.errorKey, undefined);
+  state = sentEnq.nextState;
+
+  const createdEnq = state.enquiries.find(
+    (e) => e.partnerOrgId === 'org-northfield' && e.toPersonId === 'grace'
+  )!;
+  assert.equal(createdEnq.status, 'pending');
+
+  state = respondToEnquiry(state, createdEnq.id, 'accepted');
+  const afterRespond = projectPartnerWorkspace(state, 'org-northfield', 'daniel');
+  assert.equal(afterRespond.authorized, true);
+  if (afterRespond.authorized) {
+    const updatedEnq = afterRespond.enquiries.find((e) => e.id === createdEnq.id)!;
+    assert.equal(updatedEnq.status, 'accepted');
+    assert.ok(!JSON.stringify(afterRespond.enquiries).includes('grace.mutesi@example.com'));
+  }
+});
+
 

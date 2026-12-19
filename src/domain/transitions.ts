@@ -8,6 +8,7 @@ import {
   OrgClaimStatus,
   Organisation,
   PartnerDraftItem,
+  PartnerShortlistItem,
   PersonaId,
   RelationshipType,
   RepAuthorityStatus,
@@ -1109,5 +1110,147 @@ export function deletePartnerDraft(state: DemoState, draftId: string): DemoState
     partnerDrafts: state.partnerDrafts.map((d) =>
       d.id === draftId ? { ...d, deletedAt: state.currentReferenceDate } : d
     ),
+  };
+}
+
+// --- Partner Shortlist & Purpose-Specific Enquiries (Proposed v0.2.4 Walkthrough) ---
+
+export function addToPartnerShortlist(
+  state: DemoState,
+  partnerOrgId: string,
+  operatorId: PersonaId,
+  passportId: string,
+  assignmentLabel: string,
+  note?: string
+): { nextState: DemoState; errorKey?: string } {
+  if (operatorId === 'visitor') {
+    return { nextState: state, errorKey: 'partner.denied' };
+  }
+  const person = state.people[operatorId];
+  const org = state.organisations.find((o) => o.id === partnerOrgId && o.isPartnerWorkspace);
+  if (!org || !person || person.partnerOrgId !== partnerOrgId) {
+    return { nextState: state, errorKey: 'partner.denied' };
+  }
+
+  const passport = state.passports.find((p) => p.id === passportId);
+  if (!passport || passport.status !== 'active' || passport.visibility !== 'public') {
+    return { nextState: state, errorKey: 'error.shortlistPublicOnly' };
+  }
+
+  const existing = (state.partnerShortlists ?? []).find(
+    (s) => s.partnerOrgId === partnerOrgId && s.passportId === passportId
+  );
+  if (existing) {
+    return {
+      nextState: {
+        ...state,
+        partnerShortlists: state.partnerShortlists.map((s) =>
+          s.id === existing.id
+            ? {
+                ...s,
+                assignmentLabel: assignmentLabel.trim() || s.assignmentLabel,
+                note: note !== undefined ? note.trim() || undefined : s.note,
+              }
+            : s
+        ),
+      },
+    };
+  }
+
+  const newEntry: PartnerShortlistItem = {
+    id: makeId('sl'),
+    partnerOrgId,
+    assignmentLabel:
+      assignmentLabel.trim() || 'Great Lakes Bilingual Health & Logistics Roster (Fictional)',
+    passportId,
+    ownerId: passport.ownerId,
+    addedByPersonId: operatorId,
+    note: note?.trim() || undefined,
+    addedAt: state.currentReferenceDate,
+  };
+
+  return {
+    nextState: {
+      ...state,
+      partnerShortlists: [newEntry, ...(state.partnerShortlists ?? [])],
+    },
+  };
+}
+
+export function removeFromPartnerShortlist(
+  state: DemoState,
+  partnerOrgId: string,
+  operatorId: PersonaId,
+  shortlistId: string
+): { nextState: DemoState; errorKey?: string } {
+  if (operatorId === 'visitor') {
+    return { nextState: state, errorKey: 'partner.denied' };
+  }
+  const person = state.people[operatorId];
+  if (!person || person.partnerOrgId !== partnerOrgId) {
+    return { nextState: state, errorKey: 'partner.denied' };
+  }
+
+  return {
+    nextState: {
+      ...state,
+      partnerShortlists: (state.partnerShortlists ?? []).filter(
+        (s) => !(s.id === shortlistId && s.partnerOrgId === partnerOrgId)
+      ),
+    },
+  };
+}
+
+export function sendPartnerEnquiry(
+  state: DemoState,
+  partnerOrgId: string,
+  operatorId: PersonaId,
+  toPersonId: Exclude<PersonaId, 'visitor'>,
+  purpose: string,
+  message: string
+): { nextState: DemoState; errorKey?: string } {
+  if (operatorId === 'visitor') {
+    return { nextState: state, errorKey: 'partner.denied' };
+  }
+  const operator = state.people[operatorId];
+  const org = state.organisations.find((o) => o.id === partnerOrgId && o.isPartnerWorkspace);
+  if (!org || !operator || operator.partnerOrgId !== partnerOrgId) {
+    return { nextState: state, errorKey: 'partner.denied' };
+  }
+
+  const recipientPassport = state.passports.find((p) => p.ownerId === toPersonId);
+  if (
+    !recipientPassport ||
+    recipientPassport.status !== 'active' ||
+    recipientPassport.visibility !== 'public'
+  ) {
+    return { nextState: state, errorKey: 'error.enquiryPublicOnly' };
+  }
+
+  if (!purpose.trim() || !message.trim()) {
+    return { nextState: state, errorKey: 'error.enquiryFieldsRequired' };
+  }
+
+  const to = state.people[toPersonId];
+  return {
+    nextState: {
+      ...state,
+      enquiries: [
+        {
+          id: makeId('enq'),
+          fromPersonId: operatorId,
+          fromName: operator.fullName,
+          partnerOrgId: org.id,
+          partnerOrgName: org.name,
+          toPersonId,
+          toName: to.fullName,
+          purpose: purpose.trim(),
+          message: message.trim(),
+          status: 'pending',
+          createdAt: state.currentReferenceDate,
+        },
+        ...state.enquiries,
+      ],
+    },
   };
 }

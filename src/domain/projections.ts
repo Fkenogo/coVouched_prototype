@@ -2,6 +2,7 @@ import { getActiveVersion, resolveEffectiveEvidence, calculateUniqueElapsedMonth
 import {
   Attestation,
   AvailabilityStatus,
+  CollaborationEnquiry,
   Country,
   DemoState,
   EffectiveEvidenceCategory,
@@ -10,6 +11,7 @@ import {
   OrgRepresentative,
   PartnerBatch,
   PartnerDraftItem,
+  PartnerShortlistItem,
   Passport,
   Person,
   PersonaId,
@@ -521,11 +523,20 @@ export function projectOrganisationWorkspace(
   };
 }
 
+export interface PartnerShortlistEntryProjection {
+  item: PartnerShortlistItem;
+  ownerFullName: string;
+  publicDetail: PublicPassportDetail | null;
+  isCurrentlyDiscoverable: boolean;
+}
+
 export interface PartnerWorkspaceProjection {
   authorized: true;
   partnerOrg: Organisation;
   batches: PartnerBatch[];
   drafts: PartnerDraftItem[];
+  shortlist: PartnerShortlistEntryProjection[];
+  enquiries: CollaborationEnquiry[];
 }
 
 export function projectPartnerWorkspace(
@@ -542,11 +553,25 @@ export function projectPartnerWorkspace(
     return { authorized: false, reasonCode: 'partner_not_authorized' };
   }
 
+  const shortlist: PartnerShortlistEntryProjection[] = (state.partnerShortlists ?? [])
+    .filter((s) => s.partnerOrgId === partnerOrgId)
+    .map((item) => {
+      const detail = projectPublicPassport(state, item.passportId, 'visitor');
+      return {
+        item,
+        ownerFullName: state.people[item.ownerId]?.fullName ?? '',
+        publicDetail: detail.authorized ? detail : null,
+        isCurrentlyDiscoverable: detail.authorized,
+      };
+    });
+
   return {
     authorized: true,
     partnerOrg: org,
     batches: state.partnerBatches.filter((b) => b.partnerOrgId === partnerOrgId),
     drafts: state.partnerDrafts.filter((d) => d.partnerOrgId === partnerOrgId),
+    shortlist,
+    enquiries: state.enquiries.filter((e) => e.partnerOrgId === partnerOrgId),
   };
 }
 
