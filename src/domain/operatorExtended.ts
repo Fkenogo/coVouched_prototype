@@ -101,6 +101,23 @@ export function isOperatorPermission(value: string): value is OperatorPermission
   return (ALL_OPERATOR_PERMISSIONS as string[]).includes(value);
 }
 
+const isStaffRole = (value: unknown): value is StaffRole =>
+  value === 'admin' || value === 'support' || value === 'commercial';
+
+function migrateStoredPermissions(storedPermissions: unknown, role: StaffRole): OperatorPermission[] {
+  if (storedPermissions === undefined) {
+    // Legacy records from an older stored schema had no permission list: use the role template.
+    return [...ROLE_PERMISSIONS[role]];
+  }
+  if (!Array.isArray(storedPermissions)) return [];
+  // Explicit stored lists, including an empty list, are authoritative.
+  // Unknown values are dropped and never grant access.
+  return storedPermissions.filter(
+    (permission): permission is OperatorPermission =>
+      typeof permission === 'string' && isOperatorPermission(permission)
+  );
+}
+
 export function isReadPermission(permission: OperatorPermission): boolean {
   return permission.endsWith('.view');
 }
@@ -332,13 +349,12 @@ export function getExtendedOperations(state: DemoState): ExtendedOperations {
   const staff: OperatorStaffMember[] = defaults.staff.map((entry) => {
     const match = storedStaff.find((s) => s.id === entry.id);
     if (!match) return entry;
-    const permissions =
-      Array.isArray(match.permissions) && match.permissions.length > 0
-        ? match.permissions.filter(isOperatorPermission)
-        : match.role !== entry.role
-          ? [...ROLE_PERMISSIONS[match.role]]
-          : entry.permissions;
-    return { ...entry, ...match, permissions };
+    const role = isStaffRole(match.role) ? match.role : entry.role;
+    const permissions = migrateStoredPermissions(
+      (match as { permissions?: unknown }).permissions,
+      role
+    );
+    return { ...entry, ...match, role, permissions };
   });
   const cases: SupportCase[] = (stored.cases ?? defaults.cases).map((c) => ({
     ...c,

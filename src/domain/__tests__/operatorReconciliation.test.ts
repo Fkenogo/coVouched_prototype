@@ -15,14 +15,28 @@ import {
   operatorPermissions,
   operatorRole,
   projectOrganisationWorkspace,
+  ROLE_PERMISSIONS,
   projectPartnerWorkspace,
   projectPublicSearch,
   stageSyntheticPartnerBatch,
   submitOrgClaim,
 } from '../index';
-import type { DemoState, OperatorCommand } from '../index';
+import type { DemoState, OperatorCommand, OperatorPermission } from '../index';
 
 const filters = { country: 'all', sector: 'all', skill: 'all', availability: 'all', evidenceSource: 'all' } as const;
+
+function reconstructState(state: DemoState): DemoState {
+  return JSON.parse(JSON.stringify(state)) as DemoState;
+}
+
+function withStoredExtended(state: DemoState): DemoState {
+  const next = reconstructState(state);
+  next.operatorOps = {
+    ...getOperatorOperations(next),
+    extended: getExtendedOperations(next),
+  };
+  return next;
+}
 
 function snapshotEvidence(state: DemoState) {
   return JSON.stringify({
@@ -346,6 +360,280 @@ test('Analytics exposes reporting periods, explicit denominators, support age an
   // Resolving a case reduces the backlog snapshot.
   const resolved = applyOperatorCommand(s, 'operator-support', { kind: 'caseResolve', id: 'SUP-001', resolution: 'Guidance sent', reason: 'Resolved' }).nextState;
   assert.equal(getOperatorAnalytics(resolved, 'all').supportBacklog.open, 4);
+});
+
+test('Explicitly removed permissions persist through state reconstruction and reload', () => {
+  let s = createInitialDemoState();
+  const removed = applyOperatorCommand(s, 'operator', {
+    kind: 'staff',
+    id: 'operator-support',
+    role: 'support',
+    enabled: true,
+    permissions: [],
+    reason: 'Remove all delegated permissions',
+  });
+  assert.equal(removed.error, undefined);
+  s = removed.nextState;
+  assert.deepEqual(operatorPermissions(s, 'operator-support'), []);
+  assert.equal(operatorRole(s, 'operator-support'), 'support');
+  assert.equal(canOperate(s, 'operator-support', 'overview.view'), false);
+  assert.equal(
+    applyOperatorCommand(s, 'operator-support', {
+      kind: 'caseNote',
+      id: 'SUP-003',
+      note: 'No access',
+      reason: 'No access',
+    }).error,
+    'denied'
+  );
+
+  const reloaded = reconstructState(s);
+  assert.deepEqual(
+    getExtendedOperations(reloaded).staff.find((m) => m.id === 'operator-support')?.permissions,
+    []
+  );
+  assert.deepEqual(operatorPermissions(reloaded, 'operator-support'), []);
+  assert.equal(canOperate(reloaded, 'operator-support', 'support.manage'), false);
+  assert.equal(
+    applyOperatorCommand(reloaded, 'operator-support', {
+      kind: 'caseAssign',
+      id: 'SUP-003',
+      assignee: 'operator-support',
+      reason: 'No access',
+    }).error,
+    'denied'
+  );
+
+  // A second reload keeps the explicit empty permission list.
+  const reloadedAgain = reconstructState(reloaded);
+  assert.deepEqual(operatorPermissions(reloadedAgain, 'operator-support'), []);
+});
+
+test('Reloading never restores revoked permissions', () => {
+  let s = createInitialDemoState();
+  s = applyOperatorCommand(s, 'operator', {
+    kind: 'staff',
+    id: 'operator-support',
+    role: 'support',
+    enabled: true,
+    permissions: ['overview.view'],
+    reason: 'Keep overview only',
+  }).nextState;
+  s = applyOperatorCommand(s, 'operator', {
+    kind: 'staff',
+    id: 'operator-commercial',
+    role: 'commercial',
+    enabled: true,
+    permissions: ['overview.view', 'commercial.view'],
+    reason: 'Remove commercial decisions',
+  }).nextState;
+
+  for (let reload = 0; reload < 2; reload += 1) {
+    s = reconstructState(s);
+    assert.deepEqual(operatorPermissions(s, 'operator-support'), ['overview.view']);
+    assert.deepEqual(operatorPermissions(s, 'operator-commercial'), ['overview.view', 'commercial.view']);
+    assert.equal(hasOperatorPermission(s, 'operator-support', 'support.manage'), false);
+    assert.equal(hasOperatorPermission(s, 'operator-support', 'accounts.view'), false);
+    assert.equal(
+      applyOperatorCommand(s, 'operator-support', {
+        kind: 'caseEscalate',
+        id: 'SUP-003',
+        reason: 'Revoked permission',
+      }).error,
+      'denied'
+    );
+    assert.equal(hasOperatorPermission(s, 'operator-commercial', 'commercial.decide'), false);
+    assert.equal(
+      applyOperatorCommand(s, 'operator-commercial', {
+        kind: 'commercial',
+        id: 'COM-001',
+        status: 'approved',
+        reason: 'Revoked permission',
+      }).error,
+      'denied'
+    );
+  }
+});
+
+test('Legacy staff records without permissions migrate to role defaults', () => {
+  const legacy = withStoredExtended(createInitialDemoState());
+  const ext = legacy.operatorOps!.extended!;
+  const legacyStaff = ext.staff.map((member) => {
+    if (member.id === 'operator-commercial') {
+      return { id: member.id, role: 'support' as const, enabled: member.enabled, updatedAt: member.updatedAt };
+    }
+    return { id: member.id, role: member.role, enabled: member.enabled, updatedAt: member.updatedAt };
+  });
+  legacy.operatorOps = {
+    ...legacy.operatorOps!,
+    extended: { ...ext, staff: legacyStaff as unknown as typeof ext.staff },
+  };
+
+  const migrated = getExtendedOperations(legacy);
+  const operator = migrated.staff.find((m) => m.id === 'operator')!;
+  const support = migrated.staff.find((m) => m.id === 'operator-support')!;
+  const commercial = migrated.staff.find((m) => m.id === 'operator-commercial')!;
+  assert.deepEqual(operator.permissions, ROLE_PERMISSIONS.admin);
+  assert.deepEqual(support.permissions, ROLE_PERMISSIONS.support);
+  assert.deepEqual(commercial.permissions, ROLE_PERMISSIONS.support);
+  assert.equal(commercial.role, 'support');
+  assert.equal(hasOperatorPermission(legacy, 'operator-support', 'support.manage'), true);
+  assert.equal(hasOperatorPermission(legacy, 'operator-commercial', 'commercial.decide'), false);
+});
+
+test('Invalid permission values cannot grant access', () => {
+  const base = withStoredExtended(createInitialDemoState());
+  const corrupted = reconstructState(base);
+  const ext = corrupted.operatorOps!.extended!;
+  corrupted.operatorOps = {
+    ...corrupted.operatorOps!,
+    extended: {
+      ...ext,
+      staff: ext.staff.map((member) => {
+        if (member.id === 'operator-support') {
+          return {
+            ...member,
+            permissions: ['overview.view', 'root.everything', 42, null] as unknown as typeof member.permissions,
+          };
+        }
+        if (member.id === 'operator-commercial') {
+          return {
+            ...member,
+            permissions: ['not-a-permission'] as unknown as typeof member.permissions,
+          };
+        }
+        return member;
+      }),
+    },
+  };
+
+  const reconstructed = getExtendedOperations(corrupted);
+  assert.deepEqual(
+    reconstructed.staff.find((m) => m.id === 'operator-support')?.permissions,
+    ['overview.view']
+  );
+  assert.deepEqual(
+    reconstructed.staff.find((m) => m.id === 'operator-commercial')?.permissions,
+    []
+  );
+  assert.equal(canOperate(corrupted, 'operator-support', 'overview.view'), true);
+  assert.equal(canOperate(corrupted, 'operator-support', 'support.manage'), false);
+  assert.equal(hasOperatorPermission(corrupted, 'operator-commercial', 'overview.view'), false);
+  assert.equal(
+    applyOperatorCommand(corrupted, 'operator-commercial', {
+      kind: 'commercial',
+      id: 'COM-001',
+      status: 'approved',
+      reason: 'Invalid grant',
+    }).error,
+    'denied'
+  );
+
+  // Non-array stored permissions are invalid and do not fall back to role defaults.
+  const nonArray = reconstructState(base);
+  const nonArrayExt = nonArray.operatorOps!.extended!;
+  nonArray.operatorOps = {
+    ...nonArray.operatorOps!,
+    extended: {
+      ...nonArrayExt,
+      staff: nonArrayExt.staff.map((member) =>
+        member.id === 'operator-support'
+          ? { ...member, permissions: 'overview.view' as unknown as typeof member.permissions }
+          : member
+      ),
+    },
+  };
+  assert.deepEqual(operatorPermissions(nonArray, 'operator-support'), []);
+  assert.equal(canOperate(nonArray, 'operator-support', 'overview.view'), false);
+
+  // The command layer rejects unknown permission values and does not change state.
+  const commandResult = applyOperatorCommand(base, 'operator', {
+    kind: 'staff',
+    id: 'operator-support',
+    role: 'support',
+    enabled: true,
+    permissions: ['overview.view', 'bogus.permission'] as unknown as OperatorPermission[],
+    reason: 'Invalid grant',
+  });
+  assert.equal(commandResult.error, 'target');
+  assert.equal(commandResult.nextState, base);
+  assert.equal(hasOperatorPermission(commandResult.nextState, 'operator-support', 'support.manage'), true);
+});
+
+test('Self-escalation and last-administrator protections still hold after reconstruction', () => {
+  let s = createInitialDemoState();
+  assert.equal(isLastAdministrator(s, 'operator'), true);
+  s = reconstructState(
+    applyOperatorCommand(s, 'operator', {
+      kind: 'staff',
+      id: 'operator-support',
+      role: 'support',
+      enabled: true,
+      permissions: [],
+      reason: 'Remove delegated permissions',
+    }).nextState
+  );
+
+  // The sole administrator cannot change its own role, status or permissions.
+  assert.equal(isLastAdministrator(s, 'operator'), true);
+  const selfEdit = applyOperatorCommand(s, 'operator', {
+    kind: 'staff',
+    id: 'operator',
+    role: 'admin',
+    enabled: true,
+    permissions: ['overview.view'],
+    reason: 'Self edit',
+  });
+  assert.equal(selfEdit.error, 'self');
+  assert.equal(selfEdit.nextState, s);
+
+  // A delegated operator cannot grant a permission that it does not hold.
+  s = reconstructState(
+    applyOperatorCommand(s, 'operator', {
+      kind: 'staff',
+      id: 'operator-support',
+      role: 'support',
+      enabled: true,
+      permissions: ['overview.view', 'operators.view', 'operators.manage', 'support.view'],
+      reason: 'Delegate operator management',
+    }).nextState
+  );
+  assert.equal(isLastAdministrator(s, 'operator'), false);
+  const escalation = applyOperatorCommand(s, 'operator-support', {
+    kind: 'staff',
+    id: 'operator-commercial',
+    role: 'commercial',
+    enabled: true,
+    permissions: ['overview.view', 'accounts.suspend'],
+    reason: 'Escalate another operator',
+  });
+  assert.equal(escalation.error, 'escalation');
+  assert.equal(escalation.nextState, s);
+
+  // While another administrator remains, the second administrator can have manage removed.
+  const demoted = applyOperatorCommand(s, 'operator-support', {
+    kind: 'staff',
+    id: 'operator',
+    role: 'admin',
+    enabled: true,
+    permissions: ['overview.view'],
+    reason: 'Reduce admin permissions',
+  });
+  assert.equal(demoted.error, undefined);
+  const after = reconstructState(demoted.nextState);
+  assert.equal(isLastAdministrator(after, 'operator-support'), true);
+  assert.equal(isLastAdministrator(after, 'operator'), false);
+  const selfDisable = applyOperatorCommand(after, 'operator-support', {
+    kind: 'staff',
+    id: 'operator-support',
+    role: 'support',
+    enabled: false,
+    permissions: [],
+    reason: 'Self disable',
+  });
+  assert.equal(selfDisable.error, 'self');
+  assert.equal(selfDisable.nextState, after);
+  assert.equal(operatorRole(after, 'operator-support'), 'support');
 });
 
 test('Audit history is searchable by the fields recorded for sensitive actions', () => {
