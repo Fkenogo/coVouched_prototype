@@ -1,6 +1,6 @@
 import { DemoState } from './types';
 
-export const PROTOTYPE_VERSION = 'coVouched-EX-001-v0.2.6';
+export const PROTOTYPE_VERSION = 'coVouched-EX-001-v0.2.7';
 export const DEMO_STORAGE_KEY = 'covouched_demo_state_v1';
 export const CACHE_PREF_KEY = 'covouched_offline_cache_pref_v1';
 
@@ -184,6 +184,66 @@ export function createInitialDemoState(): DemoState {
         roleSummaryEn: 'Org representative · Scoped authority for Cedar Bridge Communications only',
         roleSummaryFr: 'Représentant d’organisation · Autorité limitée à Cedar Bridge Communications',
       },
+      amina: {
+        id: 'amina',
+        fullName: 'Amina Uwase',
+        headlineEn: 'Clinical Data Coordinator',
+        headlineFr: 'Coordinatrice des données cliniques',
+        country: 'Rwanda',
+        city: 'Kigali',
+        sectorEn: 'Health Information & Research',
+        sectorFr: 'Information sanitaire et recherche',
+        bioEn: 'Synthetic account used to demonstrate platform account filtering and private passport handling.',
+        bioFr: 'Compte synthétique utilisé pour démontrer le filtrage des comptes et le traitement des passeports privés.',
+        availability: 'not_currently_seeking',
+        skills: ['Clinical Data Management'],
+        interests: ['District Health Reporting'],
+        personalisationEnabled: false,
+        privateEmail: 'amina.uwase@example.com',
+        privatePhone: '+250 78 000 812',
+        roleSummaryEn: 'Active private passport · No public discovery',
+        roleSummaryFr: 'Passeport privé actif · Hors découverte publique',
+      },
+      peter: {
+        id: 'peter',
+        fullName: 'Peter Otieno',
+        headlineEn: 'Logistics Planner',
+        headlineFr: 'Planificateur logistique',
+        country: 'Kenya',
+        city: 'Kisumu',
+        sectorEn: 'Supply Chain & Transport',
+        sectorFr: 'Chaîne d’approvisionnement et transport',
+        bioEn: 'Synthetic suspended platform account used to demonstrate account suspension and restoration.',
+        bioFr: 'Compte de plateforme synthétique suspendu pour démontrer la suspension et le rétablissement.',
+        availability: 'not_currently_seeking',
+        skills: ['Route Planning'],
+        interests: ['Regional Freight'],
+        personalisationEnabled: false,
+        privateEmail: 'peter.otieno@example.com',
+        privatePhone: '+254 71 000 921',
+        roleSummaryEn: 'Suspended synthetic platform account',
+        roleSummaryFr: 'Compte de plateforme synthétique suspendu',
+      },
+      claire: {
+        id: 'claire',
+        fullName: 'Claire Niyonkuru',
+        headlineEn: 'Education Programme Officer',
+        headlineFr: 'Chargée de programme éducatif',
+        country: 'Burundi',
+        city: 'Bujumbura',
+        sectorEn: 'Education & Community Outreach',
+        sectorFr: 'Éducation et sensibilisation communautaire',
+        bioEn: 'Synthetic account with an unclaimed draft passport for onboarding assistance demonstration.',
+        bioFr: 'Compte synthétique avec un passeport brouillon non réclamé pour démontrer l’aide à l’intégration.',
+        availability: 'not_currently_seeking',
+        skills: ['Literacy Facilitation'],
+        interests: ['Mother-tongue Learning'],
+        personalisationEnabled: false,
+        privateEmail: 'claire.niyonkuru@example.com',
+        privatePhone: '+257 76 000 933',
+        roleSummaryEn: 'Unclaimed draft passport · Onboarding assistance',
+        roleSummaryFr: 'Passeport brouillon non réclamé · Aide à l’intégration',
+      },
       jeanne: {
         id: 'jeanne',
         fullName: 'Jeanne Habimana',
@@ -257,6 +317,25 @@ export function createInitialDemoState(): DemoState {
         status: 'unclaimed_draft',
         visibility: 'private',
       },
+      {
+        id: 'pp-amina',
+        ownerId: 'amina',
+        status: 'active',
+        visibility: 'private',
+        activatedAt: '2026-10-15',
+      },
+      {
+        id: 'pp-peter',
+        ownerId: 'peter',
+        status: 'inactive',
+        visibility: 'private',
+      },
+      {
+        id: 'pp-claire',
+        ownerId: 'claire',
+        status: 'unclaimed_draft',
+        visibility: 'private',
+      },
     ],
     organisations: [
       {
@@ -269,6 +348,12 @@ export function createInitialDemoState(): DemoState {
         claimStatus: 'approved',
         claimSubmittedBy: 'samuel',
         claimEvidenceNote: 'Verified registration extract and director delegation letter (demo fixture).',
+        claimHistory: [
+          { id: 'claim-cedar-1', date: '2025-02-01', action: 'directory_created', note: 'Directory entry created from synthetic registration search.' },
+          { id: 'claim-cedar-2', date: '2025-02-05', action: 'submitted', actorName: 'Samuel Kato', note: 'Synthetic claim submitted with registration extract and delegation letter.' },
+          { id: 'claim-cedar-3', date: '2025-02-07', action: 'evidence_added', actorName: 'Samuel Kato', note: 'Director delegation letter added for review.' },
+          { id: 'claim-cedar-4', date: '2025-02-10', action: 'approved', actorName: 'Platform review (synthetic)', note: 'Directory claim approved. Representative authority recorded separately.' },
+        ],
         representatives: [
           {
             personId: 'samuel',
@@ -291,6 +376,9 @@ export function createInitialDemoState(): DemoState {
         country: 'Rwanda',
         city: 'Kigali',
         claimStatus: 'unclaimed',
+        claimHistory: [
+          { id: 'claim-lakeview-1', date: '2026-01-15', action: 'directory_created', note: 'Unclaimed directory entry. A directory record grants no administrative rights.' },
+        ],
         representatives: [],
       },
       {
@@ -302,6 +390,11 @@ export function createInitialDemoState(): DemoState {
         city: 'Nairobi',
         claimStatus: 'approved',
         claimEvidenceNote: 'Claimed in demo; automatic credential verification is intentionally disabled.',
+        claimHistory: [
+          { id: 'claim-horizon-1', date: '2024-12-20', action: 'directory_created', note: 'Training institution directory entry created.' },
+          { id: 'claim-horizon-2', date: '2025-01-08', action: 'submitted', actorName: 'Mariam Niyonzima', note: 'Synthetic claim submitted with institutional registration note.' },
+          { id: 'claim-horizon-3', date: '2025-01-15', action: 'approved', actorName: 'Platform review (synthetic)', note: 'Directory claim approved; credential verification remains separate and disabled.' },
+        ],
         representatives: [
           {
             personId: 'mariam',
@@ -325,6 +418,11 @@ export function createInitialDemoState(): DemoState {
         city: 'Kampala',
         isPartnerWorkspace: true,
         claimStatus: 'approved',
+        claimHistory: [
+          { id: 'claim-northfield-1', date: '2025-07-25', action: 'directory_created', note: 'Partner directory entry created.' },
+          { id: 'claim-northfield-2', date: '2025-07-28', action: 'submitted', actorName: 'Daniel Okello', note: 'Synthetic partner claim submitted with agency registration note.' },
+          { id: 'claim-northfield-3', date: '2025-08-01', action: 'approved', actorName: 'Platform review (synthetic)', note: 'Partner directory claim approved. Workspace access recorded separately.' },
+        ],
         representatives: [
           {
             personId: 'daniel',
@@ -348,6 +446,11 @@ export function createInitialDemoState(): DemoState {
         city: 'Nairobi',
         isPartnerWorkspace: true,
         claimStatus: 'approved',
+        claimHistory: [
+          { id: 'claim-riftvalley-1', date: '2025-07-30', action: 'directory_created', note: 'Isolated second partner directory entry created.' },
+          { id: 'claim-riftvalley-2', date: '2025-08-01', action: 'submitted', actorName: 'Synthetic partner representative', note: 'Synthetic partner claim submitted.' },
+          { id: 'claim-riftvalley-3', date: '2025-08-05', action: 'approved', actorName: 'Platform review (synthetic)', note: 'Partner directory claim approved. Isolated fixture.' },
+        ],
         representatives: [],
       },
       {
@@ -360,6 +463,11 @@ export function createInitialDemoState(): DemoState {
         claimStatus: 'declined',
         claimDeclineReason:
           'Submitted domain email alone does not establish administrative authority. Please provide an official delegation letter.',
+        claimHistory: [
+          { id: 'claim-kivu-1', date: '2026-11-20', action: 'directory_created', note: 'Civic research network directory entry created.' },
+          { id: 'claim-kivu-2', date: '2026-11-22', action: 'submitted', actorName: 'Synthetic claimant', note: 'Claim submitted with a domain email only.' },
+          { id: 'claim-kivu-3', date: '2026-11-28', action: 'declined', actorName: 'Platform review (synthetic)', note: 'Declined: domain email alone does not establish administrative authority. Appeal path remains open.' },
+        ],
         appealNote: '',
         representatives: [],
       },

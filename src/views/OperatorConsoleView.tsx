@@ -1,154 +1,445 @@
-import { OperatorExtendedPanel, OperatorStaffPanel } from './OperatorExtendedPanel';
 import { useState } from 'react';
-import { DemoState, Language, OperatorCommand, OperatorTab, IncidentStatus, CatalogueOffer,
-  getOperatorOperations, isOperatorPersona, operatorRole, getExtendedOperations, StaffRole } from '../domain';
+import {
+  DemoState,
+  Language,
+  OperatorCommand,
+  OperatorTab,
+  OperatorPermission,
+  canOperate,
+  getExtendedOperations,
+  getOperatorOperations,
+  operatorPermissions,
+  operatorRole,
+  isOperatorPersona,
+} from '../domain';
+import { btnCls, btnSecondaryCls, inputCls, mutedCls, panelCls, tinyCls, L as tr, Notice, StatusBadge } from './OperatorShared';
+import { OperatorAccountsPanel, OperatorOperatorsPanel } from './OperatorAccessPanels';
+import { OperatorOrganisationsPanel, OperatorPartnersPanel } from './OperatorNetworkPanels';
+import { OperatorAnalyticsPanel, OperatorOnboardingPanel } from './OperatorOnboardingPanels';
+import {
+  OperatorAuditPanel,
+  OperatorCommercialPanel,
+  OperatorConfigurationPanel,
+  OperatorHealthPanel,
+  OperatorSupportPanel,
+} from './OperatorServicePanels';
 
-const panel = 'rounded-lg border border-[#D9E0E3] bg-white p-4 md:p-6';
-const input = 'min-h-[42px] rounded border border-[#BFCBD0] bg-white px-3 py-2 text-sm';
-const button = 'min-h-[42px] rounded bg-[#176480] px-4 py-2 text-sm font-medium text-white disabled:opacity-50';
-const tabs: { id: OperatorTab; en: string; fr: string }[] = [
-  { id: 'overview', en: 'Overview', fr: 'Vue générale' },
-  { id: 'accounts', en: 'Users & Access', fr: 'Utilisateurs et accès' },
-  { id: 'organisations', en: 'Organisations', fr: 'Organisations' },
-  { id: 'partners', en: 'Partners', fr: 'Partenaires' },
-  { id: 'onboarding', en: 'Onboarding', fr: 'Intégration' },
-  { id: 'usage', en: 'Usage & Analytics', fr: 'Usage et analyses' },
-  { id: 'health', en: 'Platform health', fr: 'Santé de la plateforme' },
-  { id: 'catalogue', en: 'Commercial', fr: 'Commercial' },
-  { id: 'support', en: 'Support', fr: 'Assistance' },
-  { id: 'audit', en: 'Audit', fr: 'Audit' },
-  { id: 'configuration', en: 'Configuration', fr: 'Configuration' },
+type TabDef = { id: OperatorTab; en: string; fr: string; permission: OperatorPermission };
+
+const TAB_GROUPS: { en: string; fr: string; tabs: TabDef[] }[] = [
+  {
+    en: 'Operations',
+    fr: 'Opérations',
+    tabs: [
+      { id: 'overview', en: 'Overview', fr: 'Vue générale', permission: 'overview.view' },
+      { id: 'onboarding', en: 'Onboarding', fr: 'Intégration', permission: 'onboarding.view' },
+      { id: 'usage', en: 'Analytics', fr: 'Analyses', permission: 'analytics.view' },
+    ],
+  },
+  {
+    en: 'Access',
+    fr: 'Accès',
+    tabs: [
+      { id: 'accounts', en: 'Platform accounts', fr: 'Comptes plateforme', permission: 'accounts.view' },
+      { id: 'operators', en: 'Operator directory', fr: 'Annuaire opérateurs', permission: 'operators.view' },
+    ],
+  },
+  {
+    en: 'Network',
+    fr: 'Réseau',
+    tabs: [
+      { id: 'organisations', en: 'Organisations', fr: 'Organisations', permission: 'organisations.view' },
+      { id: 'partners', en: 'Partners', fr: 'Partenaires', permission: 'partners.view' },
+    ],
+  },
+  {
+    en: 'Services',
+    fr: 'Services',
+    tabs: [
+      { id: 'support', en: 'Support', fr: 'Assistance', permission: 'support.view' },
+      { id: 'catalogue', en: 'Commercial', fr: 'Commercial', permission: 'commercial.view' },
+    ],
+  },
+  {
+    en: 'Platform',
+    fr: 'Plateforme',
+    tabs: [
+      { id: 'health', en: 'Health & release', fr: 'Santé et version', permission: 'health.view' },
+      { id: 'configuration', en: 'Configuration', fr: 'Configuration', permission: 'configuration.view' },
+      { id: 'audit', en: 'Audit', fr: 'Audit', permission: 'audit.view' },
+    ],
+  },
 ];
 
-export function OperatorConsoleView({ state, lang, onCommand }: {
-  state: DemoState; lang: Language; onCommand: (command: OperatorCommand) => string | null;
+const ERROR_MESSAGES: Record<string, [string, string]> = {
+  reason: ['Enter a reason for the audit trail.', 'Saisissez un motif pour le journal d’audit.'],
+  denied: ['Your operator permissions do not allow this action.', 'Vos autorisations opérateur ne permettent pas cette action.'],
+  self: ['You cannot change your own operator access.', 'Vous ne pouvez pas modifier vos propres accès opérateur.'],
+  escalation: ['You cannot grant a permission that you do not hold.', 'Vous ne pouvez pas accorder une autorisation que vous ne détenez pas.'],
+  'last-admin': [
+    'At least one enabled operator must keep permission-management access.',
+    'Au moins un opérateur actif doit conserver la gestion des autorisations.',
+  ],
+  target: ['This target is unavailable or not eligible for this action.', 'Cette cible est indisponible ou non éligible pour cette action.'],
+  unchanged: ['No change: the current value already matches.', 'Aucun changement : la valeur actuelle correspond déjà.'],
+  price: ['Enter a positive price and currency, or leave the price blank.', 'Saisissez un prix positif et une devise, ou laissez le prix vide.'],
+  confirm: ['Confirm the change before applying it.', 'Confirmez la modification avant de l’appliquer.'],
+  note: ['Enter a support note.', 'Saisissez une note d’assistance.'],
+  resolution: ['Enter a resolution note.', 'Saisissez une note de résolution.'],
+  assignee: ['Select an enabled operator.', 'Sélectionnez un opérateur actif.'],
+};
+
+export function OperatorConsoleView({
+  state,
+  lang,
+  onCommand,
+}: {
+  state: DemoState;
+  lang: Language;
+  onCommand: (command: OperatorCommand) => string | null;
 }) {
   const [tab, setTab] = useState<OperatorTab>('overview');
-  const [reason, setReason] = useState('');
-  const [message, setMessage] = useState('');
-  const [price, setPrice] = useState('');
-  const [currency, setCurrency] = useState<NonNullable<CatalogueOffer['currency']>>('USD');
-  const L = (en: string, fr: string) => lang === 'fr' ? fr : en;
-  const ops = getOperatorOperations(state);
-  const role = operatorRole(state, state.activePersona);
-  const allowed = (id: OperatorTab) => role === 'admin' || id === 'overview' ||
-    (role === 'support' && id === 'support') || (role === 'commercial' && id === 'catalogue');
-  const people = Object.values(state.people).filter(p => !isOperatorPersona(p.id));
-  const ext = getExtendedOperations(state);
-  const open = ops.incidents.filter(i => i.status !== 'resolved').length;
-  function execute(command: OperatorCommand) {
+  const [message, setMessage] = useState<{ text: string; tone: 'info' | 'warn' } | null>(null);
+  const actor = state.activePersona;
+  const role = operatorRole(state, actor);
+  const perms = operatorPermissions(state, actor);
+  const allowedTabs = TAB_GROUPS.flatMap((g) => g.tabs).filter((t) => canOperate(state, actor, t.permission));
+  const activeTab: OperatorTab = allowedTabs.some((t) => t.id === tab) ? tab : allowedTabs[0]?.id ?? 'overview';
+
+  const execute = (command: OperatorCommand): boolean => {
     const error = onCommand(command);
     if (error) {
-      const errors: Record<string, string> = {
-        reason: L('Enter a reason for the audit trail.', 'Saisissez un motif pour le journal.'),
-        price: L('Enter a positive price and currency, or leave the price blank.', 'Saisissez un prix positif et une devise, ou laissez le prix vide.'),
-        denied: L('Operator access denied.', 'Accès opérateur refusé.'),
-      };
-      setMessage(errors[error] ?? L('This action is unavailable.', 'Cette action est indisponible.'));
-      return;
+      const pair = ERROR_MESSAGES[error];
+      setMessage({ text: pair ? tr(lang, pair[0], pair[1]) : tr(lang, 'This action is unavailable.', 'Cette action est indisponible.'), tone: 'warn' });
+      return false;
     }
-    setReason('');
-    setMessage(L('Change recorded in the demo audit trail.', 'Modification enregistrée dans le journal de démonstration.'));
-  }
-  function go(next: OperatorTab) { setTab(next); setMessage(''); setReason(''); setPrice(''); }
-  return <div className="space-y-4">
-    <section className={panel}>
-      <p className="text-xs font-semibold text-[#176480]">{L('Platform operations · Global scope', 'Opérations · Portée globale')}</p>
-      <h1 className="mt-1 text-2xl font-semibold">{L('Operator Console', 'Console opérateur')}</h1>
-      <p className="mt-2 text-sm text-[#52616B]">{L('Manage platform operations, access and commercial services. Private passport content remains outside this console.', 'Gérez les opérations, les accès et les services commerciaux. Le contenu privé des passeports reste hors de cette console.')}</p>
-      <p className="mt-2 text-xs text-[#8A4B00]">{L('Synthetic operations only. No live monitoring, payments or production administration.', 'Opérations synthétiques. Aucun suivi réel, paiement ou administration de production.')}</p>
-    </section>
-    <nav aria-label={L('Operator console navigation', 'Navigation opérateur')} className="flex flex-wrap gap-2">
-      {tabs.filter(t => allowed(t.id)).map(t => <button key={t.id} type="button" aria-current={tab === t.id ? 'page' : undefined}
-        onClick={() => go(t.id)} className={tab === t.id ? button : input}>{L(t.en, t.fr)}</button>)}
-    </nav>
-    {message && <p role="status" className="rounded bg-[#EEF6FA] p-3 text-sm text-[#176480]">{message}</p>}
-    {tab === 'overview' && <>
-      {role === 'admin' && <OperatorExtendedPanel state={state} lang={lang} tab="overview" onCommand={onCommand} />}
-      <div className="grid gap-3 sm:grid-cols-3">
-        {[
-          { tab: 'accounts' as const, label: L('Suspended accounts', 'Comptes suspendus'), value: ops.suspended.length },
-          { tab: 'health' as const, label: L('Unresolved incidents', 'Incidents non résolus'), value: open },
-          { tab: 'catalogue' as const, label: L('Proposed paid services', 'Services payants proposés'), value: ops.catalogue.filter(o => !o.core).length },
-        ].filter(card => allowed(card.tab)).map(card => <button key={card.tab} onClick={() => go(card.tab)} className={panel + ' text-left'}>
-          <span className="text-sm text-[#52616B]">{card.label}</span>
-          <strong className="mt-2 block text-2xl">{card.value}</strong>
-        </button>)}
-      </div>
-      {role === 'admin' && <section className={panel}>
-        <h2 className="text-lg font-semibold">{L('Platform notice', 'Avis de plateforme')}</h2>
-        <p className="my-2 text-sm">{ops.maintenanceNotice ? L('Notice is visible across the demo.', 'Avis visible dans la démonstration.') : L('No maintenance notice is active.', 'Aucun avis de maintenance actif.')}</p>
-        <label className="mb-3 block text-sm">{L('Reason', 'Motif')}<input className={input + ' mt-1 block w-full'} value={reason} onChange={e => setReason(e.target.value)} /></label>
-        <button className={button} disabled={!reason.trim()} onClick={() => execute({ kind: 'notice', enabled: !ops.maintenanceNotice, reason })}>
-          {ops.maintenanceNotice ? L('Remove notice', 'Retirer l’avis') : L('Publish simulated notice', 'Publier un avis simulé')}
-        </button>
-      </section>}
-    </>}
-    {tab === 'accounts' && allowed('accounts') && <section className={panel}>
-      <h2 className="text-lg font-semibold">{L('Global account access', 'Accès global aux comptes')}</h2>
-      <p className="my-2 text-sm text-[#52616B]">{L('Suspension removes public discovery and workspace access in this demo. The operator account cannot be changed here.', 'La suspension retire la découverte publique et les accès aux espaces. Le compte opérateur ne peut pas être modifié ici.')}</p>
-      <label className="mb-3 block text-sm">{L('Reason for account action', 'Motif de l’action')}<input className={input + ' mt-1 block w-full'} value={reason} onChange={e => setReason(e.target.value)} /></label>
-      <h3 className="mb-2 font-semibold">{L('Platform users', 'Utilisateurs de la plateforme')}</h3>
-      {people.map(p => {
-        const suspended = ops.suspended.includes(p.id);
-        return <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-[#D9E0E3] py-3">
-          <span><strong>{p.fullName}</strong><span className="ml-2 text-xs text-[#52616B]">{suspended ? L('Suspended', 'Suspendu') : L('Active', 'Actif')}</span></span>
-          <button className={input} disabled={!reason.trim()} onClick={() => execute({ kind: 'account', personId: p.id, suspended: !suspended, reason })}>
-            {suspended ? L('Restore access', 'Rétablir l’accès') : L('Suspend access', 'Suspendre l’accès')}
-          </button>
-        </div>;
-      })}
-      <OperatorStaffPanel state={state} lang={lang} onCommand={onCommand} />
-    </section>}
-    {tab === 'health' && allowed('health') && <section className={panel}>
-      <h2 className="text-lg font-semibold">{L('Incident register','Registre des incidents')}</h2>
-      <div className="my-3 rounded border border-[#D9E0E3] p-3">
-        <h3 className="font-semibold">{L('Release readiness', 'Préparation de version')}</h3>
-        <p className="my-2 text-sm">{ops.release.version} · {ops.release.status === 'staged' ? L('Staged', 'Préparée') : L('Simulated release complete', 'Publication simulée terminée')}</p>
-        <button className={button} disabled={!reason.trim() || ops.release.status !== 'staged'} onClick={() => execute({ kind: 'release', reason })}>
-          {L('Simulate release with reason below', 'Simuler la publication avec le motif ci-dessous')}
-        </button>
-      </div>
-      <p className="my-2 text-sm text-[#52616B]">{L('Review simulated service incidents and record a reason when changing status.', 'Consultez les incidents simulés et indiquez un motif pour chaque changement.')}</p>
-      <label className="mb-3 block text-sm">{L('Reason for release or incident update', 'Motif de publication ou de mise à jour')}<input className={input + ' mt-1 block w-full'} value={reason} onChange={e => setReason(e.target.value)} /></label>
-      {ops.incidents.map(i => <div key={i.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-[#D9E0E3] py-3">
-        <span><strong>{lang === 'fr' ? i.titleFr : i.titleEn}</strong><small className="block text-[#52616B]">{i.id}</small></span>
-        <select aria-label={L('Incident status', 'État de l’incident')} className={input} disabled={!reason.trim()} value={i.status}
-          onChange={e => execute({ kind: 'incident', id: i.id, status: e.target.value as IncidentStatus, reason })}>
-          <option value="open">{L('Open', 'Ouvert')}</option><option value="investigating">{L('Investigating', 'En cours')}</option><option value="resolved">{L('Resolved', 'Résolu')}</option>
-        </select>
-      </div>)}
-    </section>}
-    {tab === 'catalogue' && allowed('catalogue') && <section className={panel}>
-      <h2 className="text-lg font-semibold">{L('Commercial service proposals', 'Propositions de services commerciaux')}</h2>
-      <p className="my-2 text-sm text-[#52616B]">{L('Core access stays free. Optional service prices and listings are demo proposals and do not charge users or affect discovery.', 'L’accès de base reste gratuit. Les prix et publications sont des propositions de démonstration sans paiement ni effet sur la découverte.')}</p>
-      <label className="mb-3 block text-sm">{L('Change reason', 'Motif du changement')}<input className={input + ' mt-1 block w-full'} value={reason} onChange={e => setReason(e.target.value)} /></label>
-      {ops.catalogue.map(o => <div key={o.id} className="space-y-2 border-t border-[#D9E0E3] py-4">
-        <strong>{lang === 'fr' ? o.titleFr : o.titleEn}</strong>
-        {o.core ? <p className="text-sm text-[#35642B]">{L('Free core service · Protected', 'Service de base gratuit · Protégé')}</p> : <>
-          <p className="text-sm text-[#52616B]">{o.listed ? L('Listed in demo', 'Publié en démonstration') : L('Unlisted proposal', 'Proposition non publiée')} · {o.price ? o.price + ' ' + o.currency : L('No price set', 'Sans prix')}</p>
-          <form className="flex flex-wrap gap-2" onSubmit={e => {
-            e.preventDefault();
-            execute({ kind: 'offer', id: o.id, listed: !o.listed, price: price.trim() ? Number(price) : o.price, currency: price.trim() ? currency : o.currency, reason });
-          }}>
-            <input className={input + ' w-28'} type="number" min="0.01" step="any" placeholder={L('Price', 'Prix')} value={price} onChange={e => setPrice(e.target.value)} aria-label={L('Proposed price', 'Prix proposé')} />
-            <select className={input} value={currency} onChange={e => setCurrency(e.target.value as typeof currency)} aria-label={L('Currency', 'Devise')}>
-              {(['USD','BIF','UGX','RWF','KES'] as const).map(c => <option key={c}>{c}</option>)}
-            </select>
-            <button className={button} disabled={!reason.trim()}>{o.listed ? L('Unlist proposal', 'Retirer la proposition') : L('List in demo', 'Publier en démo')}</button>
-          </form>
-        </>}
-      </div>)}
-      <OperatorExtendedPanel state={state} lang={lang} tab="catalogue" onCommand={onCommand} />
-    </section>}
-    {(['organisations','partners','onboarding','usage','support','configuration'] as OperatorTab[]).includes(tab) && allowed(tab) &&
-      <OperatorExtendedPanel state={state} lang={lang} tab={tab} onCommand={onCommand} />}
-    {tab === 'audit' && allowed('audit') && <section className={panel}>
-      <h2 className="text-lg font-semibold">{L('Operator audit trail', 'Journal opérateur')}</h2>
-      {!ops.audit.length && <p className="mt-2 text-sm text-[#52616B]">{L('No operator actions recorded yet.', 'Aucune action opérateur enregistrée.')}</p>}
-      {ops.audit.map(a => <div key={a.id} className="border-t border-[#D9E0E3] py-3 text-sm">
-        <strong>{a.action} · {a.target}</strong><p className="text-[#52616B]">{a.date} · {a.actor && a.actor !== 'visitor' ? state.people[a.actor]?.fullName : L('Unknown operator', 'Opérateur inconnu')} · {a.reason}</p>
-      </div>)}
-    </section>}
-  </div>;
+    setMessage({
+      text: tr(lang, 'Change recorded with actor, scope, time, reason and outcome in the audit trail.', 'Modification enregistrée avec acteur, portée, heure, motif et résultat dans le journal d’audit.'),
+      tone: 'info',
+    });
+    return true;
+  };
+
+  const go = (next: OperatorTab) => {
+    if (!allowedTabs.some((t) => t.id === next)) return;
+    setTab(next);
+    setMessage(null);
+  };
+
+  const panelProps = { state, lang, actor, execute };
+  const ops = getOperatorOperations(state);
+  const ext = getExtendedOperations(state);
+  const roleLabel =
+    role === 'admin'
+      ? tr(lang, 'Administrator', 'Administrateur')
+      : role === 'support'
+        ? tr(lang, 'Support', 'Assistance')
+        : role === 'commercial'
+          ? tr(lang, 'Commercial', 'Commercial')
+          : tr(lang, 'No role', 'Aucun rôle');
+
+  const nonPartnerOrgs = state.organisations.filter((o) => !o.isPartnerWorkspace);
+  const partnerOrgs = state.organisations.filter((o) => o.isPartnerWorkspace);
+  const openCases = ext.cases.filter((c) => c.status !== 'resolved');
+  const pendingCommercial = ext.commercialRequests.filter((c) => c.status === 'pending');
+  const openIncidents = ops.incidents.filter((i) => i.status !== 'resolved');
+  const disabledOperators = ext.staff.filter((s) => !s.enabled).length;
+
+  const overviewCards: {
+    key: string;
+    tab: OperatorTab;
+    label: string;
+    value: string | number;
+    hint: string;
+    tone: 'ok' | 'warn' | 'danger' | 'neutral';
+  }[] = [
+    {
+      key: 'claims',
+      tab: 'organisations',
+      label: tr(lang, 'Organisation claims under review', 'Demandes d’organisation en examen'),
+      value: nonPartnerOrgs.filter((o) => o.claimStatus === 'under_review').length,
+      hint: tr(lang, 'Review claim evidence separately from representative authority.', 'Examinez les preuves séparément de l’autorité des représentants.'),
+      tone: nonPartnerOrgs.some((o) => o.claimStatus === 'under_review') ? 'warn' : 'ok',
+    },
+    {
+      key: 'support',
+      tab: 'support',
+      label: tr(lang, 'Open support cases', 'Dossiers d’assistance ouverts'),
+      value: openCases.length,
+      hint: tr(lang, 'Assign, note, escalate or resolve without changing account access.', 'Assignez, notez, escaladez ou résolvez sans modifier les accès.'),
+      tone: openCases.some((c) => c.status === 'escalated') ? 'danger' : openCases.length ? 'warn' : 'ok',
+    },
+    {
+      key: 'incidents',
+      tab: 'health',
+      label: tr(lang, 'Unresolved incidents', 'Incidents non résolus'),
+      value: openIncidents.length,
+      hint: tr(lang, 'Simulated incident register, not live monitoring.', 'Registre d’incidents simulés, pas de surveillance réelle.'),
+      tone: openIncidents.length ? 'warn' : 'ok',
+    },
+    {
+      key: 'paused',
+      tab: 'configuration',
+      label: tr(lang, 'New partner batch onboarding', 'Intégration de nouveaux lots partenaires'),
+      value: ext.partnerOnboardingPaused ? tr(lang, 'Paused', 'Suspendue') : tr(lang, 'Enabled', 'Activée'),
+      hint: tr(lang, 'Pausing preserves existing batches, drafts and invitations.', 'La suspension conserve les lots, brouillons et invitations existants.'),
+      tone: ext.partnerOnboardingPaused ? 'warn' : 'ok',
+    },
+    {
+      key: 'commercial',
+      tab: 'catalogue',
+      label: tr(lang, 'Pending commercial requests', 'Demandes commerciales en attente'),
+      value: pendingCommercial.length,
+      hint: tr(lang, 'Proposals only. Core access stays free; no payment is created.', 'Propositions seulement. L’accès de base reste gratuit ; aucun paiement.'),
+      tone: pendingCommercial.length ? 'warn' : 'ok',
+    },
+    {
+      key: 'accounts',
+      tab: 'accounts',
+      label: tr(lang, 'Suspended platform accounts', 'Comptes plateforme suspendus'),
+      value: ops.suspended.filter((id) => !isOperatorPersona(id)).length,
+      hint: tr(lang, 'Review account detail before suspension or restoration.', 'Consultez le détail du compte avant suspension ou rétablissement.'),
+      tone: ops.suspended.length ? 'warn' : 'ok',
+    },
+    {
+      key: 'operators',
+      tab: 'operators',
+      label: tr(lang, 'Disabled operator accounts', 'Comptes opérateurs désactivés'),
+      value: disabledOperators,
+      hint: tr(lang, 'Operator permissions stay separate from platform accounts.', 'Les autorisations opérateur restent distinctes des comptes plateforme.'),
+      tone: disabledOperators ? 'warn' : 'neutral',
+    },
+    {
+      key: 'partners',
+      tab: 'partners',
+      label: tr(lang, 'Partner workspaces', 'Espaces partenaires'),
+      value: `${partnerOrgs.length} · ${tr(lang, 'suspended', 'suspendus')} ${ext.partnerAccessSuspended.length}`,
+      hint: tr(lang, 'Directory approval, representative authority and operational access are separate.', 'Approbation annuaire, autorité des représentants et accès opérationnel sont distincts.'),
+      tone: ext.partnerAccessSuspended.length ? 'warn' : 'neutral',
+    },
+  ];
+
+  return (
+    <div className="space-y-4">
+      <section className={panelCls}>
+        <p className="text-xs font-semibold text-[#176480]">{tr(lang, 'Platform operations · Global scope', 'Opérations · Portée globale')}</p>
+        <h1 className="mt-1 text-2xl font-semibold text-[#101820]">{tr(lang, 'Operator Console', 'Console opérateur')}</h1>
+        <p className="mt-2 text-sm text-[#52616B]">
+          {tr(
+            lang,
+            'Manage platform accounts, operator permissions, organisations, partners, onboarding, support, audit and configuration. Private passport contents, private contact details and confidential evidence stay outside operator views.',
+            'Gérez les comptes plateforme, les autorisations opérateur, les organisations, les partenaires, l’intégration, l’assistance, l’audit et la configuration. Le contenu privé des passeports, les coordonnées privées et les preuves confidentielles restent hors des vues opérateur.'
+          )}
+        </p>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <StatusBadge tone="neutral">
+            {state.people[actor as Exclude<typeof actor, 'visitor'>]?.fullName ?? actor} · {roleLabel}
+          </StatusBadge>
+          <StatusBadge tone="neutral">
+            {tr(lang, 'Granted permissions', 'Autorisations accordées')}: {perms.length}
+          </StatusBadge>
+          <StatusBadge tone="warn">
+            {tr(lang, 'Synthetic operations only · No live monitoring, payments or deployment', 'Opérations synthétiques · Aucune surveillance, paiement ou publication réelle')}
+          </StatusBadge>
+        </div>
+      </section>
+
+      {!allowedTabs.length && (
+        <section className={panelCls}>
+          <p className="text-sm text-[#B42318]">
+            {tr(lang, 'Your operator account has no console permissions. Ask an administrator to review your delegated access.', 'Votre compte opérateur n’a aucune autorisation de console. Demandez à un administrateur de revoir vos accès délégués.')}
+          </p>
+        </section>
+      )}
+
+      {allowedTabs.length > 0 && (
+        <div className="flex flex-col gap-4 md:flex-row md:items-start">
+          <aside aria-label={tr(lang, 'Operator console navigation', 'Navigation de la console opérateur')} className="hidden w-56 shrink-0 md:block">
+            <nav className={`${panelCls} space-y-4 p-3`}>
+              {TAB_GROUPS.map((group) => {
+                const visible = group.tabs.filter((t) => allowedTabs.some((a) => a.id === t.id));
+                if (!visible.length) return null;
+                return (
+                  <div key={group.en}>
+                    <p className="px-2 text-[11px] font-semibold uppercase tracking-wide text-[#52616B]">
+                      {tr(lang, group.en, group.fr)}
+                    </p>
+                    <div className="mt-1.5 space-y-1">
+                      {visible.map((t) => (
+                        <button
+                          key={t.id}
+                          type="button"
+                          aria-current={activeTab === t.id ? 'page' : undefined}
+                          onClick={() => go(t.id)}
+                          className={`min-h-[40px] w-full rounded px-2.5 py-1.5 text-left text-sm font-medium ${
+                            activeTab === t.id
+                              ? 'bg-[#EEF6FA] text-[#176480]'
+                              : 'text-[#101820] hover:bg-[#F8F8F8]'
+                          }`}
+                        >
+                          {tr(lang, t.en, t.fr)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
+            </nav>
+          </aside>
+
+          <div className="min-w-0 flex-1 space-y-4">
+            <nav
+              aria-label={tr(lang, 'Compact operator navigation', 'Navigation compacte opérateur')}
+              className="flex gap-1.5 overflow-x-auto pb-1 md:hidden"
+            >
+              {allowedTabs.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  aria-current={activeTab === t.id ? 'page' : undefined}
+                  onClick={() => go(t.id)}
+                  className={`min-h-[40px] shrink-0 whitespace-nowrap rounded border px-3 py-1.5 text-xs font-medium ${
+                    activeTab === t.id
+                      ? 'border-[#176480] bg-[#176480] text-white'
+                      : 'border-[#D9E0E3] bg-white text-[#101820]'
+                  }`}
+                >
+                  {tr(lang, t.en, t.fr)}
+                </button>
+              ))}
+            </nav>
+
+            {message && (
+              <p
+                role="status"
+                aria-live="polite"
+                className={`rounded border px-3 py-2 text-sm ${
+                  message.tone === 'warn'
+                    ? 'border-[#F2D3A8] bg-[#FDF4E7] text-[#8A4B00]'
+                    : 'border-[#C9DFE8] bg-[#EEF6FA] text-[#176480]'
+                }`}
+              >
+                {message.text}
+              </p>
+            )}
+
+            {activeTab === 'overview' && (
+              <div className="space-y-4">
+                <section className={panelCls}>
+                  <h2 className="text-lg font-semibold text-[#101820]">{tr(lang, 'Outstanding work', 'Travail en attente')}</h2>
+                  <p className={`mt-1 ${mutedCls}`}>
+                    {tr(
+                      lang,
+                      'Actionable operations snapshot. Each card links to a permitted management view. Counts come from local synthetic records only.',
+                      'Vue opérationnelle actionnable. Chaque carte mène à une vue de gestion autorisée. Les comptages viennent uniquement des données synthétiques locales.'
+                    )}
+                  </p>
+                  <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                    {overviewCards
+                      .filter((card) => canOperate(state, actor, TAB_GROUPS.flatMap((g) => g.tabs).find((t) => t.id === card.tab)!.permission))
+                      .map((card) => (
+                        <button
+                          key={card.key}
+                          type="button"
+                          onClick={() => go(card.tab)}
+                          className="rounded border border-[#D9E0E3] bg-white p-3 text-left hover:border-[#176480] hover:bg-[#F8FBFC]"
+                        >
+                          <span className="flex items-start justify-between gap-2">
+                            <span className="text-sm font-medium text-[#101820]">{card.label}</span>
+                            <StatusBadge tone={card.tone}>{card.key === 'paused' || card.key === 'partners' ? '·' : card.tone === 'warn' ? '!' : '✓'}</StatusBadge>
+                          </span>
+                          <strong className="mt-2 block text-2xl tabular-nums text-[#101820]">{card.value}</strong>
+                          <span className={`mt-1 block ${tinyCls}`}>{card.hint}</span>
+                          <span className="mt-2 block text-xs font-medium text-[#176480]">
+                            {tr(lang, 'Open management view →', 'Ouvrir la vue de gestion →')}
+                          </span>
+                        </button>
+                      ))}
+                  </div>
+                </section>
+
+                <div className="grid gap-4 lg:grid-cols-2">
+                  {canOperate(state, actor, 'health.view') && (
+                    <section className={panelCls}>
+                      <div className="flex items-center justify-between gap-2">
+                        <h2 className="font-semibold text-[#101820]">{tr(lang, 'Simulated incidents', 'Incidents simulés')}</h2>
+                        <button type="button" className={btnSecondaryCls} onClick={() => go('health')}>
+                          {tr(lang, 'Open health', 'Ouvrir la santé')}
+                        </button>
+                      </div>
+                      <div className="mt-2 space-y-2">
+                        {ops.incidents.map((incident) => (
+                          <div key={incident.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#D9E0E3] p-2.5 text-sm">
+                            <span>
+                              <strong>{lang === 'fr' ? incident.titleFr : incident.titleEn}</strong>
+                              <span className="block text-xs text-[#52616B]">{incident.id} · {incident.service}</span>
+                            </span>
+                            <StatusBadge tone={incident.status === 'resolved' ? 'ok' : incident.status === 'investigating' ? 'warn' : 'danger'}>
+                              {incident.status === 'resolved'
+                                ? tr(lang, 'Resolved', 'Résolu')
+                                : incident.status === 'investigating'
+                                  ? tr(lang, 'Investigating', 'En cours')
+                                  : tr(lang, 'Open', 'Ouvert')}
+                            </StatusBadge>
+                          </div>
+                        ))}
+                      </div>
+                      <p className={`mt-2 ${tinyCls}`}>
+                        {tr(lang, 'Incident records are simulated. They are not live telemetry.', 'Les incidents sont simulés. Ce ne sont pas des données de télémétrie réelles.')}
+                      </p>
+                    </section>
+                  )}
+
+                  <section className={panelCls}>
+                    <h2 className="font-semibold text-[#101820]">{tr(lang, 'Access and boundaries', 'Accès et frontières')}</h2>
+                    <ul className="mt-2 space-y-2 text-sm text-[#52616B]">
+                      <li>
+                        {tr(lang, 'Operator accounts are separate from platform accounts. Operator permissions are delegated per console function.', 'Les comptes opérateurs sont distincts des comptes plateforme. Les autorisations opérateur sont déléguées par fonction de console.')}
+                      </li>
+                      <li>
+                        {tr(lang, 'Operators cannot impersonate candidates or representatives, publish private passports or alter verification evidence.', 'Les opérateurs ne peuvent pas usurper l’identité de candidats ou représentants, publier des passeports privés ni modifier les preuves de vérification.')}
+                      </li>
+                      <li>
+                        {tr(lang, 'Organisation directory approval, representative authority and operational access stay separate.', 'L’approbation de l’annuaire, l’autorité des représentants et l’accès opérationnel restent distincts.')}
+                      </li>
+                      <li>
+                        {tr(lang, 'Core passport access stays free. Commercial offers remain proposals without payment or entitlement.', 'L’accès de base au passeport reste gratuit. Les offres commerciales restent des propositions sans paiement ni droit.')}
+                      </li>
+                    </ul>
+                    {canOperate(state, actor, 'configuration.view') && (
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded border border-[#D9E0E3] p-2.5">
+                        <span className="text-sm">
+                          {tr(lang, 'Platform notice', 'Avis de plateforme')}:{' '}
+                          <strong>
+                            {ops.maintenanceNotice
+                              ? tr(lang, 'Visible', 'Visible')
+                              : tr(lang, 'Not active', 'Inactif')}
+                          </strong>
+                        </span>
+                        <button type="button" className={btnSecondaryCls} onClick={() => go('configuration')}>
+                          {tr(lang, 'Open configuration', 'Ouvrir la configuration')}
+                        </button>
+                      </div>
+                    )}
+                  </section>
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'accounts' && <OperatorAccountsPanel {...panelProps} />}
+            {activeTab === 'operators' && <OperatorOperatorsPanel {...panelProps} />}
+            {activeTab === 'organisations' && <OperatorOrganisationsPanel {...panelProps} />}
+            {activeTab === 'partners' && <OperatorPartnersPanel {...panelProps} />}
+            {activeTab === 'onboarding' && <OperatorOnboardingPanel {...panelProps} onOpenTab={go} />}
+            {activeTab === 'usage' && <OperatorAnalyticsPanel {...panelProps} />}
+            {activeTab === 'support' && <OperatorSupportPanel {...panelProps} />}
+            {activeTab === 'catalogue' && <OperatorCommercialPanel {...panelProps} />}
+            {activeTab === 'health' && <OperatorHealthPanel {...panelProps} />}
+            {activeTab === 'configuration' && <OperatorConfigurationPanel {...panelProps} />}
+            {activeTab === 'audit' && <OperatorAuditPanel {...panelProps} />}
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
