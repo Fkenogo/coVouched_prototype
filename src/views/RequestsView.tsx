@@ -3,6 +3,7 @@ import { CheckCircle2, Clock, HelpCircle, ShieldAlert, XCircle } from 'lucide-re
 import {
   DemoState,
   Language,
+  listCandidateEvaluationRequests,
   projectInvitedVerifier,
   resolveEffectiveEvidence,
 } from '../domain';
@@ -23,6 +24,8 @@ interface RequestsViewProps {
     reason?: string
   ) => void;
   onRespondEnquiry: (enquiryId: string, status: 'accepted' | 'declined' | 'ignored') => void;
+  onRespondEvidenceRequest?: (requestId: string, decision: 'responded' | 'declined', responseText: string) => void;
+  onRespondCandidateShare?: (shareId: string, decision: 'granted' | 'declined') => void;
 }
 
 export const RequestsView: React.FC<RequestsViewProps> = ({
@@ -32,8 +35,11 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
   onRespondInvitation,
   onExpireOrRevokeAttestation,
   onRespondEnquiry,
+  onRespondEvidenceRequest,
+  onRespondCandidateShare,
 }) => {
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [evResponses, setEvResponses] = useState<Record<string, string>>({});
 
   if (state.activePersona === 'visitor') {
     return (
@@ -55,6 +61,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
   const myRecords = state.workRecords.filter((r) => r.ownerId === state.activePersona);
   const incomingEnquiries = state.enquiries.filter((e) => e.toPersonId === state.activePersona);
   const outgoingEnquiries = state.enquiries.filter((e) => e.fromPersonId === state.activePersona);
+  const evalRequests = listCandidateEvaluationRequests(state, state.activePersona);
 
   return (
     <div className="space-y-6">
@@ -336,6 +343,92 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
           </div>
         )}
       </section>
+
+      {/* Evaluation evidence requests & scoped share grants (no panel notes exposed) */}
+      {(evalRequests.evidenceRequests.length > 0 || evalRequests.shares.length > 0) && (
+        <section className="rounded-lg border border-[#D9E0E3] bg-white p-4 space-y-3">
+          <div>
+            <h2 className="text-base font-semibold text-[#101820]">
+              {lang === 'fr' ? 'Demandes liées aux évaluations' : 'Evaluation evidence & share requests'}
+            </h2>
+            <p className="text-xs text-[#52616B]">
+              {lang === 'fr'
+                ? 'Les notes confidentielles du panel et les offres concurrentes ne sont jamais visibles ici.'
+                : 'Confidential panel notes and competitor bids are never exposed here.'}
+            </p>
+          </div>
+
+          {evalRequests.evidenceRequests.map((req) => (
+            <div key={req.id} className="rounded border border-[#D9E0E3] bg-[#F8F8F8] p-3 text-xs space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <strong className="text-[#101820]">
+                  {req.requestedByOrg} · {req.criterionLabel}
+                </strong>
+                <span className="font-medium text-[#176480]">{req.status}</span>
+              </div>
+              <p className="text-[#101820]">{req.question}</p>
+              {req.status === 'pending' && onRespondEvidenceRequest ? (
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    type="text"
+                    value={evResponses[req.id] ?? ''}
+                    onChange={(e) => setEvResponses((prev) => ({ ...prev, [req.id]: e.target.value }))}
+                    placeholder={lang === 'fr' ? 'Réponse factuelle…' : 'Factual response…'}
+                    className="min-h-[38px] flex-1 rounded border border-[#D9E0E3] bg-white px-2.5 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => onRespondEvidenceRequest(req.id, 'responded', evResponses[req.id] ?? '')}
+                    className="min-h-[38px] rounded bg-[#35642B] px-3 text-xs font-medium text-white"
+                  >
+                    {lang === 'fr' ? 'Répondre' : 'Respond'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onRespondEvidenceRequest(req.id, 'declined', evResponses[req.id] ?? '')}
+                    className="min-h-[38px] rounded border border-[#F5C2C0] bg-white px-3 text-xs font-medium text-[#B42318]"
+                  >
+                    {lang === 'fr' ? 'Refuser' : 'Decline'}
+                  </button>
+                </div>
+              ) : (
+                req.responseText && <p className="rounded bg-white p-2 text-[#52616B]">{req.responseText}</p>
+              )}
+            </div>
+          ))}
+
+          {evalRequests.shares.map((share) => (
+            <div key={share.id} className="rounded border border-[#D9E0E3] bg-[#F8F8F8] p-3 text-xs space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <strong className="text-[#101820]">{share.assignmentId}</strong>
+                <span className="font-medium text-[#176480]">{share.status}</span>
+              </div>
+              <p className="text-[#101820]">{lang === 'fr' ? share.purposeFr : share.purposeEn}</p>
+              <p className="text-[11px] text-[#52616B]">
+                {lang === 'fr' ? 'Fiches demandées :' : 'Requested records:'} {share.recordIds.join(', ')}
+              </p>
+              {share.status === 'requested' && onRespondCandidateShare && (
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onRespondCandidateShare(share.id, 'granted')}
+                    className="min-h-[36px] rounded bg-[#35642B] px-3 text-xs font-medium text-white"
+                  >
+                    {lang === 'fr' ? 'Autoriser ce partage ciblé' : 'Grant scoped share'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onRespondCandidateShare(share.id, 'declined')}
+                    className="min-h-[36px] rounded border border-[#F5C2C0] bg-white px-3 text-xs font-medium text-[#B42318]"
+                  >
+                    {lang === 'fr' ? 'Refuser' : 'Decline'}
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+        </section>
+      )}
     </div>
   );
 };

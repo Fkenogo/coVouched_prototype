@@ -14,6 +14,7 @@ import {
   KeyRound,
   Mail,
   Menu,
+  Scale,
   Send,
   Settings,
   Share2,
@@ -209,8 +210,10 @@ export const AppShell: React.FC<AppShellProps> = ({
   ];
 
   const operatorLabel = language === 'fr' ? 'Console opérateur' : 'Operator Console';
+  const evaluationLabel = language === 'fr' ? 'Évaluations' : 'Evaluations';
   const workspaceChipLabel =
     workspaceMode === 'operator' ? operatorLabel :
+    workspaceMode === 'procurement' ? evaluationLabel :
     workspaceMode === 'organisation'
       ? activeOrgName ?? t('ws.organisation')
       : workspaceMode === 'partner'
@@ -348,7 +351,22 @@ export const AppShell: React.FC<AppShellProps> = ({
                 >
                   <span className="flex min-w-0 items-center gap-2">
                     <Briefcase className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span className="truncate">{t('ws.partner')}</span>
+                    <span className="truncate">{activePersona === 'bidder' ? (language === 'fr' ? 'Offres (Soumissionnaire)' : 'Bids (Bidder)') : t('ws.partner')}</span>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onSwitchWorkspace('procurement')}
+                  className={`flex min-h-[42px] items-center justify-between rounded border px-2.5 py-1.5 text-left text-xs font-medium ${
+                    workspaceMode === 'procurement'
+                      ? 'border-[#176480] bg-[#EEF6FA] text-[#176480]'
+                      : 'border-[#D9E0E3] bg-white text-[#101820] hover:bg-[#F8F8F8]'
+                  }`}
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Scale className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{evaluationLabel}</span>
                   </span>
                 </button>
                 </>}
@@ -445,7 +463,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                 </nav>
               )}
 
-              {workspaceMode === 'partner' && (
+              {workspaceMode === 'partner' && activePersona !== 'bidder' && (
                 <nav className="space-y-1" aria-label="Partner navigation">
                   {partnerNavItems.map((item) => {
                     const Icon = item.icon;
@@ -581,7 +599,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             </div>
           )}
 
-          {workspaceMode === 'partner' && (
+          {workspaceMode === 'partner' && activePersona !== 'bidder' && (
             <div className="mb-4 space-y-3">
               <div className="rounded-lg border border-[#D9E0E3] bg-white px-4 py-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -759,6 +777,17 @@ export const AppShell: React.FC<AppShellProps> = ({
                       : t('ws.noPartnerAccess')}
                   </span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => switchAndClose('procurement')}
+                  className={`min-h-[44px] w-full rounded border px-3 py-2 text-left text-xs font-medium ${
+                    workspaceMode === 'procurement'
+                      ? 'border-[#176480] bg-[#EEF6FA] text-[#176480]'
+                      : 'border-[#D9E0E3] bg-white text-[#101820]'
+                  }`}
+                >
+                  {evaluationLabel}
+                </button>
                 </>}
                 {isOperatorPersona(activePersona) && (
                   <button type="button" onClick={() => switchAndClose('operator')}
@@ -812,6 +841,10 @@ export const AppShell: React.FC<AppShellProps> = ({
                       ['mariam', 'Mariam Niyonzima · Verifier'],
                       ['samuel', 'Samuel Kato · Cedar Bridge'],
                       ['daniel', 'Daniel Okello · Partner'],
+                      ['buyer', 'Diane Uwase · Buyer / Chair'],
+                      ['buyer-evaluator', 'Hassan Ndayishimiye · Evaluator'],
+                      ['buyer-approver', 'Solange Iradukunda · Approver'],
+                      ['bidder', 'Eric Mugisha · Bidder'],
                     ] as [PersonaId, string][]
                   ).map(([id, label]) => (
                     <button

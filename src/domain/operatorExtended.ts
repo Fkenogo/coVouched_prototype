@@ -16,6 +16,8 @@ export type OperatorPermission =
   | 'health.view'
   | 'audit.view'
   | 'configuration.view'
+  | 'evaluations.view'
+  | 'evaluations.flag'
   | 'accounts.suspend'
   | 'operators.manage'
   | 'organisations.review'
@@ -41,6 +43,8 @@ export const ALL_OPERATOR_PERMISSIONS: OperatorPermission[] = [
   'health.view',
   'audit.view',
   'configuration.view',
+  'evaluations.view',
+  'evaluations.flag',
   'accounts.suspend',
   'operators.manage',
   'organisations.review',
@@ -62,6 +66,7 @@ export const OPERATOR_PERMISSION_GROUPS: { area: string; read: OperatorPermissio
   { area: 'partners', read: ['partners.view'], action: ['partners.access'] },
   { area: 'onboarding', read: ['onboarding.view'], action: ['onboarding.assist'] },
   { area: 'analytics', read: ['analytics.view'], action: [] },
+  { area: 'evaluations', read: ['evaluations.view'], action: ['evaluations.flag'] },
   { area: 'support', read: ['support.view'], action: ['support.manage'] },
   { area: 'commercial', read: ['commercial.view'], action: ['commercial.propose', 'commercial.decide'] },
   { area: 'health', read: ['health.view'], action: ['health.manage'] },

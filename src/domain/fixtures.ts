@@ -1,11 +1,12 @@
 import { DemoState } from './types';
+import { createInitialEvaluationState, withSeededEvaluationWorkflows } from './evaluationFixtures';
 
-export const PROTOTYPE_VERSION = 'coVouched-EX-001-v0.2.7';
+export const PROTOTYPE_VERSION = 'coVouched-EX-001-v0.2.8';
 export const DEMO_STORAGE_KEY = 'covouched_demo_state_v1';
 export const CACHE_PREF_KEY = 'covouched_offline_cache_pref_v1';
 
 export function createInitialDemoState(): DemoState {
-  return {
+  const baseState: DemoState = {
     schemaVersion: PROTOTYPE_VERSION,
     activePersona: 'visitor',
     language: 'en',
@@ -244,6 +245,59 @@ export function createInitialDemoState(): DemoState {
         roleSummaryEn: 'Unclaimed draft passport · Onboarding assistance',
         roleSummaryFr: 'Passeport brouillon non réclamé · Aide à l’intégration',
       },
+      buyer: {
+        id: 'buyer', fullName: 'Diane Uwase',
+        headlineEn: 'Procurement Lead', headlineFr: 'Responsable des marchés publics',
+        country: 'Rwanda', city: 'Kigali',
+        sectorEn: 'Public Procurement & Programme Delivery', sectorFr: 'Marchés publics et livraison de programmes',
+        bioEn: 'Synthetic authorised buyer lead for Great Lakes Procurement Authority.', bioFr: 'Responsable acheteuse synthétique autorisée pour Great Lakes Procurement Authority.',
+        availability: 'not_currently_seeking',
+        skills: ['Procurement Governance', 'Technical Evaluation'], interests: [],
+        personalisationEnabled: false,
+        privateEmail: 'diane.uwase@example.com', privatePhone: '+250 78 000 701',
+        roleSummaryEn: 'Buyer · Chair · Great Lakes Procurement Authority synthetic workspace',
+        roleSummaryFr: 'Acheteuse · Présidente · Espace synthétique Great Lakes Procurement Authority',
+      },
+      'buyer-evaluator': {
+        id: 'buyer-evaluator', fullName: 'Hassan Ndayishimiye',
+        headlineEn: 'Technical Evaluator', headlineFr: 'Évaluateur technique',
+        country: 'Rwanda', city: 'Kigali',
+        sectorEn: 'Public Procurement & Programme Delivery', sectorFr: 'Marchés publics et livraison de programmes',
+        bioEn: 'Synthetic assigned evaluator for GLPA-2026-014 only.', bioFr: 'Évaluateur désigné synthétique pour GLPA-2026-014 uniquement.',
+        availability: 'not_currently_seeking',
+        skills: ['Technical Review', 'Supply Chain'], interests: [],
+        personalisationEnabled: false,
+        privateEmail: 'hassan.evaluator@example.com', privatePhone: '+250 78 000 702',
+        roleSummaryEn: 'Assigned evaluator · GLPA-2026-014 (assignment-specific access)',
+        roleSummaryFr: 'Évaluateur désigné · GLPA-2026-014 (accès propre à la mission)',
+      },
+      'buyer-approver': {
+        id: 'buyer-approver', fullName: 'Solange Iradukunda',
+        headlineEn: 'Approving Authority', headlineFr: 'Autorité d’approbation',
+        country: 'Rwanda', city: 'Kigali',
+        sectorEn: 'Public Procurement & Programme Delivery', sectorFr: 'Marchés publics et livraison de programmes',
+        bioEn: 'Synthetic authorised decision-maker for GLPA-2026-014.', bioFr: 'Décideuse autorisée synthétique pour GLPA-2026-014.',
+        availability: 'not_currently_seeking',
+        skills: ['Delegated Authority', 'Compliance'], interests: [],
+        personalisationEnabled: false,
+        privateEmail: 'solange.approver@example.com', privatePhone: '+250 78 000 703',
+        roleSummaryEn: 'Approver · Authorised human decision-maker for GLPA-2026-014',
+        roleSummaryFr: 'Approbatrice · Décideuse humaine autorisée pour GLPA-2026-014',
+      },
+      bidder: {
+        id: 'bidder', fullName: 'Eric Mugisha',
+        headlineEn: 'Bid Manager', headlineFr: 'Responsable des offres',
+        country: 'Rwanda', city: 'Kigali',
+        sectorEn: 'Engineering & Infrastructure Advisory', sectorFr: 'Conseil en ingénierie et infrastructures',
+        bioEn: 'Synthetic bid manager for Kigali Engineering Advisory, private bid preparation workspace.', bioFr: 'Responsable synthétique des offres pour Kigali Engineering Advisory, espace privé de préparation.',
+        availability: 'not_currently_seeking',
+        skills: ['Bid Preparation', 'Proposal Coordination'], interests: [],
+        personalisationEnabled: false,
+        privateEmail: 'eric.bidder@example.com', privatePhone: '+250 78 000 704',
+        roleSummaryEn: 'Bid manager · Kigali Engineering Advisory private bid workspace',
+        roleSummaryFr: 'Responsable des offres · Espace privé Kigali Engineering Advisory',
+        partnerOrgId: 'org-kigali-advisory',
+      },
       jeanne: {
         id: 'jeanne',
         fullName: 'Jeanne Habimana',
@@ -469,6 +523,58 @@ export function createInitialDemoState(): DemoState {
           { id: 'claim-kivu-3', date: '2026-11-28', action: 'declined', actorName: 'Platform review (synthetic)', note: 'Declined: domain email alone does not establish administrative authority. Appeal path remains open.' },
         ],
         appealNote: '',
+        representatives: [],
+      },
+      {
+        id: 'org-glpa',
+        name: 'Great Lakes Procurement Authority',
+        typeEn: 'Public Procurement Institution (Fictional)',
+        typeFr: 'Institution publique d’achats (fictive)',
+        country: 'Rwanda',
+        city: 'Kigali',
+        claimStatus: 'approved',
+        claimHistory: [
+          { id: 'claim-glpa-1', date: '2026-01-10', action: 'directory_created', note: 'Synthetic buyer institution for evaluation prototype scenarios.' },
+        ],
+        representatives: [],
+      },
+      {
+        id: 'org-kigali-advisory',
+        name: 'Kigali Engineering Advisory',
+        typeEn: 'Consulting Firm (Fictional)',
+        typeFr: 'Cabinet de conseil (fictif)',
+        country: 'Rwanda',
+        city: 'Kigali',
+        isPartnerWorkspace: true,
+        claimStatus: 'approved',
+        claimHistory: [
+          { id: 'claim-kigali-1', date: '2026-02-01', action: 'directory_created', note: 'Synthetic consulting firm bid workspace.' },
+        ],
+        representatives: [
+          {
+            personId: 'bidder',
+            personName: 'Eric Mugisha',
+            roleTitle: 'Bid Manager',
+            authorityStatus: 'active',
+            canVerifyRecords: false,
+            canIssueOffers: false,
+            canManageRepresentatives: false,
+            scopeNote: 'Private bid preparation and evaluation of own nominees only.',
+            updatedAt: '2026-02-01',
+          },
+        ],
+      },
+      {
+        id: 'org-nyanza',
+        name: 'Nyanza Infrastructure Partners',
+        typeEn: 'Engineering Consultancy (Fictional)',
+        typeFr: 'Cabinet d’ingénierie (fictif)',
+        country: 'Rwanda',
+        city: 'Huye',
+        claimStatus: 'approved',
+        claimHistory: [
+          { id: 'claim-nyanza-1', date: '2026-03-01', action: 'directory_created', note: 'Competing synthetic bidder for feasibility study.' },
+        ],
         representatives: [],
       },
     ],
@@ -1130,6 +1236,7 @@ export function createInitialDemoState(): DemoState {
         ],
       },
     ],
+    evaluation: createInitialEvaluationState(),
     partnerShortlists: [
       {
         id: 'sl-northfield-aline',
@@ -1153,4 +1260,5 @@ export function createInitialDemoState(): DemoState {
       },
     ],
   };
+  return withSeededEvaluationWorkflows(baseState);
 }

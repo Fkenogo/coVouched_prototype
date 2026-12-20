@@ -16,13 +16,8 @@ import { btnCls, btnSecondaryCls, inputCls, mutedCls, panelCls, tinyCls, L as tr
 import { OperatorAccountsPanel, OperatorOperatorsPanel } from './OperatorAccessPanels';
 import { OperatorOrganisationsPanel, OperatorPartnersPanel } from './OperatorNetworkPanels';
 import { OperatorAnalyticsPanel, OperatorOnboardingPanel } from './OperatorOnboardingPanels';
-import {
-  OperatorAuditPanel,
-  OperatorCommercialPanel,
-  OperatorConfigurationPanel,
-  OperatorHealthPanel,
-  OperatorSupportPanel,
-} from './OperatorServicePanels';
+import { OperatorAuditPanel, OperatorCommercialPanel, OperatorConfigurationPanel, OperatorHealthPanel, OperatorSupportPanel } from './OperatorServicePanels';
+import { OperatorEvaluationPanel } from './OperatorEvaluationPanel';
 
 type TabDef = { id: OperatorTab; en: string; fr: string; permission: OperatorPermission };
 
@@ -32,6 +27,7 @@ const TAB_GROUPS: { en: string; fr: string; tabs: TabDef[] }[] = [
     fr: 'Opérations',
     tabs: [
       { id: 'overview', en: 'Overview', fr: 'Vue générale', permission: 'overview.view' },
+      { id: 'evaluations', en: 'Evaluations', fr: 'Évaluations', permission: 'evaluations.view' },
       { id: 'onboarding', en: 'Onboarding', fr: 'Intégration', permission: 'onboarding.view' },
       { id: 'usage', en: 'Analytics', fr: 'Analyses', permission: 'analytics.view' },
     ],
@@ -87,6 +83,7 @@ const ERROR_MESSAGES: Record<string, [string, string]> = {
   note: ['Enter a support note.', 'Saisissez une note d’assistance.'],
   resolution: ['Enter a resolution note.', 'Saisissez une note de résolution.'],
   assignee: ['Select an enabled operator.', 'Sélectionnez un opérateur actif.'],
+  assignment_not_found: ['Select a valid evaluation assignment.', 'Sélectionnez une mission d’évaluation valide.'],
 };
 
 export function OperatorConsoleView({
@@ -431,6 +428,7 @@ export function OperatorConsoleView({
             {activeTab === 'organisations' && <OperatorOrganisationsPanel {...panelProps} />}
             {activeTab === 'partners' && <OperatorPartnersPanel {...panelProps} />}
             {activeTab === 'onboarding' && <OperatorOnboardingPanel {...panelProps} onOpenTab={go} />}
+            {activeTab === 'evaluations' && <OperatorEvaluationPanel {...panelProps} />}
             {activeTab === 'usage' && <OperatorAnalyticsPanel {...panelProps} />}
             {activeTab === 'support' && <OperatorSupportPanel {...panelProps} />}
             {activeTab === 'catalogue' && <OperatorCommercialPanel {...panelProps} />}

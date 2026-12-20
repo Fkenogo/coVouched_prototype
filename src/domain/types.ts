@@ -82,7 +82,11 @@ export type PersonaId =
   | 'claire'
   | 'operator'
   | 'operator-support'
-  | 'operator-commercial';
+  | 'operator-commercial'
+  | 'buyer'
+  | 'buyer-evaluator'
+  | 'buyer-approver'
+  | 'bidder';
 
 export interface Person {
   id: Exclude<PersonaId, 'visitor'>;
@@ -197,7 +201,7 @@ export interface Credential {
   notes?: string;
 }
 
-export type WorkspaceMode = 'personal' | 'organisation' | 'partner' | 'operator';
+export type WorkspaceMode = 'personal' | 'organisation' | 'partner' | 'operator' | 'procurement';
 
 export interface OrgRepresentative {
   personId: Exclude<PersonaId, 'visitor'>;
@@ -375,6 +379,7 @@ export interface PartnerShortlistItem {
 
 export interface DemoState {
   operatorOps?: import('./operator').OperatorOperations;
+  evaluation?: import('./evaluationTypes').EvaluationState;
   schemaVersion?: string;
   activePersona: PersonaId;
   language: Language;

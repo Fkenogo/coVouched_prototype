@@ -1,0 +1,418 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  PROTOTYPE_VERSION,
+  applyOperatorCommand,
+  applyTorExtraction,
+  approveReport,
+  approveRubric,
+  calculateQualifyingMonths,
+  calculateSubmission,
+  canAccessBidExercise,
+  canUseProcurementWorkspace,
+  closeClarification,
+  createAssignmentDraft,
+  createBidExercise,
+  createInitialDemoState,
+  createReportDraft,
+  createRubricAmendment,
+  declareConflict,
+  detectEvidenceChanges,
+  editWorkRecord,
+  exportEvaluationReport,
+  findAssignment,
+  getEvaluationState,
+  getOperatorEvaluationSummary,
+  openReassessment,
+  projectBidExercise,
+  projectEvaluationAssignment,
+  projectProcurementWorkspace,
+  recordAssessment,
+  recordFinalDecision,
+  recuseReviewer,
+  requestCandidateEvidence,
+  requestClarification,
+  requestReassessment,
+  respondToCandidateShare,
+  respondToClarification,
+  respondToEvidenceRequest,
+  submitBidExercise,
+  transitionAssignment,
+} from '../index';
+
+function roundTrip<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+test('v0.2.8 seeded evaluation state has expected assignments, submissions and arithmetic 4 x 64 / 100 = 2.56', () => {
+  const state = createInitialDemoState();
+  assert.equal(state.schemaVersion, PROTOTYPE_VERSION);
+  assert.equal(PROTOTYPE_VERSION, 'coVouched-EX-001-v0.2.8');
+
+  const evaluation = getEvaluationState(state);
+  assert.ok(evaluation.assignments.some((a) => a.reference === 'GLPA-2026-014'));
+  assert.ok(evaluation.assignments.some((a) => a.reference === 'GLPA-2026-019'));
+  assert.ok(evaluation.assignments.some((a) => a.reference === 'GLPA-2026-007'));
+  assert.ok(evaluation.assignments.some((a) => a.reference === 'NTP-EMP-2026-04'));
+
+  const calc = calculateSubmission(
+    state,
+    'sub-org-kigali-advisory-asg-glpa-feasibility-v2',
+    'rubric-asg-glpa-feasibility-v1',
+    'consensus'
+  );
+  assert.ok(calc);
+  const tl = calc.roles.find((r) => r.roleId === 'role-tl');
+  assert.ok(tl);
+  assert.equal(tl.weightPoints, 4);
+  assert.equal(tl.nomineeScore, 64);
+  assert.equal(tl.weightedContribution, 2.56);
+  // Mandatory registration is pending_verification and reported separately from score
+  assert.equal(tl.mandatoryStatus, 'pending_verification');
+
+  // Nyanza missing mandatory registration is recorded as not_evidenced (evidence gap, not falsity)
+  const nyanzaCalc = calculateSubmission(
+    state,
+    'sub-org-nyanza-asg-glpa-feasibility-v1',
+    'rubric-asg-glpa-feasibility-v1',
+    'consensus'
+  );
+  assert.ok(nyanzaCalc);
+  const nyanzaLog = nyanzaCalc.roles.find((r) => r.roleId === 'role-log');
+  assert.ok(nyanzaLog);
+  assert.equal(nyanzaLog.mandatoryStatus, 'missing_evidence');
+  // Vacant role-com on Nyanza uses not_scored_requires_decision
+  const nyanzaCom = nyanzaCalc.roles.find((r) => r.roleId === 'role-com');
+  assert.ok(nyanzaCom);
+  assert.equal(nyanzaCom.vacant, true);
+  assert.equal(nyanzaCom.weightedContribution, null);
+});
+
+test('Overlapping work records count elapsed months once (Grace = 21 months, shortfall vs 24)', () => {
+  const state = createInitialDemoState();
+  const gracePublic = state.workRecords.filter(
+    (r) => r.ownerId === 'grace' && r.visibility === 'public'
+  );
+  const result = calculateQualifyingMonths(gracePublic, state.currentReferenceDate);
+  // 2024-01..2025-09 = 21 months; overlapping 2024-06..2024-08 counted once
+  assert.equal(result.months, 21);
+
+  const alinePublic = state.workRecords.filter(
+    (r) => r.ownerId === 'aline' && r.visibility === 'public'
+  );
+  const alineMonths = calculateQualifyingMonths(alinePublic, state.currentReferenceDate);
+  // 2021-06..2021-12 (7) + 2022-02..2024-11 (34, overlap 2023-03..2023-10 counted once) = 41
+  assert.equal(alineMonths.months, 41);
+});
+
+test('Cross-workspace isolation: bidder, visitor, candidate and operator cannot access buyer deliberations', () => {
+  const state = createInitialDemoState();
+
+  assert.equal(canUseProcurementWorkspace(state, 'buyer'), true);
+  assert.equal(canUseProcurementWorkspace(state, 'buyer-evaluator'), true);
+  assert.equal(canUseProcurementWorkspace(state, 'buyer-approver'), true);
+  // Partner persona stays isolated from institutional procurement workspace
+  assert.equal(canUseProcurementWorkspace(state, 'daniel'), false);
+  // Daniel CAN still view his own employer-role assignment directly
+  assert.equal(projectEvaluationAssignment(state, 'daniel', 'asg-northfield-role').authorized, true);
+  assert.equal(projectEvaluationAssignment(state, 'daniel', 'asg-glpa-feasibility').authorized, false);
+
+  for (const denied of ['visitor', 'bidder', 'aline', 'grace', 'operator', 'operator-support'] as const) {
+    assert.equal(canUseProcurementWorkspace(state, denied), false);
+    assert.equal(projectProcurementWorkspace(state, denied).authorized, false);
+    assert.equal(projectEvaluationAssignment(state, denied, 'asg-glpa-feasibility').authorized, false);
+  }
+
+  // Bidder owns only Kigali Advisory exercises; buyer and operator cannot access private bid exercises
+  const kigaliExercise = getEvaluationState(state).bidExercises.find((e) => e.id === 'bidex-kigali-014')!;
+  assert.equal(canAccessBidExercise(state, 'bidder', kigaliExercise), true);
+  assert.equal(canAccessBidExercise(state, 'buyer', kigaliExercise), false);
+  assert.equal(canAccessBidExercise(state, 'operator', kigaliExercise), false);
+  assert.equal(canAccessBidExercise(state, 'daniel', kigaliExercise), false);
+  assert.equal(projectBidExercise(state, 'buyer', 'bidex-kigali-014').authorized, false);
+});
+
+test('Draft assignment -> TOR extraction -> rubric lock -> amendment preserves prior approved version', () => {
+  let state = createInitialDemoState();
+  const created = createAssignmentDraft(state, 'buyer', {
+    reference: 'GLPA-2027-099',
+    titleEn: 'Synthetic Feasibility Assignment',
+    buyerOrgId: 'org-glpa',
+    procurementType: 'technical_consultancy',
+    evaluationMethod: 'staged_technical_financial',
+    submissionsDeadline: '2027-05-01',
+  });
+  assert.equal(created.error, undefined);
+  state = created.nextState;
+  const assignmentId = (created.data as { assignmentId: string }).assignmentId;
+
+  const extracted = applyTorExtraction(state, 'buyer', assignmentId, 'tor-feasibility');
+  assert.equal(extracted.error, undefined);
+  state = extracted.nextState;
+
+  const locked = approveRubric(state, 'buyer', assignmentId);
+  assert.equal(locked.error, undefined);
+  state = locked.nextState;
+
+  const amended = createRubricAmendment(state, 'buyer', assignmentId, {
+    reason: 'Clarified minimum qualification equivalence wording.',
+    authority: 'GLPA Procurement Committee',
+  });
+  assert.equal(amended.error, undefined);
+  state = amended.nextState;
+
+  const asg = findAssignment(state, assignmentId)!;
+  assert.equal(asg.rubricVersions.length, 2);
+  assert.equal(asg.rubricVersions[0].status, 'approved');
+  assert.equal(asg.rubricVersions[1].status, 'draft');
+});
+
+test('Conflict declaration blocks scoring and recusal updates panel state', () => {
+  let state = createInitialDemoState();
+  const coi = declareConflict(state, 'buyer-evaluator', 'asg-glpa-feasibility', true, 'Prior collaboration with bidder.');
+  assert.equal(coi.error, undefined);
+  state = coi.nextState;
+
+  const blockedScore = recordAssessment(state, 'buyer-evaluator', {
+    assignmentId: 'asg-glpa-feasibility',
+    submissionId: 'sub-org-kigali-advisory-asg-glpa-feasibility-v2',
+    subjectId: 'nom-kigali-tl',
+    criterionId: 'c-tl-spec',
+    status: 'met',
+    score: 30,
+    rationale: 'Attempt after conflict declaration.',
+  });
+  assert.ok(blockedScore.error);
+
+  const recused = recuseReviewer(state, 'buyer', 'asg-glpa-feasibility', 'buyer-evaluator', 'Confirmed COI.');
+  assert.equal(recused.error, undefined);
+  const member = findAssignment(recused.nextState, 'asg-glpa-feasibility')!.panel.find(
+    (m) => m.personId === 'buyer-evaluator'
+  );
+  assert.equal(member?.status, 'recused');
+});
+
+test('Clarification workflow preserves original submission and restricts respondent to target bidder', () => {
+  let state = createInitialDemoState();
+  const req = requestClarification(
+    state,
+    'buyer',
+    'asg-glpa-feasibility',
+    'sub-org-kigali-advisory-asg-glpa-feasibility-v2',
+    'Confirm diploma issuing authority.'
+  );
+  assert.equal(req.error, undefined);
+  state = req.nextState;
+  const clarificationId = (req.data as { clarificationId: string }).clarificationId;
+
+  // Wrong persona cannot respond
+  const wrongReply = respondToClarification(state, 'daniel', clarificationId, 'Not my bid.');
+  assert.equal(wrongReply.error, 'clarification_respondent_not_authorized');
+
+  const reply = respondToClarification(state, 'bidder', clarificationId, 'Issued by University of Rwanda (synthetic).');
+  assert.equal(reply.error, undefined);
+  state = reply.nextState;
+
+  const closed = closeClarification(state, 'buyer', clarificationId);
+  assert.equal(closed.error, undefined);
+  state = closed.nextState;
+
+  const clar = findAssignment(state, 'asg-glpa-feasibility')!.clarifications.find((c) => c.id === clarificationId)!;
+  assert.equal(clar.status, 'closed');
+  assert.equal(clar.preservesOriginal, true);
+  assert.equal(clar.responseText, 'Issued by University of Rwanda (synthetic).');
+});
+
+test('Bidder cannot submit without explicit authorisation; authorised submission creates dated snapshot', () => {
+  let state = createInitialDemoState();
+  const denied = submitBidExercise(state, 'bidder', 'bidex-kigali-019', false);
+  assert.ok(denied.error);
+
+  const submitted = submitBidExercise(state, 'bidder', 'bidex-kigali-019', true);
+  assert.equal(submitted.error, undefined);
+  state = roundTrip(submitted.nextState);
+
+  const ex = getEvaluationState(state).bidExercises.find((e) => e.id === 'bidex-kigali-019')!;
+  assert.equal(ex.status, 'submitted');
+  assert.ok(ex.submittedSubmissionId);
+  const sub = getEvaluationState(state).submissions.find((s) => s.id === ex.submittedSubmissionId)!;
+  assert.equal(sub.isAuthorisedSnapshot, true);
+  assert.ok(sub.snapshot.capturedAt);
+});
+
+test('Material work record edit triggers change detection & reassessment without rewriting approved report', () => {
+  let state = createInitialDemoState();
+  const beforeChanges = detectEvidenceChanges(state, 'sub-org-kigali-advisory-asg-glpa-feasibility-v2');
+  assert.equal(beforeChanges.length, 0);
+
+  // Grace edits her public Lakeview record -> triggers material change
+  const edited = editWorkRecord(state, 'wr-grace-lakeview', {
+    engagementType: 'consultancy',
+    organisationName: 'Lakeview Project Studio',
+    roleTitle: 'Senior Operations & Cold-Chain Lead',
+    startDate: '2024-01',
+    endDate: '2025-09',
+    isOngoing: false,
+    location: 'Kigali',
+    country: 'Rwanda',
+    sector: 'Logistics & Programme Operations',
+    description: 'Updated description noting expanded leadership scope.',
+    skills: ['Field Operations', 'Procurement Design', 'Cross-border Logistics'],
+    visibility: 'public',
+  });
+  state = edited.nextState;
+
+  const afterChanges = detectEvidenceChanges(state, 'sub-org-kigali-advisory-asg-glpa-feasibility-v2');
+  assert.ok(afterChanges.length >= 1);
+
+  const reassess = requestReassessment(
+    state,
+    'buyer',
+    'sub-org-kigali-advisory-asg-glpa-feasibility-v2',
+    'Record updated after snapshot.'
+  );
+  assert.equal(reassess.error, undefined);
+  state = reassess.nextState;
+  const reassessmentId = (reassess.data as { reassessmentId: string }).reassessmentId;
+
+  const opened = openReassessment(state, 'buyer', reassessmentId);
+  assert.equal(opened.error, undefined);
+  const reopened = getEvaluationState(opened.nextState).reassessments.find((r) => r.id === reassessmentId)!;
+  assert.equal(reopened.status, 'opened');
+});
+
+test('Versioned report approval supersedes prior approved version and exports Markdown & CSV', () => {
+  let state = createInitialDemoState();
+  // Open clarification blocks advancing to approval until responded & closed
+  const blockedMove = transitionAssignment(state, 'buyer', 'asg-glpa-feasibility', 'approval', 'Attempt with open clarification.');
+  assert.equal(blockedMove.error, 'open_clarification');
+
+  const answered = respondToClarification(state, 'bidder', 'clar-glpa-014-1', 'Renewal pending confirmation.');
+  assert.equal(answered.error, undefined);
+  state = answered.nextState;
+  const closed = closeClarification(state, 'buyer', 'clar-glpa-014-1');
+  assert.equal(closed.error, undefined);
+  state = closed.nextState;
+
+  const moved = transitionAssignment(state, 'buyer', 'asg-glpa-feasibility', 'approval', 'Ready for approver decision.');
+  assert.equal(moved.error, undefined);
+  state = moved.nextState;
+
+  const dec = recordFinalDecision(
+    state,
+    'buyer-approver',
+    'asg-glpa-feasibility',
+    'shortlist_recommendation',
+    'Shortlist Kigali Advisory pending registration verification; no automatic award.',
+    'GLPA Approving Authority'
+  );
+  assert.equal(dec.error, undefined);
+  state = dec.nextState;
+
+  const draft1 = createReportDraft(state, 'buyer', 'asg-glpa-feasibility', 'Draft v2');
+  assert.equal(draft1.error, undefined);
+  state = draft1.nextState;
+  const rep1Id = (draft1.data as { reportId: string }).reportId;
+
+  const app1 = approveReport(state, 'buyer-approver', rep1Id, 'Approved v2');
+  assert.equal(app1.error, undefined);
+  state = app1.nextState;
+  assert.equal(findAssignment(state, 'asg-glpa-feasibility')?.status, 'completed');
+
+  // Reopen formally after a material work record edit to test superseding the approved report
+  state = editWorkRecord(state, 'wr-grace-lakeview', {
+    engagementType: 'consultancy',
+    organisationName: 'Lakeview Project Studio',
+    roleTitle: 'Senior Operations & Cold-Chain Lead',
+    startDate: '2024-01',
+    endDate: '2025-09',
+    isOngoing: false,
+    location: 'Kigali',
+    country: 'Rwanda',
+    sector: 'Logistics & Programme Operations',
+    description: 'Updated description triggering reassessment.',
+    skills: ['Field Operations', 'Procurement Design', 'Cross-border Logistics'],
+    visibility: 'public',
+  }).nextState;
+  const reassess = requestReassessment(
+    state,
+    'buyer',
+    'sub-org-kigali-advisory-asg-glpa-feasibility-v2',
+    'Post-approval record update.'
+  );
+  assert.equal(reassess.error, undefined);
+  state = openReassessment(
+    reassess.nextState,
+    'buyer',
+    (reassess.data as { reassessmentId: string }).reassessmentId
+  ).nextState;
+  const backToApproval = transitionAssignment(state, 'buyer', 'asg-glpa-feasibility', 'approval', 'Reassessment reviewed.');
+  assert.equal(backToApproval.error, undefined);
+  state = backToApproval.nextState;
+
+  const draft2 = createReportDraft(state, 'buyer', 'asg-glpa-feasibility', 'Draft v3');
+  state = draft2.nextState;
+  const rep2Id = (draft2.data as { reportId: string }).reportId;
+  const app2 = approveReport(state, 'buyer-approver', rep2Id, 'Approved v3');
+  assert.equal(app2.error, undefined);
+  state = roundTrip(app2.nextState);
+
+  const reports = getEvaluationState(state).reports.filter((r) => r.assignmentId === 'asg-glpa-feasibility');
+  assert.equal(reports.find((r) => r.id === rep1Id)?.status, 'superseded');
+  assert.equal(reports.find((r) => r.id === rep2Id)?.status, 'approved');
+
+  const md = exportEvaluationReport(state, 'buyer', rep2Id, 'markdown');
+  const csv = exportEvaluationReport(state, 'buyer', rep2Id, 'csv');
+  assert.equal(md.ok, true);
+  assert.equal(csv.ok, true);
+  assert.match(md.content ?? '', /Evaluation decision report/);
+  assert.match(csv.content ?? '', /GLPA-2026-014/);
+
+  // Unauthorized persona cannot export report
+  assert.equal(exportEvaluationReport(state, 'bidder', rep2Id, 'markdown').ok, false);
+});
+
+test('Candidate evidence request and share grant stay scoped to target person', () => {
+  let state = createInitialDemoState();
+  const req = requestCandidateEvidence(state, 'buyer', {
+    assignmentId: 'asg-glpa-feasibility',
+    targetPersonId: 'aline',
+    criterionLabel: 'Logistics scope (§4.4)',
+    question: 'Please confirm your cold-chain coordination scope.',
+  });
+  assert.equal(req.error, undefined);
+  state = req.nextState;
+  const reqId = (req.data as { requestId: string }).requestId;
+
+  const wrong = respondToEvidenceRequest(state, 'kevin', reqId, 'responded', 'Wrong user.');
+  assert.ok(wrong.error);
+
+  const ok = respondToEvidenceRequest(state, 'aline', reqId, 'responded', 'Confirmed cold-chain briefings.');
+  assert.equal(ok.error, undefined);
+  state = ok.nextState;
+
+  const shareRes = respondToCandidateShare(state, 'aline', 'cshare-aline-019', 'granted');
+  assert.equal(shareRes.error, undefined);
+  assert.equal(
+    getEvaluationState(shareRes.nextState).candidateShares.find((s) => s.id === 'cshare-aline-019')?.status,
+    'granted'
+  );
+});
+
+test('Operator gets metadata-only summary and audited governance flag without confidential content', () => {
+  let state = createInitialDemoState();
+  const summary = getOperatorEvaluationSummary(state, 'operator');
+  assert.equal(summary.authorized, true);
+  assert.ok((summary.totals?.assignments ?? 0) >= 4);
+  // Confirm commercial role cannot see evaluations unless granted
+  assert.equal(getOperatorEvaluationSummary(state, 'operator-commercial').authorized, false);
+
+  const flagged = applyOperatorCommand(state, 'operator', {
+    kind: 'evaluationFlag',
+    assignmentId: 'asg-glpa-feasibility',
+    reason: 'Metadata audit: check clarification deadline compliance.',
+  });
+  assert.equal(flagged.error, undefined);
+  state = flagged.nextState;
+  assert.equal(getEvaluationState(state).operatorFlags.length, 2);
+});
