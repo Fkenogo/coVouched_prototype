@@ -144,6 +144,40 @@ const DOC_TYPE: Record<string, [string, string]> = {
   other: ['Other', 'Autre'],
 };
 
+const SOURCE_DOC_CATEGORY: Record<string, [string, string]> = {
+  tor: ['Terms of Reference (TOR)', 'Termes de référence (TDR)'],
+  procurement_instructions: ['Procurement instructions', 'Instructions de marché'],
+  evaluation_schedule: ['Evaluation schedule', 'Grille d’évaluation'],
+  amendment: ['Amendment / addendum', 'Amendement / addendum'],
+  other: ['Supporting document', 'Document justificatif'],
+};
+
+const EXTRACTION_STATUS: Record<string, [string, string]> = {
+  extracted: ['Extracted locally', 'Extrait localement'],
+  partial: ['Partial extraction — verify', 'Extraction partielle — vérifier'],
+  scanned_or_unreadable: ['Scanned / unreadable — enter manually', 'Numérisé / illisible — saisie manuelle'],
+  empty: ['Empty file', 'Fichier vide'],
+  unsupported: ['Unsupported format', 'Format non pris en charge'],
+  failed: ['Extraction failed', 'Échec d’extraction'],
+  manual: ['Manual entry', 'Saisie manuelle'],
+};
+
+const AMBIGUITY_FLAG: Record<string, [string, string]> = {
+  missing_role_weight: ['Missing role weight', 'Poids du rôle manquant'],
+  missing_criterion_weight: ['Missing weight %', 'Pondération % manquante'],
+  missing_max_points: ['Missing max points', 'Points max manquants'],
+  missing_threshold: ['Missing threshold', 'Seuil manquant'],
+  ambiguous_mandatory: ['Mandatory/scored unclear', 'Obligatoire/noté incertain'],
+  missing_evidence_rule: ['Evidence rule missing', 'Preuve attendue manquante'],
+};
+
+const REQUIREMENT_REVIEW_STATUS: Record<string, [string, string]> = {
+  pending: ['Pending review', 'En attente de revue'],
+  accepted: ['Accepted', 'Acceptée'],
+  rejected: ['Rejected', 'Rejetée'],
+  edited: ['Edited', 'Modifiée'],
+};
+
 export const labelAssignmentStatus = (lang: Language, v?: string) => mapLabel(lang, ASSIGNMENT_STATUS, v);
 export const labelRubricStatus = (lang: Language, v?: string) => mapLabel(lang, RUBRIC_STATUS, v);
 export const labelBidPrepStatus = (lang: Language, v?: string) => mapLabel(lang, BID_PREP_STATUS, v);
@@ -161,3 +195,7 @@ export const labelEvaluationMethod = (lang: Language, v?: string) => mapLabel(la
 export const labelDecisionType = (lang: Language, v?: string) => mapLabel(lang, DECISION_TYPE, v);
 export const labelRequestStatus = (lang: Language, v?: string) => mapLabel(lang, REQUEST_STATUS, v);
 export const labelDocType = (lang: Language, v?: string) => mapLabel(lang, DOC_TYPE, v);
+export const labelSourceDocCategory = (lang: Language, v?: string) => mapLabel(lang, SOURCE_DOC_CATEGORY, v);
+export const labelExtractionStatus = (lang: Language, v?: string) => mapLabel(lang, EXTRACTION_STATUS, v);
+export const labelAmbiguityFlag = (lang: Language, v?: string) => mapLabel(lang, AMBIGUITY_FLAG, v);
+export const labelRequirementReviewStatus = (lang: Language, v?: string) => mapLabel(lang, REQUIREMENT_REVIEW_STATUS, v);

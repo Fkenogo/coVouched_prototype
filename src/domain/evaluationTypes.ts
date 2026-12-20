@@ -87,6 +87,103 @@ export interface SourceReference {
   page?: string;
   section?: string;
   quote?: string;
+  docId?: string;
+}
+
+export type SourceDocumentCategory =
+  | 'tor'
+  | 'procurement_instructions'
+  | 'evaluation_schedule'
+  | 'amendment'
+  | 'other';
+
+export type SourceDocumentFormat = 'pdf' | 'docx' | 'txt' | 'csv' | 'unsupported';
+
+export type DocumentExtractionStatus =
+  | 'extracted'
+  | 'partial'
+  | 'scanned_or_unreadable'
+  | 'empty'
+  | 'unsupported'
+  | 'failed'
+  | 'manual';
+
+export interface ExtractedDocumentSection {
+  pageNumber?: number;
+  section?: string;
+  text: string;
+}
+
+export interface AssignmentSourceDocument {
+  id: string;
+  assignmentId: string;
+  name: string;
+  category: SourceDocumentCategory;
+  format: SourceDocumentFormat;
+  version: number;
+  sizeBytes: number;
+  uploadedAt: string;
+  uploadedByPersonId: PersonaId;
+  extractionStatus: DocumentExtractionStatus;
+  extractionNoteEn: string;
+  extractionNoteFr: string;
+  extractedText: string;
+  sections: ExtractedDocumentSection[];
+  isSample?: boolean;
+  isPublishedChange?: boolean;
+}
+
+export type ProposedRequirementStatus = 'pending' | 'accepted' | 'rejected' | 'edited';
+
+export type AmbiguityFlag =
+  | 'missing_role_weight'
+  | 'missing_criterion_weight'
+  | 'missing_max_points'
+  | 'missing_threshold'
+  | 'ambiguous_mandatory'
+  | 'missing_evidence_rule';
+
+export interface ProposedRequirementItem {
+  id: string;
+  roleKey: string;
+  roleTitleEn: string;
+  roleTitleFr: string;
+  roleKind: 'expert' | 'firm';
+  roleWeightPoints: number | null;
+  category: CriterionCategory;
+  mandatory: boolean | null;
+  titleEn: string;
+  titleFr: string;
+  descriptionEn: string;
+  descriptionFr: string;
+  minimumThresholdMonths?: number;
+  thresholdTextEn?: string;
+  thresholdTextFr?: string;
+  maxPoints: number | null;
+  weightPercent: number | null;
+  scoringRule: CriterionScoringRule;
+  acceptableEvidenceEn: string;
+  acceptableEvidenceFr: string;
+  sourceDocId: string;
+  sourceDocName: string;
+  sourceSection?: string;
+  sourcePage?: string;
+  sourceQuote?: string;
+  ambiguityFlags: AmbiguityFlag[];
+  reviewStatus: ProposedRequirementStatus;
+}
+
+export interface GeneratedInstrumentDraft {
+  id: string;
+  assignmentId: string;
+  sourceDocIds: string[];
+  createdAt: string;
+  createdByPersonId: PersonaId;
+  hasTechnicalFinancialStages: boolean | null;
+  detectedStagesNoteEn?: string;
+  detectedStagesNoteFr?: string;
+  items: ProposedRequirementItem[];
+  appliedToRubricVersionId?: string;
 }
 
 export interface RubricCriterion {
@@ -647,6 +744,8 @@ export interface AssignmentRecord {
     by: PersonaId;
     reason?: string;
   }[];
+  sourceDocuments?: AssignmentSourceDocument[];
+  instrumentDraft?: GeneratedInstrumentDraft;
 }
 
 export interface RoleCalculation {

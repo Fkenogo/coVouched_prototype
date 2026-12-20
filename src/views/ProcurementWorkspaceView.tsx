@@ -63,6 +63,8 @@ import {
   labelReviewerRole,
   labelRubricStatus,
 } from './evaluationLabels';
+import { DocumentIntakePanel } from './DocumentIntakePanel';
+import { DrawerTarget, EvidenceDetailDrawer } from './EvidenceDetailDrawer';
 
 interface ProcurementWorkspaceViewProps {
   state: DemoState;
@@ -71,7 +73,7 @@ interface ProcurementWorkspaceViewProps {
   onNotify: (msg: string) => void;
 }
 
-type EvalTab = 'assignments' | 'rubric' | 'panel' | 'submissions' | 'scoring' | 'clarifications' | 'reports';
+type EvalTab = 'assignments' | 'documents' | 'rubric' | 'panel' | 'submissions' | 'scoring' | 'clarifications' | 'reports';
 
 const L = (lang: Language, en: string, fr: string) => (lang === 'fr' ? fr : en);
 
@@ -100,6 +102,7 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
   const [tab, setTab] = useState<EvalTab>('assignments');
   const [selectedAssignmentId, setSelectedAssignmentId] = useState<string>('asg-glpa-feasibility');
   const [selectedSubmissionId, setSelectedSubmissionId] = useState<string>('');
+  const [drawerTarget, setDrawerTarget] = useState<DrawerTarget | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Create draft form
@@ -204,6 +207,7 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
 
   const tabs: { id: EvalTab; en: string; fr: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { id: 'assignments', en: 'Assignments & TOR', fr: 'Missions et TDR', icon: FileText },
+    { id: 'documents', en: 'Documents & Intake', fr: 'Documents et extraction', icon: FileText },
     { id: 'rubric', en: 'Rubric', fr: 'Grille', icon: Scale },
     { id: 'panel', en: 'Panel & COI', fr: 'Panel et conflits', icon: Users },
     { id: 'submissions', en: 'Submissions & Gate', fr: 'Offres et enveloppes', icon: Lock },
@@ -441,6 +445,19 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
         </div>
       )}
 
+      {/* TAB: Documents & Intake */}
+      {tab === 'documents' && activeAssignment && (
+        <DocumentIntakePanel
+          state={state}
+          actor={actor}
+          assignment={activeAssignment}
+          lang={lang}
+          onUpdateState={onUpdateState}
+          onNotify={onNotify}
+          onOpenDrawer={setDrawerTarget}
+        />
+      )}
+
       {/* TAB: Rubric */}
       {tab === 'rubric' && activeAssignment && activeRubric && (
         <section className="rounded-lg border border-[#D9E0E3] bg-white p-4 space-y-4">
@@ -506,7 +523,19 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
                         {c.mandatory ? 'Pass/fail' : `${c.weightPercent}% / ${c.maxPoints}`}
                       </td>
                       <td className="py-2 text-[#52616B]">
-                        {c.sourceRef.section ?? ''} {c.sourceRef.page ?? ''}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDrawerTarget({
+                              kind: 'tor_source',
+                              criterionTitle: lang === 'fr' ? c.titleFr : c.titleEn,
+                              sourceRef: c.sourceRef,
+                            })
+                          }
+                          className="underline text-[#176480] hover:text-[#124F66]"
+                        >
+                          {c.sourceRef.section ?? L(lang, 'View source', 'Voir source')} {c.sourceRef.page ?? ''}
+                        </button>
                       </td>
                     </tr>
                   );
@@ -697,7 +726,13 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
                 <article key={sub.id} className="rounded border border-[#D9E0E3] p-3.5 text-xs space-y-2">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <p className="font-medium text-[#176480]">{sub.submissionRef} (v{sub.versionNumber})</p>
+                      <button
+                        type="button"
+                        onClick={() => setDrawerTarget({ kind: 'submission', submission: sub })}
+                        className="font-medium underline text-[#176480] hover:text-[#124F66]"
+                      >
+                        {sub.submissionRef} (v{sub.versionNumber})
+                      </button>
                       <h3 className="text-sm font-semibold text-[#101820]">
                         {lang === 'fr' ? sub.bidderNameFr : sub.bidderNameEn}
                       </h3>
@@ -708,7 +743,19 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
                   </div>
                   <p className="text-[#52616B]">
                     {L(lang, 'Nominees:', 'Candidats :')}{' '}
-                    {sub.nominees.map((n) => `${n.displayName} (${n.hasWorkPassport ? 'Passport' : 'Alt'})`).join(', ')}
+                    {sub.nominees.map((n, idx) => (
+                      <React.Fragment key={n.id}>
+                        {idx > 0 ? ', ' : ''}
+                        <button
+                          type="button"
+                          onClick={() => setDrawerTarget({ kind: 'candidate', submission: sub, nominee: n })}
+                          className="underline text-[#176480] hover:text-[#124F66]"
+                        >
+                          {n.displayName}
+                        </button>{' '}
+                        ({n.hasWorkPassport ? 'Passport' : 'Alt'})
+                      </React.Fragment>
+                    ))}
                   </p>
                   <p className="text-[#52616B]">
                     {L(lang, 'Snapshot items:', 'Éléments d’instantané :')} <strong>{sub.snapshot.items.length}</strong>
@@ -807,7 +854,22 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
                             <td className="py-1.5 pr-3 font-medium text-[#101820]">
                               {lang === 'fr' ? r.roleTitleFr : r.roleTitleEn}
                             </td>
-                            <td className="py-1.5 pr-3 text-[#52616B]">{r.subjectName}</td>
+                            <td className="py-1.5 pr-3 text-[#52616B]">
+                              {(() => {
+                                const nom = effectiveSubmission.nominees.find((n) => n.id === r.subjectId);
+                                return nom ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => setDrawerTarget({ kind: 'candidate', submission: effectiveSubmission, nominee: nom })}
+                                    className="underline text-[#176480] hover:text-[#124F66]"
+                                  >
+                                    {r.subjectName}
+                                  </button>
+                                ) : (
+                                  r.subjectName
+                                );
+                              })()}
+                            </td>
                             <td className="py-1.5 pr-3">
                               <span
                                 className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
@@ -878,8 +940,41 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
                           )}
                         </h3>
                       </div>
-                      <span className="text-[11px] text-[#52616B]">
-                        {criterion.sourceRef.section} {criterion.sourceRef.page}
+                      <span className="flex flex-wrap items-center gap-2 text-[11px] text-[#52616B]">
+                        {nominee && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDrawerTarget({
+                                kind: 'evidence_item',
+                                submission: effectiveSubmission,
+                                nominee,
+                                filter:
+                                  criterion.category === 'qualification'
+                                    ? 'qualification'
+                                    : criterion.category === 'registration'
+                                      ? 'registration'
+                                      : 'experience',
+                              })
+                            }
+                            className="underline text-[#176480] hover:text-[#124F66]"
+                          >
+                            {L(lang, 'View evidence', 'Voir preuves')}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDrawerTarget({
+                              kind: 'tor_source',
+                              criterionTitle: lang === 'fr' ? criterion.titleFr : criterion.titleEn,
+                              sourceRef: criterion.sourceRef,
+                            })
+                          }
+                          className="underline text-[#176480] hover:text-[#124F66]"
+                        >
+                          {criterion.sourceRef.section} {criterion.sourceRef.page}
+                        </button>
                         {elapsed !== undefined && ` · ${elapsed.months}m`}
                       </span>
                     </div>
@@ -971,7 +1066,13 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
             {activeAssignment.clarifications.map((c) => (
               <div key={c.id} className="rounded border border-[#D9E0E3] bg-[#F8F8F8] p-3 text-xs space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <strong className="text-[#101820]">{c.submissionId}</strong>
+                  <button
+                    type="button"
+                    onClick={() => setDrawerTarget({ kind: 'clarification', clarification: c })}
+                    className="font-semibold underline text-[#176480] hover:text-[#124F66]"
+                  >
+                    {c.submissionId}
+                  </button>
                   <span className="tabular-nums text-[#52616B]">{labelClarificationStatus(lang, c.status)} · {c.requestedAt}</span>
                 </div>
                 <p className="text-[#101820]">{c.question}</p>
@@ -1231,7 +1332,13 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
             {proj.reports.map((rep) => (
               <div key={rep.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#D9E0E3] p-3 text-xs">
                 <div>
-                  <strong className="text-[#101820]">v{rep.versionNumber} — {rep.id}</strong>
+                  <button
+                    type="button"
+                    onClick={() => setDrawerTarget({ kind: 'report', report: rep })}
+                    className="font-semibold underline text-[#176480] hover:text-[#124F66]"
+                  >
+                    v{rep.versionNumber} — {rep.id}
+                  </button>
                   <span className="ml-2 rounded bg-[#F8F8F8] px-1.5 py-0.5 text-[10px] font-medium">
                     {labelReportStatus(lang, rep.status)}
                   </span>
@@ -1311,6 +1418,15 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
           </section>
         </div>
       )}
+
+      <EvidenceDetailDrawer
+        state={state}
+        actor={actor}
+        assignment={activeAssignment ?? workspace.assignments[0]?.assignment}
+        target={drawerTarget}
+        lang={lang}
+        onClose={() => setDrawerTarget(null)}
+      />
     </div>
   );
 };
