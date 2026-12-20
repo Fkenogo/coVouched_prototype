@@ -41,14 +41,25 @@
 - Seeded a synthetic sample source document (`Synthetic_TOR_GLPA-2026-014_EN.pdf`) on `GLPA-2026-014` in [src/domain/evaluationFixtures.ts](../src/domain/evaluationFixtures.ts).
 
 ## Verification
-- **Domain tests:** `npx tsx --test src/domain/__tests__/*.test.ts` → **59 tests, 59 pass, 0 fail** (including 5 new suites in [src/domain/__tests__/documentIntake.test.ts](../src/domain/__tests__/documentIntake.test.ts)).
+- **Domain tests:** `npx tsx --test src/domain/__tests__/*.test.ts` → **64 tests, 64 pass, 0 fail** (including 10 suites in [src/domain/__tests__/documentIntake.test.ts](../src/domain/__tests__/documentIntake.test.ts)).
 - **Typecheck:** `npm run lint` (`tsc --noEmit`) → **pass (0 errors)**.
-- **Production build:** `npm run build` → **pass** (`precache 23 entries (2157.03 KiB)`, `dist/sw.js`, `dist/workbox-35e397ac.js`).
+- **Production build:** `npm run build` → **pass** (`precache 23 entries (2169.58 KiB)`, `dist/sw.js`, `dist/workbox-35e397ac.js`).
 - **Playwright verification (Headless Chrome against `http://127.0.0.1:3001/`):**
-  - Desktop `1280×900`: `scrollWidth: 1280`, `overflow: false`, candidate drawer + live passport tab verified, TOR citation drawer verified, `.txt` upload → `Generate proposed instrument` extracted `Lead Hydraulic Engineer`, console/page errors: **0**.
-  - Mobile `390×844`: `scrollWidth: 390`, `overflow: false`, candidate drawer (FR), TOR citation drawer, `.txt` upload → instrument generation, console/page errors: **0**.
+  - Desktop `1280×900`: `scrollWidth: 1280`, `overflow: false`, candidate drawer + live passport tab verified, TOR citation drawer verified, `.txt` upload → `Generate proposed instrument` extracted `Lead Hydraulic Engineer`, CSV conflicting role-weight upload (`5` vs `3`) → resolved once at role level (`4`), mandatory→scored transition (`Weighted score`, `40%`/`60%`), console/page errors: **0**.
+  - Mobile `390×844`: `scrollWidth: 390`, `overflow: false`, French Documents & Intake (`Traitement local synthétique` verified), candidate drawer (FR), TOR citation drawer, console/page errors: **0**.
+
+## PR #4 Preview-Readiness Corrections
+1. **Role-weight consistency & single role-level editor:** Added `conflicting_role_weight` ambiguity flag and `inconsistent_role_weight_values` validation error in [src/domain/documentIntake.ts](../src/domain/documentIntake.ts). Added `updateProposedRoleWeight()` and a **Role weights (edit once per role)** editor in [src/views/DocumentIntakePanel.tsx](../src/views/DocumentIntakePanel.tsx) so every criterion in a role shares one weight.
+2. **Consistent mandatory ↔ scored transitions:** `updateProposedRequirement()` transitions `pass_fail` → `weighted_score` (or `threshold_months`) and resets forced `weightPercent: 0` to `null` when moving mandatory → scored. Added a **Scoring rule** selector in the UI, `mandatory_rule_mismatch` / `scored_rule_mismatch` checks in `validateInstrumentDraft()`, and final `validateRubric()` enforcement inside `applyInstrumentDraftToRubric()`.
+3. **CSV hardening:** Added strict positive/non-negative numeric parsing (`invalid_numeric_value`), UTF-8 BOM stripping, missing-required-column warnings, and graceful handling of incomplete rows with missing cells.
+4. **Bounded DOCX/PDF decompression & deadlock fix:** Added `MAX_DECOMPRESSED_BYTES` (1 MB) and `MAX_PDF_STREAMS` (50) with explicit `truncated` flags, `partial` status, and EN/FR truncation warnings in both the intake list and preview drawer. Fixed a `DecompressionStream` backpressure deadlock in `inflateBytes()` by feeding the writer concurrently with the reader loop.
+5. **PDF citation accuracy:** Raw PDF text streams are now labeled `--- Text stream N (page unknown) ---` instead of fabricated `--- Page N ---` headers; requirement citations show `Text stream N` with `Page unknown` / `Page inconnue` when page numbers cannot be established.
+6. **FR labels:** Added EN/FR mappings for criterion categories (`labelCriterionCategory`), scoring rules (`labelScoringRule`), `conflicting_role_weight`, `invalid_numeric_value`, `Truncated` / `Tronqué`, and `Page unknown` / `Page inconnue`.
 
 ## Screenshots
+- ![Desktop Role Conflict & Intake (EN)](../screenshots/doc-intake-nav/pr4-review-role-conflict-desktop.png)
+- ![Desktop Role Weight Resolved & Mandatory→Scored Transition (EN)](../screenshots/doc-intake-nav/pr4-review-resolved-desktop.png)
+- ![Mobile 390px Document Intake (FR)](../screenshots/doc-intake-nav/pr4-review-mobile-fr.png)
 - ![Desktop Document Intake & Generated Instrument (EN)](../screenshots/doc-intake-nav/desktop-doc-intake-generated-en.png)
 - ![Desktop Candidate Evidence Drawer (EN)](../screenshots/doc-intake-nav/desktop-evidence-drawer-en.png)
 - ![Desktop TOR Citation Drawer (FR)](../screenshots/doc-intake-nav/desktop-tor-citation-drawer-fr.png)

@@ -1,9 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { deflateRawSync } from 'node:zlib';
 import {
+  MAX_DECOMPRESSED_BYTES,
   MAX_DOCUMENT_BYTES,
+  MAX_EXTRACTED_CHARS,
   addManualDocumentText,
   applyInstrumentDraftToRubric,
+  approveRubric,
   attachSourceDocument,
   createAssignmentDraft,
   createInitialDemoState,
@@ -14,6 +18,7 @@ import {
   removeProposedRequirement,
   resolveAssessment,
   updateProposedRequirement,
+  updateProposedRoleWeight,
   validateInstrumentDraft,
 } from '../index';
 
@@ -32,6 +37,25 @@ function buildMinimalUncompressedZip(fileName: string, content: string): Uint8Ar
   view.setUint16(28, 0, true); // extraLen
   header.set(nameBytes, 30);
   header.set(dataBytes, 30 + nameBytes.length);
+  return header;
+}
+
+function buildMinimalDeflatedZip(fileName: string, content: string): Uint8Array {
+  const nameBytes = new TextEncoder().encode(fileName);
+  const rawBytes = new TextEncoder().encode(content);
+  const compBytes = new Uint8Array(deflateRawSync(rawBytes));
+  const header = new Uint8Array(30 + nameBytes.length + compBytes.length);
+  const view = new DataView(header.buffer);
+  view.setUint32(0, 0x04034b50, true);
+  view.setUint16(4, 20, true);
+  view.setUint16(6, 0, true);
+  view.setUint16(8, 8, true); // DEFLATE
+  view.setUint32(18, compBytes.length, true);
+  view.setUint32(22, rawBytes.length, true);
+  view.setUint16(26, nameBytes.length, true);
+  view.setUint16(28, 0, true);
+  header.set(nameBytes, 30);
+  header.set(compBytes, 30 + nameBytes.length);
   return header;
 }
 
@@ -278,4 +302,211 @@ test('Applying a regenerated instrument on a locked assignment creates a version
   assert.equal(asg.rubricVersions[1].status, 'draft');
   // Original v1 assessment still preserved
   assert.ok(resolveAssessment(state, subId, 'nom-kigali-tl', 'c-tl-gen', 'consensus', v1Id));
+});
+
+test('Conflicting role weights are rejected and resolved once at role level', async () => {
+  const conflictingCsv = [
+    'role,kind,role_weight,criterion,category,mandatory,weight_percent,max_points,threshold_months,scoring_rule,evidence,section,page',
+    'Lead Architect,expert,5,Degree in architecture,qualification,true,0,100,,pass_fail,Diploma,§2.1,p. 2',
+    'Lead Architect,expert,3,Hospital design experience,specific_experience,false,100,100,,weighted_score,References,§2.2,p. 2',
+  ].join('\n');
+
+  let state = createInitialDemoState();
+  const draftAsg = createAssignmentDraft(state, 'buyer', {
+    reference: 'GLPA-2027-CONFLICT',
+    titleEn: 'Clinic Design Advisory',
+    buyerOrgId: 'org-glpa',
+    procurementType: 'technical_consultancy',
+    evaluationMethod: 'mandatory_then_weighted',
+    submissionsDeadline: '2027-07-01',
+  });
+  state = draftAsg.nextState;
+  const asgId = (draftAsg.data as { assignmentId: string }).assignmentId;
+
+  const parsed = await extractTextFromBytes('conflict.csv', new TextEncoder().encode(conflictingCsv));
+  const attached = attachSourceDocument(state, 'buyer', asgId, {
+    name: 'conflict.csv',
+    category: 'evaluation_schedule',
+    format: parsed.format,
+    sizeBytes: conflictingCsv.length,
+    extractionStatus: parsed.status,
+    extractionNoteEn: parsed.noteEn,
+    extractionNoteFr: parsed.noteFr,
+    extractedText: parsed.extractedText,
+    sections: parsed.sections,
+  });
+  state = attached.nextState;
+  const docId = (attached.data as { documentId: string }).documentId;
+
+  state = generateInstrumentFromDocuments(state, 'buyer', asgId, [docId]).nextState;
+  let draft = findAssignment(state, asgId)!.instrumentDraft!;
+  assert.ok(draft.items.every((i) => i.ambiguityFlags.includes('conflicting_role_weight')));
+
+  for (const item of draft.items) {
+    state = updateProposedRequirement(state, 'buyer', asgId, item.id, { reviewStatus: 'accepted' }).nextState;
+  }
+  draft = findAssignment(state, asgId)!.instrumentDraft!;
+  const invalidCheck = validateInstrumentDraft(draft, 'mandatory_then_weighted');
+  assert.equal(invalidCheck.valid, false);
+  assert.ok(invalidCheck.issues.some((i) => i.code === 'inconsistent_role_weight_values'));
+  assert.equal(applyInstrumentDraftToRubric(state, 'buyer', asgId).error, 'instrument_validation_failed');
+
+  // Resolve once at role level
+  state = updateProposedRoleWeight(state, 'buyer', asgId, draft.items[0].roleKey, 4).nextState;
+  draft = findAssignment(state, asgId)!.instrumentDraft!;
+  assert.ok(draft.items.every((i) => i.roleWeightPoints === 4));
+  assert.ok(draft.items.every((i) => !i.ambiguityFlags.includes('conflicting_role_weight')));
+  assert.equal(validateInstrumentDraft(draft, 'mandatory_then_weighted').valid, true);
+  assert.equal(applyInstrumentDraftToRubric(state, 'buyer', asgId).error, undefined);
+});
+
+test('Mandatory/scored transitions preserve valid scoring rules and block invalid values from approval', async () => {
+  let state = createInitialDemoState();
+  const draftAsg = createAssignmentDraft(state, 'buyer', {
+    reference: 'GLPA-2027-TRANS',
+    titleEn: 'Transition Test',
+    buyerOrgId: 'org-glpa',
+    procurementType: 'technical_consultancy',
+    evaluationMethod: 'mandatory_then_weighted',
+    submissionsDeadline: '2027-07-01',
+  });
+  state = draftAsg.nextState;
+  const asgId = (draftAsg.data as { assignmentId: string }).assignmentId;
+
+  const csv = [
+    'role,kind,role_weight,criterion,category,mandatory,weight_percent,max_points,threshold_months,scoring_rule,evidence,section,page',
+    'Lead Engineer,expert,4,Degree in engineering,qualification,true,0,100,,pass_fail,Diploma,§1.1,p. 1',
+  ].join('\n');
+  const parsed = await extractTextFromBytes('trans.csv', new TextEncoder().encode(csv));
+  const attached = attachSourceDocument(state, 'buyer', asgId, {
+    name: 'trans.csv',
+    category: 'evaluation_schedule',
+    format: parsed.format,
+    sizeBytes: csv.length,
+    extractionStatus: parsed.status,
+    extractionNoteEn: parsed.noteEn,
+    extractionNoteFr: parsed.noteFr,
+    extractedText: parsed.extractedText,
+    sections: parsed.sections,
+  });
+  state = attached.nextState;
+  const docId = (attached.data as { documentId: string }).documentId;
+
+  state = generateInstrumentFromDocuments(state, 'buyer', asgId, [docId]).nextState;
+  const itemId = findAssignment(state, asgId)!.instrumentDraft!.items[0].id;
+
+  // Transition mandatory -> scored: pass_fail becomes weighted_score, weightPercent resets to null
+  state = updateProposedRequirement(state, 'buyer', asgId, itemId, { mandatory: false }).nextState;
+  let item = findAssignment(state, asgId)!.instrumentDraft!.items[0];
+  assert.equal(item.scoringRule, 'weighted_score');
+  assert.equal(item.weightPercent, null);
+  assert.equal(applyInstrumentDraftToRubric(state, 'buyer', asgId).error, 'instrument_validation_failed');
+
+  // Forcing pass_fail on a scored criterion fails validation
+  state = updateProposedRequirement(state, 'buyer', asgId, itemId, {
+    weightPercent: 100,
+    maxPoints: 100,
+    scoringRule: 'pass_fail',
+    reviewStatus: 'accepted',
+  }).nextState;
+  const badRule = validateInstrumentDraft(findAssignment(state, asgId)!.instrumentDraft!, 'mandatory_then_weighted');
+  assert.equal(badRule.valid, false);
+  assert.ok(badRule.issues.some((i) => i.code === 'scored_rule_mismatch'));
+
+  // Fix rule -> apply -> approve succeeds cleanly
+  state = updateProposedRequirement(state, 'buyer', asgId, itemId, { scoringRule: 'weighted_score' }).nextState;
+  const applied = applyInstrumentDraftToRubric(state, 'buyer', asgId);
+  assert.equal(applied.error, undefined);
+  state = applied.nextState;
+  const approved = approveRubric(state, 'buyer', asgId);
+  assert.equal(approved.error, undefined);
+});
+
+test('Malformed CSV, missing columns, incomplete rows and invalid numeric values are handled gracefully', async () => {
+  const missingTitleCsv = 'role,weight_percent\nEngineer,50';
+  const missingRes = await extractTextFromBytes('no_title.csv', new TextEncoder().encode(missingTitleCsv));
+  assert.equal(missingRes.status, 'partial');
+  assert.match(missingRes.noteEn, /missing a required/i);
+
+  const malformedCsv = [
+    'role,kind,role_weight,criterion,category,mandatory,weight_percent,max_points,threshold_months,scoring_rule,evidence',
+    'Lead Analyst,expert,abc,General analysis experience,general_experience,false,-10,12pts,zero,weighted_score,',
+    'Lead Analyst,expert,4,Short row criterion',
+  ].join('\n');
+  const parsed = await extractTextFromBytes('malformed.csv', new TextEncoder().encode(malformedCsv));
+  assert.equal(parsed.status, 'partial');
+  assert.match(parsed.noteEn, /incomplete row/i);
+
+  let state = createInitialDemoState();
+  const attached = attachSourceDocument(state, 'buyer', 'asg-glpa-2026-021', {
+    name: 'malformed.csv',
+    category: 'evaluation_schedule',
+    format: parsed.format,
+    sizeBytes: malformedCsv.length,
+    extractionStatus: parsed.status,
+    extractionNoteEn: parsed.noteEn,
+    extractionNoteFr: parsed.noteFr,
+    extractedText: parsed.extractedText,
+    sections: parsed.sections,
+  });
+  state = attached.nextState;
+  const docId = (attached.data as { documentId: string }).documentId;
+  state = generateInstrumentFromDocuments(state, 'buyer', 'asg-glpa-2026-021', [docId]).nextState;
+  const items = findAssignment(state, 'asg-glpa-2026-021')!.instrumentDraft!.items;
+  assert.equal(items.length, 2);
+  assert.ok(items[0].ambiguityFlags.includes('invalid_numeric_value'));
+  assert.equal(items[0].roleWeightPoints, null);
+  assert.equal(items[0].weightPercent, null);
+  assert.equal(items[0].maxPoints, null);
+  assert.ok(items[1].ambiguityFlags.includes('ambiguous_mandatory'));
+});
+
+test('Oversized text and DOCX XML are bounded with explicit truncation warnings', async () => {
+  const hugeTxt = 'A'.repeat(MAX_EXTRACTED_CHARS + 5000);
+  const txtRes = await extractTextFromBytes('huge.txt', new TextEncoder().encode(hugeTxt));
+  assert.equal(txtRes.truncated, true);
+  assert.equal(txtRes.status, 'partial');
+  assert.equal(txtRes.extractedText.length, MAX_EXTRACTED_CHARS);
+  assert.match(txtRes.noteEn, /truncated/i);
+  assert.match(txtRes.noteFr, /tronqué/i);
+
+  const bigBody = `<w:document><w:body><w:p><w:r><w:t>Key Expert 1: Water Lead (weight: 4 points)</w:t></w:r></w:p><w:p><w:r><w:t>${'X'.repeat(MAX_DECOMPRESSED_BYTES + 2048)}</w:t></w:r></w:p></w:body></w:document>`;
+  const bigDocx = buildMinimalDeflatedZip('word/document.xml', bigBody);
+  assert.ok(bigDocx.byteLength < MAX_DOCUMENT_BYTES); // Compressed ZIP fits easily under 2 MB
+  const docxRes = await extractTextFromBytes('big.docx', bigDocx);
+  assert.equal(docxRes.truncated, true);
+  assert.equal(docxRes.status, 'partial');
+  assert.match(docxRes.noteEn, /truncated/i);
+  assert.match(docxRes.noteFr, /tronqué/i);
+});
+
+test('PDF extraction labels text streams as page unknown instead of physical page numbers', async () => {
+  const pdfBytes = buildMinimalPdf([
+    'Key Expert 1: Water Specialist (weight: 4 points)',
+    'Mandatory registration with engineering board.',
+  ]);
+  const pdf = await extractTextFromBytes('stream_test.pdf', pdfBytes);
+  assert.equal(pdf.status, 'partial');
+  assert.match(pdf.extractedText, /Text stream 1 \(page unknown\)/i);
+  assert.doesNotMatch(pdf.extractedText, /--- Page 1 ---/i);
+
+  let state = createInitialDemoState();
+  const attached = attachSourceDocument(state, 'buyer', 'asg-glpa-2026-021', {
+    name: 'stream_test.pdf',
+    category: 'tor',
+    format: pdf.format,
+    sizeBytes: pdfBytes.byteLength,
+    extractionStatus: pdf.status,
+    extractionNoteEn: pdf.noteEn,
+    extractionNoteFr: pdf.noteFr,
+    extractedText: pdf.extractedText,
+    sections: pdf.sections,
+  });
+  state = attached.nextState;
+  const docId = (attached.data as { documentId: string }).documentId;
+  state = generateInstrumentFromDocuments(state, 'buyer', 'asg-glpa-2026-021', [docId]).nextState;
+  const items = findAssignment(state, 'asg-glpa-2026-021')!.instrumentDraft!.items;
+  assert.ok(items.length >= 1);
+  assert.equal(items[0].sourcePage, undefined);
+  assert.equal(items[0].sourceSection, 'Text stream 1');
 });

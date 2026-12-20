@@ -164,11 +164,13 @@ const EXTRACTION_STATUS: Record<string, [string, string]> = {
 
 const AMBIGUITY_FLAG: Record<string, [string, string]> = {
   missing_role_weight: ['Missing role weight', 'Poids du rôle manquant'],
+  conflicting_role_weight: ['Conflicting role weights', 'Poids du rôle contradictoires'],
   missing_criterion_weight: ['Missing weight %', 'Pondération % manquante'],
   missing_max_points: ['Missing max points', 'Points max manquants'],
   missing_threshold: ['Missing threshold', 'Seuil manquant'],
   ambiguous_mandatory: ['Mandatory/scored unclear', 'Obligatoire/noté incertain'],
   missing_evidence_rule: ['Evidence rule missing', 'Preuve attendue manquante'],
+  invalid_numeric_value: ['Invalid numeric value', 'Valeur numérique invalide'],
 };
 
 const REQUIREMENT_REVIEW_STATUS: Record<string, [string, string]> = {
@@ -198,4 +200,25 @@ export const labelDocType = (lang: Language, v?: string) => mapLabel(lang, DOC_T
 export const labelSourceDocCategory = (lang: Language, v?: string) => mapLabel(lang, SOURCE_DOC_CATEGORY, v);
 export const labelExtractionStatus = (lang: Language, v?: string) => mapLabel(lang, EXTRACTION_STATUS, v);
 export const labelAmbiguityFlag = (lang: Language, v?: string) => mapLabel(lang, AMBIGUITY_FLAG, v);
+const CRITERION_CATEGORY: Record<string, [string, string]> = {
+  qualification: ['Qualification', 'Qualification'],
+  registration: ['Registration', 'Inscription'],
+  general_experience: ['General experience', 'Expérience générale'],
+  specific_experience: ['Specific experience', 'Expérience spécifique'],
+  sector_project: ['Sector / project', 'Secteur / projet'],
+  firm_experience: ['Firm experience', 'Expérience du cabinet'],
+  methodology: ['Methodology', 'Méthodologie'],
+  work_plan: ['Work plan', 'Plan de travail'],
+  deliverables: ['Deliverables', 'Livrables'],
+};
+
+const SCORING_RULE: Record<string, [string, string]> = {
+  pass_fail: ['Pass / fail', 'Réussi / échec'],
+  threshold_months: ['Minimum months threshold', 'Seuil minimum en mois'],
+  points_scale: ['Points scale', 'Échelle de points'],
+  weighted_score: ['Weighted score', 'Score pondéré'],
+};
+
 export const labelRequirementReviewStatus = (lang: Language, v?: string) => mapLabel(lang, REQUIREMENT_REVIEW_STATUS, v);
+export const labelCriterionCategory = (lang: Language, v?: string) => mapLabel(lang, CRITERION_CATEGORY, v);
+export const labelScoringRule = (lang: Language, v?: string) => mapLabel(lang, SCORING_RULE, v);

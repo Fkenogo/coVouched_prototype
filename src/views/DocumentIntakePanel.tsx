@@ -13,6 +13,7 @@ import {
 import {
   AssignmentRecord,
   CriterionCategory,
+  CriterionScoringRule,
   DemoState,
   Language,
   PersonaId,
@@ -25,12 +26,15 @@ import {
   generateInstrumentFromDocuments,
   removeProposedRequirement,
   updateProposedRequirement,
+  updateProposedRoleWeight,
   validateInstrumentDraft,
 } from '../domain';
 import {
   labelAmbiguityFlag,
+  labelCriterionCategory,
   labelExtractionStatus,
   labelRequirementReviewStatus,
+  labelScoringRule,
   labelSourceDocCategory,
 } from './evaluationLabels';
 import type { DrawerTarget } from './EvidenceDetailDrawer';
@@ -97,6 +101,7 @@ export const DocumentIntakePanel: React.FC<DocumentIntakePanelProps> = ({
       extractionNoteFr: extracted.noteFr,
       extractedText: extracted.extractedText,
       sections: extracted.sections,
+      truncated: extracted.truncated,
     });
     if (res.error) {
       setErrorMsg(res.error);
@@ -285,6 +290,11 @@ export const DocumentIntakePanel: React.FC<DocumentIntakePanelProps> = ({
                       >
                         {labelExtractionStatus(lang, doc.extractionStatus)}
                       </span>
+                      {doc.truncated && (
+                        <span className="rounded bg-[#FDF4E7] px-1.5 py-0.5 text-[10px] font-medium text-[#8A4B00]">
+                          {L(lang, 'Truncated', 'Tronqué')}
+                        </span>
+                      )}
                       {doc.isPublishedChange && (
                         <span className="rounded bg-[#FEF2F2] px-1.5 py-0.5 text-[10px] font-medium text-[#B42318]">
                           {L(lang, 'Review required', 'Revue requise')}
@@ -357,6 +367,83 @@ export const DocumentIntakePanel: React.FC<DocumentIntakePanelProps> = ({
               {validationMessages.join(' · ')}
             </div>
           )}
+
+          <div className="rounded border border-[#D9E0E3] bg-[#F8F8F8] p-3 space-y-2">
+            <div>
+              <h3 className="text-xs font-semibold text-[#101820]">
+                {L(lang, 'Role weights (edit once per role)', 'Pondérations par rôle (une seule valeur par rôle)')}
+              </h3>
+              <p className="text-[11px] text-[#52616B]">
+                {L(
+                  lang,
+                  'Every criterion belonging to the same role shares this position weight.',
+                  'Tous les critères d’un même rôle partagent cette pondération.'
+                )}
+              </p>
+            </div>
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {Array.from(
+                draft.items.reduce((acc, item) => {
+                  const existing = acc.get(item.roleKey) ?? {
+                    roleKey: item.roleKey,
+                    title: lang === 'fr' ? item.roleTitleFr : item.roleTitleEn,
+                    weights: new Set<number>(),
+                    count: 0,
+                  };
+                  if (item.reviewStatus !== 'rejected') {
+                    existing.count += 1;
+                    if (item.roleWeightPoints !== null) existing.weights.add(item.roleWeightPoints);
+                  }
+                  acc.set(item.roleKey, existing);
+                  return acc;
+                }, new Map<string, { roleKey: string; title: string; weights: Set<number>; count: number }>()).values()
+              ).map((role) => {
+                const distinct = Array.from(role.weights).sort((a, b) => a - b);
+                const hasConflict = distinct.length > 1;
+                const sharedWeight = distinct.length === 1 ? distinct[0] : '';
+                return (
+                  <label
+                    key={role.roleKey}
+                    className={`block rounded border p-2 text-xs space-y-1 ${
+                      hasConflict ? 'border-[#F5C2C0] bg-[#FEF2F2]' : 'border-[#D9E0E3] bg-white'
+                    }`}
+                  >
+                    <span className="block font-medium text-[#101820] truncate" title={role.title}>
+                      {role.title}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        min={1}
+                        step="any"
+                        aria-label={`${L(lang, 'Role weight for', 'Poids du rôle')} ${role.title}`}
+                        value={sharedWeight}
+                        placeholder={hasConflict ? distinct.join(' / ') : '?'}
+                        onChange={(e) => {
+                          const val = e.target.value === '' ? null : Number(e.target.value);
+                          const res = updateProposedRoleWeight(state, actor, assignment.id, role.roleKey, val);
+                          if (!res.error) onUpdateState(res.nextState);
+                        }}
+                        className="min-h-[32px] w-24 rounded border border-[#D9E0E3] bg-white px-2 text-xs text-[#101820]"
+                      />
+                      <span className="text-[10px] text-[#52616B]">
+                        {L(lang, 'pts', 'pts')} · {role.count} {L(lang, 'item(s)', 'crit.')}
+                      </span>
+                    </div>
+                    {hasConflict && (
+                      <span className="block text-[10px] font-medium text-[#B42318]">
+                        {L(
+                          lang,
+                          `Conflicting values (${distinct.join(', ')}) — set one weight`,
+                          `Valeurs contradictoires (${distinct.join(', ')}) — unifiez`
+                        )}
+                      </span>
+                    )}
+                  </label>
+                );
+              })}
+            </div>
+          </div>
 
           <div className="space-y-2.5">
             {draft.items.map((item) => (
@@ -443,21 +530,6 @@ export const DocumentIntakePanel: React.FC<DocumentIntakePanelProps> = ({
 
                 <div className="grid gap-2 sm:grid-cols-5">
                   <label className="space-y-0.5 text-[10px] text-[#52616B]">
-                    <span>{L(lang, 'Role weight', 'Poids rôle')}</span>
-                    <input
-                      type="number"
-                      min={1}
-                      value={item.roleWeightPoints ?? ''}
-                      placeholder="?"
-                      onChange={(e) => {
-                        const val = e.target.value === '' ? null : Number(e.target.value);
-                        const res = updateProposedRequirement(state, actor, assignment.id, item.id, { roleWeightPoints: val });
-                        if (!res.error) onUpdateState(res.nextState);
-                      }}
-                      className="min-h-[32px] w-full rounded border border-[#D9E0E3] bg-white px-2 text-xs text-[#101820]"
-                    />
-                  </label>
-                  <label className="space-y-0.5 text-[10px] text-[#52616B]">
                     <span>{L(lang, 'Type', 'Type')}</span>
                     <select
                       value={item.mandatory === true ? 'mandatory' : item.mandatory === false ? 'scored' : 'unclear'}
@@ -465,7 +537,6 @@ export const DocumentIntakePanel: React.FC<DocumentIntakePanelProps> = ({
                         const v = e.target.value;
                         const res = updateProposedRequirement(state, actor, assignment.id, item.id, {
                           mandatory: v === 'mandatory' ? true : v === 'scored' ? false : null,
-                          scoringRule: v === 'mandatory' ? 'pass_fail' : item.scoringRule,
                         });
                         if (!res.error) onUpdateState(res.nextState);
                       }}
@@ -474,6 +545,32 @@ export const DocumentIntakePanel: React.FC<DocumentIntakePanelProps> = ({
                       <option value="unclear">?</option>
                       <option value="mandatory">{L(lang, 'Mandatory', 'Obligatoire')}</option>
                       <option value="scored">{L(lang, 'Scored', 'Noté')}</option>
+                    </select>
+                  </label>
+                  <label className="space-y-0.5 text-[10px] text-[#52616B]">
+                    <span>{L(lang, 'Scoring rule', 'Règle de notation')}</span>
+                    <select
+                      value={item.scoringRule}
+                      onChange={(e) => {
+                        const res = updateProposedRequirement(state, actor, assignment.id, item.id, {
+                          scoringRule: e.target.value as CriterionScoringRule,
+                        });
+                        if (!res.error) onUpdateState(res.nextState);
+                      }}
+                      className="min-h-[32px] w-full rounded border border-[#D9E0E3] bg-white px-1.5 text-xs text-[#101820]"
+                    >
+                      {item.mandatory === true ? (
+                        <>
+                          <option value="pass_fail">{labelScoringRule(lang, 'pass_fail')}</option>
+                          <option value="threshold_months">{labelScoringRule(lang, 'threshold_months')}</option>
+                        </>
+                      ) : (
+                        <>
+                          <option value="weighted_score">{labelScoringRule(lang, 'weighted_score')}</option>
+                          <option value="points_scale">{labelScoringRule(lang, 'points_scale')}</option>
+                          <option value="threshold_months">{labelScoringRule(lang, 'threshold_months')}</option>
+                        </>
+                      )}
                     </select>
                   </label>
                   <label className="space-y-0.5 text-[10px] text-[#52616B]">
@@ -543,9 +640,11 @@ export const DocumentIntakePanel: React.FC<DocumentIntakePanelProps> = ({
                     }
                     className="underline text-[#176480] hover:text-[#124F66]"
                   >
-                    {item.sourceDocName} {item.sourceSection ? `· ${item.sourceSection}` : ''} {item.sourcePage ? `· ${item.sourcePage}` : ''}
+                    {item.sourceDocName} · {item.sourceSection ?? L(lang, 'Section unspecified', 'Section non précisée')} · {item.sourcePage ?? L(lang, 'Page unknown', 'Page inconnue')}
                   </button>
-                  <span>{item.category}</span>
+                  <span>
+                    {L(lang, 'Role wt', 'Poids rôle')}: <strong>{item.roleWeightPoints ?? '?'}</strong> · {labelCriterionCategory(lang, item.category)}
+                  </span>
                 </div>
               </div>
             ))}

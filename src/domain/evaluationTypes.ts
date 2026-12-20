@@ -129,6 +129,7 @@ export interface AssignmentSourceDocument {
   extractionNoteFr: string;
   extractedText: string;
   sections: ExtractedDocumentSection[];
+  truncated?: boolean;
   isSample?: boolean;
   isPublishedChange?: boolean;
 }
@@ -137,11 +138,13 @@ export type ProposedRequirementStatus = 'pending' | 'accepted' | 'rejected' | 'e
 
 export type AmbiguityFlag =
   | 'missing_role_weight'
+  | 'conflicting_role_weight'
   | 'missing_criterion_weight'
   | 'missing_max_points'
   | 'missing_threshold'
   | 'ambiguous_mandatory'
-  | 'missing_evidence_rule';
+  | 'missing_evidence_rule'
+  | 'invalid_numeric_value';
 
 export interface ProposedRequirementItem {
   id: string;

@@ -302,7 +302,7 @@ export const EvidenceDetailDrawer: React.FC<EvidenceDetailDrawerProps> = ({
         <div className="rounded border border-[#D9E0E3] bg-[#F8F8F8] p-3 space-y-1">
           <strong className="text-[#101820]">{criterionTitle}</strong>
           <p className="text-[#52616B]">
-            {sourceRef.section ?? L(lang, 'Section unspecified', 'Section non précisée')} · {sourceRef.page ?? L(lang, 'Page unspecified', 'Page non précisée')}
+            {sourceRef.section ?? L(lang, 'Section unspecified', 'Section non précisée')} · {sourceRef.page ?? L(lang, 'Page unknown', 'Page inconnue')}
           </p>
           {sourceRef.quote && (
             <blockquote className="mt-2 border-l-2 border-[#176480] pl-2.5 italic text-[#101820]">
@@ -321,6 +321,15 @@ export const EvidenceDetailDrawer: React.FC<EvidenceDetailDrawerProps> = ({
                 {labelSourceDocCategory(lang, doc.category)} · {labelExtractionStatus(lang, doc.extractionStatus)}
               </span>
             </div>
+            {doc.truncated && (
+              <div className="rounded border border-[#F2D3A8] bg-[#FDF4E7] px-2.5 py-1.5 text-[11px] text-[#8A4B00]">
+                {L(
+                  lang,
+                  'This document exceeded local extraction limits and its preview is truncated.',
+                  'Ce document dépasse les limites locales d’extraction et son aperçu est tronqué.'
+                )}
+              </div>
+            )}
             <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded bg-[#F8F8F8] p-2.5 text-[11px] text-[#101820]">
               {doc.extractedText || L(lang, 'No extracted text available for this file.', 'Aucun texte extrait disponible.')}
             </pre>
