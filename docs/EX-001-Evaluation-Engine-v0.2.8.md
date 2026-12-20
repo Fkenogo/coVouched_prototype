@@ -67,3 +67,53 @@
   6. Financial evaluation opening stage scope and pricing/cost formula rules.
   7. Dispute and challenge processes.
   8. Commercial model validation (core free; optional institutional/bid workspace pricing remains unapproved).
+
+
+## Review Corrections (PR #3)
+
+Addressed all review findings on top of `a573d4f6f24947747c92157c86dfacbc0f72422a`:
+
+1. **Bidder confidentiality**
+   - Removed `evidenceScopeNote: n.internalNote` in `submitBidExercise()` ([src/domain/evaluation.ts](../src/domain/evaluation.ts)). Submitted nominees now carry a neutral scope note only.
+   - `projectEvaluationAssignment()` also strips any stray `internalNote` field from nominees in stale stored state.
+   - Private `exercise.internalNotes` and `exercise.alternatives` are never copied into buyer views, snapshots, reports or exports.
+
+2. **Rubric version integrity**
+   - Added optional `rubricVersionId` parameter to `getAssessmentsFor()` and `resolveAssessment()` in [src/domain/evaluation.ts](../src/domain/evaluation.ts).
+   - `calculateSubmission()`, `buildReportContent()`, and [src/views/ProcurementWorkspaceView.tsx](../src/views/ProcurementWorkspaceView.tsx) now scope assessment lookups strictly to the active/applicable rubric version so old scores from v1 cannot carry over into amended criteria in v2 without reassessment.
+
+3. **Evidence snapshot integrity**
+   - Refactored `suggestEvidenceMatch()` in [src/domain/evaluation.ts](../src/domain/evaluation.ts) to read exclusively from `submission.snapshot.items` whenever a submission snapshot exists (instead of live `state.workRecords` / `state.credentials`).
+   - Added `getSnapshotQualifyingMonths()` and wired [src/views/ProcurementWorkspaceView.tsx](../src/views/ProcurementWorkspaceView.tsx) to compute qualifying elapsed months from the submitted snapshot.
+   - Post-submission edits to Work Passport records surface strictly through `detectEvidenceChanges()` and the formal reassessment workflow, leaving approved reports and their frozen evidence rows intact.
+
+4. **Superseded submission versions**
+   - Added `getCurrentSubmissions()` in [src/domain/evaluation.ts](../src/domain/evaluation.ts) excluding `late_rejected`, `withdrawn`, and superseded submission versions (`previousSubmissionId` / lower `versionNumber` for the same bidder & assignment).
+   - Applied `getCurrentSubmissions()` in `projectProcurementWorkspace()`, `getOperatorEvaluationSummary()`, `buildReportContent()`, and [src/views/ProcurementWorkspaceView.tsx](../src/views/ProcurementWorkspaceView.tsx) (superseded versions are preserved in history and noted separately rather than counted as current bids).
+
+### Regression Tests Added ([src/domain/__tests__/evaluation.test.ts](../src/domain/__tests__/evaluation.test.ts))
+- `Regression: private bidder notes and alternative nominees never leak to buyer views, snapshots, reports or exports`
+- `Regression: assessments and calculations are scoped to rubric version; amended rubric ignores old scores`
+- `Regression: evidence matching and qualifying months use authorised snapshot; approved report stays frozen after passport edit`
+- `Regression: superseded submission versions do not count as separate current bids in summaries or reports`
+
+### Verification Results (Review Correction Pass)
+- Domain tests: `npx tsx --test src/domain/__tests__/*.test.ts` → **53 tests, 53 pass, 0 fail**
+- Typecheck: `npm run lint` (`tsc --noEmit`) → **pass (0 errors)**
+- Production build: `npm run build` → **pass (`precache 23 entries (2086.81 KiB)`, `dist/sw.js`, `dist/workbox-35e397ac.js`)**
+- Interactive preview walkthrough (EN/FR, fresh `v0.2.8` seed):
+  - Answered `clar-glpa-014-1` as `bidder` → closed as `buyer` → advanced `GLPA-2026-014` to `approval`.
+  - Recorded reasoned decision and approved `report-asg-glpa-feasibility-v1` as `buyer-approver` (`status: approved`, assignment `completed`).
+  - Verified actual UI downloads:
+    - `GLPA-2026-014-report-v1-approved.md` (`text/markdown`, **21,644 bytes**, contains `GLPA-2026-014`, zero private notes)
+    - `GLPA-2026-014-report-v1-approved.csv` (`text/csv`, **14,932 bytes**, contains `GLPA-2026-014`, zero private notes)
+  - Simulated live Work Passport edit on `wr-grace-lakeview` → verified `record change(s) detected` → clicked `Request reassessment` → `Open reassessment` → switched to `FR` (`Détection de changement et réévaluation`) while `report-asg-glpa-feasibility-v1` remained `approved`.
+  - Verified Bidder workspace (`Kigali Engineering Advisory`) and Operator metadata-only Evaluations view in FR (`Registre des métadonnées de mission`, zero bidder/score leaks).
+  - **Viewport note:** `preview_resize` was requested at `390×844`, but the embedded desktop preview pane reported `window.innerWidth: 1280` during evaluation, so narrow `390px` mobile CSS overflow could not be independently verified inside this browser pane.
+
+### Screenshots
+- ![Buyer Evidence & Scoring (EN)](../screenshots/evaluation-engine/01-buyer-scoring-en.png)
+- ![Buyer Approved Report & Exports (EN)](../screenshots/evaluation-engine/02-buyer-approved-report-en.png)
+- ![Buyer Reassessment (FR)](../screenshots/evaluation-engine/03-buyer-reassessment-fr.png)
+- ![Bidder Workspace (EN)](../screenshots/evaluation-engine/04-bidder-workspace-en.png)
+- ![Operator Metadata Register (FR)](../screenshots/evaluation-engine/05-operator-metadata-fr.png)

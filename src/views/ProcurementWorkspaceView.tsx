@@ -22,7 +22,6 @@ import {
   approveReport,
   approveRubric,
   assignPanelMember,
-  calculateQualifyingMonths,
   calculateSubmission,
   closeClarification,
   createAssignmentDraft,
@@ -32,7 +31,9 @@ import {
   detectEvidenceChanges,
   exportEvaluationReport,
   getActiveRubric,
+  getCurrentSubmissions,
   getEvaluationState,
+  getSnapshotQualifyingMonths,
   openReassessment,
   previewReport,
   projectEvaluationAssignment,
@@ -149,7 +150,13 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
     : null;
   const activeAssignment = proj?.authorized ? proj.assignment : undefined;
   const activeRubric = activeAssignment ? getActiveRubric(activeAssignment) : undefined;
-  const submissions = proj?.authorized ? proj.submissions : [];
+  const allAssignmentSubmissions = proj?.authorized ? proj.submissions : [];
+  const submissions = activeAssignment
+    ? getCurrentSubmissions(allAssignmentSubmissions, activeAssignment.id)
+    : [];
+  const supersededCount = allAssignmentSubmissions.filter(
+    (s) => s.status !== 'late_rejected' && s.status !== 'withdrawn' && !submissions.some((c) => c.id === s.id)
+  ).length;
   const effectiveSubmission =
     submissions.find((s) => s.id === selectedSubmissionId) ?? submissions[0];
   const calc = effectiveSubmission
@@ -656,6 +663,15 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
                 : activeAssignment.financialGate.conditionsEn}
             </p>
           </div>
+          {supersededCount > 0 && (
+            <p className="text-[11px] text-[#52616B]">
+              {L(
+                lang,
+                `${supersededCount} superseded submission version(s) preserved in history and excluded from current counts.`,
+                `${supersededCount} version(s) remplacée(s) conservée(s) dans l’historique et exclue(s) des compteurs actuels.`
+              )}
+            </p>
+          )}
 
           {submissions.length === 0 ? (
             <p className="text-xs text-[#52616B]">{L(lang, 'No submissions received yet.', 'Aucune soumission reçue.')}</p>
@@ -815,16 +831,20 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
                 const key = `${subjectId}:${criterion.id}`;
                 const existing = proj?.authorized
                   ? proj.assessments
-                      .filter((a) => a.submissionId === effectiveSubmission.id && a.subjectId === subjectId && a.criterionId === criterion.id)
+                      .filter(
+                        (a) =>
+                          a.submissionId === effectiveSubmission.id &&
+                          a.rubricVersionId === activeRubric.id &&
+                          a.subjectId === subjectId &&
+                          a.criterionId === criterion.id
+                      )
                       .slice(-1)[0]
                   : undefined;
                 const suggestion = nominee ? suggestEvidenceMatch(state, effectiveSubmission, nominee, criterion) : undefined;
-                const personRecords = nominee?.personId
-                  ? state.workRecords.filter((w) => w.ownerId === nominee.personId && w.visibility === 'public')
-                  : [];
-                const elapsed = criterion.category === 'general_experience' && personRecords.length
-                  ? calculateQualifyingMonths(personRecords, state.currentReferenceDate)
-                  : undefined;
+                const elapsed =
+                  criterion.category === 'general_experience' && nominee
+                    ? getSnapshotQualifyingMonths(effectiveSubmission, nominee, state.currentReferenceDate)
+                    : undefined;
 
                 return (
                   <div key={key} className="rounded-lg border border-[#D9E0E3] bg-white p-3.5 text-xs space-y-2">

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PROTOTYPE_VERSION,
+  addExerciseNominee,
   applyOperatorCommand,
   applyTorExtraction,
   approveReport,
@@ -21,8 +22,11 @@ import {
   editWorkRecord,
   exportEvaluationReport,
   findAssignment,
+  getAssessmentsFor,
+  getCurrentSubmissions,
   getEvaluationState,
   getOperatorEvaluationSummary,
+  getSnapshotQualifyingMonths,
   openReassessment,
   projectBidExercise,
   projectEvaluationAssignment,
@@ -33,11 +37,14 @@ import {
   requestCandidateEvidence,
   requestClarification,
   requestReassessment,
+  resolveAssessment,
   respondToCandidateShare,
   respondToClarification,
   respondToEvidenceRequest,
   submitBidExercise,
+  suggestEvidenceMatch,
   transitionAssignment,
+  updateExerciseNotes,
 } from '../index';
 
 function roundTrip<T>(value: T): T {
@@ -415,4 +422,202 @@ test('Operator gets metadata-only summary and audited governance flag without co
   assert.equal(flagged.error, undefined);
   state = flagged.nextState;
   assert.equal(getEvaluationState(state).operatorFlags.length, 2);
+});
+
+test('Regression: private bidder notes and alternative nominees never leak to buyer views, snapshots, reports or exports', () => {
+  let state = createInitialDemoState();
+  const secretExerciseNote = 'SECRET_BID_MARGIN_NOTE_9921';
+  const secretNomineeNote = 'SECRET_NOMINEE_RISK_NOTE_8842';
+  const secretAltName = 'Hidden Reserve Alternative Z';
+
+  state = updateExerciseNotes(state, 'bidder', 'bidex-kigali-019', secretExerciseNote).nextState;
+  state = addExerciseNominee(state, 'bidder', 'bidex-kigali-019', {
+    roleId: 'role-tl',
+    displayName: 'Grace Mutesi',
+    personId: 'grace',
+    hasWorkPassport: true,
+    internalNote: secretNomineeNote,
+    list: 'nominees',
+  }).nextState;
+  state = addExerciseNominee(state, 'bidder', 'bidex-kigali-019', {
+    roleId: 'role-tl',
+    displayName: secretAltName,
+    hasWorkPassport: false,
+    internalNote: 'SECRET_ALT_NOTE_7710',
+    list: 'alternatives',
+  }).nextState;
+
+  const submitted = submitBidExercise(state, 'bidder', 'bidex-kigali-019', true);
+  assert.equal(submitted.error, undefined);
+  state = submitted.nextState;
+
+  const subId = (submitted.data as { submissionId: string }).submissionId;
+  const rawSub = getEvaluationState(state).submissions.find((s) => s.id === subId)!;
+  const buyerProj = projectEvaluationAssignment(state, 'buyer', 'asg-glpa-2026-019');
+  assert.equal(buyerProj.authorized, true);
+  const buyerSub = buyerProj.authorized ? buyerProj.submissions.find((s) => s.id === subId)! : rawSub;
+
+  const draft = createReportDraft(state, 'buyer', 'asg-glpa-2026-019', 'Confidentiality check');
+  assert.equal(draft.error, undefined);
+  state = draft.nextState;
+  const reportId = (draft.data as { reportId: string }).reportId;
+  const md = exportEvaluationReport(state, 'buyer', reportId, 'markdown');
+  const csv = exportEvaluationReport(state, 'buyer', reportId, 'csv');
+
+  for (const blob of [
+    JSON.stringify(rawSub),
+    JSON.stringify(buyerSub),
+    JSON.stringify(getEvaluationState(state).reports.find((r) => r.id === reportId)),
+    md.content ?? '',
+    csv.content ?? '',
+  ]) {
+    assert.ok(!blob.includes(secretExerciseNote), 'exercise internalNotes leaked');
+    assert.ok(!blob.includes(secretNomineeNote), 'nominee internalNote leaked');
+    assert.ok(!blob.includes('SECRET_ALT_NOTE_7710'), 'alternative internalNote leaked');
+    assert.ok(!blob.includes(secretAltName), 'alternative nominee leaked');
+  }
+});
+
+test('Regression: assessments and calculations are scoped to rubric version; amended rubric ignores old scores', () => {
+  let state = createInitialDemoState();
+  const subId = 'sub-org-kigali-advisory-asg-glpa-feasibility-v2';
+  const v1Id = 'rubric-asg-glpa-feasibility-v1';
+
+  // Confirm v1 score resolves and computes 2.56
+  assert.ok(resolveAssessment(state, subId, 'nom-kigali-tl', 'c-tl-gen', 'consensus', v1Id));
+  assert.equal(getAssessmentsFor(state, subId, 'nom-kigali-tl', 'c-tl-gen', 'consensus', v1Id).length, 1);
+  const v1Calc = calculateSubmission(state, subId, v1Id, 'consensus');
+  assert.equal(v1Calc?.roles.find((r) => r.roleId === 'role-tl')?.weightedContribution, 2.56);
+
+  // Create and approve rubric amendment v2
+  const amended = createRubricAmendment(state, 'buyer', 'asg-glpa-feasibility', {
+    reason: 'Amended experience criterion weighting.',
+    authority: 'GLPA Committee',
+  });
+  assert.equal(amended.error, undefined);
+  state = amended.nextState;
+
+  const approved = approveRubric(state, 'buyer', 'asg-glpa-feasibility');
+  assert.equal(approved.error, undefined);
+  state = approved.nextState;
+
+  const asg = findAssignment(state, 'asg-glpa-feasibility')!;
+  const v2Id = asg.activeRubricVersionId!;
+  assert.notEqual(v2Id, v1Id);
+
+  // Old v1 assessments must NOT resolve or score under v2
+  assert.equal(resolveAssessment(state, subId, 'nom-kigali-tl', 'c-tl-gen', 'consensus', v2Id), undefined);
+  assert.equal(getAssessmentsFor(state, subId, 'nom-kigali-tl', 'c-tl-gen', 'consensus', v2Id).length, 0);
+  const v2Calc = calculateSubmission(state, subId, v2Id, 'consensus');
+  assert.equal(v2Calc?.incomplete, true);
+  assert.equal(v2Calc?.totalScore, null);
+  assert.equal(v2Calc?.roles.find((r) => r.roleId === 'role-tl')?.weightedContribution, null);
+});
+
+test('Regression: evidence matching and qualifying months use authorised snapshot; approved report stays frozen after passport edit', () => {
+  let state = createInitialDemoState();
+  const subId = 'sub-org-kigali-advisory-asg-glpa-feasibility-v2';
+
+  // Close clarification, move to approval, record decision and approve report v1
+  state = respondToClarification(state, 'bidder', 'clar-glpa-014-1', 'Pending renewal.').nextState;
+  state = closeClarification(state, 'buyer', 'clar-glpa-014-1').nextState;
+  state = transitionAssignment(state, 'buyer', 'asg-glpa-feasibility', 'approval', 'Ready.').nextState;
+  state = recordFinalDecision(
+    state,
+    'buyer-approver',
+    'asg-glpa-feasibility',
+    'shortlist_recommendation',
+    'Approved snapshot-based evaluation.',
+    'GLPA Authority'
+  ).nextState;
+  const draft = createReportDraft(state, 'buyer', 'asg-glpa-feasibility', 'Snapshot freeze test');
+  state = draft.nextState;
+  const reportId = (draft.data as { reportId: string }).reportId;
+  state = approveReport(state, 'buyer-approver', reportId, 'Approved.').nextState;
+
+  const originalReportRows = JSON.stringify(getEvaluationState(state).reports.find((r) => r.id === reportId)!.rows);
+
+  // Grace edits live work record to extend from 21 months -> 30 months and change title
+  state = editWorkRecord(state, 'wr-grace-lakeview', {
+    engagementType: 'consultancy',
+    organisationName: 'Lakeview Project Studio',
+    roleTitle: 'LIVE_EDITED_DIRECTOR_TITLE',
+    startDate: '2024-01',
+    endDate: '2026-06',
+    isOngoing: false,
+    location: 'Kigali',
+    country: 'Rwanda',
+    sector: 'Logistics & Programme Operations',
+    description: 'Post-submission live edit.',
+    skills: ['Field Operations', 'Cross-border Logistics'],
+    visibility: 'public',
+  }).nextState;
+
+  const sub = getEvaluationState(state).submissions.find((s) => s.id === subId)!;
+  const grace = sub.nominees.find((n) => n.id === 'nom-kigali-tl')!;
+  const rubric = findAssignment(state, 'asg-glpa-feasibility')!.rubricVersions[0];
+  const genCriterion = rubric.criteria.find((c) => c.id === 'c-tl-gen')!;
+
+  // Snapshot qualifying months and evidence match must remain at 21 months / original title
+  const snapMonths = getSnapshotQualifyingMonths(sub, grace, state.currentReferenceDate);
+  assert.equal(snapMonths.months, 21);
+  const suggestion = suggestEvidenceMatch(state, sub, grace, genCriterion);
+  assert.equal(suggestion.qualifyingMonths, 21);
+  assert.ok(!JSON.stringify(suggestion.evidenceRefs).includes('LIVE_EDITED_DIRECTOR_TITLE'));
+
+  // Change detection flags the edit for reassessment
+  assert.ok(detectEvidenceChanges(state, subId).length >= 1);
+
+  // Approved report stays completely frozen
+  const afterReportRows = JSON.stringify(getEvaluationState(state).reports.find((r) => r.id === reportId)!.rows);
+  assert.equal(afterReportRows, originalReportRows);
+  assert.ok(!afterReportRows.includes('LIVE_EDITED_DIRECTOR_TITLE'));
+});
+
+test('Regression: superseded submission versions do not count as separate current bids in summaries or reports', () => {
+  let state = createInitialDemoState();
+
+  // Submit initial bid v1 for GLPA-2026-019
+  const s1 = submitBidExercise(state, 'bidder', 'bidex-kigali-019', true);
+  assert.equal(s1.error, undefined);
+  state = s1.nextState;
+  const subV1Id = (s1.data as { submissionId: string }).submissionId;
+
+  // Create & submit revised bid v2 from same bidder org on same assignment
+  const ex2 = createBidExercise(state, 'bidder', { assignmentId: 'asg-glpa-2026-019', titleEn: 'Revised v2' });
+  assert.equal(ex2.error, undefined);
+  state = ex2.nextState;
+  const ex2Id = (ex2.data as { exerciseId: string }).exerciseId;
+  state = addExerciseNominee(state, 'bidder', ex2Id, {
+    roleId: 'role-tl',
+    displayName: 'Aline Ndayizeye',
+    personId: 'aline',
+    hasWorkPassport: true,
+    list: 'nominees',
+  }).nextState;
+  const s2 = submitBidExercise(state, 'bidder', ex2Id, true);
+  assert.equal(s2.error, undefined);
+  state = s2.nextState;
+  const subV2Id = (s2.data as { submissionId: string }).submissionId;
+
+  const current = getCurrentSubmissions(getEvaluationState(state).submissions, 'asg-glpa-2026-019');
+  assert.equal(current.length, 1);
+  assert.equal(current[0].id, subV2Id);
+
+  const buyerWs = projectProcurementWorkspace(state, 'buyer');
+  assert.equal(buyerWs.authorized, true);
+  const asgSummary = buyerWs.authorized ? buyerWs.assignments.find((a) => a.assignment.id === 'asg-glpa-2026-019') : undefined;
+  assert.equal(asgSummary?.submissionCount, 1);
+
+  const opSummary = getOperatorEvaluationSummary(state, 'operator');
+  assert.equal(opSummary.rows?.find((r) => r.assignmentId === 'asg-glpa-2026-019')?.submissionCount, 1);
+
+  const draft = createReportDraft(state, 'buyer', 'asg-glpa-2026-019', 'Superseded check');
+  assert.equal(draft.error, undefined);
+  const report = getEvaluationState(draft.nextState).reports.find(
+    (r) => r.id === (draft.data as { reportId: string }).reportId
+  )!;
+  const uniqueReportSubs = Array.from(new Set(report.rows.map((r) => r.submissionId)));
+  assert.deepEqual(uniqueReportSubs, [subV2Id]);
+  assert.ok(!uniqueReportSubs.includes(subV1Id));
 });

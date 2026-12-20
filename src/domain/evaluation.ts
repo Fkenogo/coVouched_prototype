@@ -1043,23 +1043,174 @@ function hasKeywordMatch(text: string, keywords?: string[]): boolean {
   return keywords.some((k) => haystack.toLowerCase().includes(k.toLowerCase()));
 }
 
+export function getCurrentSubmissions(
+  submissions: BidSubmission[],
+  assignmentId?: string
+): BidSubmission[] {
+  const scoped = assignmentId
+    ? submissions.filter((s) => s.assignmentId === assignmentId)
+    : submissions;
+  const active = scoped.filter(
+    (s) => s.status !== 'late_rejected' && s.status !== 'withdrawn'
+  );
+  const supersededIds = new Set<string>();
+  for (const s of active) {
+    if (s.previousSubmissionId) supersededIds.add(s.previousSubmissionId);
+  }
+  const latestByBidder = new Map<string, BidSubmission>();
+  for (const s of active) {
+    const key = `${s.assignmentId}:${s.bidderOrgId}`;
+    const prev = latestByBidder.get(key);
+    if (!prev || s.versionNumber > prev.versionNumber) {
+      if (prev) supersededIds.add(prev.id);
+      latestByBidder.set(key, s);
+    } else if (s.versionNumber < prev.versionNumber) {
+      supersededIds.add(s.id);
+    }
+  }
+  return active.filter((s) => !supersededIds.has(s.id));
+}
+
+function getSnapshotEvidenceForNominee(
+  submission: BidSubmission,
+  nominee: Nominee
+): {
+  snapshotRecords: EvidenceSnapshotItem[];
+  snapshotCredentials: EvidenceSnapshotItem[];
+  documents: EvidenceDocument[];
+  refs: EvidenceReference[];
+} {
+  const prefix = `${nominee.id}:`;
+  const items = submission.snapshot.items.filter(
+    (item) =>
+      item.key.startsWith(prefix) ||
+      (!item.key.includes(':') && nominee.personId && item.ownerPersonId === nominee.personId)
+  );
+  const snapshotRecords = items.filter((i) => i.evidenceType === 'work_passport_record');
+  const snapshotCredentials = items.filter((i) => i.evidenceType === 'credential');
+  const documents = nominee.submittedDocs;
+  const refs: EvidenceReference[] = [
+    ...snapshotRecords.map((item) => ({
+      id: `snapref-${item.key}`,
+      type: 'work_passport_record' as const,
+      refId: item.refId,
+      label: item.label,
+      versionId: item.versionId,
+      ownerPersonId: item.ownerPersonId,
+      dates: `${item.fields.startDate ?? ''}..${item.fields.isOngoing ? 'present' : item.fields.endDate ?? ''}`,
+      verificationSource: item.verificationSource,
+      scope: item.scope,
+      snapshotSummary: `${item.fields.roleTitle ?? ''} @ ${item.fields.organisationName ?? ''} (snapshot ${submission.snapshot.capturedAt})`,
+    })),
+    ...snapshotCredentials.map((item) => ({
+      id: `snapref-${item.key}`,
+      type: 'credential' as const,
+      refId: item.refId,
+      label: item.label,
+      ownerPersonId: item.ownerPersonId,
+      dates: item.fields.expiryDate ?? item.fields.issuedDate,
+      verificationSource: item.verificationSource,
+      scope: item.scope,
+      snapshotSummary: `${item.fields.title ?? ''} — validity ${item.fields.validity ?? 'unknown'} (snapshot ${submission.snapshot.capturedAt})`,
+    })),
+    ...documents.map((doc) => referenceFromDocument(nominee, doc, !nominee.hasWorkPassport)),
+  ];
+  return { snapshotRecords, snapshotCredentials, documents, refs };
+}
+
+function snapshotItemToWorkRecordLike(item: EvidenceSnapshotItem): WorkRecord | null {
+  if (!item.fields.startDate) return null;
+  const versionId = item.versionId ?? `snap-${item.refId}`;
+  return {
+    id: item.refId,
+    ownerId: item.ownerPersonId ?? 'grace',
+    visibility: 'public',
+    activeVersionId: versionId,
+    sharedWithOrgIds: [],
+    sourceOrigin: 'manual',
+    versions: [
+      {
+        versionId,
+        versionNumber: 1,
+        engagementType: 'employment',
+        organisationName: item.fields.organisationName ?? '',
+        roleTitle: item.fields.roleTitle ?? '',
+        startDate: item.fields.startDate,
+        endDate: item.fields.endDate,
+        isOngoing: Boolean(item.fields.isOngoing),
+        location: '',
+        country: 'Rwanda',
+        sector: item.fields.sector ?? '',
+        description: item.fields.description ?? '',
+        skills: [],
+        createdAt: item.capturedAt,
+      },
+    ],
+  };
+}
+
+export function getSnapshotQualifyingMonths(
+  submission: BidSubmission,
+  nominee: Nominee,
+  referenceDate: string
+): QualifyingMonthsResult {
+  const { snapshotRecords } = getSnapshotEvidenceForNominee(submission, nominee);
+  const likes = snapshotRecords
+    .map(snapshotItemToWorkRecordLike)
+    .filter((r): r is WorkRecord => r !== null);
+  return calculateQualifyingMonths(likes, submission.snapshot.capturedAt || referenceDate);
+}
+
 export function suggestEvidenceMatch(
   state: DemoState,
   submission: BidSubmission,
   nominee: Nominee,
   criterion: RubricCriterion
 ): EvidenceMatchSuggestion {
-  const evidence = getNomineeEvidence(state, submission.assignmentId, nominee);
-  const refs: EvidenceReference[] = [];
-  for (const record of evidence.records) refs.push(referenceFromRecord(state, submission.assignmentId, nominee, record));
-  for (const doc of evidence.documents) refs.push(referenceFromDocument(nominee, doc, !nominee.hasWorkPassport));
-  if (nominee.personId) {
-    const grant = getGrantedShare(state, submission.assignmentId, nominee.personId);
-    for (const credentialId of grant?.credentialIds ?? []) {
-      const ref = referenceFromCredential(state, submission.assignmentId, nominee, credentialId);
-      if (ref) refs.push(ref);
+  const hasSnapshot = submission.snapshot.items.length > 0;
+  let records: WorkRecord[];
+  let documents: EvidenceDocument[];
+  let refs: EvidenceReference[];
+  let recordConfidenceById: Map<string, EvidenceConfidence>;
+
+  if (hasSnapshot) {
+    const snap = getSnapshotEvidenceForNominee(submission, nominee);
+    documents = snap.documents;
+    refs = snap.refs;
+    records = [];
+    recordConfidenceById = new Map<string, EvidenceConfidence>();
+    for (const item of snap.snapshotRecords) {
+      const like = snapshotItemToWorkRecordLike(item);
+      if (like) {
+        records.push(like);
+        recordConfidenceById.set(like.id, item.verificationSource);
+      }
+    }
+  } else {
+    // Unsubmitted preview fallback (no captured snapshot yet)
+    const evidence = getNomineeEvidence(state, submission.assignmentId, nominee);
+    records = evidence.records;
+    documents = evidence.documents;
+    refs = [];
+    recordConfidenceById = new Map<string, EvidenceConfidence>();
+    for (const record of evidence.records) {
+      refs.push(referenceFromRecord(state, submission.assignmentId, nominee, record));
+      recordConfidenceById.set(record.id, evidenceConfidenceForRecord(state, record));
+    }
+    for (const doc of evidence.documents) refs.push(referenceFromDocument(nominee, doc, !nominee.hasWorkPassport));
+    if (nominee.personId) {
+      const grant = getGrantedShare(state, submission.assignmentId, nominee.personId);
+      for (const credentialId of grant?.credentialIds ?? []) {
+        const ref = referenceFromCredential(state, submission.assignmentId, nominee, credentialId);
+        if (ref) refs.push(ref);
+      }
     }
   }
+
+  const evidence = { records, documents };
+  const confidenceOfRecord = (r: WorkRecord): EvidenceConfidence =>
+    recordConfidenceById.get(r.id) ?? 'self_declared';
+  const refDate = hasSnapshot ? submission.snapshot.capturedAt : state.currentReferenceDate;
 
   const gapsEn: string[] = [];
   const gapsFr: string[] = [];
@@ -1150,7 +1301,7 @@ export function suggestEvidenceMatch(
   }
 
   if (criterion.category === 'general_experience') {
-    const calc = calculateQualifyingMonths(evidence.records, state.currentReferenceDate);
+    const calc = calculateQualifyingMonths(evidence.records, refDate);
     const threshold = criterion.minimumThresholdMonths ?? 0;
     if (calc.months === 0) {
       pushGap('No qualifying employment periods were found.', 'Aucune période d’emploi admissible trouvée.');
@@ -1169,7 +1320,7 @@ export function suggestEvidenceMatch(
     }
     const meets = calc.months >= threshold;
     if (!meets) pushGap(`Qualifying experience is ${calc.months} months against a ${threshold}-month threshold.`, `L’expérience admissible est de ${calc.months} mois pour un seuil de ${threshold} mois.`);
-    const hasConfirmed = evidence.records.some((r) => evidenceConfidenceForRecord(state, r) === 'independently_confirmed');
+    const hasConfirmed = evidence.records.some((r) => confidenceOfRecord(r) === 'independently_confirmed');
     return {
       suggestedStatus: meets ? 'met' : 'partly_met',
       confidence: hasConfirmed ? 'independently_confirmed' : 'self_declared',
@@ -1209,7 +1360,7 @@ export function suggestEvidenceMatch(
         gapsFr,
       };
     }
-    const confirmed = relevant.filter((r) => evidenceConfidenceForRecord(state, r) === 'independently_confirmed');
+    const confirmed = relevant.filter((r) => confidenceOfRecord(r) === 'independently_confirmed');
     const docConfirmed = matchingDocs.some((d) => d.verificationStatus === 'independently_confirmed');
     const fullySupported = (confirmed.length > 0 && matchingDocs.length > 0) || docConfirmed;
     if (!fullySupported) {
@@ -1369,14 +1520,16 @@ export function getAssessmentsFor(
   submissionId: string,
   subjectId: string,
   criterionId: string,
-  reviewerId: PersonaId | 'consensus'
+  reviewerId: PersonaId | 'consensus',
+  rubricVersionId?: string
 ): CriterionAssessment[] {
   return getEvaluationState(state).assessments.filter(
     (a) =>
       a.submissionId === submissionId &&
       a.subjectId === subjectId &&
       a.criterionId === criterionId &&
-      a.reviewerId === reviewerId
+      a.reviewerId === reviewerId &&
+      (rubricVersionId === undefined || a.rubricVersionId === rubricVersionId)
   );
 }
 
@@ -1385,10 +1538,15 @@ export function resolveAssessment(
   submissionId: string,
   subjectId: string,
   criterionId: string,
-  scope: PersonaId | 'consensus' | 'auto'
+  scope: PersonaId | 'consensus' | 'auto',
+  rubricVersionId?: string
 ): CriterionAssessment | undefined {
   const all = getEvaluationState(state).assessments.filter(
-    (a) => a.submissionId === submissionId && a.subjectId === subjectId && a.criterionId === criterionId
+    (a) =>
+      a.submissionId === submissionId &&
+      a.subjectId === subjectId &&
+      a.criterionId === criterionId &&
+      (rubricVersionId === undefined || a.rubricVersionId === rubricVersionId)
   );
   if (!all.length) return undefined;
   if (scope !== 'auto') {
@@ -2077,7 +2235,9 @@ export function submitBidExercise(
     hasWorkPassport: n.hasWorkPassport,
     status: 'nominated',
     alternativeEvidence: n.alternativeEvidenceNote,
-    evidenceScopeNote: n.internalNote,
+    evidenceScopeNote: n.hasWorkPassport
+      ? 'Authorised public/shared Work Passport snapshot.'
+      : 'Alternative non-passport evidence supplied by bidder.',
     submittedDocs: n.submittedDocs,
   }));
   const previous = evaluation.submissions
@@ -2398,7 +2558,7 @@ export function calculateSubmission(
     }
 
     const mandatoryResults = mandatoryCriteria.map((criterion) => {
-      const assessment = resolveAssessment(state, submission.id, subjectId, criterion.id, reviewerScope);
+      const assessment = resolveAssessment(state, submission.id, subjectId, criterion.id, reviewerScope, rubric.id);
       return {
         criterionId: criterion.id,
         titleEn: criterion.titleEn,
@@ -2413,7 +2573,7 @@ export function calculateSubmission(
     let roleIncomplete = false;
     const criterionResults: RoleCalculation['criterionResults'] = [];
     for (const criterion of scoredCriteria) {
-      const assessment = resolveAssessment(state, submission.id, subjectId, criterion.id, reviewerScope);
+      const assessment = resolveAssessment(state, submission.id, subjectId, criterion.id, reviewerScope, rubric.id);
       let contribution: number | null = null;
       if (assessment && assessment.score !== null) {
         contribution = (assessment.score / criterion.maxPoints) * criterion.weightPercent;
@@ -2690,9 +2850,7 @@ function buildReportContent(
   panelDecisions: ReportPanelDecision[];
 } {
   const evaluation = getEvaluationState(state);
-  const submissions = evaluation.submissions.filter(
-    (s) => s.assignmentId === assignment.id && s.status !== 'late_rejected' && s.status !== 'withdrawn'
-  );
+  const submissions = getCurrentSubmissions(evaluation.submissions, assignment.id);
   const rows: ReportMatrixRow[] = [];
   const compliance: ReportComplianceRow[] = [];
   const panelDecisions: ReportPanelDecision[] = [];
@@ -2707,7 +2865,7 @@ function buildReportContent(
       const subjectName = isFirm ? 'Firm & proposal' : nominee?.displayName ?? 'Vacant role';
       const criteria = rubric.criteria.filter((c) => c.roleId === role.id);
       for (const criterion of criteria) {
-        const assessment = resolveAssessment(state, submission.id, subjectId, criterion.id, scope);
+        const assessment = resolveAssessment(state, submission.id, subjectId, criterion.id, scope, rubric.id);
         const suggestion = nominee
           ? suggestEvidenceMatch(state, submission, nominee, criterion)
           : undefined;
@@ -3140,9 +3298,7 @@ export function projectProcurementWorkspace(
   const org = getProcurementOrganisation(state, viewerId);
   const assignments = listVisibleAssignments(state, viewerId).map((assignment) => {
     const role = getAssignmentRole(state, viewerId, assignment)!;
-    const subs = evaluation.submissions.filter(
-      (s) => s.assignmentId === assignment.id && s.status !== 'withdrawn' && s.status !== 'late_rejected'
-    );
+    const subs = getCurrentSubmissions(evaluation.submissions, assignment.id);
     const reports = evaluation.reports.filter((r) => r.assignmentId === assignment.id);
     const approved = reports.find((r) => r.status === 'approved');
     const reportStatus: ProcurementAssignmentSummary['reportStatus'] =
@@ -3211,9 +3367,14 @@ export function projectEvaluationAssignment(
   const submissions = evaluation.submissions
     .filter((s) => s.assignmentId === assignmentId)
     .map((s) => {
-      if (!financialRestricted) return s;
+      const sanitizedNominees = s.nominees.map((n) => {
+        const { internalNote: _ignored, ...rest } = n as Nominee & { internalNote?: string };
+        return rest;
+      });
+      if (!financialRestricted) return { ...s, nominees: sanitizedNominees };
       return {
         ...s,
+        nominees: sanitizedNominees,
         financial: {
           sealed: true,
           summary: 'Restricted — sealed financial envelope. Opening conditions are not satisfied.',
@@ -3406,7 +3567,7 @@ export function getOperatorEvaluationSummary(
     totals: {
       assignments: evaluation.assignments.length,
       byStatus,
-      submissions: evaluation.submissions.filter((s) => s.status !== 'late_rejected' && s.status !== 'withdrawn').length,
+      submissions: getCurrentSubmissions(evaluation.submissions).length,
       pendingReassessments: evaluation.reassessments.filter((r) => r.status === 'available').length,
       draftReports: evaluation.reports.filter((r) => r.status === 'draft').length,
       approvedReports: evaluation.reports.filter((r) => r.status === 'approved').length,
@@ -3427,9 +3588,7 @@ export function getOperatorEvaluationSummary(
         titleFr: assignment.titleFr,
         buyerOrgName: state.organisations.find((o) => o.id === assignment.buyerOrgId)?.name ?? assignment.buyerOrgId,
         status: assignment.status,
-        submissionCount: evaluation.submissions.filter(
-          (s) => s.assignmentId === assignment.id && s.status !== 'late_rejected' && s.status !== 'withdrawn'
-        ).length,
+        submissionCount: getCurrentSubmissions(evaluation.submissions, assignment.id).length,
         rubricVersion: rubric?.version ?? null,
         hasPendingReassessment: evaluation.reassessments.some(
           (r) => r.assignmentId === assignment.id && r.status === 'available'
