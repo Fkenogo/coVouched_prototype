@@ -103,15 +103,15 @@ export function getOperatorAnalytics(state: DemoState, period: ReportingPeriod =
     const submitted = [...(o.claimHistory ?? [])]
       .reverse()
       .find((h) => h.action === 'submitted' || h.action === 'appealed');
-    if (o.claimStatus === 'unclaimed') return false;
-    return submitted ? isWithinPeriod(submitted.date, startDate) : Boolean(startDate) === false;
+    if (o.claimStatus === 'unclaimed' || !submitted) return false;
+    return isWithinPeriod(submitted.date, startDate);
   });
   const decidedOrgs = submittedOrgs.filter((o) => {
     if (o.claimStatus !== 'approved' && o.claimStatus !== 'declined') return false;
     const decided = [...(o.claimHistory ?? [])]
       .reverse()
       .find((h) => h.action === 'approved' || h.action === 'declined');
-    return decided ? isWithinPeriod(decided.date, startDate) : Boolean(startDate) === false;
+    return decided ? isWithinPeriod(decided.date, startDate) : false;
   });
   const organisationClaimProcessing = rate(decidedOrgs.length, submittedOrgs.length);
 

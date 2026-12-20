@@ -1,0 +1,723 @@
+import type { PersonaId, WorkRecord } from './types';
+
+export type ProcurementType =
+  | 'technical_consultancy'
+  | 'institutional_services'
+  | 'recruitment_role'
+  | 'staged_utility_review';
+
+export type EvaluationMethod =
+  | 'technical_only'
+  | 'mandatory_then_weighted'
+  | 'quality_cost'
+  | 'staged_technical_financial';
+
+export type AssignmentStatus =
+  | 'draft'
+  | 'approved'
+  | 'receiving_submissions'
+  | 'evaluation'
+  | 'approval'
+  | 'completed';
+
+export type RubricStatus = 'draft' | 'approved' | 'superseded';
+
+export type CriterionCategory =
+  | 'qualification'
+  | 'registration'
+  | 'general_experience'
+  | 'specific_experience'
+  | 'sector_project'
+  | 'firm_experience'
+  | 'methodology'
+  | 'work_plan'
+  | 'deliverables';
+
+export type CriterionScoringRule =
+  | 'pass_fail'
+  | 'threshold_months'
+  | 'points_scale'
+  | 'weighted_score';
+
+export type EvidenceAssessmentStatus =
+  | 'met'
+  | 'partly_met'
+  | 'not_met'
+  | 'not_evidenced'
+  | 'pending_verification'
+  | 'not_applicable';
+
+export type EvidenceConfidence =
+  | 'self_declared'
+  | 'document_supplied'
+  | 'independently_confirmed'
+  | 'unverified_registration';
+
+export type ReviewerRole = 'evaluator' | 'chair' | 'approver';
+export type PanelMemberStatus = 'assigned' | 'recused' | 'replaced';
+
+export type SubmissionStatus =
+  | 'submitted'
+  | 'late_rejected'
+  | 'eligible'
+  | 'ineligible'
+  | 'withdrawn';
+
+export type BidPrepStatus = 'preparing' | 'ready' | 'submitted';
+export type ReportStatus = 'draft' | 'approved' | 'superseded';
+
+export type EvidenceRefType =
+  | 'work_passport_record'
+  | 'credential'
+  | 'submission_document'
+  | 'alternative_evidence';
+
+export interface RubricRole {
+  id: string;
+  titleEn: string;
+  titleFr: string;
+  keyExpertRef: string;
+  kind: 'expert' | 'firm';
+  weightPoints: number;
+  maxScore: number;
+  vacantTreatment: 'zero_contribution' | 'not_scored_requires_decision';
+}
+
+export interface SourceReference {
+  page?: string;
+  section?: string;
+  quote?: string;
+}
+
+export interface RubricCriterion {
+  id: string;
+  roleId: string;
+  category: CriterionCategory;
+  titleEn: string;
+  titleFr: string;
+  descriptionEn: string;
+  descriptionFr: string;
+  mandatory: boolean;
+  allowNotApplicable?: boolean;
+  minimumThresholdMonths?: number;
+  thresholdTextEn?: string;
+  thresholdTextFr?: string;
+  maxPoints: number;
+  weightPercent: number;
+  capPoints?: number;
+  scoringRule: CriterionScoringRule;
+  acceptableEvidenceEn: string;
+  acceptableEvidenceFr: string;
+  sourceRef: SourceReference;
+  relevanceKeywords?: string[];
+  extractedSuggestion?: boolean;
+}
+
+export interface RubricAmendment {
+  id: string;
+  versionFrom: number;
+  versionTo: number;
+  reason: string;
+  authority: string;
+  affectedSubmissionIds: string[];
+  requiresReassessment: boolean;
+  createdAt: string;
+  createdBy: PersonaId;
+}
+
+export interface RubricVersion {
+  id: string;
+  assignmentId: string;
+  version: number;
+  status: RubricStatus;
+  createdAt: string;
+  createdBy: PersonaId;
+  approvedAt?: string;
+  approvedBy?: PersonaId;
+  lockedAt?: string;
+  supersededAt?: string;
+  roundingDecimals: number;
+  roles: RubricRole[];
+  criteria: RubricCriterion[];
+  amendments: RubricAmendment[];
+}
+
+export interface ConflictDeclaration {
+  hasConflict: boolean;
+  note: string;
+  declaredAt: string;
+}
+
+export interface PanelMember {
+  id: string;
+  assignmentId: string;
+  personId: PersonaId;
+  panelRole: ReviewerRole;
+  status: PanelMemberStatus;
+  assignedAt: string;
+  conflictDeclaration?: ConflictDeclaration;
+  recusalReason?: string;
+  replacedByPersonId?: PersonaId;
+}
+
+export interface Clarification {
+  id: string;
+  assignmentId: string;
+  submissionId: string;
+  nominationId?: string;
+  scope: 'criteria' | 'nominee' | 'evidence' | 'document' | 'financial';
+  question: string;
+  requestedByPersonId: PersonaId;
+  requestedAt: string;
+  allowed: boolean;
+  ruleReasonEn: string;
+  ruleReasonFr: string;
+  status: 'requested' | 'responded' | 'closed' | 'rejected';
+  responseText?: string;
+  respondedByPersonId?: PersonaId;
+  respondedAt?: string;
+  preservesOriginal: boolean;
+}
+
+export interface FinancialGate {
+  restricted: boolean;
+  openingStage: 'not_applicable' | 'restricted' | 'conditions_met' | 'opened';
+  conditionsEn: string;
+  conditionsFr: string;
+  openedAt?: string;
+  openedByPersonId?: PersonaId;
+}
+
+export interface AssignmentRules {
+  lateSubmissionsAllowed: boolean;
+  clarificationsAllowed: boolean;
+  nomineeReplacementBeforeDeadlineOnly: boolean;
+  postDeadlineDocumentReplacement: boolean;
+}
+
+export interface EvidenceDocument {
+  id: string;
+  title: string;
+  docType:
+    | 'cv'
+    | 'certificate'
+    | 'registration'
+    | 'methodology'
+    | 'work_plan'
+    | 'deliverables'
+    | 'firm_profile'
+    | 'financial'
+    | 'reference'
+    | 'other';
+  fileName: string;
+  issuedAt?: string;
+  verificationStatus: EvidenceConfidence;
+  noteEn?: string;
+  noteFr?: string;
+}
+
+export interface EvidenceSnapshotField {
+  roleTitle?: string;
+  organisationName?: string;
+  startDate?: string;
+  endDate?: string;
+  isOngoing?: boolean;
+  title?: string;
+  issuerName?: string;
+  validity?: string;
+  issuedDate?: string;
+  expiryDate?: string;
+  sector?: string;
+  description?: string;
+}
+
+export interface EvidenceSnapshotItem {
+  key: string;
+  evidenceType: EvidenceRefType;
+  refId: string;
+  ownerPersonId?: Exclude<PersonaId, 'visitor'>;
+  versionId?: string;
+  label: string;
+  capturedAt: string;
+  verificationSource: EvidenceConfidence;
+  scope: string;
+  fields: EvidenceSnapshotField;
+}
+
+export interface EvidenceSnapshot {
+  capturedAt: string;
+  rubricVersionId: string;
+  items: EvidenceSnapshotItem[];
+  closedAt?: string;
+}
+
+export interface Nominee {
+  id: string;
+  roleId: string;
+  displayName: string;
+  personId?: Exclude<PersonaId, 'visitor'>;
+  hasWorkPassport: boolean;
+  status: 'nominated' | 'replaced' | 'withdrawn';
+  replacedByNomineeId?: string;
+  alternativeEvidence?: string;
+  evidenceScopeNote?: string;
+  submittedDocs: EvidenceDocument[];
+}
+
+export interface BidSubmission {
+  id: string;
+  assignmentId: string;
+  bidderOrgId: string;
+  bidderNameEn: string;
+  bidderNameFr: string;
+  submissionRef: string;
+  versionNumber: number;
+  previousSubmissionId?: string;
+  status: SubmissionStatus;
+  receivedAt: string;
+  deadlineStatus: 'on_time' | 'late';
+  submittedByPersonId: PersonaId;
+  nominees: Nominee[];
+  firmEvidence: EvidenceDocument[];
+  proposal: {
+    methodologySummary: string;
+    workPlanSummary: string;
+    deliverablesSummary: string;
+    documents: EvidenceDocument[];
+  };
+  completenessChecks: {
+    id: string;
+    labelEn: string;
+    labelFr: string;
+    complete: boolean;
+    mandatory: boolean;
+    noteEn?: string;
+    noteFr?: string;
+  }[];
+  eligibilityStatus: 'pending' | 'eligible' | 'ineligible' | 'missing_evidence';
+  eligibilityReasonsEn: string[];
+  eligibilityReasonsFr: string[];
+  financial: {
+    sealed: boolean;
+    summary?: string;
+    amountLabel?: string;
+  };
+  snapshot: EvidenceSnapshot;
+  sourceExerciseId?: string;
+  isAuthorisedSnapshot: boolean;
+  clarificationIds: string[];
+}
+
+export interface EvidenceReference {
+  id: string;
+  type: EvidenceRefType;
+  refId: string;
+  label: string;
+  versionId?: string;
+  ownerPersonId?: Exclude<PersonaId, 'visitor'>;
+  dates?: string;
+  verificationSource: EvidenceConfidence;
+  scope: string;
+  snapshotSummary: string;
+}
+
+export interface CriterionAssessment {
+  id: string;
+  assignmentId: string;
+  submissionId: string;
+  rubricVersionId: string;
+  subjectId: string;
+  criterionId: string;
+  reviewerId: PersonaId | 'consensus';
+  reviewerName: string;
+  reviewerRole: ReviewerRole | 'consensus';
+  status: EvidenceAssessmentStatus;
+  evidenceRefs: EvidenceReference[];
+  rationale: string;
+  gapsEn?: string[];
+  gapsFr?: string[];
+  score: number | null;
+  updatedAt: string;
+  overrideOfAssessmentId?: string;
+  overrideReason?: string;
+  authorityNote?: string;
+}
+
+export interface EvidenceMatchSuggestion {
+  suggestedStatus: EvidenceAssessmentStatus;
+  confidence: EvidenceConfidence | 'none';
+  evidenceRefs: EvidenceReference[];
+  rationaleEn: string;
+  rationaleFr: string;
+  gapsEn: string[];
+  gapsFr: string[];
+  qualifyingMonths?: number;
+  assumptionsEn?: string[];
+  assumptionsFr?: string[];
+}
+
+export interface CandidateShare {
+  id: string;
+  assignmentId: string;
+  personId: Exclude<PersonaId, 'visitor'>;
+  recordIds: string[];
+  credentialIds: string[];
+  status: 'requested' | 'granted' | 'declined';
+  requestedAt: string;
+  respondedAt?: string;
+  purposeEn: string;
+  purposeFr: string;
+}
+
+export interface EvaluationEvidenceRequest {
+  id: string;
+  assignmentId: string;
+  submissionId?: string;
+  nominationId?: string;
+  targetPersonId: Exclude<PersonaId, 'visitor'>;
+  requestedByPersonId: PersonaId;
+  requestedByName: string;
+  requestedByOrg: string;
+  criterionLabel: string;
+  question: string;
+  createdAt: string;
+  status: 'pending' | 'responded' | 'declined';
+  responseText?: string;
+  respondedAt?: string;
+  relatedRecordId?: string;
+}
+
+export interface Reassessment {
+  id: string;
+  assignmentId: string;
+  submissionId: string;
+  reason: string;
+  detectedAt: string;
+  requestedByPersonId?: PersonaId;
+  status: 'available' | 'opened' | 'resolved' | 'dismissed';
+  originalSnapshotPreserved: true;
+  changedEvidence: {
+    key: string;
+    label: string;
+    oldSummary: string;
+    newSummary: string;
+  }[];
+  newSubmissionVersionId?: string;
+  dismissedReason?: string;
+}
+
+export interface ReportMatrixRow {
+  submissionId: string;
+  bidderNameEn: string;
+  bidderNameFr: string;
+  submissionVersion: number;
+  roleId: string;
+  roleTitleEn: string;
+  roleTitleFr: string;
+  subjectId: string;
+  subjectName: string;
+  criterionId: string;
+  criterionTitleEn: string;
+  criterionTitleFr: string;
+  mandatory: boolean;
+  assessmentStatus: EvidenceAssessmentStatus | 'not_assessed';
+  evidenceStatus: EvidenceConfidence | 'none';
+  evidenceRefs: string[];
+  rationale: string;
+  score: number | null;
+  maxPoints: number;
+  weightPercent: number;
+  weightedContribution: number | null;
+  clarificationOutstanding: boolean;
+  reviewerName: string;
+  reviewerRole: string;
+}
+
+export interface ReportComplianceRow {
+  submissionId: string;
+  bidderNameEn: string;
+  bidderNameFr: string;
+  submissionVersion: number;
+  nomineeName?: string;
+  roleTitleEn?: string;
+  criterionTitleEn: string;
+  status: EvidenceAssessmentStatus | 'not_assessed';
+  mandatory: boolean;
+  noteEn: string;
+  noteFr: string;
+}
+
+export interface ReportPanelDecision {
+  reviewerName: string;
+  reviewerRole: string;
+  subjectId: string;
+  criterionId: string;
+  status: EvidenceAssessmentStatus;
+  score: number | null;
+  rationale: string;
+  updatedAt: string;
+  overrideReason?: string;
+}
+
+export interface FinalDecision {
+  id: string;
+  assignmentId: string;
+  decision:
+    | 'award_recommendation'
+    | 'shortlist_recommendation'
+    | 'not_progress'
+    | 'request_clarification'
+    | 'deferred';
+  reason: string;
+  decidedByPersonId: PersonaId;
+  decidedByName: string;
+  decidedAt: string;
+  authorityNote: string;
+  isHumanAction: true;
+}
+
+export interface ReportApproval {
+  role: ReviewerRole;
+  personId: PersonaId;
+  personName: string;
+  approvedAt: string;
+  note: string;
+}
+
+export interface EvaluationReport {
+  id: string;
+  assignmentId: string;
+  rubricVersionId: string;
+  rubricVersionNumber: number;
+  versionNumber: number;
+  status: ReportStatus;
+  note: string;
+  createdAt: string;
+  createdByPersonId: PersonaId;
+  approvedAt?: string;
+  approvedByPersonId?: PersonaId;
+  supersededAt?: string;
+  supersededById?: string;
+  rows: ReportMatrixRow[];
+  compliance: ReportComplianceRow[];
+  submissionVersions: {
+    submissionId: string;
+    bidderNameEn: string;
+    bidderNameFr: string;
+    versionNumber: number;
+    receivedAt: string;
+  }[];
+  clarifications: {
+    id: string;
+    question: string;
+    response: string;
+    status: string;
+  }[];
+  panelDecisions: ReportPanelDecision[];
+  finalDecision?: FinalDecision;
+  approvals: ReportApproval[];
+}
+
+export interface BidExerciseNominee {
+  id: string;
+  roleId: string;
+  displayName: string;
+  personId?: Exclude<PersonaId, 'visitor'>;
+  hasWorkPassport: boolean;
+  status: 'candidate' | 'selected' | 'alternative' | 'replaced';
+  alternativeEvidenceNote?: string;
+  internalNote?: string;
+  submittedDocs: EvidenceDocument[];
+}
+
+export interface NomineeClarification {
+  id: string;
+  exerciseId: string;
+  nomineeId: string;
+  question: string;
+  sentAt: string;
+  status: 'draft' | 'sent' | 'answered';
+  answer?: string;
+  answeredAt?: string;
+}
+
+export interface BidExercise {
+  id: string;
+  assignmentId: string;
+  bidderOrgId: string;
+  bidderNameEn: string;
+  bidderNameFr: string;
+  ownerPersonId: PersonaId;
+  titleEn: string;
+  titleFr: string;
+  status: BidPrepStatus;
+  createdAt: string;
+  updatedAt: string;
+  internalNotes: string;
+  nominees: BidExerciseNominee[];
+  alternatives: BidExerciseNominee[];
+  firmDocuments?: EvidenceDocument[];
+  clarifications: NomineeClarification[];
+  submittedSubmissionId?: string;
+  authorisedByPersonId?: PersonaId;
+  authorisedAt?: string;
+}
+
+export interface CommercialProposal {
+  id: string;
+  titleEn: string;
+  titleFr: string;
+  descriptionEn: string;
+  descriptionFr: string;
+  status: 'proposal_under_review';
+  coreRemainsFree: true;
+  priceApproved: false;
+}
+
+export interface EvaluationOperatorFlag {
+  id: string;
+  assignmentId: string;
+  reason: string;
+  actor: PersonaId;
+  date: string;
+  time: string;
+}
+
+export interface SampleTorDocument {
+  id: string;
+  titleEn: string;
+  titleFr: string;
+  summaryEn: string;
+  summaryFr: string;
+  sourceLabel: string;
+  proposedRoles?: RubricRole[];
+  sections: {
+    reference: string;
+    textEn: string;
+    textFr: string;
+  }[];
+  proposedRequirements: RubricCriterion[];
+}
+
+export interface EvaluationState {
+  assignments: AssignmentRecord[];
+  submissions: BidSubmission[];
+  assessments: CriterionAssessment[];
+  reports: EvaluationReport[];
+  reassessments: Reassessment[];
+  evidenceRequests: EvaluationEvidenceRequest[];
+  candidateShares: CandidateShare[];
+  bidExercises: BidExercise[];
+  commercialProposals: CommercialProposal[];
+  operatorFlags: EvaluationOperatorFlag[];
+  sampleTorDocuments: SampleTorDocument[];
+}
+
+export interface AssignmentRecord {
+  id: string;
+  reference: string;
+  titleEn: string;
+  titleFr: string;
+  buyerOrgId: string;
+  procurementType: ProcurementType;
+  evaluationMethod: EvaluationMethod;
+  ownerPersonId: PersonaId;
+  authorisedParticipantIds: PersonaId[];
+  createdAt: string;
+  updatedAt: string;
+  submissionsDeadline: string;
+  clarificationDeadline: string;
+  torTitle: string;
+  torText: string;
+  torSourceDoc: string;
+  submissionInstructions: string;
+  stageDescriptionEn: string;
+  stageDescriptionFr: string;
+  status: AssignmentStatus;
+  rubricVersions: RubricVersion[];
+  activeRubricVersionId?: string;
+  panel: PanelMember[];
+  clarifications: Clarification[];
+  financialGate: FinancialGate;
+  rules: AssignmentRules;
+  decisions: FinalDecision[];
+  statusHistory: {
+    status: AssignmentStatus;
+    at: string;
+    by: PersonaId;
+    reason?: string;
+  }[];
+}
+
+export interface RoleCalculation {
+  roleId: string;
+  roleTitleEn: string;
+  roleTitleFr: string;
+  weightPoints: number;
+  maxScore: number;
+  subjectId: string;
+  subjectName: string;
+  vacant: boolean;
+  vacantTreatment: RubricRole['vacantTreatment'];
+  mandatoryResults: {
+    criterionId: string;
+    titleEn: string;
+    titleFr: string;
+    status: EvidenceAssessmentStatus | 'not_assessed';
+    gap: boolean;
+  }[];
+  mandatoryStatus:
+    | 'eligible'
+    | 'mandatory_not_met'
+    | 'missing_evidence'
+    | 'pending_verification'
+    | 'not_assessed';
+  criterionResults: {
+    criterionId: string;
+    titleEn: string;
+    titleFr: string;
+    status: EvidenceAssessmentStatus | 'not_assessed';
+    score: number | null;
+    maxPoints: number;
+    weightPercent: number;
+    weightedContribution: number | null;
+    reviewerId: PersonaId | 'consensus' | 'none';
+    rationale: string;
+  }[];
+  nomineeScore: number | null;
+  weightedContribution: number | null;
+  incomplete: boolean;
+}
+
+export interface SubmissionCalculation {
+  submissionId: string;
+  bidderNameEn: string;
+  bidderNameFr: string;
+  rubricVersionId: string;
+  reviewerScope: PersonaId | 'consensus' | 'auto';
+  roles: RoleCalculation[];
+  totalScore: number | null;
+  totalPossible: number;
+  incomplete: boolean;
+  mandatoryEligible: boolean;
+  notesEn: string[];
+  notesFr: string[];
+}
+
+export interface EvidenceChange {
+  key: string;
+  label: string;
+  oldSummary: string;
+  newSummary: string;
+  recordId?: string;
+}
+
+export interface QualifyingMonthsResult {
+  months: number;
+  includedRecordIds: string[];
+  overlappingMonthsCountedOnce: true;
+  assumptionsEn: string[];
+  assumptionsFr: string[];
+}
+
+export type WorkRecordLike = WorkRecord;

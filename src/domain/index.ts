@@ -6,3 +6,5 @@ export * from './transitions';
 export * from './operator';
 export * from './operatorExtended';
 export * from './operatorAnalytics';
+export * from './evaluationTypes';
+export * from './evaluation';

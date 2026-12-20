@@ -45,6 +45,10 @@ const PERSONA_OPTIONS: { id: PersonaId; labelEn: string; labelFr: string }[] = [
   { id: 'mariam', labelEn: 'Mariam Niyonzima (Verifier)', labelFr: 'Mariam Niyonzima (Vérificatrice)' },
   { id: 'samuel', labelEn: 'Samuel Kato (Cedar Bridge Rep)', labelFr: 'Samuel Kato (Rep. Cedar Bridge)' },
   { id: 'daniel', labelEn: 'Daniel Okello (Partner)', labelFr: 'Daniel Okello (Partenaire)' },
+  { id: 'buyer', labelEn: 'Diane Uwase (Buyer · Chair · GLPA)', labelFr: 'Diane Uwase (Acheteuse · Présidente · GLPA)' },
+  { id: 'buyer-evaluator', labelEn: 'Hassan Ndayishimiye (Evaluator · GLPA)', labelFr: 'Hassan Ndayishimiye (Évaluateur · GLPA)' },
+  { id: 'buyer-approver', labelEn: 'Solange Iradukunda (Approver · GLPA)', labelFr: 'Solange Iradukunda (Approbatrice · GLPA)' },
+  { id: 'bidder', labelEn: 'Eric Mugisha (Bidder · Kigali Advisory)', labelFr: 'Eric Mugisha (Soumissionnaire · Kigali Advisory)' },
 ];
 
 const DEMO_CLAIM_TOKENS: { token: string; labelEn: string; labelFr: string }[] = [

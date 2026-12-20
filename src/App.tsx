@@ -29,7 +29,9 @@ import {
   removeFromPartnerShortlist,
   requestRelationship,
   resolvePartnerDuplicate,
+  respondToCandidateShare,
   respondToEnquiry,
+  respondToEvidenceRequest,
   respondToOrgOffer,
   respondToRelationship,
   respondToVerificationInvitation,
@@ -72,6 +74,8 @@ import { OrganisationDirectoryView } from './views/OrganisationDirectoryView';
 import { OrganisationWorkspaceView } from './views/OrganisationWorkspaceView';
 import { PartnerWorkspaceView } from './views/PartnerWorkspaceView';
 import { OperatorConsoleView } from './views/OperatorConsoleView';
+import { ProcurementWorkspaceView } from './views/ProcurementWorkspaceView';
+import { BidderWorkspaceView } from './views/BidderWorkspaceView';
 import { SettingsView } from './views/SettingsView';
 
 export default function App() {
@@ -163,6 +167,10 @@ export default function App() {
     if (persona === 'samuel' && workspaceMode === 'personal' && currentPersonalRoute === 'discover') {
       setWorkspaceMode('organisation');
       setOrgTab('overview');
+    } else if (persona === 'buyer' || persona === 'buyer-evaluator' || persona === 'buyer-approver') {
+      setWorkspaceMode('procurement');
+    } else if (persona === 'bidder') {
+      setWorkspaceMode('partner');
     } else if (persona === 'daniel' && workspaceMode === 'personal' && currentPersonalRoute === 'discover') {
       setWorkspaceMode('partner');
       setPartnerTab('overview');
@@ -205,7 +213,13 @@ export default function App() {
     const enqCount = state.enquiries.filter(
       (e) => e.toPersonId === state.activePersona && e.status === 'pending'
     ).length;
-    return invCount + enqCount;
+    const evReqCount = (state.evaluation?.evidenceRequests ?? []).filter(
+      (r) => r.targetPersonId === state.activePersona && r.status === 'pending'
+    ).length;
+    const shareCount = (state.evaluation?.candidateShares ?? []).filter(
+      (s) => s.personId === state.activePersona && s.status === 'requested'
+    ).length;
+    return invCount + enqCount + evReqCount + shareCount;
   }, [state.activePersona, state.invitations, state.enquiries]);
 
   const firstAuthOrg = authorizedWorkspaces.organisations[0];
@@ -367,7 +381,25 @@ export default function App() {
         />
       )}
 
-      {workspaceMode === 'partner' && (
+      {workspaceMode === 'procurement' && (
+        <ProcurementWorkspaceView
+          state={state}
+          lang={state.language}
+          onUpdateState={setState}
+          onNotify={showToast}
+        />
+      )}
+
+      {workspaceMode === 'partner' && state.activePersona === 'bidder' && (
+        <BidderWorkspaceView
+          state={state}
+          lang={state.language}
+          onUpdateState={setState}
+          onNotify={showToast}
+        />
+      )}
+
+      {workspaceMode === 'partner' && state.activePersona !== 'bidder' && (
         <PartnerWorkspaceView
           state={state}
           lang={state.language}
@@ -609,6 +641,14 @@ export default function App() {
           onRespondEnquiry={(enquiryId, status) =>
             setState((prev) => respondToEnquiry(prev, enquiryId, status))
           }
+          onRespondEvidenceRequest={(requestId, decision, responseText) => {
+            const res = respondToEvidenceRequest(state, state.activePersona, requestId, decision, responseText);
+            if (!res.error) setState(res.nextState);
+          }}
+          onRespondCandidateShare={(shareId, decision) => {
+            const res = respondToCandidateShare(state, state.activePersona, shareId, decision);
+            if (!res.error) setState(res.nextState);
+          }}
         />
       )}
 

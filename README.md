@@ -12,7 +12,7 @@ npm run dev
 ```
 
 - Application runs on `http://localhost:3000`.
-- Run automated domain tests: `npx tsx --test src/domain/__tests__/coVouched.test.ts`
+- Run automated domain tests: `npx tsx --test src/domain/__tests__/*.test.ts`
 - Run TypeScript check: `npm run lint`
 - Run production build: `npm run build`
 
@@ -134,3 +134,13 @@ Saved under `screenshots/operator-console/`: desktop EN overview, accounts, acco
 - `npm run build`
 
 Full baseline, capability classification, limitations and proposed Founder decisions are in [`docs/EX-001-Operator-Console-Reconciliation-v0.2.7.md`](docs/EX-001-Operator-Console-Reconciliation-v0.2.7.md).
+
+
+## Work Passport Evaluation Engine — v0.2.8 (`coVouched-EX-001-v0.2.8`)
+
+See [docs/EX-001-Evaluation-Engine-v0.2.8.md](docs/EX-001-Evaluation-Engine-v0.2.8.md) for full scope, verification notes, limitations, and open Founder decisions from `coVouched-EV-001`.
+
+- **Buyer / Procurement workspace**: Switch to **Diane Uwase** (Buyer · Chair · GLPA), **Hassan Ndayishimiye** (Evaluator), or **Solange Iradukunda** (Approver). Review `GLPA-2026-014` (`4 × 64 ÷ 100 = 2.56` illustrative arithmetic, Grace Mutesi 21-month shortfall vs 24-month threshold, missing mandatory registration gap for Nyanza Infrastructure Partners, sealed financial envelopes), `GLPA-2026-019`, `GLPA-2026-007`, and draft `GLPA-2026-021`.
+- **Private Bidder workspace**: Switch to **Eric Mugisha** (Bidder · Kigali Engineering Advisory) to manage bid exercises, nominees/alternatives, private notes, readiness self-checks, buyer clarifications, and authorised snapshot submissions. Switching to **Evaluations** displays access denied.
+- **Candidate requests**: Switch to **Grace Mutesi** or **Aline Ndayizeye** and open **Requests** to respond to scoped evaluation evidence/share requests with no panel notes or competitor bids exposed.
+- **Operator oversight**: Switch to **Alex Nkurunziza** and open **Evaluations** for metadata-only counts, statuses, rubric/report versions, audited governance flags, and unapproved commercial proposals.

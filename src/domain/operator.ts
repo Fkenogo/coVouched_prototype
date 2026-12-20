@@ -8,10 +8,12 @@ import {
   operatorRole,
 } from './operatorExtended';
 import type { ExtendedCommand, ExtendedOperations, OperatorPermission } from './operatorExtended';
+import { recordEvaluationOperatorFlag } from './evaluation';
 
 export type OperatorTab =
   | 'overview'
   | 'onboarding'
+  | 'evaluations'
   | 'usage'
   | 'accounts'
   | 'operators'
@@ -190,14 +192,19 @@ export type OperatorCommand =
   | { kind: 'incident'; id: string; status: IncidentStatus; reason: string }
   | { kind: 'release'; reason: string }
   | { kind: 'notice'; enabled: boolean; reason: string }
-  | { kind: 'offer'; id: string; listed: boolean; price?: number; currency?: CatalogueOffer['currency']; reason: string };
+  | { kind: 'offer'; id: string; listed: boolean; price?: number; currency?: CatalogueOffer['currency']; reason: string }
+  | { kind: 'evaluationFlag'; assignmentId: string; reason: string };
 
-const BASE_COMMAND_PERMISSION: Record<'account' | 'incident' | 'release' | 'notice' | 'offer', OperatorPermission> = {
+const BASE_COMMAND_PERMISSION: Record<
+  'account' | 'incident' | 'release' | 'notice' | 'offer' | 'evaluationFlag',
+  OperatorPermission
+> = {
   account: 'accounts.suspend',
   incident: 'health.manage',
   release: 'health.manage',
   notice: 'configuration.manage',
   offer: 'commercial.propose',
+  evaluationFlag: 'evaluations.flag',
 };
 
 export const EXTENDED_COMMAND_KINDS = Object.keys(EXTENDED_COMMAND_PERMISSION) as ExtendedCommand['kind'][];
@@ -288,6 +295,32 @@ export function applyOperatorCommand(
   const baseCommand = command as Exclude<OperatorCommand, ExtendedCommand>;
   const permission = BASE_COMMAND_PERMISSION[baseCommand.kind];
   if (!hasOperatorPermission(state, actor, permission)) return { nextState: state, error: 'denied' };
+
+  if (baseCommand.kind === 'evaluationFlag') {
+    const flagResult = recordEvaluationOperatorFlag(state, actor, baseCommand.assignmentId, baseCommand.reason);
+    if (flagResult.error) return { nextState: state, error: flagResult.error };
+    const auditBase = nextAuditMeta(state, ops);
+    const entry: OperatorAuditEntry = {
+      ...auditBase,
+      action: 'evaluation:flagged',
+      target: flagResult.target ?? '',
+      targetLabel: flagResult.targetLabel,
+      scope: 'evaluations:support',
+      reason: baseCommand.reason.trim(),
+      actor,
+      outcome: 'completed',
+      detail: flagResult.detail,
+    };
+    return {
+      nextState: {
+        ...flagResult.nextState,
+        operatorOps: {
+          ...getOperatorOperations(flagResult.nextState),
+          audit: [entry, ...ops.audit],
+        },
+      },
+    };
+  }
 
   const next: OperatorOperations = {
     ...ops,
