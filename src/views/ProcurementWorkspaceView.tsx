@@ -47,6 +47,22 @@ import {
   suggestEvidenceMatch,
   transitionAssignment,
 } from '../domain';
+import {
+  labelAssessmentStatus,
+  labelAssignmentStatus,
+  labelClarificationStatus,
+  labelDeadlineStatus,
+  labelDecisionType,
+  labelEvaluationMethod,
+  labelEvidenceConfidence,
+  labelMandatoryStatus,
+  labelPanelMemberStatus,
+  labelReassessmentStatus,
+  labelReportStatus,
+  labelRequestStatus,
+  labelReviewerRole,
+  labelRubricStatus,
+} from './evaluationLabels';
 
 interface ProcurementWorkspaceViewProps {
   state: DemoState;
@@ -183,7 +199,7 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
     document.body.appendChild(a);
     a.click();
     a.remove();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const tabs: { id: EvalTab; en: string; fr: string; icon: React.ComponentType<{ className?: string }> }[] = [
@@ -226,7 +242,7 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
         {proj?.authorized && (
           <div className="rounded border border-[#D9E0E3] bg-[#F8F8F8] px-3 py-1.5 text-xs">
             <span className="text-[#52616B]">{L(lang, 'Your role:', 'Votre rôle :')} </span>
-            <strong className="text-[#101820]">{proj.role}</strong>
+            <strong className="text-[#101820]">{labelReviewerRole(lang, proj.role)}</strong>
           </div>
         )}
       </header>
@@ -253,7 +269,7 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
             >
               <strong className="block">{sum.assignment.reference}</strong>
               <span className="text-[11px] text-[#52616B]">
-                {sum.assignment.status} · {sum.submissionCount} {L(lang, 'subs', 'offres')}
+                {labelAssignmentStatus(lang, sum.assignment.status)} · {sum.submissionCount} {L(lang, 'subs', 'offres')}
               </span>
             </button>
           );
@@ -304,7 +320,7 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
                 </h2>
               </div>
               <span className="rounded bg-[#FDF4E7] px-2 py-0.5 text-xs font-medium text-[#8A4B00]">
-                {activeAssignment.status}
+                {labelAssignmentStatus(lang, activeAssignment.status)}
               </span>
             </div>
             <p className="text-xs text-[#52616B]">
@@ -313,7 +329,7 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
             <dl className="grid gap-2 text-xs sm:grid-cols-2">
               <div className="rounded bg-[#F8F8F8] p-2">
                 <dt className="text-[#52616B]">{L(lang, 'Method', 'Méthode')}</dt>
-                <dd className="font-medium text-[#101820]">{activeAssignment.evaluationMethod}</dd>
+                <dd className="font-medium text-[#101820]">{labelEvaluationMethod(lang, activeAssignment.evaluationMethod)}</dd>
               </div>
               <div className="rounded bg-[#F8F8F8] p-2">
                 <dt className="text-[#52616B]">{L(lang, 'Submissions deadline', 'Date limite des offres')}</dt>
@@ -367,7 +383,7 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
                   }
                   className="min-h-[38px] rounded bg-[#176480] px-3 text-xs font-medium text-white"
                 >
-                  {L(lang, 'Advance to:', 'Passer à :')} {nextStatusMap[activeAssignment.status]}
+                  {L(lang, 'Advance to:', 'Passer à :')} {labelAssignmentStatus(lang, nextStatusMap[activeAssignment.status]!)}
                 </button>
               )}
             </div>
@@ -431,7 +447,7 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <h2 className="text-base font-semibold text-[#101820]">
-                {L(lang, 'Rubric', 'Grille')} v{activeRubric.version} ({activeRubric.status})
+                {L(lang, 'Rubric', 'Grille')} v{activeRubric.version} ({labelRubricStatus(lang, activeRubric.status)})
               </h2>
               <p className="text-xs text-[#52616B]">
                 {L(
@@ -554,7 +570,7 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
                     {m.personId === 'visitor' ? 'Visitor' : state.people[m.personId]?.fullName ?? m.personId}
                   </strong>
                   <span className="ml-2 text-[#52616B]">
-                    {m.panelRole} · {m.status}
+                    {labelReviewerRole(lang, m.panelRole)} · {labelPanelMemberStatus(lang, m.status)}
                   </span>
                   {m.conflictDeclaration && (
                     <p className="mt-0.5 text-[11px] text-[#8A4B00]">
@@ -590,9 +606,9 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
                   <option value="buyer-approver">Solange Iradukunda</option>
                 </select>
                 <select value={assignRole} onChange={(e) => setAssignRole(e.target.value as ReviewerRole)} className="min-h-[36px] rounded border border-[#D9E0E3] bg-white px-2 text-xs">
-                  <option value="evaluator">evaluator</option>
-                  <option value="chair">chair</option>
-                  <option value="approver">approver</option>
+                  <option value="evaluator">{labelReviewerRole(lang, 'evaluator')}</option>
+                  <option value="chair">{labelReviewerRole(lang, 'chair')}</option>
+                  <option value="approver">{labelReviewerRole(lang, 'approver')}</option>
                 </select>
                 <button
                   type="button"
@@ -687,7 +703,7 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
                       </h3>
                     </div>
                     <span className="rounded bg-[#F8F8F8] px-2 py-0.5 font-medium text-[#101820]">
-                      {sub.deadlineStatus} · {sub.receivedAt}
+                      {labelDeadlineStatus(lang, sub.deadlineStatus)} · {sub.receivedAt}
                     </span>
                   </div>
                   <p className="text-[#52616B]">
@@ -802,7 +818,7 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
                                       : 'bg-[#F1F4F6] text-[#52616B]'
                                 }`}
                               >
-                                {r.mandatoryStatus}
+                                {labelMandatoryStatus(lang, r.mandatoryStatus)}
                               </span>
                             </td>
                             <td className="py-1.5 pr-3 tabular-nums text-[#52616B]">{r.weightPoints}</td>
@@ -871,7 +887,7 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
                     {suggestion && (
                       <p className="rounded bg-[#EEF6FA] px-2.5 py-1.5 text-[11px] text-[#176480]">
                         <strong>{L(lang, 'Suggested mapping:', 'Correspondance suggérée :')}</strong>{' '}
-                        {suggestion.suggestedStatus} ({suggestion.confidence}) —{' '}
+                        {labelAssessmentStatus(lang, suggestion.suggestedStatus)} ({labelEvidenceConfidence(lang, suggestion.confidence)}) —{' '}
                         {lang === 'fr' ? suggestion.rationaleFr : suggestion.rationaleEn}
                       </p>
                     )}
@@ -883,7 +899,7 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
                         className="min-h-[36px] rounded border border-[#D9E0E3] bg-white px-2 text-xs"
                       >
                         {ASSESSMENT_STATUSES.map((st) => (
-                          <option key={st} value={st}>{st}</option>
+                          <option key={st} value={st}>{labelAssessmentStatus(lang, st)}</option>
                         ))}
                       </select>
                       {!criterion.mandatory ? (
@@ -911,7 +927,7 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-[11px] text-[#52616B]">
-                        {existing ? `${L(lang, 'Last saved:', 'Dernier :')} ${existing.status}${existing.score !== null ? ` (${existing.score})` : ''} — ${existing.reviewerName}` : L(lang, 'Not yet recorded', 'Non enregistré')}
+                        {existing ? `${L(lang, 'Last saved:', 'Dernier :')} ${labelAssessmentStatus(lang, existing.status)}${existing.score !== null ? ` (${existing.score})` : ''} — ${existing.reviewerName}` : L(lang, 'Not yet recorded', 'Non enregistré')}
                       </span>
                       <button
                         type="button"
@@ -956,7 +972,7 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
               <div key={c.id} className="rounded border border-[#D9E0E3] bg-[#F8F8F8] p-3 text-xs space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <strong className="text-[#101820]">{c.submissionId}</strong>
-                  <span className="tabular-nums text-[#52616B]">{c.status} · {c.requestedAt}</span>
+                  <span className="tabular-nums text-[#52616B]">{labelClarificationStatus(lang, c.status)} · {c.requestedAt}</span>
                 </div>
                 <p className="text-[#101820]">{c.question}</p>
                 {c.responseText && (
@@ -1030,7 +1046,7 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
                 <div key={req.id} className="rounded border border-[#D9E0E3] bg-[#F8F8F8] p-2.5 text-xs">
                   <div className="flex justify-between gap-2">
                     <strong className="text-[#101820]">{req.targetPersonId} · {req.criterionLabel}</strong>
-                    <span className="text-[#52616B]">{req.status}</span>
+                    <span className="text-[#52616B]">{labelRequestStatus(lang, req.status)}</span>
                   </div>
                   <p className="mt-0.5 text-[#52616B]">{req.question}</p>
                   {req.responseText && <p className="mt-1 rounded bg-white p-1.5 text-[#35642B]">{req.responseText}</p>}
@@ -1125,7 +1141,7 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
               {proj.reassessments.map((re) => (
                 <div key={re.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#F2D3A8] bg-[#FDF4E7] p-2.5 text-xs">
                   <span>
-                    <strong>{re.submissionId}</strong> — {re.reason} ({re.status})
+                    <strong>{re.submissionId}</strong> — {re.reason} ({labelReassessmentStatus(lang, re.status)})
                   </span>
                   {re.status === 'available' && (
                     <button
@@ -1153,18 +1169,18 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
             </h2>
             {activeAssignment.decisions.map((d) => (
               <div key={d.id} className="rounded border border-[#C5DEC0] bg-[#EEF5EC] p-3 text-xs space-y-1">
-                <strong className="text-[#35642B]">{d.decision} — {d.decidedByName} ({d.decidedAt})</strong>
+                <strong className="text-[#35642B]">{labelDecisionType(lang, d.decision)} — {d.decidedByName} ({d.decidedAt})</strong>
                 <p className="text-[#101820]">{d.reason}</p>
                 <p className="text-[11px] text-[#52616B]">{d.authorityNote}</p>
               </div>
             ))}
             <div className="grid gap-2 sm:grid-cols-2">
               <select value={decisionChoice} onChange={(e) => setDecisionChoice(e.target.value as FinalDecision['decision'])} className="min-h-[36px] rounded border border-[#D9E0E3] px-2 text-xs">
-                <option value="shortlist_recommendation">shortlist_recommendation</option>
-                <option value="recommend_award">recommend_award</option>
-                <option value="request_clarification">request_clarification</option>
-                <option value="defer_decision">defer_decision</option>
-                <option value="reject">reject</option>
+                <option value="shortlist_recommendation">{labelDecisionType(lang, 'shortlist_recommendation')}</option>
+                <option value="recommend_award">{labelDecisionType(lang, 'recommend_award')}</option>
+                <option value="request_clarification">{labelDecisionType(lang, 'request_clarification')}</option>
+                <option value="defer_decision">{labelDecisionType(lang, 'defer_decision')}</option>
+                <option value="reject">{labelDecisionType(lang, 'reject')}</option>
               </select>
               <input type="text" value={decisionAuthority} onChange={(e) => setDecisionAuthority(e.target.value)} className="min-h-[36px] rounded border border-[#D9E0E3] px-2.5 text-xs" />
               <textarea rows={2} value={decisionReason} onChange={(e) => setDecisionReason(e.target.value)} placeholder={L(lang, 'Human rationale (approver role required in approval stage)', 'Justification humaine (rôle approbateur requis à l’étape approval)')} className="rounded border border-[#D9E0E3] p-2 text-xs sm:col-span-2" />
@@ -1217,7 +1233,7 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
                 <div>
                   <strong className="text-[#101820]">v{rep.versionNumber} — {rep.id}</strong>
                   <span className="ml-2 rounded bg-[#F8F8F8] px-1.5 py-0.5 text-[10px] font-medium">
-                    {rep.status}
+                    {labelReportStatus(lang, rep.status)}
                   </span>
                   <p className="text-[#52616B]">
                     {rep.createdAt} · rubric v{rep.rubricVersionNumber}
@@ -1253,25 +1269,33 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
                   </button>
                   <button
                     type="button"
+                    disabled={rep.status === 'draft'}
+                    title={rep.status === 'draft' ? L(lang, 'Approve report before exporting', 'Approuvez le rapport avant l’export') : undefined}
                     onClick={() => {
                       const exp = exportEvaluationReport(state, actor, rep.id, 'markdown');
                       if (exp.ok && exp.filename && exp.content && exp.mime) {
                         triggerDownload(exp.filename, exp.content, exp.mime);
+                      } else if (exp.error) {
+                        setErrorMsg(exp.error);
                       }
                     }}
-                    className="min-h-[34px] rounded border border-[#176480] bg-white px-2.5 text-xs font-medium text-[#176480]"
+                    className="min-h-[34px] rounded border border-[#176480] bg-white px-2.5 text-xs font-medium text-[#176480] disabled:opacity-40"
                   >
                     Markdown
                   </button>
                   <button
                     type="button"
+                    disabled={rep.status === 'draft'}
+                    title={rep.status === 'draft' ? L(lang, 'Approve report before exporting', 'Approuvez le rapport avant l’export') : undefined}
                     onClick={() => {
                       const exp = exportEvaluationReport(state, actor, rep.id, 'csv');
                       if (exp.ok && exp.filename && exp.content && exp.mime) {
                         triggerDownload(exp.filename, exp.content, exp.mime);
+                      } else if (exp.error) {
+                        setErrorMsg(exp.error);
                       }
                     }}
-                    className="min-h-[34px] rounded border border-[#176480] bg-white px-2.5 text-xs font-medium text-[#176480]"
+                    className="min-h-[34px] rounded border border-[#176480] bg-white px-2.5 text-xs font-medium text-[#176480] disabled:opacity-40"
                   >
                     CSV
                   </button>

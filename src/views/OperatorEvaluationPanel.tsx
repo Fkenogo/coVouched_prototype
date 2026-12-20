@@ -18,6 +18,7 @@ import {
   Notice,
   StatusBadge,
 } from './OperatorShared';
+import { labelAssignmentStatus, labelReportStatus } from './evaluationLabels';
 
 export function OperatorEvaluationPanel({
   state,
@@ -121,7 +122,7 @@ export function OperatorEvaluationPanel({
                   <td className="py-2 pr-3 text-[#52616B]">{row.buyerOrgName}</td>
                   <td className="py-2 pr-3">
                     <StatusBadge tone={row.status === 'evaluation' || row.status === 'approval' ? 'warn' : 'neutral'}>
-                      {row.status}
+                      {labelAssignmentStatus(lang, row.status)}
                     </StatusBadge>
                   </td>
                   <td className="py-2 pr-3 tabular-nums text-[#52616B]">
@@ -130,7 +131,7 @@ export function OperatorEvaluationPanel({
                   <td className="py-2 pr-3 tabular-nums text-[#52616B]">{row.submissionCount}</td>
                   <td className="py-2 pr-3">
                     <StatusBadge tone={row.reportStatus === 'approved' ? 'ok' : row.reportStatus === 'draft' ? 'warn' : 'neutral'}>
-                      {row.reportStatus}
+                      {labelReportStatus(lang, row.reportStatus)}
                     </StatusBadge>
                   </td>
                   <td className="py-2 pr-3 text-[#52616B]">
@@ -165,7 +166,7 @@ export function OperatorEvaluationPanel({
             >
               {summary.rows.map((row) => (
                 <option key={row.assignmentId} value={row.assignmentId}>
-                  {row.reference} ({row.status})
+                  {row.reference} ({labelAssignmentStatus(lang, row.status)})
                 </option>
               ))}
             </select>

@@ -117,3 +117,50 @@ Addressed all review findings on top of `a573d4f6f24947747c92157c86dfacbc0f72422
 - ![Buyer Reassessment (FR)](../screenshots/evaluation-engine/03-buyer-reassessment-fr.png)
 - ![Bidder Workspace (EN)](../screenshots/evaluation-engine/04-bidder-workspace-en.png)
 - ![Operator Metadata Register (FR)](../screenshots/evaluation-engine/05-operator-metadata-fr.png)
+
+
+## Final Preview-Readiness Correction (PR #3)
+
+Applied on top of `a68a6f9c64c6d9d99dd88fa1d17fc10d7d2a4719`:
+
+1. **Authoritative submitted snapshot detection** ([src/domain/evaluation.ts](../src/domain/evaluation.ts))
+   - Changed `suggestEvidenceMatch()` from `submission.snapshot.items.length > 0` to `submission.isAuthorisedSnapshot === true`.
+   - A submitted bid with zero snapshot items is now strictly authoritative and never falls back to live `state.workRecords` or `state.credentials`.
+   - Live evidence access inside `suggestEvidenceMatch()` is restricted exclusively to unsubmitted bidder preparation previews (`estimateBidExercise`, where `isAuthorisedSnapshot: false`).
+
+2. **Zero-item snapshot regression test** ([src/domain/__tests__/evaluation.test.ts](../src/domain/__tests__/evaluation.test.ts))
+   - Added `Regression: submitted snapshot with zero items never falls back to post-submission passport records`:
+     - Submits a nominee (`peter`) with zero Work Passport records and zero documents (`snapshot.items.length === 0`, `isAuthorisedSnapshot === true`).
+     - Adds a new public Work Passport record to `peter` after submission.
+     - Confirms `getSnapshotQualifyingMonths()` returns `0` and `suggestEvidenceMatch()` returns `not_evidenced` / `0` months / `0` refs.
+     - Confirms `detectEvidenceChanges()` returns `[]` (no captured snapshot item mutated) and `requestReassessment()` rejects with an error.
+     - Confirms the original report remains unchanged.
+
+3. **Readable EN/FR status labels**
+   - Added [src/views/evaluationLabels.ts](../src/views/evaluationLabels.ts) and replaced visible raw internal status strings in [src/views/ProcurementWorkspaceView.tsx](../src/views/ProcurementWorkspaceView.tsx), [src/views/BidderWorkspaceView.tsx](../src/views/BidderWorkspaceView.tsx), [src/views/OperatorEvaluationPanel.tsx](../src/views/OperatorEvaluationPanel.tsx), and [src/views/RequestsView.tsx](../src/views/RequestsView.tsx).
+   - Replaced raw status strings in `estimateSubject()` ([src/domain/evaluation.ts](../src/domain/evaluation.ts)) with readable labels.
+
+4. **Draft export UX & browser download reliability** ([src/views/ProcurementWorkspaceView.tsx](../src/views/ProcurementWorkspaceView.tsx))
+   - Disabled Markdown/CSV export buttons on `draft` reports (with tooltip explaining approval is required first, matching `exportEvaluationReport()`'s `report_not_approved` guard).
+   - Deferred `URL.revokeObjectURL(url)` by `1000ms` so real browsers complete download streaming reliably.
+
+### True Mobile Viewport Verification (Headless Chrome via Playwright 1.63.0)
+- **390×844 (`window.innerWidth: 390, innerHeight: 844`)**
+  - Buyer Evidence & Scoring (EN/FR): `scrollWidth: 390`, `overflow: false`, `raw_tokens: []`, `2.56` displayed.
+  - Bidder Preparation (EN): `scrollWidth: 390`, `overflow: false`, `raw_tokens: []`.
+  - Buyer Approved Report & Real Downloads (EN): `scrollWidth: 390`, `overflow: false`, `raw_tokens: []`, downloaded `GLPA-2026-014-report-v1-approved.md` (**21,644 bytes**) and `GLPA-2026-014-report-v1-approved.csv` (**14,932 bytes**).
+  - Buyer Reassessment after live edit (FR): `detected=True`, `open_present=True`, `scrollWidth: 390`, `overflow: false`, `raw_tokens: []`.
+  - Operator Metadata Register (FR): `scrollWidth: 390`, `overflow: false`, `raw_tokens: []`.
+  - Console/page errors: **0**.
+- **375×812 (`window.innerWidth: 375, innerHeight: 812`)**
+  - Same full walkthrough across all screens: `scrollWidth: 375`, `overflow: false`, `raw_tokens: []`, `2.56` displayed, reassessment `detected=True`/`open_present=True`, real Markdown (21,644 bytes) and CSV (14,932 bytes) downloads, console/page errors: **0**.
+
+### Mobile Screenshots (390×844 & 375×812)
+- ![390px Buyer Scoring (EN)](../screenshots/evaluation-engine/mobile-390-buyer-scoring-en.png)
+- ![390px Buyer Scoring (FR)](../screenshots/evaluation-engine/mobile-390-buyer-scoring-fr.png)
+- ![390px Bidder Preparation (EN)](../screenshots/evaluation-engine/mobile-390-bidder-prep-en.png)
+- ![390px Buyer Approved Report (EN)](../screenshots/evaluation-engine/mobile-390-buyer-approved-en.png)
+- ![390px Buyer Reassessment (FR)](../screenshots/evaluation-engine/mobile-390-buyer-reassessment-fr.png)
+- ![390px Operator Metadata (FR)](../screenshots/evaluation-engine/mobile-390-operator-meta-fr.png)
+- ![375px Buyer Scoring (EN)](../screenshots/evaluation-engine/mobile-375-buyer-scoring-en.png)
+- ![375px Buyer Reassessment (FR)](../screenshots/evaluation-engine/mobile-375-buyer-reassessment-fr.png)

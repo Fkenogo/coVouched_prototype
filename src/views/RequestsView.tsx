@@ -8,6 +8,7 @@ import {
   resolveEffectiveEvidence,
 } from '../domain';
 import { formatFullDate } from '../i18n/dictionary';
+import { labelRequestStatus } from './evaluationLabels';
 
 interface RequestsViewProps {
   state: DemoState;
@@ -364,7 +365,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
                 <strong className="text-[#101820]">
                   {req.requestedByOrg} · {req.criterionLabel}
                 </strong>
-                <span className="font-medium text-[#176480]">{req.status}</span>
+                <span className="font-medium text-[#176480]">{labelRequestStatus(lang, req.status)}</span>
               </div>
               <p className="text-[#101820]">{req.question}</p>
               {req.status === 'pending' && onRespondEvidenceRequest ? (
@@ -401,7 +402,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
             <div key={share.id} className="rounded border border-[#D9E0E3] bg-[#F8F8F8] p-3 text-xs space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <strong className="text-[#101820]">{share.assignmentId}</strong>
-                <span className="font-medium text-[#176480]">{share.status}</span>
+                <span className="font-medium text-[#176480]">{labelRequestStatus(lang, share.status)}</span>
               </div>
               <p className="text-[#101820]">{lang === 'fr' ? share.purposeFr : share.purposeEn}</p>
               <p className="text-[11px] text-[#52616B]">

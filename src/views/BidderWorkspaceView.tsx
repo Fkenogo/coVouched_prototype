@@ -14,6 +14,13 @@ import {
   submitBidExercise,
   updateExerciseNotes,
 } from '../domain';
+import {
+  labelBidPrepStatus,
+  labelClarificationScope,
+  labelClarificationStatus,
+  labelDocType,
+  labelRubricStatus,
+} from './evaluationLabels';
 
 interface BidderWorkspaceViewProps {
   state: DemoState;
@@ -175,7 +182,7 @@ export const BidderWorkspaceView: React.FC<BidderWorkspaceViewProps> = ({
                             : 'bg-[#FDF4E7] text-[#8A4B00]'
                         }`}
                       >
-                        {ex.status}
+                        {labelBidPrepStatus(lang, ex.status)}
                       </span>
                     </div>
                     <p className="mt-1 text-[#101820]">
@@ -251,7 +258,7 @@ export const BidderWorkspaceView: React.FC<BidderWorkspaceViewProps> = ({
                 </h2>
                 <p className="text-xs text-[#52616B]">
                   {L(lang, 'Rubric status:', 'Statut de grille :')}{' '}
-                  <strong>{projection.rubric?.status ?? 'none'}</strong> ·{' '}
+                  <strong>{labelRubricStatus(lang, projection.rubric?.status ?? 'none')}</strong> ·{' '}
                   {L(lang, 'Deadline:', 'Échéance :')}{' '}
                   <span className="tabular-nums">{projection.assignment?.submissionsDeadline ?? '—'}</span>
                 </p>
@@ -452,7 +459,7 @@ export const BidderWorkspaceView: React.FC<BidderWorkspaceViewProps> = ({
                   (projection.exercise.firmDocuments ?? []).map((d) => (
                     <div key={d.id} className="rounded border border-[#D9E0E3] p-2 text-xs">
                       <strong className="text-[#101820]">{d.title}</strong>
-                      <span className="ml-2 text-[11px] text-[#52616B]">({d.docType})</span>
+                      <span className="ml-2 text-[11px] text-[#52616B]">({labelDocType(lang, d.docType)})</span>
                       <p className="text-[#52616B]">{lang === 'fr' ? d.noteFr : d.noteEn}</p>
                     </div>
                   ))
@@ -498,7 +505,7 @@ export const BidderWorkspaceView: React.FC<BidderWorkspaceViewProps> = ({
                 <div key={c.id} className="rounded border border-[#D9E0E3] bg-white p-2 text-xs">
                   <div className="flex items-center justify-between">
                     <strong className="text-[#101820]">{c.nomineeId}</strong>
-                    <span className="text-[11px] text-[#52616B]">{c.status} · {c.sentAt}</span>
+                    <span className="text-[11px] text-[#52616B]">{labelClarificationStatus(lang, c.status)} · {c.sentAt}</span>
                   </div>
                   <p className="mt-0.5 text-[#52616B]">{c.question}</p>
                 </div>
@@ -591,10 +598,10 @@ export const BidderWorkspaceView: React.FC<BidderWorkspaceViewProps> = ({
             <div key={clarification.id} className="rounded border border-[#D9E0E3] bg-[#F8F8F8] p-3 text-xs space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <strong className="text-[#101820]">
-                  {assignment.reference} · {clarification.scope}
+                  {assignment.reference} · {labelClarificationScope(lang, clarification.scope)}
                 </strong>
                 <span className="tabular-nums text-[#52616B]">
-                  {clarification.status} · {clarification.requestedAt}
+                  {labelClarificationStatus(lang, clarification.status)} · {clarification.requestedAt}
                 </span>
               </div>
               <p className="text-[#101820]">{clarification.question}</p>

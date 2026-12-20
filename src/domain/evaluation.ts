@@ -1167,13 +1167,13 @@ export function suggestEvidenceMatch(
   nominee: Nominee,
   criterion: RubricCriterion
 ): EvidenceMatchSuggestion {
-  const hasSnapshot = submission.snapshot.items.length > 0;
+  const isSubmittedSnapshot = submission.isAuthorisedSnapshot === true;
   let records: WorkRecord[];
   let documents: EvidenceDocument[];
   let refs: EvidenceReference[];
   let recordConfidenceById: Map<string, EvidenceConfidence>;
 
-  if (hasSnapshot) {
+  if (isSubmittedSnapshot) {
     const snap = getSnapshotEvidenceForNominee(submission, nominee);
     documents = snap.documents;
     refs = snap.refs;
@@ -1187,7 +1187,7 @@ export function suggestEvidenceMatch(
       }
     }
   } else {
-    // Unsubmitted preview fallback (no captured snapshot yet)
+    // Authorised bidder preparation preview only (never used for submitted bids)
     const evidence = getNomineeEvidence(state, submission.assignmentId, nominee);
     records = evidence.records;
     documents = evidence.documents;
@@ -1210,7 +1210,7 @@ export function suggestEvidenceMatch(
   const evidence = { records, documents };
   const confidenceOfRecord = (r: WorkRecord): EvidenceConfidence =>
     recordConfidenceById.get(r.id) ?? 'self_declared';
-  const refDate = hasSnapshot ? submission.snapshot.capturedAt : state.currentReferenceDate;
+  const refDate = isSubmittedSnapshot ? submission.snapshot.capturedAt : state.currentReferenceDate;
 
   const gapsEn: string[] = [];
   const gapsFr: string[] = [];
@@ -2802,11 +2802,20 @@ function estimateSubject(
   const evidenceGaps: string[] = [];
   let scoreSum = 0;
   let incomplete = false;
+  const STATUS_TEXT: Record<string, string> = {
+    met: 'met',
+    partly_met: 'partly met',
+    not_met: 'not met',
+    not_evidenced: 'not evidenced (gap)',
+    pending_verification: 'pending verification',
+    not_applicable: 'not applicable',
+  };
   for (const criterion of criteria) {
     const suggestion = suggestEvidenceMatch(state, submission, subject, criterion);
+    const statusText = STATUS_TEXT[suggestion.suggestedStatus] ?? suggestion.suggestedStatus;
     if (criterion.mandatory) {
       if (suggestion.suggestedStatus !== 'met') {
-        mandatoryGaps.push(`${criterion.titleEn}: ${suggestion.suggestedStatus}`);
+        mandatoryGaps.push(`${criterion.titleEn}: ${statusText}`);
       }
       continue;
     }
@@ -2815,7 +2824,7 @@ function estimateSubject(
     else if (suggestion.suggestedStatus === 'partly_met') factor = 0.6;
     else if (suggestion.suggestedStatus === 'not_met') factor = 0;
     else {
-      evidenceGaps.push(`${criterion.titleEn}: ${suggestion.suggestedStatus}`);
+      evidenceGaps.push(`${criterion.titleEn}: ${statusText}`);
     }
     if (factor === null) {
       incomplete = true;

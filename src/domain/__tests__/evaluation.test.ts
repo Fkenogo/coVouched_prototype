@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   PROTOTYPE_VERSION,
   addExerciseNominee,
+  addWorkRecord,
   applyOperatorCommand,
   applyTorExtraction,
   approveReport,
@@ -620,4 +621,88 @@ test('Regression: superseded submission versions do not count as separate curren
   const uniqueReportSubs = Array.from(new Set(report.rows.map((r) => r.submissionId)));
   assert.deepEqual(uniqueReportSubs, [subV2Id]);
   assert.ok(!uniqueReportSubs.includes(subV1Id));
+});
+
+test('Regression: submitted snapshot with zero items never falls back to post-submission passport records', () => {
+  let state = createInitialDemoState();
+
+  // Create a fresh bid exercise with a nominee (Peter) who has NO work records or documents
+  const exRes = createBidExercise(state, 'bidder', {
+    assignmentId: 'asg-glpa-2026-019',
+    titleEn: 'Zero-evidence snapshot test',
+  });
+  assert.equal(exRes.error, undefined);
+  state = exRes.nextState;
+  const exId = (exRes.data as { exerciseId: string }).exerciseId;
+
+  const nomRes = addExerciseNominee(state, 'bidder', exId, {
+    roleId: 'role-tl',
+    displayName: 'Peter Ochieng',
+    personId: 'peter',
+    hasWorkPassport: true,
+    submittedDocs: [],
+    list: 'nominees',
+  });
+  assert.equal(nomRes.error, undefined);
+  state = nomRes.nextState;
+
+  const submitRes = submitBidExercise(state, 'bidder', exId, true);
+  assert.equal(submitRes.error, undefined);
+  state = submitRes.nextState;
+  const subId = (submitRes.data as { submissionId: string }).submissionId;
+
+  const initialSub = getEvaluationState(state).submissions.find((s) => s.id === subId)!;
+  assert.equal(initialSub.isAuthorisedSnapshot, true);
+  assert.equal(initialSub.snapshot.items.length, 0);
+
+  // Create original report before the post-submission passport record is added
+  const draftRes = createReportDraft(state, 'buyer', 'asg-glpa-2026-019', 'Zero-evidence report');
+  assert.equal(draftRes.error, undefined);
+  state = draftRes.nextState;
+  const reportId = (draftRes.data as { reportId: string }).reportId;
+  const originalReportJson = JSON.stringify(
+    getEvaluationState(state).reports.find((r) => r.id === reportId)!.rows
+  );
+
+  // Add a brand-new public Work Passport record to Peter AFTER submission
+  state = addWorkRecord(state, 'peter', {
+    engagementType: 'employment',
+    organisationName: 'Post Submission Corp',
+    roleTitle: 'POST_SUBMISSION_TEAM_LEADER',
+    startDate: '2020-01',
+    endDate: '2025-12',
+    isOngoing: false,
+    location: 'Kampala',
+    country: 'Uganda',
+    sector: 'Logistics & Programme Operations',
+    description: 'Added strictly after submission snapshot was captured.',
+    skills: ['Logistics', 'Leadership'],
+    visibility: 'public',
+  });
+
+  const subAfter = getEvaluationState(state).submissions.find((s) => s.id === subId)!;
+  const peterNom = subAfter.nominees.find((n) => n.personId === 'peter')!;
+  const rubric = findAssignment(state, 'asg-glpa-2026-019')!.rubricVersions[0];
+  const genCriterion = rubric.criteria.find((c) => c.id === 'c-tl-gen')!;
+
+  // Submitted evaluation MUST still show zero evidence / 0 months (no live fallback)
+  const snapMonths = getSnapshotQualifyingMonths(subAfter, peterNom, state.currentReferenceDate);
+  assert.equal(snapMonths.months, 0);
+  const suggestion = suggestEvidenceMatch(state, subAfter, peterNom, genCriterion);
+  assert.equal(suggestion.suggestedStatus, 'not_evidenced');
+  assert.equal(suggestion.qualifyingMonths, 0);
+  assert.equal(suggestion.evidenceRefs.length, 0);
+  assert.ok(!JSON.stringify(suggestion).includes('POST_SUBMISSION_TEAM_LEADER'));
+
+  // Change detection compares captured snapshot items only; none were mutated
+  assert.equal(detectEvidenceChanges(state, subId).length, 0);
+  const reassessRes = requestReassessment(state, 'buyer', subId, 'Check post-submission addition.');
+  assert.ok(reassessRes.error);
+
+  // Original report remains unchanged
+  const reportAfterJson = JSON.stringify(
+    getEvaluationState(state).reports.find((r) => r.id === reportId)!.rows
+  );
+  assert.equal(reportAfterJson, originalReportJson);
+  assert.ok(!reportAfterJson.includes('POST_SUBMISSION_TEAM_LEADER'));
 });
