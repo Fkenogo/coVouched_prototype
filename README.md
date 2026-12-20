@@ -91,3 +91,46 @@ The console is separate from Personal, Organisation and Partner workspaces.
 All identities, records, permissions, metrics and actions are browser-local simulations. Commercial approval creates no payment or entitlement. Health and release actions do not monitor or deploy services. Production authentication, server-side authorisation, immutable audit, billing, telemetry and deployment controls remain separate work.
 
 Verification used `npm run lint`, `node --import tsx --test src/domain/__tests__/*.test.ts` and `npm run build`.
+
+## Operator Console — v0.2.7 reconciliation
+
+Version: `coVouched-EX-001-v0.2.7`. This revision turns the console into a grouped platform-operations workspace while preserving the Personal, Visitor, Organisation and Partner journeys.
+
+### Console navigation
+
+- **Desktop**: grouped sidebar with `Operations` (Overview, Onboarding, Analytics), `Access` (Platform accounts, Operator directory), `Network` (Organisations, Partners), `Services` (Support, Commercial) and `Platform` (Health & release, Configuration, Audit).
+- **Mobile**: compact horizontal operator navigation at narrow widths.
+- **EN/FR** language switching, existing visual identity, PWA behaviour and demo resets are preserved.
+
+### Demonstrated capabilities
+
+- **Operators vs platform accounts**: separate operator directory and detail; 23 delegated read/action permissions across 12 console areas; role templates (`admin`, `support`, `commercial`); reason required; self-change blocked; grants the actor does not hold blocked; last administrator protected; operator enable/disable controls console access.
+- **Platform accounts**: search by name/role/city/sector, country/status/passport filters, 4-per-page pagination over 10 synthetic accounts, account detail with workspace associations and related cases, suspension/restoration with confirmation and reason; audit recorded.
+- **Organisations**: searchable list and detail with identity/claim status, claim history and supporting information, onboarding readiness and blockers, permitted review/claim actions, related cases and audit; directory approval, representative authority and operational access stay separate.
+- **Partners**: searchable list and detail with workspace status, authorised representatives, onboarding progress/blockers, aggregate batch/invitation activity, support and commercial requests, permitted access-management actions; partner operational-access suspension is enforced in domain projections and commands.
+- **Onboarding**: separate individual, organisation and partner views showing stage, blockers, responsible party and next permitted action; assisted onboarding opens a synthetic support case without changing consent, claims, visibility or passports.
+- **Overview and analytics**: actionable overview cards link to permitted views; reporting periods `All records`, `Last 90 days`, `Last 30 days` around synthetic reference date `2026-12-19`; rates show explicit denominators for passport activation, verification completion, organisation claim processing, partner invitation acceptance and private enquiry responses; support backlog and age shown; unavailable measures labelled.
+- **Support, commercial, health**: case detail with assignment, notes, escalation and resolution (no implicit access/evidence changes); commercial requests remain proposals with free core; simulated incidents and release readiness retained.
+- **Audit and configuration**: searchable audit with actor, target, scope, time, reason and outcome; configuration changes show current value, proposed value, impact and confirmation; pausing new partner onboarding preserves existing batches, drafts, invitations, accounts, claims and evidence.
+- **Privacy**: private passport contents, private contact details and confidential evidence stay outside operator views; operators cannot impersonate candidates or representatives, publish private passports or alter verification evidence.
+
+### Walkthrough
+
+1. As **Alex Nkurunziza**, open **Platform accounts**. Filter/search and page through accounts; open **Peter Otieno** (suspended), restore with a reason and confirmation, then confirm the audit entry in **Audit**.
+2. Open **Operator directory**: selecting Alex shows self-escalation and last-administrator notices; permissions cannot be changed on self. Select **Maya Niyonzima** to confirm narrower menus and read-only account detail.
+3. Submit a **Lakeview Project Studio** claim as **Grace Mutesi** in Organisation Directory; as Alex approve it in **Organisations** and confirm no representative authority is granted; grant authority separately in the same detail view.
+4. Open **Partners** to inspect Northfield aggregate activity; in **Configuration** pause new partner batch onboarding with reason + confirmation, confirm existing records are preserved and the partner view shows the blocker, then resume.
+5. Open **Support**, escalate SUP-001 with reason + confirmation, and confirm account access and evidence are unchanged. Open **Onboarding** and create an assisted case for a blocked individual.
+6. Open **Analytics** and switch periods; confirm explicit denominators and labelled unavailable data. Open **Audit** and search by action, actor, target or reason.
+
+### Screenshots
+
+Saved under `screenshots/operator-console/`: desktop EN overview, accounts, account restore confirmation, operators, organisations, partners, onboarding, analytics, support, commercial, health, configuration, audit and audit recorded; desktop FR overview; mobile EN overview and mobile FR overview/accounts.
+
+### Verification
+
+- `npx tsx --test src/domain/__tests__/*.test.ts` (33 passed)
+- `npm run lint`
+- `npm run build`
+
+Full baseline, capability classification, limitations and proposed Founder decisions are in [`docs/EX-001-Operator-Console-Reconciliation-v0.2.7.md`](docs/EX-001-Operator-Console-Reconciliation-v0.2.7.md).

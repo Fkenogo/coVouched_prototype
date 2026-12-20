@@ -77,6 +77,9 @@ export type PersonaId =
   | 'mariam'
   | 'samuel'
   | 'jeanne'
+  | 'amina'
+  | 'peter'
+  | 'claire'
   | 'operator'
   | 'operator-support'
   | 'operator-commercial';
@@ -208,6 +211,14 @@ export interface OrgRepresentative {
   updatedAt: string;
 }
 
+export interface ClaimHistoryEntry {
+  id: string;
+  date: string;
+  action: 'directory_created' | 'submitted' | 'evidence_added' | 'approved' | 'declined' | 'appealed';
+  actorName?: string;
+  note: string;
+}
+
 export interface Organisation {
   id: string;
   name: string;
@@ -221,6 +232,7 @@ export interface Organisation {
   claimEvidenceNote?: string;
   claimDeclineReason?: string;
   appealNote?: string;
+  claimHistory?: ClaimHistoryEntry[];
   representatives: OrgRepresentative[];
 }
 

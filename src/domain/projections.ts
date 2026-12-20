@@ -1,5 +1,5 @@
 import { isPlatformAccountActive } from './operator';
-import { isOperatorPersona } from './operatorExtended';
+import { isOperatorPersona, isPartnerAccessSuspended } from './operatorExtended';
 import { getActiveVersion, resolveEffectiveEvidence, calculateUniqueElapsedMonths } from './evidence';
 import {
   Attestation,
@@ -51,7 +51,10 @@ export function getAuthorizedWorkspaces(
   }
 
   const partners = state.organisations.filter(
-    (org) => org.isPartnerWorkspace && person.partnerOrgId === org.id
+    (org) =>
+      org.isPartnerWorkspace &&
+      person.partnerOrgId === org.id &&
+      !isPartnerAccessSuspended(state, org.id)
   );
 
   return {
@@ -555,7 +558,7 @@ export function projectPartnerWorkspace(
   }
   const person = state.people[viewerId];
   const org = state.organisations.find((o) => o.id === partnerOrgId && o.isPartnerWorkspace);
-  if (!org || person.partnerOrgId !== partnerOrgId) {
+  if (!org || person.partnerOrgId !== partnerOrgId || isPartnerAccessSuspended(state, partnerOrgId)) {
     return { authorized: false, reasonCode: 'partner_not_authorized' };
   }
 
