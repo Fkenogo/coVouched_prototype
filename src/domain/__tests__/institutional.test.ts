@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {
   addInstitutionalShortlistCandidate,
   addManualDocumentText,
+  applyExtendedCommand,
   applyInstrumentDraftToRubric,
+  applyOperatorCommand,
   approveReport,
   approveRubric,
   createInitialDemoState,
@@ -506,11 +508,22 @@ test('Journey C — Procurement Agency evaluates submitted nominees, keeps disco
   assert.equal(matrix.authorized, true);
   if (!matrix.authorized) return;
   assert.equal(matrix.workspaceType, 'procurement');
-  assert.equal(matrix.summary.totalPossibleWeight, 24);
-  assert.equal(matrix.summary.weightedPointsAchieved, 7.36);
+  assert.equal(matrix.summary.totalPossibleWeight, 12, 'rubric weight is per submission, never summed across competing bids');
+  assert.equal(matrix.summary.weightedPointsAchieved, 0, 'procurement weighted points are reported per submission');
   assert.equal(matrix.summary.vacantPositions, 1);
   assert.equal(matrix.summary.vacantWeight, 2);
+  assert.equal(matrix.summary.openMandatoryGaps, 7);
+  assert.equal(matrix.summary.pendingVerifications, 2);
   assert.equal(matrix.summary.fullyCompliantCount, 2);
+  assert.ok(matrix.submissionSummaries && matrix.submissionSummaries.length === 2);
+  const kigali = matrix.submissionSummaries.find((s) => s.bidderOrgId === 'org-kigali-advisory')!;
+  const nyanza = matrix.submissionSummaries.find((s) => s.bidderOrgId === 'org-nyanza')!;
+  assert.equal(kigali.weightedPointsAchieved, 7.36);
+  assert.equal(kigali.totalPossibleWeight, 12);
+  assert.equal(kigali.completeRoleCount, 3);
+  assert.equal(nyanza.weightedPointsAchieved, 0);
+  assert.equal(nyanza.totalPossibleWeight, 12);
+  assert.equal(nyanza.vacantPositions, 1);
   const graceRow = matrix.rows.find((r) => r.subjectName === 'Grace Mutesi')!;
   assert.equal(graceRow.score, 64);
   assert.equal(graceRow.weightedContribution, 2.56);
@@ -708,4 +721,161 @@ test('Institution analytics, readiness and assignment lists are scoped by instit
   assert.equal(getInstitutionAnalytics(state, 'mariam', 'org-horizon', 'academic').authorized, false);
   assert.equal(listInstitutionAssignments(state, 'hr', 'org-horizon', 'organisation').length, 0);
   assert.equal(listInstitutionAssignments(state, 'hr', 'org-cedar', 'recruitment').length, 0);
+});
+
+test('Direct command and read access is denied after account, membership and recruitment suspension', () => {
+  const base = createInitialDemoState();
+
+  // 1. Account suspension blocks all institutional reads and commands for hr (both Cedar and Horizon).
+  const accSuspended = applyOperatorCommand(base, 'operator', {
+    kind: 'account',
+    personId: 'hr',
+    suspended: true,
+    reason: 'Temporary synthetic compliance hold',
+  });
+  assert.equal(accSuspended.error, undefined);
+  const sAcc = accSuspended.nextState;
+  assert.equal(hasInstitutionalPermission(sAcc, 'hr', 'org-cedar', 'shortlist.manage'), false);
+  assert.equal(hasInstitutionalPermission(sAcc, 'hr', 'org-horizon', 'academic.review'), false);
+  assert.equal(listInstitutionAssignments(sAcc, 'hr', 'org-cedar', 'organisation').length, 0);
+  assert.equal(getInstitutionalMatrix(sAcc, 'hr', 'asg-cedar-hr-001').authorized, false);
+  assert.equal(getInstitutionalEvidenceReview(sAcc, 'hr', 'asg-cedar-hr-001', { personId: 'aline' }).authorized, false);
+  assert.equal(getInstitutionAnalytics(sAcc, 'hr', 'org-cedar', 'organisation').authorized, false);
+  assert.equal(getAcademicWorkspaceProjection(sAcc, 'hr', 'org-horizon').authorized, false);
+  assert.equal(
+    addInstitutionalShortlistCandidate(sAcc, 'hr', 'asg-cedar-hr-001', 'role-hr-comms', 'kevin').error,
+    'institutional_permission_required'
+  );
+  assert.equal(
+    issueAcademicCredential(sAcc, 'hr', {
+      orgId: 'org-horizon',
+      recipientPersonId: 'kevin',
+      title: 'Blocked certificate',
+      issuedDate: base.currentReferenceDate,
+    }).error,
+    'academic_permission_required'
+  );
+  assert.equal(
+    createInstitutionalAssignment(sAcc, 'hr', {
+      orgId: 'org-cedar',
+      workspaceType: 'organisation',
+      reference: 'CBC-BLOCKED-1',
+      titleEn: 'Blocked assignment',
+    }).error,
+    'assignment_not_authorized'
+  );
+
+  // 2. Recruitment partner operational-access suspension blocks Northfield reads/commands even while Daniel is active.
+  const partnerSuspended = applyExtendedCommand(base, 'operator', {
+    kind: 'partnerAccess',
+    id: 'org-northfield',
+    suspended: true,
+    reason: 'Recruitment partner compliance review',
+  });
+  assert.equal(partnerSuspended.error, undefined);
+  const sPartner = partnerSuspended.nextState;
+  assert.equal(hasInstitutionalPermission(sPartner, 'daniel', 'org-northfield', 'shortlist.manage'), false);
+  assert.equal(hasInstitutionalPermission(sPartner, 'daniel', 'org-northfield', 'share.client'), false);
+  assert.equal(getAuthorizedWorkspaceContexts(sPartner, 'daniel').length, 0);
+  assert.equal(listInstitutionAssignments(sPartner, 'daniel', 'org-northfield', 'recruitment').length, 0);
+  assert.equal(getInstitutionalMatrix(sPartner, 'daniel', 'asg-northfield-client-001').authorized, false);
+  assert.equal(getInstitutionalEvidenceReview(sPartner, 'daniel', 'asg-northfield-client-001', { personId: 'grace' }).authorized, false);
+  assert.equal(getInstitutionalReadiness(sPartner, 'daniel', 'asg-northfield-client-001').authorized, false);
+  assert.equal(getInstitutionAnalytics(sPartner, 'daniel', 'org-northfield', 'recruitment').authorized, false);
+  assert.equal(
+    addInstitutionalShortlistCandidate(sPartner, 'daniel', 'asg-northfield-client-001', 'role-ops', 'aline').error,
+    'institutional_permission_required'
+  );
+  assert.equal(
+    shareInstitutionalShortlistWithClient(sPartner, 'daniel', 'asg-northfield-client-001', {
+      clientOrgId: 'org-cedar',
+      note: 'Should be blocked',
+    }).error,
+    'institutional_permission_required'
+  );
+  assert.equal(
+    createInstitutionalAssignment(sPartner, 'daniel', {
+      orgId: 'org-northfield',
+      workspaceType: 'recruitment',
+      reference: 'NTP-BLOCKED-1',
+      titleEn: 'Blocked recruitment role',
+    }).error,
+    'institutional_permission_required'
+  );
+
+  // 3. Single institutional membership suspension blocks Horizon only; Cedar stays active for hr.
+  const sMem = {
+    ...base,
+    institutional: {
+      ...base.institutional!,
+      memberships: base.institutional!.memberships.map((m) =>
+        m.personId === 'hr' && m.orgId === 'org-horizon'
+          ? { ...m, authorityStatus: 'suspended' as const }
+          : m
+      ),
+    },
+  };
+  assert.equal(getAcademicWorkspaceProjection(sMem, 'hr', 'org-horizon').authorized, false);
+  assert.equal(hasInstitutionalPermission(sMem, 'hr', 'org-horizon', 'academic.review'), false);
+  assert.equal(hasInstitutionalPermission(sMem, 'hr', 'org-cedar', 'shortlist.manage'), true);
+  assert.equal(getInstitutionAnalytics(sMem, 'hr', 'org-cedar', 'organisation').authorized, true);
+});
+
+test('Client-safe shortlist shares capture an immutable versioned snapshot and support revoke + re-share', () => {
+  let state = createInitialDemoState();
+  const assignmentId = 'asg-northfield-client-001';
+
+  // Share v1 captures both Grace and Kevin.
+  const share1 = shareInstitutionalShortlistWithClient(state, 'daniel', assignmentId, {
+    clientOrgId: 'org-cedar',
+    note: 'Initial client-safe shortlist v1',
+  });
+  assert.equal(share1.error, undefined);
+  state = share1.nextState;
+  const share1Id = (share1.data as { shareId: string }).shareId;
+  const preview1Before = getSharedShortlistPreview(state, 'hr', assignmentId, share1Id);
+  assert.equal(preview1Before.authorized, true);
+  if (!preview1Before.authorized) return;
+  assert.equal(preview1Before.preview.versionNumber, 1);
+  assert.equal(preview1Before.preview.rows.length, 2);
+  assert.equal(preview1Before.preview.includesPrivateNotes, false);
+  assert.equal(preview1Before.preview.includesPrivateEstimates, false);
+
+  // Agency removes Kevin from the live shortlist after sharing v1.
+  const assignment = getEvaluationState(state).assignments.find((a) => a.id === assignmentId)!;
+  const kevinEntry = assignment.shortlist!.find((e) => e.personId === 'kevin' && e.status !== 'withdrawn')!;
+  const removed = removeInstitutionalShortlistCandidate(state, 'daniel', assignmentId, kevinEntry.id);
+  assert.equal(removed.error, undefined);
+  state = removed.nextState;
+
+  // Existing share v1 MUST remain unchanged (still 2 candidates including Kevin).
+  const preview1After = getSharedShortlistPreview(state, 'hr', assignmentId, share1Id);
+  assert.equal(preview1After.authorized, true);
+  if (!preview1After.authorized) return;
+  assert.equal(preview1After.preview.rows.length, 2);
+  assert.ok(preview1After.preview.rows.some((r) => r.candidateName === 'Kevin Mwangi'));
+  assert.ok(!/score|weighted|estimate|readiness/i.test(JSON.stringify(preview1After.preview.rows)));
+
+  // Explicit revocation blocks access to share v1.
+  const revoked = revokeInstitutionalShortlistShare(state, 'daniel', assignmentId, share1Id);
+  assert.equal(revoked.error, undefined);
+  state = revoked.nextState;
+  const preview1Revoked = getSharedShortlistPreview(state, 'hr', assignmentId, share1Id);
+  assert.equal(preview1Revoked.authorized, false);
+  if (!preview1Revoked.authorized) assert.equal(preview1Revoked.reason, 'shortlist_share_revoked');
+
+  // New share v2 captures only the updated shortlist (Grace only).
+  const share2 = shareInstitutionalShortlistWithClient(state, 'daniel', assignmentId, {
+    clientOrgId: 'org-cedar',
+    note: 'Updated client-safe shortlist v2',
+  });
+  assert.equal(share2.error, undefined);
+  state = share2.nextState;
+  const share2Id = (share2.data as { shareId: string }).shareId;
+  const preview2 = getSharedShortlistPreview(state, 'hr', assignmentId, share2Id);
+  assert.equal(preview2.authorized, true);
+  if (!preview2.authorized) return;
+  assert.equal(preview2.preview.versionNumber, 2);
+  assert.equal(preview2.preview.rows.length, 1);
+  assert.equal(preview2.preview.rows[0].candidateName, 'Grace Mutesi');
 });

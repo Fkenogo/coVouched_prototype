@@ -38,6 +38,7 @@ import type {
   InstitutionalReadinessRole,
   InstitutionalState,
   SharedShortlistPreview,
+  SubmissionMatrixSummary,
 } from './institutionalTypes';
 import { isPlatformAccountActive } from './operator';
 import { isOperatorPersona, isPartnerAccessSuspended } from './operatorExtended';
@@ -90,18 +91,53 @@ export function getInstitutionMemberships(
   return getInstitutionalState(state).memberships.filter((m) => m.personId === personId);
 }
 
+export function hasActiveInstitutionalAccess(
+  state: DemoState,
+  viewerId: PersonaId,
+  orgId: string,
+  workspaceType?: InstitutionWorkspaceType
+): boolean {
+  if (
+    viewerId === 'visitor' ||
+    isOperatorPersona(viewerId) ||
+    !isPlatformAccountActive(state, viewerId)
+  ) {
+    return false;
+  }
+  const org = state.organisations.find((o) => o.id === orgId);
+  if (!org || org.claimStatus !== 'approved') return false;
+  return getInstitutionMemberships(state, viewerId).some((m) => {
+    if (m.orgId !== orgId || m.authorityStatus !== 'active') return false;
+    if (workspaceType && m.workspaceType !== workspaceType) return false;
+    if (m.workspaceType === 'recruitment' && isPartnerAccessSuspended(state, orgId)) {
+      return false;
+    }
+    return true;
+  });
+}
+
 export function hasInstitutionalPermission(
   state: DemoState,
   viewerId: PersonaId,
   orgId: string,
   permission: InstitutionalPermission
 ): boolean {
-  return getInstitutionMemberships(state, viewerId).some(
-    (m) =>
-      m.orgId === orgId &&
-      m.authorityStatus === 'active' &&
-      m.permissions.includes(permission)
-  );
+  if (
+    viewerId === 'visitor' ||
+    isOperatorPersona(viewerId) ||
+    !isPlatformAccountActive(state, viewerId)
+  ) {
+    return false;
+  }
+  const org = state.organisations.find((o) => o.id === orgId);
+  if (!org || org.claimStatus !== 'approved') return false;
+  return getInstitutionMemberships(state, viewerId).some((m) => {
+    if (m.orgId !== orgId || m.authorityStatus !== 'active') return false;
+    if (m.workspaceType === 'recruitment' && isPartnerAccessSuspended(state, orgId)) {
+      return false;
+    }
+    return m.permissions.includes(permission);
+  });
 }
 
 export function getAuthorizedWorkspaceContexts(
@@ -216,6 +252,9 @@ export function listInstitutionAssignments(
   orgId: string,
   workspaceType: InstitutionWorkspaceType
 ): AssignmentRecord[] {
+  if (!hasActiveInstitutionalAccess(state, viewerId, orgId, workspaceType)) {
+    return [];
+  }
   return getEvaluationState(state).assignments.filter((assignment) => {
     if (assignment.buyerOrgId !== orgId) return false;
     if (getAssignmentWorkspaceType(state, assignment) !== workspaceType) return false;
@@ -253,14 +292,10 @@ export function createInstitutionalAssignment(
   if (input.workspaceType === 'academic') {
     return { nextState: state, error: 'academic_assignments_not_supported' };
   }
-  const membership = getInstitutionMemberships(state, actor).find(
-    (m) =>
-      m.orgId === input.orgId &&
-      m.authorityStatus === 'active' &&
-      workspaceTypeForMembership(m) === input.workspaceType &&
-      m.permissions.includes('assignments.manage')
-  );
-  if (!membership) return { nextState: state, error: 'institutional_permission_required' };
+  const context = getInstitutionContext(state, actor, input.orgId, input.workspaceType);
+  if (!context || !context.permissions.includes('assignments.manage')) {
+    return { nextState: state, error: 'institutional_permission_required' };
+  }
   const org = state.organisations.find((o) => o.id === input.orgId);
   if (!org || org.claimStatus !== 'approved') {
     return { nextState: state, error: 'institution_not_approved' };
@@ -689,9 +724,45 @@ export function openInstitutionalApproval(
   }));
 }
 
-function shareForReview(state: DemoState): SharedShortlistPreview['rows'] {
-  void state;
-  return [];
+function buildClientSafeShortlistRows(
+  state: DemoState,
+  assignment: AssignmentRecord
+): SharedShortlistPreview['rows'] {
+  const rows: SharedShortlistPreview['rows'] = [];
+  const rubric = getActiveRubric(assignment);
+  if (!rubric || rubric.status !== 'approved') return rows;
+  for (const entry of (assignment.shortlist ?? []).filter((e) => e.status !== 'withdrawn')) {
+    const role = rubric.roles.find((r) => r.id === entry.roleId);
+    const person = state.people[entry.personId];
+    if (!role || !person) continue;
+    const mandatoryGaps: string[] = [];
+    const evidenceGaps: string[] = [];
+    let pendingVerifications = 0;
+    for (const criterion of rubric.criteria.filter((c) => c.roleId === role.id)) {
+      const suggestion = suggestShortlistCriterion(state, assignment, entry, criterion, rubric.id);
+      if (suggestion.suggestedStatus === 'pending_verification') pendingVerifications += 1;
+      if (criterion.mandatory) {
+        if (suggestion.suggestedStatus !== 'met') mandatoryGaps.push(criterion.titleEn);
+      } else if (
+        suggestion.suggestedStatus !== 'met' &&
+        suggestion.suggestedStatus !== 'partly_met'
+      ) {
+        evidenceGaps.push(criterion.titleEn);
+      }
+    }
+    rows.push({
+      roleTitleEn: role.titleEn,
+      roleTitleFr: role.titleFr,
+      candidateName: person.fullName,
+      status: entry.status === 'selected' ? 'selected' : 'shortlisted',
+      publicHeadlineEn: person.headlineEn,
+      publicHeadlineFr: person.headlineFr,
+      mandatoryGaps,
+      evidenceGaps,
+      pendingVerifications,
+    });
+  }
+  return rows;
 }
 
 export function shareInstitutionalShortlistWithClient(
@@ -720,16 +791,23 @@ export function shareInstitutionalShortlistWithClient(
     return { nextState: state, error: 'client_org_not_found' };
   }
   const existing = assignment.shortlistShares ?? [];
+  const versionNumber = existing.length + 1;
+  const activeRubric = getActiveRubric(assignment);
+  const capturedRows = buildClientSafeShortlistRows(state, assignment);
   const share: ShortlistShare = {
-    id: `slshare-${assignment.id}-${existing.length + 1}`,
+    id: `slshare-${assignment.id}-${versionNumber}`,
     assignmentId: assignment.id,
     sharedWithOrgId: clientOrgId,
     sharedByPersonId: actor,
     sharedAt: state.currentReferenceDate,
+    versionNumber,
+    rubricVersionId: activeRubric?.id,
+    rubricVersionNumber: activeRubric?.version,
     scope: 'shortlist_summary',
     note: input.note?.trim() || 'Authorised shortlist summary shared with client; internal notes and estimates excluded.',
     includesPrivateNotes: false,
     includesPrivateEstimates: false,
+    capturedRows,
   };
   const updated = withAssignmentUpdate(state, assignmentId, (a) => ({
     ...a,
@@ -742,9 +820,9 @@ export function shareInstitutionalShortlistWithClient(
       assignment.buyerOrgId,
       actor,
       'shortlist_shared',
-      `Authorised shortlist summary shared for ${assignment.reference} with ${clientOrg.name}; private notes and estimates excluded.`
+      `Authorised shortlist summary v${versionNumber} shared for ${assignment.reference} with ${clientOrg.name} (${capturedRows.length} candidate(s)); private notes and estimates excluded.`
     ),
-    data: { shareId: share.id },
+    data: { shareId: share.id, versionNumber },
   };
 }
 
@@ -790,9 +868,15 @@ export function getSharedShortlistPreview(
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { authorized: false, reason: 'assignment_not_found' };
   const shares = assignment.shortlistShares ?? [];
-  const targetShare = shareId
-    ? shares.find((s) => s.id === shareId)
-    : [...shares].reverse().find((s) => !s.revoked);
+  const shareIndex = shareId
+    ? shares.findIndex((s) => s.id === shareId)
+    : (() => {
+        for (let i = shares.length - 1; i >= 0; i -= 1) {
+          if (!shares[i].revoked) return i;
+        }
+        return -1;
+      })();
+  const targetShare = shareIndex >= 0 ? shares[shareIndex] : undefined;
   if (!targetShare) return { authorized: false, reason: 'shortlist_share_not_found' };
   const isOwnerSide = hasInstitutionalPermission(
     state,
@@ -800,8 +884,10 @@ export function getSharedShortlistPreview(
     assignment.buyerOrgId,
     'share.client'
   );
-  const isClientSide = getInstitutionMemberships(state, viewerId).some(
-    (m) => m.orgId === targetShare.sharedWithOrgId && m.authorityStatus === 'active'
+  const isClientSide = hasActiveInstitutionalAccess(
+    state,
+    viewerId,
+    targetShare.sharedWithOrgId
   );
   if (!isOwnerSide && !isClientSide) {
     return { authorized: false, reason: 'shortlist_share_not_authorized' };
@@ -810,43 +896,20 @@ export function getSharedShortlistPreview(
     return { authorized: false, reason: 'shortlist_share_revoked' };
   }
   const clientOrg = state.organisations.find((o) => o.id === targetShare.sharedWithOrgId);
-  const rows = shareForReview(state);
-  for (const entry of (assignment.shortlist ?? []).filter((e) => e.status !== 'withdrawn')) {
-    const role = getActiveRubric(assignment)?.roles.find((r) => r.id === entry.roleId);
-    const person = state.people[entry.personId];
-    const rubric = getActiveRubric(assignment);
-    if (!role || !person || !rubric || rubric.status !== 'approved') continue;
-    const mandatoryGaps: string[] = [];
-    const evidenceGaps: string[] = [];
-    let pendingVerifications = 0;
-    for (const criterion of rubric.criteria.filter((c) => c.roleId === role.id)) {
-      const suggestion = suggestShortlistCriterion(state, assignment, entry, criterion, rubric.id);
-      if (suggestion.suggestedStatus === 'pending_verification') pendingVerifications += 1;
-      if (criterion.mandatory) {
-        if (suggestion.suggestedStatus !== 'met') mandatoryGaps.push(criterion.titleEn);
-      } else if (
-        suggestion.suggestedStatus !== 'met' &&
-        suggestion.suggestedStatus !== 'partly_met'
-      ) {
-        evidenceGaps.push(criterion.titleEn);
-      }
-    }
-    rows.push({
-      roleTitleEn: role.titleEn,
-      roleTitleFr: role.titleFr,
-      candidateName: person.fullName,
-      status: entry.status === 'selected' ? 'selected' : 'shortlisted',
-      publicHeadlineEn: person.headlineEn,
-      publicHeadlineFr: person.headlineFr,
-      mandatoryGaps,
-      evidenceGaps,
-      pendingVerifications,
-    });
-  }
+  // Use the immutable snapshot captured at share time so subsequent agency edits never rewrite an existing share.
+  const rows = targetShare.capturedRows
+    ? targetShare.capturedRows.map((r) => ({
+        ...r,
+        mandatoryGaps: [...r.mandatoryGaps],
+        evidenceGaps: [...r.evidenceGaps],
+      }))
+    : buildClientSafeShortlistRows(state, assignment);
   return {
     authorized: true,
     preview: {
       id: targetShare.id,
+      versionNumber: targetShare.versionNumber ?? shareIndex + 1,
+      rubricVersionNumber: targetShare.rubricVersionNumber,
       assignmentReference: assignment.reference,
       sharedAt: targetShare.sharedAt,
       sharedWithOrgName: clientOrg?.name ?? targetShare.sharedWithOrgId,
@@ -855,6 +918,7 @@ export function getSharedShortlistPreview(
       includesPrivateNotes: false,
       includesPrivateEstimates: false,
       revoked: Boolean(targetShare.revoked),
+      revokedAt: targetShare.revokedAt,
       rows,
     },
   };
@@ -1301,10 +1365,14 @@ export function getInstitutionalMatrix(
 ): InstitutionalMatrixResult | { authorized: false; reason: string } {
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { authorized: false, reason: 'assignment_not_found' };
-  if (getAssignmentRole(state, viewerId, assignment) === null) {
+  const workspaceType = getAssignmentWorkspaceType(state, assignment);
+  if (
+    getAssignmentRole(state, viewerId, assignment) === null ||
+    (workspaceType !== 'procurement' &&
+      !hasActiveInstitutionalAccess(state, viewerId, assignment.buyerOrgId, workspaceType))
+  ) {
     return { authorized: false, reason: 'assignment_not_authorized' };
   }
-  const workspaceType = getAssignmentWorkspaceType(state, assignment);
   const rubric = getActiveRubric(assignment);
   const approved = rubric?.status === 'approved';
   const rows: InstitutionalMatrixRow[] = [];
@@ -1486,9 +1554,42 @@ export function getInstitutionalMatrix(
     }
   }
 
+  const submissionSummaries: SubmissionMatrixSummary[] | undefined =
+    workspaceType === 'procurement'
+      ? getCurrentSubmissions(getEvaluationState(state).submissions, assignment.id).map((submission) => {
+          const subRows = rows.filter((r) => r.submissionId === submission.id);
+          const bidderOrg = state.organisations.find((o) => o.id === submission.bidderOrgId);
+          return {
+            submissionId: submission.id,
+            bidderOrgId: submission.bidderOrgId,
+            bidderName: bidderOrg?.name ?? submission.bidderOrgId,
+            versionNumber: submission.versionNumber,
+            weightedPointsAchieved:
+              Math.round(subRows.reduce((sum, r) => sum + (r.weightedContribution ?? 0), 0) * 100) /
+              100,
+            totalPossibleWeight: rubric
+              ? rubric.roles.reduce((sum, r) => sum + r.weightPoints, 0)
+              : 0,
+            completeRoleCount: subRows.filter((r) => !r.vacant && !r.incomplete && r.score !== null)
+              .length,
+            totalRoleCount: subRows.length,
+            vacantPositions: subRows.filter((r) => r.vacant).length,
+            openMandatoryGaps: subRows.reduce((sum, r) => sum + r.mandatoryGapCount, 0),
+            pendingVerifications: subRows.reduce((sum, r) => sum + r.pendingVerificationCount, 0),
+            fullyCompliantCount: subRows.filter((r) => r.fullyCompliant).length,
+          };
+        })
+      : undefined;
+
   const summary: InstitutionalMatrixSummary = {
-    weightedPointsAchieved: rows.reduce((sum, r) => sum + (r.weightedContribution ?? 0), 0),
-    totalPossibleWeight: rows.reduce((sum, r) => sum + r.roleWeightPoints, 0),
+    weightedPointsAchieved:
+      workspaceType === 'procurement'
+        ? 0
+        : Math.round(rows.reduce((sum, r) => sum + (r.weightedContribution ?? 0), 0) * 100) / 100,
+    totalPossibleWeight:
+      workspaceType === 'procurement' && rubric
+        ? rubric.roles.reduce((sum, r) => sum + r.weightPoints, 0)
+        : rows.reduce((sum, r) => sum + r.roleWeightPoints, 0),
     fullyCompliantCount: rows.filter((r) => r.fullyCompliant).length,
     roleCount: rows.length,
     openMandatoryGaps: rows.reduce((sum, r) => sum + r.mandatoryGapCount, 0),
@@ -1510,6 +1611,7 @@ export function getInstitutionalMatrix(
     rubricStatus: rubric?.status,
     rows,
     summary,
+    ...(submissionSummaries ? { submissionSummaries } : {}),
   };
 }
 
@@ -1538,10 +1640,14 @@ export function getInstitutionalEvidenceReview(
 ): InstitutionalEvidenceReview | { authorized: false; reason: string } {
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { authorized: false, reason: 'assignment_not_found' };
-  if (getAssignmentRole(state, viewerId, assignment) === null) {
+  const workspaceType = getAssignmentWorkspaceType(state, assignment);
+  if (
+    getAssignmentRole(state, viewerId, assignment) === null ||
+    (workspaceType !== 'procurement' &&
+      !hasActiveInstitutionalAccess(state, viewerId, assignment.buyerOrgId, workspaceType))
+  ) {
     return { authorized: false, reason: 'assignment_not_authorized' };
   }
-  const workspaceType = getAssignmentWorkspaceType(state, assignment);
   const rubric = getActiveRubric(assignment);
   if (!rubric) return { authorized: false, reason: 'rubric_not_found' };
   const evaluation = getEvaluationState(state);
@@ -1964,13 +2070,9 @@ export function getInstitutionAnalytics(
   orgId: string,
   workspaceType: InstitutionWorkspaceType
 ): InstitutionAnalyticsProjection | { authorized: false; reason: string } {
-  const membership = getInstitutionMemberships(state, viewerId).find(
-    (m) =>
-      m.orgId === orgId &&
-      m.authorityStatus === 'active' &&
-      m.workspaceType === workspaceType
-  );
-  if (!membership) return { authorized: false, reason: 'institutional_permission_required' };
+  if (!hasActiveInstitutionalAccess(state, viewerId, orgId, workspaceType)) {
+    return { authorized: false, reason: 'institutional_permission_required' };
+  }
   const org = state.organisations.find((o) => o.id === orgId);
   if (!org) return { authorized: false, reason: 'institution_not_found' };
   const assignments = listInstitutionAssignments(state, viewerId, orgId, workspaceType);
@@ -2090,6 +2192,9 @@ export function getAcademicWorkspaceProjection(
   viewerId: PersonaId,
   orgId: string
 ): AcademicWorkspaceProjection | { authorized: false; reason: string } {
+  if (!hasActiveInstitutionalAccess(state, viewerId, orgId, 'academic')) {
+    return { authorized: false, reason: 'academic_not_authorized' };
+  }
   const membership = getInstitutionMemberships(state, viewerId).find(
     (m) =>
       m.orgId === orgId &&

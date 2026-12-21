@@ -1,6 +1,6 @@
 import type { DemoState, InstitutionWorkspaceType, PersonaId, WorkRecord, WorkRecordVersion } from './types';
 import { getActiveVersion, resolveEffectiveEvidence } from './evidence';
-import { hasOperatorPermission, isOperatorPersona } from './operatorExtended';
+import { hasOperatorPermission, isOperatorPersona, isPartnerAccessSuspended } from './operatorExtended';
 import type {
   AssignmentRecord,
   AssignmentShortlistEntry,
@@ -63,13 +63,22 @@ export function hasInstitutionalPermissionRaw(
   orgId: string,
   permission: string
 ): boolean {
-  return (state.institutional?.memberships ?? []).some(
-    (m) =>
-      m.personId === actor &&
-      m.orgId === orgId &&
-      m.authorityStatus === 'active' &&
-      (m.permissions as string[]).includes(permission)
-  );
+  if (actor === 'visitor' || isOperatorPersona(actor) || !isAccountActive(state, actor)) {
+    return false;
+  }
+  const org = state.organisations.find((o) => o.id === orgId);
+  if (!org || org.claimStatus !== 'approved') {
+    return false;
+  }
+  return (state.institutional?.memberships ?? []).some((m) => {
+    if (m.personId !== actor || m.orgId !== orgId || m.authorityStatus !== 'active') {
+      return false;
+    }
+    if (m.workspaceType === 'recruitment' && isPartnerAccessSuspended(state, orgId)) {
+      return false;
+    }
+    return (m.permissions as string[]).includes(permission);
+  });
 }
 
 export function getEvaluationState(state: DemoState): EvaluationState {

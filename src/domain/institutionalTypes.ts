@@ -155,6 +155,21 @@ export interface InstitutionalMatrixSummary {
 
 export type InstitutionalMatrixFilter = 'all' | 'vacant' | 'has_gaps' | 'pending_verification' | 'fully_compliant';
 
+export interface SubmissionMatrixSummary {
+  submissionId: string;
+  bidderOrgId: string;
+  bidderName: string;
+  versionNumber: number;
+  weightedPointsAchieved: number;
+  totalPossibleWeight: number;
+  completeRoleCount: number;
+  totalRoleCount: number;
+  vacantPositions: number;
+  openMandatoryGaps: number;
+  pendingVerifications: number;
+  fullyCompliantCount: number;
+}
+
 export interface InstitutionalMatrixResult {
   authorized: true;
   assignmentId: string;
@@ -165,6 +180,7 @@ export interface InstitutionalMatrixResult {
   rubricStatus?: RubricVersion['status'];
   rows: InstitutionalMatrixRow[];
   summary: InstitutionalMatrixSummary;
+  submissionSummaries?: SubmissionMatrixSummary[];
 }
 
 export interface InstitutionalEvidenceCriterion {
@@ -270,6 +286,8 @@ export interface InstitutionalReadinessProjection {
 
 export interface SharedShortlistPreview {
   id: string;
+  versionNumber: number;
+  rubricVersionNumber?: number;
   assignmentReference: string;
   sharedAt: string;
   sharedWithOrgName: string;
@@ -278,6 +296,7 @@ export interface SharedShortlistPreview {
   includesPrivateNotes: false;
   includesPrivateEstimates: false;
   revoked: boolean;
+  revokedAt?: string;
   rows: {
     roleTitleEn: string;
     roleTitleFr: string;

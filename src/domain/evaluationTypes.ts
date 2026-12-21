@@ -744,16 +744,32 @@ export interface AssignmentShortlistEntry {
   evidenceDecisions: ShortlistEvidenceDecision[];
 }
 
+export interface ShortlistShareRow {
+  roleTitleEn: string;
+  roleTitleFr: string;
+  candidateName: string;
+  status: 'selected' | 'shortlisted';
+  publicHeadlineEn: string;
+  publicHeadlineFr: string;
+  mandatoryGaps: string[];
+  evidenceGaps: string[];
+  pendingVerifications: number;
+}
+
 export interface ShortlistShare {
   id: string;
   assignmentId: string;
   sharedWithOrgId: string;
   sharedByPersonId: PersonaId;
   sharedAt: string;
+  versionNumber?: number;
+  rubricVersionId?: string;
+  rubricVersionNumber?: number;
   scope: 'shortlist_summary';
   note: string;
   includesPrivateNotes: false;
   includesPrivateEstimates: false;
+  capturedRows?: ShortlistShareRow[];
   revoked?: boolean;
   revokedAt?: string;
 }

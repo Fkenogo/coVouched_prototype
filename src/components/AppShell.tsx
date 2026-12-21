@@ -572,7 +572,11 @@ export const AppShell: React.FC<AppShellProps> = ({
               <div className="space-y-2">
                 <p className="text-xs font-medium text-[#101820]">{activePerson?.fullName}</p>
                 <p className="text-[11px] text-[#52616B]">
-                  {language === 'fr' ? activePerson?.roleSummaryFr : activePerson?.roleSummaryEn}
+                  {activeContext
+                    ? `${language === 'fr' ? activeContext.roleTitleFr : activeContext.roleTitleEn} · ${activeContext.orgName}`
+                    : language === 'fr'
+                      ? activePerson?.roleSummaryFr
+                      : activePerson?.roleSummaryEn}
                 </p>
                 <button
                   type="button"

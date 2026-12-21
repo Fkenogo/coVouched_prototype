@@ -211,16 +211,31 @@ export const EvaluationMatrixPanel: React.FC<
     { id: 'fully_compliant', en: 'Fully compliant', fr: 'Entièrement conformes' },
   ];
   const summary = matrix.summary;
+  const isProcurement = matrix.workspaceType === 'procurement' && (matrix.submissionSummaries?.length ?? 0) > 0;
   const cards = [
-    {
-      label: L(lang, 'Weighted points achieved', 'Points pondérés obtenus'),
-      value: `${summary.weightedPointsAchieved.toFixed(2)} / ${summary.totalPossibleWeight}`,
-      sub: L(
-        lang,
-        `Recorded scores only · ${summary.completeScoreRowCount} of ${summary.scoredRowCount} positions complete`,
-        `Notes consignées uniquement · ${summary.completeScoreRowCount} sur ${summary.scoredRowCount} postes complets`
-      ),
-    },
+    isProcurement
+      ? {
+          label: L(lang, 'Weighted points per submission', 'Points pondérés par soumission'),
+          value: L(
+            lang,
+            `${matrix.submissionSummaries!.length} bids · / ${summary.totalPossibleWeight} each`,
+            `${matrix.submissionSummaries!.length} offres · / ${summary.totalPossibleWeight} chacune`
+          ),
+          sub: L(
+            lang,
+            'Calculated separately per competing submission below',
+            'Calculés séparément par soumission concurrente ci-dessous'
+          ),
+        }
+      : {
+          label: L(lang, 'Weighted points achieved', 'Points pondérés obtenus'),
+          value: `${summary.weightedPointsAchieved.toFixed(2)} / ${summary.totalPossibleWeight}`,
+          sub: L(
+            lang,
+            `Recorded scores only · ${summary.completeScoreRowCount} of ${summary.scoredRowCount} positions complete`,
+            `Notes consignées uniquement · ${summary.completeScoreRowCount} sur ${summary.scoredRowCount} postes complets`
+          ),
+        },
     {
       label: L(lang, 'Fully compliant nominees', 'Candidats entièrement conformes'),
       value: `${summary.fullyCompliantCount} / ${summary.roleCount}`,
@@ -287,6 +302,50 @@ export const EvaluationMatrixPanel: React.FC<
           </div>
         ))}
       </div>
+
+      {isProcurement && (
+        <div
+          className="rounded-lg border border-[#D9E0E3] bg-[#F8FAFB] p-3"
+          aria-label={L(lang, 'Weighted results per submission', 'Résultats pondérés par soumission')}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-[#101820]">
+              {L(lang, 'Weighted results per competing submission', 'Résultats pondérés par soumission concurrente')}
+            </p>
+            <p className="text-[10px] text-[#52616B]">
+              {L(
+                lang,
+                'Assignment-wide gap and pending counts remain aggregated above; competing submissions are never summed together.',
+                'Les compteurs globaux d’écarts et de vérifications restent agrégés ci-dessus ; les soumissions concurrentes ne sont jamais additionnées.'
+              )}
+            </p>
+          </div>
+          <div className="mt-2 grid gap-2 md:grid-cols-2">
+            {matrix.submissionSummaries!.map((sub) => (
+              <div key={sub.submissionId} className="rounded border border-[#D9E0E3] bg-white p-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-semibold text-[#101820]">{sub.bidderName}</p>
+                    <p className="text-[10px] text-[#52616B]">
+                      {L(lang, `Submission v${sub.versionNumber}`, `Soumission v${sub.versionNumber}`)}
+                    </p>
+                  </div>
+                  <p className="text-base font-semibold tabular-nums text-[#176480]">
+                    {sub.weightedPointsAchieved.toFixed(2)} / {sub.totalPossibleWeight}
+                  </p>
+                </div>
+                <p className="mt-1.5 text-[10px] text-[#52616B]">
+                  {L(
+                    lang,
+                    `${sub.completeRoleCount} of ${sub.totalRoleCount} roles complete · ${sub.openMandatoryGaps} gap(s) · ${sub.pendingVerifications} pending · ${sub.vacantPositions} vacant`,
+                    `${sub.completeRoleCount} sur ${sub.totalRoleCount} rôles complets · ${sub.openMandatoryGaps} écart(s) · ${sub.pendingVerifications} en attente · ${sub.vacantPositions} vacant(s)`
+                  )}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-1.5" role="group" aria-label={L(lang, 'Matrix filters', 'Filtres de matrice')}>
         {filterLabels.map((item) => (
@@ -2766,7 +2825,7 @@ export const InstitutionalEvaluationWorkspace: React.FC<{
                           <li key={share.id} className="rounded border border-[#D9E0E3] bg-white p-2">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <p className="font-medium text-[#101820]">
-                                {L(lang, 'Shared', 'Partagé')} {share.sharedAt} → {state.organisations.find((o) => o.id === share.sharedWithOrgId)?.name}
+                                v{share.versionNumber ?? 1} · {L(lang, 'Shared', 'Partagé')} {share.sharedAt} → {state.organisations.find((o) => o.id === share.sharedWithOrgId)?.name}
                                 {share.revoked ? ` · ${L(lang, 'REVOKED', 'RÉVOQUÉ')}` : ''}
                               </p>
                               {!share.revoked && permissions.has('share.client') && (
@@ -2916,7 +2975,7 @@ export const AcademicWorkspaceView: React.FC<{
         </p>
       </header>
 
-      <nav className="flex gap-1.5 overflow-x-auto pb-1" aria-label={L(lang, 'Academic sections', 'Sections académiques')}>
+      <nav className="hidden gap-1.5 overflow-x-auto pb-1 md:flex" aria-label={L(lang, 'Academic sections', 'Sections académiques')}>
         {tabs.map((tab) => (
           <button
             key={tab.id}
