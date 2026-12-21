@@ -39,7 +39,7 @@ export const DICTIONARY: Record<Language, TranslationDict> = {
     'nav.settings': 'Settings & PWA',
     'nav.accountMenu': 'Account & Workspaces',
     'nav.signIn': 'Sign in (Demo)',
-    'nav.signOut': 'Switch to Visitor',
+    'nav.signOut': 'Sign out',
     'nav.back': 'Back',
 
     // Shared Workspace Switcher
@@ -582,7 +582,7 @@ export const DICTIONARY: Record<Language, TranslationDict> = {
     'nav.settings': 'Paramètres et PWA',
     'nav.accountMenu': 'Compte et espaces',
     'nav.signIn': 'Connexion (Démo)',
-    'nav.signOut': 'Passer en visiteur',
+    'nav.signOut': 'Se déconnecter',
     'nav.back': 'Retour',
 
     // Shared Workspace Switcher

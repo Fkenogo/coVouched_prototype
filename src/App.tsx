@@ -74,6 +74,10 @@ import {
   ProcurementStep,
   WorkspaceOption,
 } from './components/AppShell';
+import { DemoControlsBar } from './components/DemoControlsBar';
+import { OnboardingBanner } from './components/OnboardingBanner';
+import { PublicSite } from './public/PublicSite';
+import { INSTITUTION_PERSONA, type InstitutionKind } from './public/PublicFlows';
 import { DiscoverView } from './views/DiscoverView';
 import { PublicPassportView } from './views/PublicPassportView';
 import { MyPassportView } from './views/MyPassportView';
@@ -164,6 +168,7 @@ export default function App() {
   const [selectedPassportId, setSelectedPassportId] = useState<string>('pp-aline');
   const [demoClaimToken, setDemoClaimToken] = useState<string | undefined>(undefined);
   const [statusToast, setStatusToast] = useState<string | null>(null);
+  const [onboarding, setOnboarding] = useState(false);
   const isOnline = useOnlineStatus();
 
   const currentPersonalRoute = routeStack[routeStack.length - 1];
@@ -380,11 +385,65 @@ export default function App() {
 
   const handlePersonaChange = (persona: PersonaId) => {
     setStatusToast(null);
+    setOnboarding(false);
+    if (persona === 'visitor') {
+      window.location.hash = '#/';
+    }
     if (!isPlatformAccountActive(state, persona)) {
       showToast(state.language === 'fr' ? 'Compte suspendu.' : 'Account suspended.');
       return;
     }
     applyPersona(persona);
+  };
+
+  /** Public site sign-in: simulate the persona, optionally returning to the intended passport. */
+  const handlePublicSignIn = (persona: Exclude<PersonaId, 'visitor'>, returnPassportId?: string) => {
+    setOnboarding(false);
+    if (!isPlatformAccountActive(state, persona)) {
+      showToast(state.language === 'fr' ? 'Compte suspendu.' : 'Account suspended.');
+      return;
+    }
+    applyPersona(persona);
+    if (returnPassportId) {
+      const personalLanding =
+        !isOperatorPersona(persona) &&
+        getAuthorizedWorkspaceContexts(state, persona).length === 0 &&
+        getAuthorizedWorkspaces({ ...state, activePersona: persona }, persona).organisations.length === 0;
+      if (personalLanding) {
+        setSelectedPassportId(returnPassportId);
+        setRouteStack(['discover', 'public-passport']);
+      }
+    }
+  };
+
+  /** "Create free Work Passport": simulated registration as the demo registrant, then guided draft. */
+  const handleStartIndividual = (next: 'cv-import' | 'my-passport') => {
+    applyPersona('jeanne');
+    setOnboarding(true);
+    setRouteStack(next === 'cv-import' ? ['my-passport', 'cv-import'] : ['my-passport']);
+  };
+
+  /** "Get started as an institution": simulated authorised entry into the matching workspace only. */
+  const handleEnterInstitution = (kind: InstitutionKind) => {
+    setOnboarding(false);
+    const persona = INSTITUTION_PERSONA[kind];
+    if (!isPlatformAccountActive(state, persona)) {
+      showToast(state.language === 'fr' ? 'Compte suspendu.' : 'Account suspended.');
+      return;
+    }
+    const ctx = getAuthorizedWorkspaceContexts(state, persona).find((c) => c.workspaceType === kind);
+    if (!ctx) {
+      applyPersona(persona);
+      return;
+    }
+    const tabs = defaultTabForContext(ctx);
+    setState((prev) => ({ ...prev, activePersona: persona }));
+    setWorkspaceMode(kind as WorkspaceMode);
+    setActiveWorkspaceKey(`ctx:${ctx.membershipId}`);
+    setOrgTab(tabs.orgTab);
+    setPartnerTab(tabs.partnerTab);
+    setAcademicTab(tabs.academicTab);
+    setProcurementStep(tabs.procurementStep);
   };
 
   const handleResetDemo = () => {
@@ -483,6 +542,65 @@ export default function App() {
         )
       : undefined;
 
+  const showPublicSite =
+    state.activePersona === 'visitor' &&
+    !(workspaceMode === 'personal' && currentPersonalRoute === 'claim-invite');
+
+  if (showPublicSite) {
+    return (
+      <>
+        {statusToast && (
+          <div
+            role="status"
+            className="fixed left-1/2 top-3 z-[70] -translate-x-1/2 rounded border border-[#C5DEC0] bg-[#EEF5EC] px-4 py-2 text-xs font-medium text-[#35642B] shadow"
+          >
+            {statusToast}
+          </div>
+        )}
+        <PublicSite
+          state={state}
+          t={t}
+          demoBarProps={{
+            activePersona: state.activePersona,
+            language: state.language,
+            fontPreset: state.fontPreset,
+            isOnline,
+            samuelCedarAuthority,
+            onChangePersona: handlePersonaChange,
+            onChangeLanguage: (language: Language) => setState((prev) => ({ ...prev, language })),
+            onChangeFont: (fontPreset: FontPreset) => setState((prev) => ({ ...prev, fontPreset })),
+            onSimulateSamuelAuthority: (status) =>
+              setState((prev) => toggleRepAuthority(prev, 'org-cedar', 'samuel', status)),
+            onSelectDemoClaimToken: (token) => {
+              setDemoClaimToken(token);
+              setWorkspaceMode('personal');
+              setActiveWorkspaceKey('personal');
+              setRouteStack((prev) =>
+                prev[prev.length - 1] === 'claim-invite' ? prev : [...prev, 'claim-invite']
+              );
+            },
+            onResetDemo: handleResetDemo,
+            onResetCache: () => {
+              void resetApplicationCachesAndReload();
+            },
+            t,
+          }}
+          onChangeLanguage={(language: Language) => setState((prev) => ({ ...prev, language }))}
+          onSignIn={handlePublicSignIn}
+          onStartIndividual={handleStartIndividual}
+          onEnterInstitution={handleEnterInstitution}
+        />
+      </>
+    );
+  }
+
+  const onboardingPassport = state.passports.find((p) => p.ownerId === 'jeanne');
+  const showOnboardingBanner =
+    onboarding &&
+    state.activePersona === 'jeanne' &&
+    workspaceMode === 'personal' &&
+    (currentPersonalRoute === 'my-passport' || currentPersonalRoute === 'cv-import');
+
   return (
     <AppShell
       maintenanceNotice={getOperatorOperations(state).maintenanceNotice}
@@ -551,6 +669,17 @@ export default function App() {
         >
           {statusToast}
         </div>
+      )}
+
+      {showOnboardingBanner && (
+        <OnboardingBanner
+          lang={state.language}
+          stage={onboardingPassport?.status === 'active' ? 'live' : 'draft'}
+          onContinue={() => {
+            setOnboarding(false);
+            navigate('for-you');
+          }}
+        />
       )}
 
       {workspaceMode === 'operator' && canOperatePlatform(state, state.activePersona) && (
