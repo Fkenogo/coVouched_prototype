@@ -9,3 +9,6 @@ export * from './operatorAnalytics';
 export * from './evaluationTypes';
 export * from './evaluation';
 export * from './documentIntake';
+export * from './institutionalTypes';
+export * from './institutional';
+export * from './institutionalFixtures';

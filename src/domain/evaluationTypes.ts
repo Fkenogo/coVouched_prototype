@@ -1,4 +1,4 @@
-import type { PersonaId, WorkRecord } from './types';
+import type { InstitutionWorkspaceType, PersonaId, WorkRecord } from './types';
 
 export type ProcurementType =
   | 'technical_consultancy'
@@ -720,12 +720,68 @@ export interface EvaluationState {
   sampleTorDocuments: SampleTorDocument[];
 }
 
+export interface ShortlistEvidenceDecision {
+  id: string;
+  criterionId?: string;
+  refId: string;
+  decision: 'included' | 'excluded';
+  reason: string;
+  byPersonId: PersonaId;
+  at: string;
+}
+
+export interface AssignmentShortlistEntry {
+  id: string;
+  assignmentId: string;
+  roleId: string;
+  personId: Exclude<PersonaId, 'visitor'>;
+  addedByPersonId: PersonaId;
+  addedAt: string;
+  note?: string;
+  status: 'selected' | 'shortlisted' | 'withdrawn';
+  snapshot: EvidenceSnapshot;
+  snapshotHistory: EvidenceSnapshot[];
+  evidenceDecisions: ShortlistEvidenceDecision[];
+}
+
+export interface ShortlistShareRow {
+  roleTitleEn: string;
+  roleTitleFr: string;
+  candidateName: string;
+  status: 'selected' | 'shortlisted';
+  publicHeadlineEn: string;
+  publicHeadlineFr: string;
+  mandatoryGaps: string[];
+  evidenceGaps: string[];
+  pendingVerifications: number;
+}
+
+export interface ShortlistShare {
+  id: string;
+  assignmentId: string;
+  sharedWithOrgId: string;
+  sharedByPersonId: PersonaId;
+  sharedAt: string;
+  versionNumber?: number;
+  rubricVersionId?: string;
+  rubricVersionNumber?: number;
+  scope: 'shortlist_summary';
+  note: string;
+  includesPrivateNotes: false;
+  includesPrivateEstimates: false;
+  capturedRows?: ShortlistShareRow[];
+  revoked?: boolean;
+  revokedAt?: string;
+}
+
 export interface AssignmentRecord {
   id: string;
   reference: string;
   titleEn: string;
   titleFr: string;
   buyerOrgId: string;
+  workspaceType?: InstitutionWorkspaceType;
+  clientOrgId?: string;
   procurementType: ProcurementType;
   evaluationMethod: EvaluationMethod;
   ownerPersonId: PersonaId;
@@ -756,6 +812,8 @@ export interface AssignmentRecord {
   }[];
   sourceDocuments?: AssignmentSourceDocument[];
   instrumentDraft?: GeneratedInstrumentDraft;
+  shortlist?: AssignmentShortlistEntry[];
+  shortlistShares?: ShortlistShare[];
 }
 
 export interface RoleCalculation {

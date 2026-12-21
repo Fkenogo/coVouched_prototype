@@ -86,7 +86,8 @@ export type PersonaId =
   | 'buyer'
   | 'buyer-evaluator'
   | 'buyer-approver'
-  | 'bidder';
+  | 'bidder'
+  | 'hr';
 
 export interface Person {
   id: Exclude<PersonaId, 'visitor'>;
@@ -201,7 +202,61 @@ export interface Credential {
   notes?: string;
 }
 
-export type WorkspaceMode = 'personal' | 'organisation' | 'partner' | 'operator' | 'procurement';
+export type WorkspaceMode =
+  | 'personal'
+  | 'organisation'
+  | 'recruitment'
+  | 'academic'
+  | 'procurement'
+  | 'operator';
+
+export type InstitutionWorkspaceType =
+  | 'organisation'
+  | 'recruitment'
+  | 'academic'
+  | 'procurement';
+
+export type InstitutionalPermission =
+  | 'assignments.manage'
+  | 'tor.manage'
+  | 'rubric.edit'
+  | 'rubric.approve'
+  | 'shortlist.manage'
+  | 'discovery.search'
+  | 'evidence.review'
+  | 'assessment.record'
+  | 'clarification.request'
+  | 'clarification.manage'
+  | 'panel.manage'
+  | 'decision.record'
+  | 'report.create'
+  | 'report.approve'
+  | 'report.export'
+  | 'reassess.manage'
+  | 'readiness.view'
+  | 'bid.prepare'
+  | 'share.client'
+  | 'partnerships.manage'
+  | 'verify.records'
+  | 'issue.records'
+  | 'manage.representatives'
+  | 'academic.review'
+  | 'academic.issue'
+  | 'reports.view';
+
+export interface InstitutionMembership {
+  id: string;
+  personId: Exclude<PersonaId, 'visitor'>;
+  orgId: string;
+  workspaceType: InstitutionWorkspaceType;
+  roleTitleEn: string;
+  roleTitleFr: string;
+  authorityStatus: RepAuthorityStatus;
+  permissions: InstitutionalPermission[];
+  scopeNoteEn: string;
+  scopeNoteFr: string;
+  updatedAt: string;
+}
 
 export interface OrgRepresentative {
   personId: Exclude<PersonaId, 'visitor'>;
@@ -231,6 +286,7 @@ export interface Organisation {
   country: Country;
   city: string;
   isPartnerWorkspace?: boolean;
+  workspaceType?: InstitutionWorkspaceType;
   claimStatus: OrgClaimStatus;
   claimSubmittedBy?: Exclude<PersonaId, 'visitor'>;
   claimEvidenceNote?: string;
@@ -380,6 +436,7 @@ export interface PartnerShortlistItem {
 export interface DemoState {
   operatorOps?: import('./operator').OperatorOperations;
   evaluation?: import('./evaluationTypes').EvaluationState;
+  institutional?: import('./institutionalTypes').InstitutionalState;
   schemaVersion?: string;
   activePersona: PersonaId;
   language: Language;

@@ -1,17 +1,22 @@
 import React, { useState } from 'react';
 import {
   ArrowLeft,
+  BarChart3,
   Bookmark,
   Briefcase,
   Building2,
+  CheckCircle2,
   ClipboardCheck,
   Compass,
   FilePlus2,
   FileSpreadsheet,
   FolderKanban,
+  GraduationCap,
+  Handshake,
   Home,
   Inbox,
   KeyRound,
+  Lock,
   Mail,
   Menu,
   Scale,
@@ -29,6 +34,8 @@ import {
   isOperatorPersona,
   AuthorizedWorkspaces,
   FontPreset,
+  InstitutionWorkspaceContext,
+  InstitutionWorkspaceType,
   Language,
   Person,
   PersonaId,
@@ -51,21 +58,58 @@ export type PersonalRoute =
   | 'org-directory'
   | 'settings';
 
-export type OrgTab = 'overview' | 'requests' | 'offers' | 'directory' | 'settings';
+export type OrgTab =
+  | 'overview'
+  | 'requests'
+  | 'offers'
+  | 'directory'
+  | 'settings'
+  | 'evaluations'
+  | 'bidprep'
+  | 'reports'
+  | 'partnerships';
+
 export type PartnerTab =
   | 'overview'
+  | 'assignments'
   | 'discover'
   | 'saved'
   | 'enquiries'
+  | 'partnerships'
   | 'onboarding'
-  | 'invitations';
+  | 'invitations'
+  | 'reports';
 
-export type AppRoute = PersonalRoute | 'org-workspace' | 'partner-workspace' | 'operator-workspace';
+export type AcademicTab = 'verification' | 'issuance' | 'partnerships' | 'audit';
+export type ProcurementStep = 'assignment' | 'nominees' | 'matrix' | 'evidence' | 'report';
+
+export type AppRoute =
+  | PersonalRoute
+  | 'org-workspace'
+  | 'recruitment-workspace'
+  | 'academic-workspace'
+  | 'procurement-workspace'
+  | 'operator-workspace';
+
+export interface WorkspaceOption {
+  key: string;
+  mode: WorkspaceMode;
+  label: string;
+  sublabel: string;
+  orgId?: string;
+  contextId?: string;
+  workspaceType?: InstitutionWorkspaceType;
+  roleTitle?: string;
+  legacyOrg?: boolean;
+}
 
 interface AppShellProps {
   maintenanceNotice: boolean;
   workspaceMode: WorkspaceMode;
-  onSwitchWorkspace: (mode: WorkspaceMode) => void;
+  activeWorkspaceKey: string;
+  workspaceOptions: WorkspaceOption[];
+  activeContext?: InstitutionWorkspaceContext;
+  onSelectWorkspaceOption: (key: string) => void;
   authorizedWorkspaces: AuthorizedWorkspaces;
   activeOrgName?: string;
   activeOrgScope?: string;
@@ -75,6 +119,10 @@ interface AppShellProps {
   onChangeOrgTab: (tab: OrgTab) => void;
   partnerTab: PartnerTab;
   onChangePartnerTab: (tab: PartnerTab) => void;
+  academicTab: AcademicTab;
+  onChangeAcademicTab: (tab: AcademicTab) => void;
+  procurementStep: ProcurementStep;
+  onChangeProcurementStep: (step: ProcurementStep) => void;
   route: AppRoute;
   canGoBack: boolean;
   onBack: () => void;
@@ -99,10 +147,25 @@ interface AppShellProps {
   children: React.ReactNode;
 }
 
+const wsTypeLabel = (lang: Language, type: WorkspaceMode): string => {
+  const map: Record<WorkspaceMode, [string, string]> = {
+    personal: ['Personal', 'Personnel'],
+    organisation: ['Organisation', 'Organisation'],
+    recruitment: ['Recruitment Agency', 'Agence de recrutement'],
+    academic: ['Academic Institution', 'Institution académique'],
+    procurement: ['Procurement Agency', 'Agence de marchés publics'],
+    operator: ['Operator Console', 'Console opérateur'],
+  };
+  return lang === 'fr' ? map[type][1] : map[type][0];
+};
+
 export const AppShell: React.FC<AppShellProps> = ({
   maintenanceNotice,
   workspaceMode,
-  onSwitchWorkspace,
+  activeWorkspaceKey,
+  workspaceOptions,
+  activeContext,
+  onSelectWorkspaceOption,
   authorizedWorkspaces,
   activeOrgName,
   activeOrgScope,
@@ -112,6 +175,10 @@ export const AppShell: React.FC<AppShellProps> = ({
   onChangeOrgTab,
   partnerTab,
   onChangePartnerTab,
+  academicTab,
+  onChangeAcademicTab,
+  procurementStep,
+  onChangeProcurementStep,
   route,
   canGoBack,
   onBack,
@@ -138,6 +205,8 @@ export const AppShell: React.FC<AppShellProps> = ({
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
 
   const isSignedIn = activePersona !== 'visitor';
+  const activeOption = workspaceOptions.find((o) => o.key === activeWorkspaceKey);
+  const activeModeLabel = wsTypeLabel(language, workspaceMode);
 
   const personalPrimaryNav: {
     id: PersonalRoute;
@@ -172,7 +241,7 @@ export const AppShell: React.FC<AppShellProps> = ({
     { id: 'settings' as const, label: t('nav.settings'), icon: Settings },
   ];
 
-  const orgNavItems: {
+  const legacyOrgNavItems: {
     id: OrgTab;
     label: string;
     icon: React.ComponentType<{ className?: string }>;
@@ -190,16 +259,32 @@ export const AppShell: React.FC<AppShellProps> = ({
     { id: 'settings', label: t('orgNav.settings'), icon: ShieldCheck },
   ];
 
-  const partnerNavItems: {
+  const institutionalOrgNavItems: {
+    id: OrgTab;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }[] = [
+    { id: 'evaluations', label: language === 'fr' ? 'Évaluations RH et présélection' : 'HR evaluations & shortlists', icon: Users },
+    { id: 'bidprep', label: language === 'fr' ? 'Préparation privée de l’offre' : 'Private bid readiness', icon: Lock },
+    { id: 'reports', label: language === 'fr' ? 'Rapports et analytique' : 'Reports & analytics', icon: BarChart3 },
+    { id: 'partnerships', label: language === 'fr' ? 'Partenariats' : 'Partnerships', icon: Handshake },
+    { id: 'directory', label: t('orgNav.directory'), icon: Building2 },
+  ];
+  const orgNavItems =
+    activeContext?.workspaceType === 'organisation' ? institutionalOrgNavItems : legacyOrgNavItems;
+
+  const recruitmentNavItems: {
     id: PartnerTab;
     label: string;
     icon: React.ComponentType<{ className?: string }>;
     badge?: number;
   }[] = [
     { id: 'overview', label: t('partnerNav.overview'), icon: Home },
+    { id: 'assignments', label: language === 'fr' ? 'Missions clients et évaluations' : 'Client assignments & evaluations', icon: Briefcase },
     { id: 'discover', label: t('partnerNav.discover'), icon: Compass },
-    { id: 'saved', label: t('partnerNav.saved'), icon: Bookmark },
+    { id: 'saved', label: language === 'fr' ? 'Talents et profils enregistrés' : 'Talent pools & saved profiles', icon: Bookmark },
     { id: 'enquiries', label: t('partnerNav.enquiries'), icon: Mail },
+    { id: 'partnerships', label: language === 'fr' ? 'Partenariats' : 'Partnerships', icon: Handshake },
     {
       id: 'onboarding',
       label: t('partnerNav.onboarding'),
@@ -207,27 +292,110 @@ export const AppShell: React.FC<AppShellProps> = ({
       badge: partnerAlertCount,
     },
     { id: 'invitations', label: t('partnerNav.invitations'), icon: Send },
+    { id: 'reports', label: language === 'fr' ? 'Rapports' : 'Reports', icon: BarChart3 },
   ];
 
-  const operatorLabel = language === 'fr' ? 'Console opérateur' : 'Operator Console';
-  const evaluationLabel = language === 'fr' ? 'Évaluations' : 'Evaluations';
-  const workspaceChipLabel =
-    workspaceMode === 'operator' ? operatorLabel :
-    workspaceMode === 'procurement' ? evaluationLabel :
-    workspaceMode === 'organisation'
-      ? activeOrgName ?? t('ws.organisation')
-      : workspaceMode === 'partner'
-        ? `${t('ws.partner')} · ${activePartnerName ?? ''}`.replace(/ · $/, '')
-        : t('ws.personal');
+  const academicNavItems: {
+    id: AcademicTab;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }[] = [
+    { id: 'verification', label: language === 'fr' ? 'Vérification des qualifications' : 'Qualification verification', icon: GraduationCap },
+    { id: 'issuance', label: language === 'fr' ? 'Émission de dossiers' : 'Record issuance', icon: FilePlus2 },
+    { id: 'partnerships', label: language === 'fr' ? 'Partenariats' : 'Partnerships', icon: Handshake },
+    { id: 'audit', label: language === 'fr' ? 'Historique d’audit' : 'Audit history', icon: ShieldCheck },
+  ];
 
-  const switchAndClose = (mode: WorkspaceMode) => {
+  const procurementNavItems: {
+    id: ProcurementStep;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }[] = [
+    { id: 'assignment', label: language === 'fr' ? '1. Mission' : '1. Assignment', icon: FilePlus2 },
+    { id: 'nominees', label: language === 'fr' ? '2. Offres et candidats soumis' : '2. Submitted bids & nominees', icon: Lock },
+    { id: 'matrix', label: language === 'fr' ? '3. Matrice d’évaluation' : '3. Evaluation matrix', icon: BarChart3 },
+    { id: 'evidence', label: language === 'fr' ? '4. Preuves du candidat' : '4. Candidate evidence', icon: CheckCircle2 },
+    { id: 'report', label: language === 'fr' ? '5. Rapport et audit' : '5. Report and audit', icon: DownloadIcon },
+  ];
+
+  const activeInstitutionalTabId =
+    workspaceMode === 'organisation'
+      ? orgTab
+      : workspaceMode === 'recruitment'
+        ? partnerTab
+        : workspaceMode === 'academic'
+          ? academicTab
+          : workspaceMode === 'procurement'
+            ? procurementStep
+            : '';
+  const onSelectInstitutionalNav = (id: string) => {
+    if (workspaceMode === 'organisation') onChangeOrgTab(id as OrgTab);
+    else if (workspaceMode === 'recruitment') onChangePartnerTab(id as PartnerTab);
+    else if (workspaceMode === 'academic') onChangeAcademicTab(id as AcademicTab);
+    else if (workspaceMode === 'procurement') onChangeProcurementStep(id as ProcurementStep);
+  };
+  const activeInstitutionalNav =
+    workspaceMode === 'organisation'
+      ? orgNavItems
+      : workspaceMode === 'recruitment'
+        ? recruitmentNavItems
+        : workspaceMode === 'academic'
+          ? academicNavItems
+          : workspaceMode === 'procurement'
+            ? procurementNavItems
+            : [];
+
+  const contextName =
+    workspaceMode === 'operator'
+      ? wsTypeLabel(language, 'operator')
+      : workspaceMode === 'personal'
+        ? t('ws.personal')
+        : activeContext
+          ? activeContext.orgName
+          : workspaceMode === 'organisation'
+            ? activeOrgName ?? t('ws.organisation')
+            : workspaceMode === 'recruitment'
+              ? activePartnerName ?? (language === 'fr' ? 'Agence de recrutement' : 'Recruitment Agency')
+              : wsTypeLabel(language, workspaceMode);
+  const contextRole =
+    workspaceMode === 'operator'
+      ? activePerson?.fullName ?? 'Operator'
+      : activeContext
+        ? language === 'fr'
+          ? activeContext.roleTitleFr
+          : activeContext.roleTitleEn
+        : workspaceMode === 'organisation'
+          ? activeOrgScope
+          : workspaceMode === 'recruitment'
+            ? activePartnerScope
+            : workspaceMode === 'personal'
+              ? isSignedIn
+                ? activePerson?.fullName
+                : t('app.visitorLabel')
+              : undefined;
+  const contextScope =
+    workspaceMode === 'operator'
+      ? language === 'fr'
+        ? 'Gestion de la plateforme et supervision des métadonnées uniquement'
+        : 'Platform management and metadata-only evaluation oversight'
+      : activeContext
+        ? language === 'fr'
+          ? activeContext.scopeNoteFr
+          : activeContext.scopeNoteEn
+        : undefined;
+
+  const workspaceChipLabel =
+    workspaceMode === 'personal'
+      ? t('ws.personal')
+      : `${wsTypeLabel(language, workspaceMode)} · ${contextName}`;
+
+  const selectWorkspace = (key: string) => {
     setAccountMenuOpen(false);
-    onSwitchWorkspace(mode);
+    onSelectWorkspaceOption(key);
   };
 
   return (
     <div className="flex min-h-screen flex-col bg-[#F8F8F8] text-[#101820]">
-      {/* Separate Demo Control Bar */}
       <DemoControlsBar
         activePersona={activePersona}
         language={language}
@@ -244,7 +412,6 @@ export const AppShell: React.FC<AppShellProps> = ({
         t={t}
       />
 
-      {/* Sticky Top Header */}
       <header className="sticky top-0 z-30 border-b border-[#D9E0E3] bg-white">
         <div className="mx-auto flex h-13 max-w-7xl items-center justify-between gap-3 px-3 md:px-6">
           <div className="flex min-w-0 items-center gap-2">
@@ -260,10 +427,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             )}
             <button
               type="button"
-              onClick={() => {
-                onSwitchWorkspace('personal');
-                onNavigate('discover');
-              }}
+              onClick={() => onSelectWorkspaceOption('personal')}
               className="flex min-h-[44px] shrink-0 items-center rounded focus-visible:outline-2"
               aria-label="coVouched home"
             >
@@ -275,7 +439,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             </button>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex min-w-0 shrink items-center gap-2">
             <div className="hidden sm:block">
               <PWAInstallButton t={t} />
             </div>
@@ -283,103 +447,47 @@ export const AppShell: React.FC<AppShellProps> = ({
             <button
               type="button"
               onClick={() => setAccountMenuOpen(true)}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded border border-[#D9E0E3] bg-white px-2.5 py-1.5 text-xs font-medium text-[#101820] hover:bg-[#F8F8F8] sm:gap-2 sm:px-3"
+              className="inline-flex min-h-[44px] min-w-0 items-center gap-1.5 rounded border border-[#D9E0E3] bg-white px-2.5 py-1.5 text-left text-xs font-medium text-[#101820] hover:bg-[#F8F8F8] sm:gap-2 sm:px-3"
               aria-expanded={accountMenuOpen}
               aria-label={t('nav.accountMenu')}
             >
               <Menu className="h-4 w-4 shrink-0 text-[#176480]" aria-hidden="true" />
-              <span className="max-w-[118px] truncate sm:max-w-[180px]">{workspaceChipLabel}</span>
+              <span className="min-w-0">
+                <span className="block max-w-[150px] truncate sm:max-w-[240px]">{workspaceChipLabel}</span>
+                {contextRole && (
+                  <span className="block max-w-[150px] truncate text-[10px] font-normal text-[#52616B] sm:max-w-[240px]">
+                    {contextRole}
+                  </span>
+                )}
+              </span>
             </button>
           </div>
         </div>
       </header>
 
-      {/* Main layout: Desktop Workspace Sidebar + Content */}
       <div className="mx-auto flex w-full max-w-7xl flex-1">
         <aside
-          aria-label="Workspace navigation"
+          aria-label={language === 'fr' ? 'Navigation de l’espace' : 'Workspace navigation'}
           className="hidden w-64 shrink-0 flex-col justify-between border-r border-[#D9E0E3] bg-white px-4 py-5 md:flex"
         >
-          <div className="space-y-5">
-            {/* Shared Workspace Switcher */}
-            <div>
-              <p className="px-2 text-[11px] font-semibold text-[#52616B]">
-                {t('ws.switcherLabel')}
+          <div className="space-y-4">
+            {/* Active workspace context card */}
+            <div className="rounded-lg border border-[#D9E0E3] bg-[#F8FAFB] p-3">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-[#176480]">
+                {activeModeLabel}
               </p>
-              <div className="mt-2 grid grid-cols-1 gap-1">
-                {!isOperatorPersona(activePersona) && <>
-                <button
-                  type="button"
-                  onClick={() => onSwitchWorkspace('personal')}
-                  className={`flex min-h-[42px] items-center justify-between rounded border px-2.5 py-1.5 text-left text-xs font-medium ${
-                    workspaceMode === 'personal'
-                      ? 'border-[#176480] bg-[#EEF6FA] text-[#176480]'
-                      : 'border-[#D9E0E3] bg-white text-[#101820] hover:bg-[#F8F8F8]'
-                  }`}
-                >
-                  <span className="flex items-center gap-2">
-                    <UserCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>{t('ws.personal')}</span>
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onSwitchWorkspace('organisation')}
-                  className={`flex min-h-[42px] items-center justify-between rounded border px-2.5 py-1.5 text-left text-xs font-medium ${
-                    workspaceMode === 'organisation'
-                      ? 'border-[#176480] bg-[#EEF6FA] text-[#176480]'
-                      : 'border-[#D9E0E3] bg-white text-[#101820] hover:bg-[#F8F8F8]'
-                  }`}
-                >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <Building2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span className="truncate">
-                      {authorizedWorkspaces.organisations[0]?.org.name ?? t('ws.organisation')}
-                    </span>
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onSwitchWorkspace('partner')}
-                  className={`flex min-h-[42px] items-center justify-between rounded border px-2.5 py-1.5 text-left text-xs font-medium ${
-                    workspaceMode === 'partner'
-                      ? 'border-[#176480] bg-[#EEF6FA] text-[#176480]'
-                      : 'border-[#D9E0E3] bg-white text-[#101820] hover:bg-[#F8F8F8]'
-                  }`}
-                >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <Briefcase className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span className="truncate">{activePersona === 'bidder' ? (language === 'fr' ? 'Offres (Soumissionnaire)' : 'Bids (Bidder)') : t('ws.partner')}</span>
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onSwitchWorkspace('procurement')}
-                  className={`flex min-h-[42px] items-center justify-between rounded border px-2.5 py-1.5 text-left text-xs font-medium ${
-                    workspaceMode === 'procurement'
-                      ? 'border-[#176480] bg-[#EEF6FA] text-[#176480]'
-                      : 'border-[#D9E0E3] bg-white text-[#101820] hover:bg-[#F8F8F8]'
-                  }`}
-                >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <Scale className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span className="truncate">{evaluationLabel}</span>
-                  </span>
-                </button>
-                </>}
-                {isOperatorPersona(activePersona) && (
-                  <button type="button" onClick={() => onSwitchWorkspace('operator')}
-                    className={`min-h-[42px] rounded border px-2.5 py-1.5 text-left text-xs font-medium ${workspaceMode === 'operator' ? 'border-[#176480] bg-[#EEF6FA] text-[#176480]' : 'border-[#D9E0E3] bg-white'}`}>
-                    {operatorLabel}
-                  </button>
-                )}
-              </div>
+              <p className="mt-1 truncate text-sm font-semibold text-[#101820]">{contextName}</p>
+              {contextRole && <p className="mt-0.5 text-xs text-[#52616B]">{contextRole}</p>}
+              {contextScope && <p className="mt-1 text-[10px] leading-snug text-[#52616B]">{contextScope}</p>}
+              <button
+                type="button"
+                onClick={() => setAccountMenuOpen(true)}
+                className="mt-2 min-h-[34px] w-full rounded border border-[#D9E0E3] bg-white px-2 text-[11px] font-medium text-[#176480] hover:bg-[#EEF6FA]"
+              >
+                {language === 'fr' ? 'Changer d’espace' : 'Switch workspace'}
+              </button>
             </div>
 
-            {/* Active Workspace Navigation */}
             <div className="border-t border-[#D9E0E3] pt-4">
               {workspaceMode === 'personal' && (
                 <nav className="space-y-1" aria-label="Personal navigation">
@@ -392,9 +500,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                         type="button"
                         onClick={() => onNavigate(item.id)}
                         className={`flex min-h-[42px] w-full items-center justify-between rounded px-2.5 py-1.5 text-left text-sm font-medium ${
-                          active
-                            ? 'bg-[#EEF6FA] text-[#176480]'
-                            : 'text-[#101820] hover:bg-[#F8F8F8]'
+                          active ? 'bg-[#EEF6FA] text-[#176480]' : 'text-[#101820] hover:bg-[#F8F8F8]'
                         }`}
                       >
                         <span className="flex items-center gap-2.5">
@@ -402,9 +508,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                           <span>{item.label}</span>
                         </span>
                         {item.id === 'requests' && pendingRequestCount > 0 && (
-                          <span className="tabular-nums text-xs font-semibold text-[#8A4B00]">
-                            {pendingRequestCount}
-                          </span>
+                          <span className="tabular-nums text-xs font-semibold text-[#8A4B00]">{pendingRequestCount}</span>
                         )}
                       </button>
                     );
@@ -419,9 +523,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                         type="button"
                         onClick={() => onNavigate(item.id)}
                         className={`flex min-h-[40px] w-full items-center gap-2.5 rounded px-2.5 py-1.5 text-left text-sm font-medium ${
-                          active
-                            ? 'bg-[#EEF6FA] text-[#176480]'
-                            : 'text-[#101820] hover:bg-[#F8F8F8]'
+                          active ? 'bg-[#EEF6FA] text-[#176480]' : 'text-[#101820] hover:bg-[#F8F8F8]'
                         }`}
                       >
                         <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -432,61 +534,30 @@ export const AppShell: React.FC<AppShellProps> = ({
                 </nav>
               )}
 
-              {workspaceMode === 'organisation' && (
-                <nav className="space-y-1" aria-label="Organisation navigation">
-                  {orgNavItems.map((item) => {
+              {workspaceMode !== 'personal' && workspaceMode !== 'operator' && (
+                <nav
+                  className="space-y-1"
+                  aria-label={`${activeModeLabel} navigation`}
+                >
+                  {activeInstitutionalNav.map((item) => {
                     const Icon = item.icon;
-                    const active = orgTab === item.id;
+                    const active = activeInstitutionalTabId === item.id;
+                    const badge = 'badge' in item ? item.badge : undefined;
                     return (
                       <button
                         key={item.id}
                         type="button"
-                        onClick={() => onChangeOrgTab(item.id)}
+                        onClick={() => onSelectInstitutionalNav(item.id)}
                         className={`flex min-h-[42px] w-full items-center justify-between rounded px-2.5 py-1.5 text-left text-sm font-medium ${
-                          active
-                            ? 'bg-[#EEF6FA] text-[#176480]'
-                            : 'text-[#101820] hover:bg-[#F8F8F8]'
+                          active ? 'bg-[#EEF6FA] text-[#176480]' : 'text-[#101820] hover:bg-[#F8F8F8]'
                         }`}
                       >
                         <span className="flex items-center gap-2.5">
                           <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                           <span>{item.label}</span>
                         </span>
-                        {item.badge !== undefined && item.badge > 0 && (
-                          <span className="tabular-nums text-xs font-semibold text-[#8A4B00]">
-                            {item.badge}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </nav>
-              )}
-
-              {workspaceMode === 'partner' && activePersona !== 'bidder' && (
-                <nav className="space-y-1" aria-label="Partner navigation">
-                  {partnerNavItems.map((item) => {
-                    const Icon = item.icon;
-                    const active = partnerTab === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => onChangePartnerTab(item.id)}
-                        className={`flex min-h-[42px] w-full items-center justify-between rounded px-2.5 py-1.5 text-left text-sm font-medium ${
-                          active
-                            ? 'bg-[#EEF6FA] text-[#176480]'
-                            : 'text-[#101820] hover:bg-[#F8F8F8]'
-                        }`}
-                      >
-                        <span className="flex items-center gap-2.5">
-                          <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                          <span>{item.label}</span>
-                        </span>
-                        {item.badge !== undefined && item.badge > 0 && (
-                          <span className="tabular-nums text-xs font-semibold text-[#8A4B00]">
-                            {item.badge}
-                          </span>
+                        {badge !== undefined && badge > 0 && (
+                          <span className="tabular-nums text-xs font-semibold text-[#8A4B00]">{badge}</span>
                         )}
                       </button>
                     );
@@ -496,13 +567,16 @@ export const AppShell: React.FC<AppShellProps> = ({
             </div>
           </div>
 
-          {/* Active Persona Summary */}
           <div className="border-t border-[#D9E0E3] pt-4">
             {isSignedIn ? (
               <div className="space-y-2">
                 <p className="text-xs font-medium text-[#101820]">{activePerson?.fullName}</p>
                 <p className="text-[11px] text-[#52616B]">
-                  {language === 'fr' ? activePerson?.roleSummaryFr : activePerson?.roleSummaryEn}
+                  {activeContext
+                    ? `${language === 'fr' ? activeContext.roleTitleFr : activeContext.roleTitleEn} · ${activeContext.orgName}`
+                    : language === 'fr'
+                      ? activePerson?.roleSummaryFr
+                      : activePerson?.roleSummaryEn}
                 </p>
                 <button
                   type="button"
@@ -524,7 +598,6 @@ export const AppShell: React.FC<AppShellProps> = ({
           </div>
         </aside>
 
-        {/* Scrollable main canvas */}
         <main
           className={`min-w-0 flex-1 px-3 py-4 md:px-8 md:py-6 md:pb-10 ${
             workspaceMode === 'personal' ? 'pb-24' : 'pb-10'
@@ -532,7 +605,9 @@ export const AppShell: React.FC<AppShellProps> = ({
         >
           {maintenanceNotice && (
             <div role="status" className="mb-4 rounded border border-[#F2D3A8] bg-[#FDF4E7] px-3 py-2 text-sm text-[#8A4B00]">
-              {language === 'fr' ? 'Avis de maintenance simulé. Certaines fonctions peuvent être retardées.' : 'Simulated maintenance notice. Some features may be delayed.'}
+              {language === 'fr'
+                ? 'Avis de maintenance simulé. Certaines fonctions peuvent être retardées.'
+                : 'Simulated maintenance notice. Some features may be delayed.'}
             </div>
           )}
           {!isOnline && (
@@ -545,110 +620,45 @@ export const AppShell: React.FC<AppShellProps> = ({
             </div>
           )}
 
-          {/* Workspace Context Header & Mobile Task Navigation for Org & Partner */}
-          {workspaceMode === 'organisation' && (
-            <div className="mb-4 space-y-3">
+          {/* Mobile context header & horizontal nav for institutional workspaces */}
+          {workspaceMode !== 'personal' && workspaceMode !== 'operator' && (
+            <div className="mb-4 space-y-3 md:hidden">
               <div className="rounded-lg border border-[#D9E0E3] bg-white px-4 py-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-medium text-[#52616B]">
-                      {t('ws.organisation')} · {t('ws.currentScope')}
-                    </p>
-                    <p className="truncate text-base font-semibold text-[#101820]">
-                      {activeOrgName ?? t('ws.noOrgAccess')}
-                    </p>
-                    {activeOrgScope && (
-                      <p className="text-xs text-[#52616B]">{activeOrgScope}</p>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onSwitchWorkspace('personal')}
-                    className="min-h-[38px] rounded border border-[#D9E0E3] bg-white px-3 py-1.5 text-xs font-medium text-[#176480] md:hidden"
-                  >
-                    {t('ws.personal')}
-                  </button>
-                </div>
-              </div>
-
-              {(authorizedWorkspaces.organisations.length > 0 || orgTab === 'directory') && (
-                <nav
-                  aria-label="Mobile organisation task navigation"
-                  className="flex gap-1.5 overflow-x-auto pb-1 md:hidden"
+                <p className="text-[11px] font-medium text-[#52616B]">{activeModeLabel}</p>
+                <p className="truncate text-base font-semibold text-[#101820]">{contextName}</p>
+                {contextRole && <p className="text-xs text-[#52616B]">{contextRole}</p>}
+                <button
+                  type="button"
+                  onClick={() => setAccountMenuOpen(true)}
+                  className="mt-2 min-h-[36px] rounded border border-[#D9E0E3] bg-white px-3 text-xs font-medium text-[#176480]"
                 >
-                  {orgNavItems.map((item) => {
-                    const active = orgTab === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => onChangeOrgTab(item.id)}
-                        className={`min-h-[40px] shrink-0 whitespace-nowrap rounded border px-3 py-1.5 text-xs font-medium ${
-                          active
-                            ? 'border-[#176480] bg-[#176480] text-white'
-                            : 'border-[#D9E0E3] bg-white text-[#101820]'
-                        }`}
-                      >
-                        {item.label}
-                        {item.badge !== undefined && item.badge > 0 ? ` (${item.badge})` : ''}
-                      </button>
-                    );
-                  })}
-                </nav>
-              )}
-            </div>
-          )}
-
-          {workspaceMode === 'partner' && activePersona !== 'bidder' && (
-            <div className="mb-4 space-y-3">
-              <div className="rounded-lg border border-[#D9E0E3] bg-white px-4 py-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-medium text-[#52616B]">
-                      {t('ws.partner')} · {t('ws.currentScope')}
-                    </p>
-                    <p className="truncate text-base font-semibold text-[#101820]">
-                      {activePartnerName ?? t('ws.noPartnerAccess')}
-                    </p>
-                    {activePartnerScope && (
-                      <p className="text-xs text-[#52616B]">{activePartnerScope}</p>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onSwitchWorkspace('personal')}
-                    className="min-h-[38px] rounded border border-[#D9E0E3] bg-white px-3 py-1.5 text-xs font-medium text-[#176480] md:hidden"
-                  >
-                    {t('ws.personal')}
-                  </button>
-                </div>
+                  {language === 'fr' ? 'Changer d’espace' : 'Switch workspace'}
+                </button>
               </div>
-
-              {authorizedWorkspaces.partners.length > 0 && (
-                <nav
-                  aria-label="Mobile partner task navigation"
-                  className="flex gap-1.5 overflow-x-auto pb-1 md:hidden"
-                >
-                  {partnerNavItems.map((item) => {
-                    const active = partnerTab === item.id;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => onChangePartnerTab(item.id)}
-                        className={`min-h-[40px] shrink-0 whitespace-nowrap rounded border px-3 py-1.5 text-xs font-medium ${
-                          active
-                            ? 'border-[#176480] bg-[#176480] text-white'
-                            : 'border-[#D9E0E3] bg-white text-[#101820]'
-                        }`}
-                      >
-                        {item.label}
-                        {item.badge !== undefined && item.badge > 0 ? ` (${item.badge})` : ''}
-                      </button>
-                    );
-                  })}
-                </nav>
-              )}
+              <nav
+                aria-label={language === 'fr' ? 'Navigation mobile de l’espace' : 'Mobile workspace navigation'}
+                className="flex gap-1.5 overflow-x-auto pb-1"
+              >
+                {activeInstitutionalNav.map((item) => {
+                  const active = activeInstitutionalTabId === item.id;
+                  const badge = 'badge' in item ? item.badge : undefined;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => onSelectInstitutionalNav(item.id)}
+                      className={`min-h-[40px] shrink-0 whitespace-nowrap rounded border px-3 py-1.5 text-xs font-medium ${
+                        active
+                          ? 'border-[#176480] bg-[#176480] text-white'
+                          : 'border-[#D9E0E3] bg-white text-[#101820]'
+                      }`}
+                    >
+                      {item.label}
+                      {badge !== undefined && badge > 0 ? ` (${badge})` : ''}
+                    </button>
+                  );
+                })}
+              </nav>
             </div>
           )}
 
@@ -656,7 +666,6 @@ export const AppShell: React.FC<AppShellProps> = ({
         </main>
       </div>
 
-      {/* Personal Bottom Navigation Bar — strictly preserved ONLY in Personal workspace */}
       {workspaceMode === 'personal' && (
         <nav
           aria-label="Mobile personal navigation"
@@ -699,7 +708,7 @@ export const AppShell: React.FC<AppShellProps> = ({
         </nav>
       )}
 
-      {/* Compact Workspace & Account Drawer */}
+      {/* Workspace & Account Drawer */}
       {accountMenuOpen && (
         <div
           className="fixed inset-0 z-50 flex justify-end bg-[#101820]/45"
@@ -711,14 +720,8 @@ export const AppShell: React.FC<AppShellProps> = ({
             <div>
               <div className="flex items-center justify-between border-b border-[#D9E0E3] pb-3">
                 <div className="flex items-center gap-2">
-                  <img
-                    src="/assets/aistudio/image_d53207cc.png"
-                    alt=""
-                    className="h-6 w-6 object-contain"
-                  />
-                  <h2 className="text-base font-semibold text-[#101820]">
-                    {t('nav.accountMenu')}
-                  </h2>
+                  <img src="/assets/aistudio/image_d53207cc.png" alt="" className="h-6 w-6 object-contain" />
+                  <h2 className="text-base font-semibold text-[#101820]">{t('nav.accountMenu')}</h2>
                 </div>
                 <button
                   type="button"
@@ -730,99 +733,56 @@ export const AppShell: React.FC<AppShellProps> = ({
                 </button>
               </div>
 
-              {/* Workspace Switcher inside Drawer */}
               <div className="mt-4 space-y-1.5">
-                <p className="px-1 text-[11px] font-semibold text-[#52616B]">
-                  {t('ws.switcherLabel')}
-                </p>
-                {!isOperatorPersona(activePersona) && <>
-                <button
-                  type="button"
-                  onClick={() => switchAndClose('personal')}
-                  className={`flex min-h-[44px] w-full items-center justify-between rounded border px-3 py-2 text-left text-xs font-medium ${
-                    workspaceMode === 'personal'
-                      ? 'border-[#176480] bg-[#EEF6FA] text-[#176480]'
-                      : 'border-[#D9E0E3] bg-white text-[#101820]'
-                  }`}
-                >
-                  <span>
-                    {t('ws.personal')} · {t('ws.personalDesc')}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => switchAndClose('organisation')}
-                  className={`flex min-h-[44px] w-full items-center justify-between rounded border px-3 py-2 text-left text-xs font-medium ${
-                    workspaceMode === 'organisation'
-                      ? 'border-[#176480] bg-[#EEF6FA] text-[#176480]'
-                      : 'border-[#D9E0E3] bg-white text-[#101820]'
-                  }`}
-                >
-                  <span>
-                    {authorizedWorkspaces.organisations[0]?.org.name ?? t('ws.noOrgAccess')}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => switchAndClose('partner')}
-                  className={`flex min-h-[44px] w-full items-center justify-between rounded border px-3 py-2 text-left text-xs font-medium ${
-                    workspaceMode === 'partner'
-                      ? 'border-[#176480] bg-[#EEF6FA] text-[#176480]'
-                      : 'border-[#D9E0E3] bg-white text-[#101820]'
-                  }`}
-                >
-                  <span>
-                    {authorizedWorkspaces.partners[0]
-                      ? `${t('ws.partner')} · ${authorizedWorkspaces.partners[0].name}`
-                      : t('ws.noPartnerAccess')}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => switchAndClose('procurement')}
-                  className={`min-h-[44px] w-full rounded border px-3 py-2 text-left text-xs font-medium ${
-                    workspaceMode === 'procurement'
-                      ? 'border-[#176480] bg-[#EEF6FA] text-[#176480]'
-                      : 'border-[#D9E0E3] bg-white text-[#101820]'
-                  }`}
-                >
-                  {evaluationLabel}
-                </button>
-                </>}
-                {isOperatorPersona(activePersona) && (
-                  <button type="button" onClick={() => switchAndClose('operator')}
-                    className="min-h-[44px] w-full rounded border border-[#D9E0E3] bg-white px-3 py-2 text-left text-xs font-medium text-[#176480]">
-                    {operatorLabel}
+                <p className="px-1 text-[11px] font-semibold text-[#52616B]">{t('ws.switcherLabel')}</p>
+                {workspaceOptions.map((option) => (
+                  <button
+                    key={option.key}
+                    type="button"
+                    onClick={() => selectWorkspace(option.key)}
+                    className={`flex min-h-[48px] w-full items-start justify-between gap-2 rounded border px-3 py-2 text-left text-xs font-medium ${
+                      activeWorkspaceKey === option.key
+                        ? 'border-[#176480] bg-[#EEF6FA] text-[#176480]'
+                        : 'border-[#D9E0E3] bg-white text-[#101820] hover:bg-[#F8F8F8]'
+                    }`}
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate">{option.label}</span>
+                      <span className="mt-0.5 block truncate text-[10px] font-normal text-[#52616B]">
+                        {option.sublabel}
+                      </span>
+                    </span>
+                    {activeWorkspaceKey === option.key && (
+                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    )}
                   </button>
-                )}
+                ))}
               </div>
 
-              {/* Personal Secondary & Tools */}
-              {!isOperatorPersona(activePersona) && <div className="mt-5 space-y-1 border-t border-[#D9E0E3] pt-4">
-                <p className="px-1 text-[11px] font-semibold text-[#52616B]">
-                  {t('ws.personal')}
-                </p>
-                {personalSecondaryNav.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        setAccountMenuOpen(false);
-                        onSwitchWorkspace('personal');
-                        onNavigate(item.id);
-                      }}
-                      className="flex min-h-[44px] w-full items-center gap-2.5 rounded px-2.5 py-2 text-left text-sm font-medium text-[#101820] hover:bg-[#F8F8F8]"
-                    >
-                      <Icon className="h-4 w-4 text-[#176480]" aria-hidden="true" />
-                      <span>{item.label}</span>
-                    </button>
-                  );
-                })}
-              </div>}
+              {!isOperatorPersona(activePersona) && (
+                <div className="mt-5 space-y-1 border-t border-[#D9E0E3] pt-4">
+                  <p className="px-1 text-[11px] font-semibold text-[#52616B]">{t('ws.personal')}</p>
+                  {personalSecondaryNav.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          setAccountMenuOpen(false);
+                          onSelectWorkspaceOption('personal');
+                          onNavigate(item.id);
+                        }}
+                        className="flex min-h-[44px] w-full items-center gap-2.5 rounded px-2.5 py-2 text-left text-sm font-medium text-[#101820] hover:bg-[#F8F8F8]"
+                      >
+                        <Icon className="h-4 w-4 text-[#176480]" aria-hidden="true" />
+                        <span>{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
-              {/* Demo Persona Quick Switcher */}
               <div className="mt-5 space-y-2 border-t border-[#D9E0E3] pt-4">
                 <p className="px-1 text-[11px] font-semibold text-[#52616B]">
                   {t('ws.demoSimSection')} · {t('app.personaLabel')}
@@ -830,21 +790,22 @@ export const AppShell: React.FC<AppShellProps> = ({
                 <div className="grid grid-cols-1 gap-1.5">
                   {(
                     [
-                      ['operator', operatorLabel],
-                      ['operator-support', language === 'fr' ? 'Maya Niyonzima · Support' : 'Maya Niyonzima · Support'],
-                      ['operator-commercial', language === 'fr' ? 'David Mugisha · Commercial' : 'David Mugisha · Commercial'],
+                      ['operator', language === 'fr' ? 'Alex Nkurunziza · Console opérateur' : 'Alex Nkurunziza · Operator Console'],
+                      ['operator-support', 'Maya Niyonzima · Support'],
+                      ['operator-commercial', 'David Mugisha · Commercial'],
                       ['visitor', t('app.visitorLabel')],
+                      ['hr', language === 'fr' ? 'Claudine Mukamana · RH Cedar / Académique Horizon' : 'Claudine Mukamana · Cedar HR / Horizon Academic'],
                       ['aline', 'Aline Ndayizeye · Burundi'],
                       ['jeanne', 'Jeanne Habimana · Burundi'],
                       ['grace', 'Grace Mutesi · Rwanda'],
                       ['kevin', 'Kevin Mwangi · Kenya'],
                       ['mariam', 'Mariam Niyonzima · Verifier'],
                       ['samuel', 'Samuel Kato · Cedar Bridge'],
-                      ['daniel', 'Daniel Okello · Partner'],
-                      ['buyer', 'Diane Uwase · Buyer / Chair'],
+                      ['daniel', language === 'fr' ? 'Daniel Okello · Agence Northfield' : 'Daniel Okello · Northfield Recruitment Agency'],
+                      ['buyer', language === 'fr' ? 'Diane Uwase · Acheteuse / Présidente' : 'Diane Uwase · Buyer / Chair'],
                       ['buyer-evaluator', 'Hassan Ndayishimiye · Evaluator'],
                       ['buyer-approver', 'Solange Iradukunda · Approver'],
-                      ['bidder', 'Eric Mugisha · Bidder'],
+                      ['bidder', language === 'fr' ? 'Eric Mugisha · Offres Kigali Advisory' : 'Eric Mugisha · Kigali Advisory Bids'],
                     ] as [PersonaId, string][]
                   ).map(([id, label]) => (
                     <button
@@ -865,6 +826,14 @@ export const AppShell: React.FC<AppShellProps> = ({
                   ))}
                 </div>
               </div>
+
+              {authorizedWorkspaces.organisations.length === 0 &&
+                workspaceMode === 'organisation' &&
+                !activeContext && (
+                  <p className="mt-4 rounded border border-[#F2D3A8] bg-[#FDF4E7] p-2 text-[10px] text-[#8A4B00]">
+                    {t('ws.noOrgAccess')}
+                  </p>
+                )}
             </div>
 
             <div className="mt-6 space-y-2 border-t border-[#D9E0E3] pt-4">
@@ -876,3 +845,11 @@ export const AppShell: React.FC<AppShellProps> = ({
     </div>
   );
 };
+
+function DownloadIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 21h16" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}

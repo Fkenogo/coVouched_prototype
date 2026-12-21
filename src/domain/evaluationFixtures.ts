@@ -1,6 +1,7 @@
 import type { DemoState, PersonaId } from './types';
 import type {
   AssignmentRecord,
+  AssignmentShortlistEntry,
   BidExercise,
   BidSubmission,
   CriterionAssessment,
@@ -15,7 +16,7 @@ import type {
   RubricVersion,
   SampleTorDocument,
 } from './evaluationTypes';
-import { createReportDraft } from './evaluation';
+import { captureInstitutionalSnapshot, createReportDraft } from './evaluation';
 
 const Y = '2026-12-19';
 
@@ -321,6 +322,87 @@ function ntpRoles(): RubricRole[] {
   ];
 }
 
+function hrRoles(): RubricRole[] {
+  return [
+    {
+      id: 'role-hr-comms',
+      titleEn: 'Communications & Outreach Officer',
+      titleFr: 'Chargé de communication et sensibilisation',
+      keyExpertRef: 'Vacancy 1',
+      kind: 'expert',
+      weightPoints: 5,
+      maxScore: 100,
+      vacantTreatment: 'not_scored_requires_decision',
+    },
+  ];
+}
+
+function roleCriteriaForHr(): RubricCriterion[] {
+  return [
+    {
+      id: 'c-hr-qual', roleId: 'role-hr-comms', category: 'qualification', mandatory: true,
+      titleEn: 'Degree in communications, public health or related field',
+      titleFr: 'Diplôme en communication, santé publique ou domaine connexe',
+      descriptionEn: 'Recognised degree or equivalent qualification relevant to communications and outreach.',
+      descriptionFr: 'Diplôme reconnu ou qualification équivalente pertinente pour la communication et la sensibilisation.',
+      maxPoints: 100, weightPercent: 0, scoringRule: 'pass_fail',
+      acceptableEvidenceEn: 'Degree certificate or verified qualification credential.',
+      acceptableEvidenceFr: 'Diplôme ou titre de qualification vérifié.',
+      sourceRef: { section: 'Role profile §2', page: 'p. 1' },
+      relevanceKeywords: ['degree', 'communications', 'public health'],
+    },
+    {
+      id: 'c-hr-gen', roleId: 'role-hr-comms', category: 'general_experience', mandatory: false,
+      titleEn: 'Relevant communications or programme experience',
+      titleFr: 'Expérience pertinente en communication ou programmes',
+      descriptionEn: 'Relevant elapsed professional experience calculated from qualifying date ranges; overlapping periods count once.',
+      descriptionFr: 'Expérience professionnelle écoulée calculée à partir des périodes admissibles ; les chevauchements comptent une fois.',
+      minimumThresholdMonths: 24, thresholdTextEn: 'Minimum 24 months', thresholdTextFr: 'Minimum 24 mois',
+      maxPoints: 35, weightPercent: 35, scoringRule: 'threshold_months',
+      acceptableEvidenceEn: 'Work Passport records or alternative evidence.', acceptableEvidenceFr: 'Expériences du passeport ou preuves alternatives.',
+      sourceRef: { section: 'Role profile §3', page: 'p. 1' },
+      relevanceKeywords: ['communications', 'programme', 'outreach', 'community', 'field'],
+    },
+    {
+      id: 'c-hr-spec', roleId: 'role-hr-comms', category: 'specific_experience', mandatory: false,
+      titleEn: 'Stakeholder engagement and campaign delivery',
+      titleFr: 'Engagement des parties prenantes et livraison de campagnes',
+      descriptionEn: 'Direct experience delivering stakeholder engagement, editorial content or outreach campaigns.',
+      descriptionFr: 'Expérience directe de l’engagement des parties prenantes, de contenus éditoriaux ou de campagnes de sensibilisation.',
+      maxPoints: 40, weightPercent: 40, scoringRule: 'points_scale',
+      acceptableEvidenceEn: 'Confirmed scope or supporting documents; a title alone is not enough.', acceptableEvidenceFr: 'Portée confirmée ou documents ; un titre seul ne suffit pas.',
+      sourceRef: { section: 'Role profile §4', page: 'p. 2' },
+      relevanceKeywords: ['stakeholder', 'communications', 'outreach', 'campaign', 'editorial', 'community', 'bilingual'],
+    },
+    {
+      id: 'c-hr-sector', roleId: 'role-hr-comms', category: 'sector_project', mandatory: false,
+      titleEn: 'Great Lakes health or development communications exposure',
+      titleFr: 'Exposition communication santé ou développement dans les Grands Lacs',
+      descriptionEn: 'Regional public health, development or community programme exposure.',
+      descriptionFr: 'Exposition régionale en santé publique, développement ou programmes communautaires.',
+      maxPoints: 25, weightPercent: 25, scoringRule: 'points_scale',
+      acceptableEvidenceEn: 'Work records or supporting documents.', acceptableEvidenceFr: 'Expériences ou documents justificatifs.',
+      sourceRef: { section: 'Role profile §5', page: 'p. 2' },
+      relevanceKeywords: ['health', 'community', 'rwanda', 'burundi', 'uganda', 'kenya', 'development'],
+    },
+  ];
+}
+
+function ntpClientRoles(): RubricRole[] {
+  return [
+    {
+      id: 'role-ops',
+      titleEn: 'Regional Programme Operations Officer',
+      titleFr: 'Chargé régional des opérations de programme',
+      keyExpertRef: 'Client vacancy',
+      kind: 'expert',
+      weightPoints: 4,
+      maxScore: 100,
+      vacantTreatment: 'not_scored_requires_decision',
+    },
+  ];
+}
+
 function rubric(
   id: string,
   assignmentId: string,
@@ -418,6 +500,20 @@ export function createInitialEvaluationState(): EvaluationState {
     'rubric-asg-northfield-role-v1',
     'asg-northfield-role',
     ntpRoles(),
+    roleCriteriaForNtp(),
+    'approved'
+  );
+  const rubricHr = rubric(
+    'rubric-asg-cedar-hr-001-v1',
+    'asg-cedar-hr-001',
+    hrRoles(),
+    roleCriteriaForHr(),
+    'approved'
+  );
+  const rubricNtpClient = rubric(
+    'rubric-asg-northfield-client-001-v1',
+    'asg-northfield-client-001',
+    ntpClientRoles(),
     roleCriteriaForNtp(),
     'approved'
   );
@@ -688,6 +784,85 @@ export function createInitialEvaluationState(): EvaluationState {
           isHumanAction: true,
         },
       ],
+    }),
+    assignment({
+      id: 'asg-cedar-hr-001',
+      reference: 'CBC-HR-2026-03',
+      titleEn: 'Communications & Outreach Officer (Cedar Bridge HR)',
+      titleFr: 'Chargé de communication et sensibilisation (RH Cedar Bridge)',
+      buyerOrgId: 'org-cedar',
+      workspaceType: 'organisation',
+      ownerPersonId: 'hr',
+      authorisedParticipantIds: ['hr'],
+      procurementType: 'recruitment_role',
+      evaluationMethod: 'mandatory_then_weighted',
+      submissionsDeadline: '2027-01-10',
+      clarificationDeadline: '2027-01-20',
+      torTitle: 'Role profile — Communications & Outreach Officer',
+      torText: 'Synthetic employer vacancy: degree in communications or related field; 24 months relevant experience; stakeholder engagement and regional health/development exposure scored against an approved rubric.',
+      torSourceDoc: 'Synthetic_Role_CBC-HR-2026-03.pdf',
+      submissionInstructions: 'Authorised HR discovery and shortlist. Candidates come only from public Work Passport fields and public credentials.',
+      stageDescriptionEn: 'Evaluation: shortlisted candidates are assessed against the approved HR rubric.',
+      stageDescriptionFr: 'Évaluation : les candidats présélectionnés sont évalués selon la grille RH approuvée.',
+      status: 'evaluation',
+      rubricVersions: [rubricHr],
+      activeRubricVersionId: rubricHr.id,
+      panel: [{ id: 'panel-cedar-hr', assignmentId: 'asg-cedar-hr-001', personId: 'hr', panelRole: 'chair', status: 'assigned', assignedAt: '2026-12-12' }],
+      financialGate: {
+        restricted: false,
+        openingStage: 'not_applicable',
+        conditionsEn: 'No financial stage applies to this HR recruitment assignment.',
+        conditionsFr: 'Aucune étape financière ne s’applique à cette mission de recrutement RH.',
+      },
+      statusHistory: [
+        { status: 'draft', at: '2026-12-12', by: 'hr' },
+        { status: 'approved', at: '2026-12-13', by: 'hr' },
+        { status: 'receiving_submissions', at: '2026-12-14', by: 'hr' },
+        { status: 'evaluation', at: '2026-12-16', by: 'hr', reason: 'Shortlist evaluation opened against the approved rubric.' },
+      ],
+      decisions: [],
+      shortlist: [],
+      shortlistShares: [],
+    }),
+    assignment({
+      id: 'asg-northfield-client-001',
+      reference: 'NTP-CLT-2026-05',
+      titleEn: 'Client assignment — Regional Programme Operations Officer (Cedar Bridge)',
+      titleFr: 'Mission client — Chargé régional des opérations de programme (Cedar Bridge)',
+      buyerOrgId: 'org-northfield',
+      workspaceType: 'recruitment',
+      clientOrgId: 'org-cedar',
+      ownerPersonId: 'daniel',
+      authorisedParticipantIds: ['daniel'],
+      procurementType: 'recruitment_role',
+      evaluationMethod: 'mandatory_then_weighted',
+      submissionsDeadline: '2027-01-15',
+      clarificationDeadline: '2027-01-25',
+      torTitle: 'Client role profile — Regional Programme Operations Officer',
+      torText: 'Synthetic recruitment agency client assignment. Northfield evaluates shortlisted candidates for Cedar Bridge under the agreed scope; the client receives an authorised shortlist summary without private notes or estimates.',
+      torSourceDoc: 'Synthetic_Role_NTP-CLT-2026-05.pdf',
+      submissionInstructions: 'Agency discovery and shortlist under the client assignment scope.',
+      stageDescriptionEn: 'Evaluation: agency shortlist for the client assignment, including evidence gaps and pending verification.',
+      stageDescriptionFr: 'Évaluation : liste restreinte de l’agence pour la mission client, avec lacunes de preuve et vérifications en attente.',
+      status: 'evaluation',
+      rubricVersions: [rubricNtpClient],
+      activeRubricVersionId: rubricNtpClient.id,
+      panel: [{ id: 'panel-northfield-client-daniel', assignmentId: 'asg-northfield-client-001', personId: 'daniel', panelRole: 'chair', status: 'assigned', assignedAt: '2026-12-14' }],
+      financialGate: {
+        restricted: false,
+        openingStage: 'not_applicable',
+        conditionsEn: 'No financial stage applies to this recruitment assignment.',
+        conditionsFr: 'Aucune étape financière ne s’applique à cette mission de recrutement.',
+      },
+      statusHistory: [
+        { status: 'draft', at: '2026-12-14', by: 'daniel' },
+        { status: 'approved', at: '2026-12-15', by: 'daniel' },
+        { status: 'receiving_submissions', at: '2026-12-16', by: 'daniel' },
+        { status: 'evaluation', at: '2026-12-17', by: 'daniel', reason: 'Shortlist evaluation opened against the approved rubric.' },
+      ],
+      decisions: [],
+      shortlist: [],
+      shortlistShares: [],
     }),
   ];
 
@@ -1422,6 +1597,83 @@ export function withSeededEvaluationWorkflows(baseState: DemoState): DemoState {
       ],
     },
   };
+
+  // --- Institutional shortlists (HR + recruitment client assignment) ---
+  const alineHrSnapshot = captureInstitutionalSnapshot(
+    baseState,
+    'asg-cedar-hr-001',
+    'aline',
+    'rubric-asg-cedar-hr-001-v1'
+  );
+  const northGraceSnapshot = captureInstitutionalSnapshot(
+    baseState,
+    'asg-northfield-client-001',
+    'grace',
+    'rubric-asg-northfield-client-001-v1'
+  );
+  const northKevinSnapshot = captureInstitutionalSnapshot(
+    baseState,
+    'asg-northfield-client-001',
+    'kevin',
+    'rubric-asg-northfield-client-001-v1'
+  );
+  const seededShortlists: Record<string, AssignmentShortlistEntry[]> = {
+    'asg-cedar-hr-001': [
+      {
+        id: 'sl-asg-cedar-hr-001-role-hr-comms-aline-1',
+        assignmentId: 'asg-cedar-hr-001',
+        roleId: 'role-hr-comms',
+        personId: 'aline',
+        addedByPersonId: 'hr',
+        addedAt: '2026-12-16',
+        note: 'Selected candidate for HR shortlist.',
+        status: 'selected',
+        snapshot: alineHrSnapshot,
+        snapshotHistory: [],
+        evidenceDecisions: [],
+      },
+    ],
+    'asg-northfield-client-001': [
+      {
+        id: 'sl-asg-northfield-client-001-role-ops-grace-1',
+        assignmentId: 'asg-northfield-client-001',
+        roleId: 'role-ops',
+        personId: 'grace',
+        addedByPersonId: 'daniel',
+        addedAt: '2026-12-17',
+        note: 'Agency selected candidate for client shortlist.',
+        status: 'selected',
+        snapshot: northGraceSnapshot,
+        snapshotHistory: [],
+        evidenceDecisions: [],
+      },
+      {
+        id: 'sl-asg-northfield-client-001-role-ops-kevin-2',
+        assignmentId: 'asg-northfield-client-001',
+        roleId: 'role-ops',
+        personId: 'kevin',
+        addedByPersonId: 'daniel',
+        addedAt: '2026-12-17',
+        note: 'Alternative candidate held for readiness review.',
+        status: 'shortlisted',
+        snapshot: northKevinSnapshot,
+        snapshotHistory: [],
+        evidenceDecisions: [],
+      },
+    ],
+  };
+  if (seeded.evaluation) {
+    seeded = {
+      ...seeded,
+      evaluation: {
+        ...seeded.evaluation,
+        assignments: seeded.evaluation.assignments.map((assignment) => {
+          const shortlist = seededShortlists[assignment.id];
+          return shortlist ? { ...assignment, shortlist } : assignment;
+        }),
+      },
+    };
+  }
 
   const draft014 = createReportDraft(
     seeded,

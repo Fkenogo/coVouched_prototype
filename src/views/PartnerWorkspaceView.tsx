@@ -40,6 +40,12 @@ import {
 } from '../domain';
 import { PartnerTab } from '../components/AppShell';
 import { AttestationBreakdown, EvidenceBadge } from '../components/EvidenceBadge';
+import {
+  BidReadinessPanel,
+  InstitutionalEvaluationWorkspace,
+  InstitutionalPartnershipsPanel,
+  InstitutionalReportsPanel,
+} from './InstitutionalEvaluationWorkspace';
 import { formatFullDate, formatMonthYear } from '../i18n/dictionary';
 
 interface PartnerWorkspaceViewProps {
@@ -78,6 +84,8 @@ interface PartnerWorkspaceViewProps {
     message: string
   ) => string | null;
   onBackToPersonal: () => void;
+  onUpdateState?: (next: DemoState) => void;
+  onNotify?: (msg: string) => void;
 }
 
 const DEFAULT_FILTERS: PublicSearchFilters = {
@@ -144,6 +152,8 @@ export const PartnerWorkspaceView: React.FC<PartnerWorkspaceViewProps> = ({
   onRemoveShortlist,
   onSendPartnerEnquiry,
   onBackToPersonal,
+  onUpdateState,
+  onNotify,
 }) => {
   const partnerOrgs = state.organisations.filter((o) => o.isPartnerWorkspace);
   const authorizedPartner = partnerOrgs.find(
@@ -2420,6 +2430,47 @@ export const PartnerWorkspaceView: React.FC<PartnerWorkspaceViewProps> = ({
             )}
           </section>
         </div>
+      )}
+
+      {/* Recruitment Agency: client assignments and shared five-step evaluation workflow */}
+      {activeTab === 'assignments' && (
+        <InstitutionalEvaluationWorkspace
+          state={state}
+          lang={lang}
+          actor={state.activePersona}
+          orgId={partnerProjection.partnerOrg.id}
+          workspaceType="recruitment"
+          onUpdateState={onUpdateState ?? (() => undefined)}
+          onNotify={onNotify ?? (() => undefined)}
+        />
+      )}
+
+      {activeTab === 'reports' && (
+        <div className="space-y-4">
+          <InstitutionalReportsPanel
+            state={state}
+            lang={lang}
+            actor={state.activePersona}
+            assignmentId=""
+            orgId={partnerProjection.partnerOrg.id}
+            workspaceType="recruitment"
+            onUpdateState={onUpdateState}
+            onNotify={onNotify ?? (() => undefined)}
+          />
+        </div>
+      )}
+
+      {activeTab === 'partnerships' && (
+        <InstitutionalPartnershipsPanel
+          state={state}
+          lang={lang}
+          actor={state.activePersona}
+          assignmentId=""
+          orgId={partnerProjection.partnerOrg.id}
+          workspaceType="recruitment"
+          onUpdateState={onUpdateState}
+          onNotify={onNotify ?? (() => undefined)}
+        />
       )}
 
       {/* Purpose-specific Private Enquiry Modal (from Discover or Saved profiles) */}
