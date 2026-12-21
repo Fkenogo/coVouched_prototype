@@ -433,7 +433,20 @@ export interface PartnerShortlistItem {
   addedAt: string;
 }
 
+export interface DemoRegistrant {
+  fullName: string;
+  email: string;
+  registeredAt: string;
+  /** SIMULATED credential check only: salted non-cryptographic digest. The password itself is never stored. */
+  passwordSalt?: string;
+  passwordDigest?: string;
+  /** True once the person has chosen "Create your Work Passport". Accounts exist without one. */
+  passportStarted?: boolean;
+}
+
 export interface DemoState {
+  /** Simulated new-account registrant occupying the single demo registrant slot (persona `jeanne`). */
+  registrant?: DemoRegistrant;
   operatorOps?: import('./operator').OperatorOperations;
   evaluation?: import('./evaluationTypes').EvaluationState;
   institutional?: import('./institutionalTypes').InstitutionalState;

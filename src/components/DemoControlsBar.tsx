@@ -19,6 +19,8 @@ import {
 
 interface DemoControlsBarProps {
   activePersona: PersonaId;
+  /** Name of the simulated new registrant, if one exists; replaces the seeded Jeanne label. */
+  registrantName?: string;
   language: Language;
   fontPreset: FontPreset;
   isOnline: boolean;
@@ -77,6 +79,7 @@ const DEMO_CLAIM_TOKENS: { token: string; labelEn: string; labelFr: string }[] =
 
 export const DemoControlsBar: React.FC<DemoControlsBarProps> = ({
   activePersona,
+  registrantName,
   language,
   fontPreset,
   isOnline,
@@ -93,7 +96,18 @@ export const DemoControlsBar: React.FC<DemoControlsBarProps> = ({
   const [mobileExpanded, setMobileExpanded] = useState(false);
   const [showTokens, setShowTokens] = useState(false);
 
-  const activeOption = PERSONA_OPTIONS.find((p) => p.id === activePersona) ?? PERSONA_OPTIONS[0];
+  const personaOptions = registrantName
+    ? PERSONA_OPTIONS.map((p) =>
+        p.id === 'jeanne'
+          ? {
+              ...p,
+              labelEn: `${registrantName} (New registrant)`,
+              labelFr: `${registrantName} (Nouvelle inscription)`,
+            }
+          : p
+      )
+    : PERSONA_OPTIONS;
+  const activeOption = personaOptions.find((p) => p.id === activePersona) ?? personaOptions[0];
 
   return (
     <div
@@ -159,7 +173,7 @@ export const DemoControlsBar: React.FC<DemoControlsBarProps> = ({
               onChange={(e) => onChangePersona(e.target.value as PersonaId)}
               className="min-h-[36px] rounded border border-[#D9E0E3] bg-white px-2 py-1 text-xs font-medium text-[#101820]"
             >
-              {PERSONA_OPTIONS.map((p) => (
+              {personaOptions.map((p) => (
                 <option key={p.id} value={p.id}>
                   {language === 'fr' ? p.labelFr : p.labelEn}
                 </option>

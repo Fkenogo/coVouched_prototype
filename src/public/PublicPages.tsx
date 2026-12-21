@@ -1,4 +1,5 @@
 import React from 'react';
+import { DemoState } from '../domain';
 import { Building2, CheckCircle2, GraduationCap, Landmark, Users } from 'lucide-react';
 import { PublicCopy } from '../i18n/publicSite';
 import { LinkButton, Section, SectionHeading, routeToHash } from './PublicUi';
@@ -21,7 +22,7 @@ interface PageProps {
 
 /* ------------------------------------------------------------------ Home */
 
-export const HomePage: React.FC<PageProps> = ({ c, go }) => (
+export const HomePage: React.FC<PageProps & { state: DemoState }> = ({ c, go, state }) => (
   <>
     <section className="bg-gradient-to-b from-[#EEF6FA] to-white" aria-labelledby="hero-title">
       <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-12 sm:px-6 md:py-20 lg:grid-cols-[1.05fr_0.95fr]">
@@ -58,7 +59,7 @@ export const HomePage: React.FC<PageProps> = ({ c, go }) => (
             {c.hero.support}
           </p>
         </div>
-        <ExamplePassportCard c={c} go={go} />
+        <ExamplePassportCard c={c} go={go} state={state} />
       </div>
     </section>
     <HowItWorksSection c={c} go={go} tone="white" />

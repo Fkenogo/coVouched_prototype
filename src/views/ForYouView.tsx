@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { NextStepsPanel } from '../components/NextStepsPanel';
 import { ArrowRight, Mail, SlidersHorizontal } from 'lucide-react';
 import {
   AvailabilityStatus,
@@ -13,6 +14,8 @@ interface ForYouViewProps {
   lang: Language;
   t: (k: string) => string;
   onOpenPassport: (passportId: string) => void;
+  onNavigate: (target: 'my-passport' | 'requests' | 'discover' | 'share' | 'connections') => void;
+  isNewlyActivated?: boolean;
   onTogglePersonalisation: (enabled: boolean, availability?: AvailabilityStatus) => void;
   onSendEnquiry: (
     toPersonId: Exclude<PersonaId, 'visitor'>,
@@ -26,6 +29,8 @@ export const ForYouView: React.FC<ForYouViewProps> = ({
   lang,
   t,
   onOpenPassport,
+  onNavigate,
+  isNewlyActivated,
   onTogglePersonalisation,
   onSendEnquiry,
 }) => {
@@ -105,6 +110,16 @@ export const ForYouView: React.FC<ForYouViewProps> = ({
           </div>
         </div>
       </section>
+
+      <NextStepsPanel
+        state={state}
+        personId={state.activePersona}
+        lang={lang}
+        isNewlyActivated={!!isNewlyActivated}
+        onNavigate={onNavigate}
+      />
+
+      <div id="suggestions" />
 
       {sentDone && (
         <div

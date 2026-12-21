@@ -44,6 +44,7 @@ import {
 } from '../domain';
 import { DemoControlsBar } from './DemoControlsBar';
 import { PWAInstallButton } from './PWAInstallButton';
+import { personalNavIds, PersonalNavId } from '../domain/personalWorkspace';
 
 export type PersonalRoute =
   | 'discover'
@@ -55,7 +56,6 @@ export type PersonalRoute =
   | 'requests'
   | 'connections'
   | 'share'
-  | 'org-directory'
   | 'settings';
 
 export type OrgTab =
@@ -104,6 +104,9 @@ export interface WorkspaceOption {
 }
 
 interface AppShellProps {
+  registrantName?: string;
+  /** False for a signed-in account that has not started a Work Passport. */
+  hasPassport?: boolean;
   maintenanceNotice: boolean;
   workspaceMode: WorkspaceMode;
   activeWorkspaceKey: string;
@@ -160,6 +163,8 @@ const wsTypeLabel = (lang: Language, type: WorkspaceMode): string => {
 };
 
 export const AppShell: React.FC<AppShellProps> = ({
+  registrantName,
+  hasPassport: hasPassportProp,
   maintenanceNotice,
   workspaceMode,
   activeWorkspaceKey,
@@ -203,22 +208,37 @@ export const AppShell: React.FC<AppShellProps> = ({
   children,
 }) => {
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const hasPassport = hasPassportProp !== false;
 
   const isSignedIn = activePersona !== 'visitor';
   const activeOption = workspaceOptions.find((o) => o.key === activeWorkspaceKey);
   const activeModeLabel = wsTypeLabel(language, workspaceMode);
+
+  // One navigation for every personal persona (new, drafting or active), desktop and mobile.
+  // CV import, the organisation directory and partner-invitation claims are not standalone
+  // destinations: they live inside passport creation, record entry and institutional workspaces.
+  const navMeta: Record<
+    PersonalNavId,
+    { label: string; icon: React.ComponentType<{ className?: string }> }
+  > = {
+    'for-you': { label: t('nav.home'), icon: Home },
+    'my-passport': { label: t('nav.passport'), icon: UserCircle2 },
+    discover: { label: t('nav.discover'), icon: Compass },
+    requests: { label: t('nav.requests'), icon: Inbox },
+    connections: { label: t('nav.relationships'), icon: Users },
+    share: { label: t('nav.share'), icon: Share2 },
+    settings: { label: t('nav.settings'), icon: Settings },
+  };
+  const navIds = personalNavIds({ hasPassport });
+  const toItems = (ids: PersonalNavId[]) =>
+    ids.map((id) => ({ id: id as PersonalRoute, label: navMeta[id].label, icon: navMeta[id].icon }));
 
   const personalPrimaryNav: {
     id: PersonalRoute;
     label: string;
     icon: React.ComponentType<{ className?: string }>;
   }[] = isSignedIn
-    ? [
-        { id: 'for-you', label: t('nav.home'), icon: Home },
-        { id: 'my-passport', label: t('nav.passport'), icon: UserCircle2 },
-        { id: 'discover', label: t('nav.discover'), icon: Compass },
-        { id: 'requests', label: t('nav.requests'), icon: Inbox },
-      ]
+    ? toItems(navIds.primary)
     : [
         { id: 'discover', label: t('nav.discover'), icon: Compass },
         { id: 'my-passport', label: t('term.createPassport'), icon: Sparkles },
@@ -228,18 +248,7 @@ export const AppShell: React.FC<AppShellProps> = ({
     id: PersonalRoute;
     label: string;
     icon: React.ComponentType<{ className?: string }>;
-  }[] = [
-    ...(isSignedIn
-      ? [
-          { id: 'cv-import' as const, label: t('nav.cvImport'), icon: FileSpreadsheet },
-          { id: 'claim-invite' as const, label: t('nav.claimInvite'), icon: KeyRound },
-          { id: 'connections' as const, label: t('nav.relationships'), icon: Users },
-          { id: 'share' as const, label: t('nav.share'), icon: Share2 },
-        ]
-      : [{ id: 'claim-invite' as const, label: t('nav.claimInvite'), icon: KeyRound }]),
-    { id: 'org-directory' as const, label: t('nav.orgDirectory'), icon: Building2 },
-    { id: 'settings' as const, label: t('nav.settings'), icon: Settings },
-  ];
+  }[] = isSignedIn ? toItems(navIds.secondary) : [toItems(['settings'])[0]];
 
   const legacyOrgNavItems: {
     id: OrgTab;
@@ -398,6 +407,7 @@ export const AppShell: React.FC<AppShellProps> = ({
     <div className="flex min-h-screen flex-col bg-[#F8F8F8] text-[#101820]">
       <DemoControlsBar
         activePersona={activePersona}
+        registrantName={registrantName}
         language={language}
         fontPreset={fontPreset}
         isOnline={isOnline}
@@ -671,7 +681,12 @@ export const AppShell: React.FC<AppShellProps> = ({
           aria-label="Mobile personal navigation"
           className="fixed bottom-0 left-0 right-0 z-30 border-t border-[#D9E0E3] bg-white pb-safe md:hidden"
         >
-          <div className={`grid h-15 items-center ${isSignedIn ? 'grid-cols-4' : 'grid-cols-3'}`}>
+          <div
+            className="grid h-15 items-center"
+            style={{
+              gridTemplateColumns: `repeat(${personalPrimaryNav.length + (isSignedIn ? 0 : 1)}, minmax(0, 1fr))`,
+            }}
+          >
             {personalPrimaryNav.map((item) => {
               const Icon = item.icon;
               const active = route === item.id;

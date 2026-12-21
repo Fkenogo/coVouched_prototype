@@ -6,7 +6,7 @@ import { DemoControlsBar } from '../components/DemoControlsBar';
 import { DiscoverView } from '../views/DiscoverView';
 import { PublicPassportView } from '../views/PublicPassportView';
 import { HomePage, HowPage, IndividualsPage, InstitutionsPage } from './PublicPages';
-import { InstitutionKind, InstitutionRegisterPage, RegisterPage, SignInPage } from './PublicFlows';
+import { InstitutionKind, InstitutionRegisterPage, RegisterAttempt, RegisterPage, SignInPage } from './PublicFlows';
 import { PublicRoute, parseHash, routeToHash } from './PublicUi';
 
 interface PublicSiteProps {
@@ -15,7 +15,9 @@ interface PublicSiteProps {
   demoBarProps: React.ComponentProps<typeof DemoControlsBar>;
   onChangeLanguage: (lang: Language) => void;
   onSignIn: (persona: Exclude<PersonaId, 'visitor'>, returnPassportId?: string) => void;
-  onStartIndividual: (next: 'cv-import' | 'my-passport') => void;
+  onRegister: (input: { fullName: string; email: string; password: string }) => RegisterAttempt;
+  onReplaceRegistrant: (input: { fullName: string; email: string; password: string }) => void;
+  onSignInWithPassword: (input: { email: string; password: string }) => boolean;
   onEnterInstitution: (kind: InstitutionKind) => void;
 }
 
@@ -27,7 +29,9 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
   demoBarProps,
   onChangeLanguage,
   onSignIn,
-  onStartIndividual,
+  onRegister,
+  onReplaceRegistrant,
+  onSignInWithPassword,
   onEnterInstitution,
 }) => {
   const lang = state.language;
@@ -186,12 +190,23 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
             onSendEnquiry={() => {
               /* visitors cannot send enquiries; the view prompts sign-in */
             }}
+            onRequestRelationship={() => {
+              /* signed-out visitors see a sign-in prompt instead of connection actions */
+            }}
+            onRespondRelationship={() => {}}
+            onEndorseOrRecommend={() => {}}
           />
         </div>
       );
       break;
     case 'register':
-      page = <RegisterPage c={c} lang={lang} go={go} onStart={onStartIndividual} />;
+      page = <RegisterPage
+          c={c}
+          lang={lang}
+          go={go}
+          onRegister={onRegister}
+          onReplaceRegistrant={onReplaceRegistrant}
+        />;
       break;
     case 'register-institution':
       page = (
@@ -206,11 +221,12 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
           go={go}
           returnPassportId={route.returnPassportId}
           onSignIn={onSignIn}
+          onSignInWithPassword={onSignInWithPassword}
         />
       );
       break;
     default:
-      page = <HomePage c={c} go={go} />;
+      page = <HomePage c={c} go={go} state={state} />;
   }
 
   const showBack = route.name === 'register' || route.name === 'register-institution' || route.name === 'sign-in';

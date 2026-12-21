@@ -172,6 +172,18 @@ export interface PublicCopy {
     alreadyHave: string;
     back: string;
     note: string;
+    nameRequired: string;
+    emailInvalid: string;
+    returningTitle: string;
+    returningBody: string;
+    returningActive: string;
+    returningDraft: string;
+    returningOther: string;
+    slotTitle: string;
+    slotBody: string;
+    slotReplace: string;
+    slotCancel: string;
+    createdAs: string;
   };
   institutionReg: {
     title: string;
@@ -566,10 +578,22 @@ const en: PublicCopy = {
     cvButton: 'Import a CV to draft records',
     manualButton: 'Add records manually',
     visibilityTitle: 'Choose visibility',
-    visibilityBody: 'When your draft looks right, you choose whether your passport is public, shared by link or private, then continue to your workspace.',
+    visibilityBody: 'When your draft looks right, you preview it and choose whether your passport is activated as public or private. You can also share selected records by link later. Confirmation by other people is optional and can come afterwards.',
     alreadyHave: 'Already have a passport?',
     back: 'Back',
-    note: 'The prototype continues as the demo registrant Jeanne Habimana, who starts without an active passport.',
+    note: 'Prototype only: your name and email stay in this browser and become the demo account. No password is needed and no email is sent.',
+    nameRequired: 'Enter your full name.',
+    emailInvalid: 'Enter a valid email address, for example name@example.com.',
+    returningTitle: 'This email already has a demo account',
+    returningBody: 'You do not need to register again.',
+    returningActive: 'Continue to your workspace',
+    returningDraft: 'Continue building your passport',
+    returningOther: 'Use a different email',
+    slotTitle: 'A different demo registration is already in progress',
+    slotBody: 'This prototype keeps one new-registrant account at a time: {name}. You can keep it by signing in instead, or clear only that registration and start again. Other demo people are not affected.',
+    slotReplace: 'Clear it and register as new',
+    slotCancel: 'Keep it and go back',
+    createdAs: 'Account created for',
   },
   institutionReg: {
     title: 'Get started as an institution',
@@ -970,10 +994,22 @@ const fr: PublicCopy = {
     cvButton: 'Importer un CV pour créer des brouillons',
     manualButton: 'Ajouter des éléments manuellement',
     visibilityTitle: 'Choisir la visibilité',
-    visibilityBody: 'Quand votre brouillon vous convient, vous choisissez si votre passeport est public, partagé par lien ou privé, puis vous passez à votre espace.',
+    visibilityBody: 'Quand votre brouillon vous convient, vous le prévisualisez et choisissez d’activer votre passeport en public ou en privé. Vous pourrez aussi partager des éléments choisis par lien plus tard. La confirmation par d’autres personnes est facultative et peut venir ensuite.',
     alreadyHave: 'Vous avez déjà un passeport ?',
     back: 'Retour',
-    note: 'Le prototype continue avec la personne de démonstration Jeanne Habimana, qui démarre sans passeport actif.',
+    note: 'Prototype uniquement : votre nom et votre e-mail restent dans ce navigateur et deviennent le compte de démonstration. Aucun mot de passe n’est demandé et aucun e-mail n’est envoyé.',
+    nameRequired: 'Saisissez votre nom complet.',
+    emailInvalid: 'Saisissez une adresse e-mail valide, par exemple nom@example.com.',
+    returningTitle: 'Cet e-mail a déjà un compte de démonstration',
+    returningBody: 'Inutile de vous réinscrire.',
+    returningActive: 'Continuer vers votre espace',
+    returningDraft: 'Continuer à constituer votre passeport',
+    returningOther: 'Utiliser un autre e-mail',
+    slotTitle: 'Une autre inscription de démonstration est déjà en cours',
+    slotBody: 'Ce prototype garde un seul compte de nouvelle inscription à la fois : {name}. Vous pouvez le conserver en vous connectant, ou effacer uniquement cette inscription et recommencer. Les autres personnes de démonstration ne sont pas touchées.',
+    slotReplace: 'L’effacer et m’inscrire',
+    slotCancel: 'La conserver et revenir',
+    createdAs: 'Compte créé pour',
   },
   institutionReg: {
     title: 'Commencer en tant qu’institution',

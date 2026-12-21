@@ -1,3 +1,4 @@
+import { canRequestConnection, findOrganisationByName } from './personalWorkspace';
 import { getExtendedOperations, isPartnerAccessSuspended } from './operatorExtended';
 import { getActiveVersion } from './evidence';
 import {
@@ -40,9 +41,20 @@ export interface WorkRecordInput {
   materialChangeNote?: string;
 }
 
+/** Engagement types that may be self-directed, with no formal employer or issuing body. */
+export const ORG_OPTIONAL_TYPES: WorkRecordInput['engagementType'][] = [
+  'consultancy',
+  'freelance',
+  'project',
+  'volunteer',
+  'learning',
+];
+
 export function validateWorkRecordInput(input: WorkRecordInput): string | null {
   if (!input.roleTitle.trim()) return 'validation.roleRequired';
-  if (!input.organisationName.trim()) return 'validation.orgRequired';
+  if (!input.organisationName.trim() && !ORG_OPTIONAL_TYPES.includes(input.engagementType)) {
+    return 'validation.orgRequired';
+  }
   if (!input.startDate || !/^\d{4}-\d{2}$/.test(input.startDate)) {
     return 'validation.startDateRequired';
   }
@@ -88,9 +100,7 @@ export function addWorkRecord(
   let organisations = state.organisations;
   let orgId = input.organisationId;
   if (!orgId && input.organisationName.trim()) {
-    const existing = organisations.find(
-      (o) => o.name.toLowerCase() === input.organisationName.trim().toLowerCase()
-    );
+    const existing = findOrganisationByName(organisations, input.organisationName);
     if (existing) {
       orgId = existing.id;
     } else {
@@ -644,6 +654,8 @@ export function requestRelationship(
   type: RelationshipType,
   sharedContext: string
 ): DemoState {
+  // No self-requests and no duplicates: ignore the call when the check fails.
+  if (!canRequestConnection(state, fromPersonId, toPersonId).ok) return state;
   return {
     ...state,
     relationships: [
@@ -695,6 +707,19 @@ export function addEndorsementOrRecommendation(
   }
 ): DemoState {
   const author = state.people[params.authorId];
+  // No self-endorsement or self-recommendation, and no repeat endorsement of the same skill.
+  if (params.authorId === params.recipientId) return state;
+  if (
+    kind === 'endorsement' &&
+    state.endorsements.some(
+      (e) =>
+        e.endorserPersonId === params.authorId &&
+        e.recipientPersonId === params.recipientId &&
+        e.skill.trim().toLowerCase() === params.skillOrTitle.trim().toLowerCase()
+    )
+  ) {
+    return state;
+  }
   if (kind === 'endorsement') {
     return {
       ...state,

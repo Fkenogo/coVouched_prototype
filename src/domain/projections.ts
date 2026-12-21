@@ -1,3 +1,4 @@
+import { searchOrganisations } from './personalWorkspace';
 import { isPlatformAccountActive } from './operator';
 import { isOperatorPersona, isPartnerAccessSuspended } from './operatorExtended';
 import { getActiveVersion, resolveEffectiveEvidence, calculateUniqueElapsedMonths } from './evidence';
@@ -743,13 +744,5 @@ export function suggestMatchingOrganisations(
   organisations: Organisation[],
   inputName: string
 ): Organisation[] {
-  const q = inputName.trim().toLowerCase();
-  if (!q) return organisations.slice(0, 4);
-
-  const tokens = q.split(/\s+/).filter((t) => t.length >= 3);
-  return organisations.filter((org) => {
-    const name = org.name.toLowerCase();
-    if (name.includes(q) || q.includes(name)) return true;
-    return tokens.some((tok) => name.includes(tok));
-  });
+  return searchOrganisations(organisations, inputName);
 }

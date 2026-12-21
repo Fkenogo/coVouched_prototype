@@ -50,6 +50,14 @@ import {
   updatePartnerDraftRecord,
   updatePersonalisationSettings,
   type InstitutionWorkspaceContext,
+  registerDemoAccount,
+  resolvePersonalRoute,
+  registrantStage,
+  signInDemoAccount,
+  startWorkPassport,
+  removeWorkRecord,
+  resetRegistrantSlot,
+  setPersonHeadline,
 } from './domain';
 import { createTranslator } from './i18n/dictionary';
 import {
@@ -77,13 +85,18 @@ import {
 import { DemoControlsBar } from './components/DemoControlsBar';
 import { OnboardingBanner } from './components/OnboardingBanner';
 import { PublicSite } from './public/PublicSite';
-import { INSTITUTION_PERSONA, type InstitutionKind } from './public/PublicFlows';
+import {
+  INSTITUTION_PERSONA,
+  type InstitutionKind,
+  type RegisterAttempt,
+} from './public/PublicFlows';
 import { DiscoverView } from './views/DiscoverView';
 import { PublicPassportView } from './views/PublicPassportView';
 import { MyPassportView } from './views/MyPassportView';
 import { CvImportView } from './views/CvImportView';
 import { ClaimPartnerInviteView } from './views/ClaimPartnerInviteView';
 import { ForYouView } from './views/ForYouView';
+import { WelcomeView } from './views/WelcomeView';
 import { RequestsView } from './views/RequestsView';
 import { ConnectionsView } from './views/ConnectionsView';
 import { SharePrivacyView } from './views/SharePrivacyView';
@@ -169,6 +182,7 @@ export default function App() {
   const [demoClaimToken, setDemoClaimToken] = useState<string | undefined>(undefined);
   const [statusToast, setStatusToast] = useState<string | null>(null);
   const [onboarding, setOnboarding] = useState(false);
+  const [onboardingJustActivated, setOnboardingJustActivated] = useState(false);
   const isOnline = useOnlineStatus();
 
   const currentPersonalRoute = routeStack[routeStack.length - 1];
@@ -262,7 +276,7 @@ export default function App() {
     return workspaceContexts.find((c) => c.membershipId === membershipId);
   }, [activeWorkspaceKey, workspaceContexts]);
 
-  const navigate = (next: AppRoute) => {
+  const navigate = (next: AppRoute, viaInvitation = false) => {
     if (isOperatorPersona(state.activePersona) && next !== 'operator-workspace') return;
     if (next === 'operator-workspace') {
       if (canOperatePlatform(state, state.activePersona)) {
@@ -287,9 +301,26 @@ export default function App() {
       setWorkspaceMode('procurement');
       return;
     }
+    // Personal routes pass through the guard: retired or misplaced destinations redirect safely.
+    const resolved = resolvePersonalRoute(next, {
+      viaInvitation: !!demoClaimToken || viaInvitation,
+      passportStarted: !needsPassportStart,
+    });
+    const target = resolved.route as PersonalRoute;
+    if (resolved.notice) {
+      showToast(
+        resolved.notice === 'directory_moved'
+          ? state.language === 'fr'
+            ? 'L’annuaire des organisations fait désormais partie de la saisie d’une fiche. Les institutions revendiquent depuis leur espace.'
+            : 'The organisation directory is now part of adding a record. Institutions claim an organisation from their own workspace.'
+          : state.language === 'fr'
+            ? 'Les invitations de partenaires s’ouvrent depuis le lien d’invitation ou la création du passeport.'
+            : 'Partner invitations open from the invitation link or from creating your Work Passport.'
+      );
+    }
     setWorkspaceMode('personal');
     setActiveWorkspaceKey('personal');
-    setRouteStack((prev) => (prev[prev.length - 1] === next ? prev : [...prev, next]));
+    setRouteStack((prev) => (prev[prev.length - 1] === target ? prev : [...prev, target]));
   };
 
   const goBack = () => {
@@ -386,6 +417,7 @@ export default function App() {
   const handlePersonaChange = (persona: PersonaId) => {
     setStatusToast(null);
     setOnboarding(false);
+    setOnboardingJustActivated(false);
     if (persona === 'visitor') {
       window.location.hash = '#/';
     }
@@ -399,6 +431,7 @@ export default function App() {
   /** Public site sign-in: simulate the persona, optionally returning to the intended passport. */
   const handlePublicSignIn = (persona: Exclude<PersonaId, 'visitor'>, returnPassportId?: string) => {
     setOnboarding(false);
+    setOnboardingJustActivated(false);
     if (!isPlatformAccountActive(state, persona)) {
       showToast(state.language === 'fr' ? 'Compte suspendu.' : 'Account suspended.');
       return;
@@ -417,10 +450,53 @@ export default function App() {
   };
 
   /** "Create free Work Passport": simulated registration as the demo registrant, then guided draft. */
-  const handleStartIndividual = (next: 'cv-import' | 'my-passport') => {
-    applyPersona('jeanne');
+  /** Signs the simulated registrant account in. Where they land depends on their passport stage. */
+  const openRegistrantSession = (nextState: DemoState) => {
+    const stage = registrantStage(nextState);
+    setState({ ...nextState, activePersona: 'jeanne' });
+    setWorkspaceMode('personal');
+    setActiveWorkspaceKey('personal');
+    setOnboardingJustActivated(false);
+    if (stage === 'drafting') {
+      setOnboarding(true);
+      setRouteStack(['my-passport']);
+    } else {
+      setOnboarding(false);
+      setRouteStack(['for-you']);
+    }
+  };
+
+  /** Account registration only: name, email, password. No passport is created. */
+  const handleRegister = (input: { fullName: string; email: string; password: string }): RegisterAttempt => {
+    const res = registerDemoAccount(state, input);
+    if (res.outcome === 'created') {
+      openRegistrantSession(res.nextState);
+      return { outcome: 'created' };
+    }
+    if (res.outcome === 'duplicate_email') return { outcome: 'duplicate_email' };
+    return { outcome: 'slot_in_use', existingName: res.existingName };
+  };
+
+  /** Clears only the registrant slot, then registers the new account. Other demo people are untouched. */
+  const handleReplaceRegistrant = (input: { fullName: string; email: string; password: string }) => {
+    const cleared = resetRegistrantSlot(state);
+    const res = registerDemoAccount(cleared, input);
+    if (res.outcome === 'created') openRegistrantSession(res.nextState);
+  };
+
+  /** Simulated email + password sign-in. Returns false for any wrong credential. */
+  const handleSignInWithPassword = (input: { email: string; password: string }): boolean => {
+    const res = signInDemoAccount(state, input);
+    if (!res.ok) return false;
+    openRegistrantSession(state);
+    return true;
+  };
+
+  /** "Create your Work Passport": the passport only begins here. */
+  const handleStartPassport = () => {
+    setState((prev) => startWorkPassport(prev));
     setOnboarding(true);
-    setRouteStack(next === 'cv-import' ? ['my-passport', 'cv-import'] : ['my-passport']);
+    setRouteStack(['my-passport']);
   };
 
   /** "Get started as an institution": simulated authorised entry into the matching workspace only. */
@@ -562,6 +638,7 @@ export default function App() {
           t={t}
           demoBarProps={{
             activePersona: state.activePersona,
+            registrantName: state.registrant?.fullName,
             language: state.language,
             fontPreset: state.fontPreset,
             isOnline,
@@ -587,13 +664,17 @@ export default function App() {
           }}
           onChangeLanguage={(language: Language) => setState((prev) => ({ ...prev, language }))}
           onSignIn={handlePublicSignIn}
-          onStartIndividual={handleStartIndividual}
+          onRegister={handleRegister}
+          onReplaceRegistrant={handleReplaceRegistrant}
+          onSignInWithPassword={handleSignInWithPassword}
           onEnterInstitution={handleEnterInstitution}
         />
       </>
     );
   }
 
+  const needsPassportStart =
+    state.activePersona === 'jeanne' && !!state.registrant && registrantStage(state) === 'no_passport';
   const onboardingPassport = state.passports.find((p) => p.ownerId === 'jeanne');
   const showOnboardingBanner =
     onboarding &&
@@ -603,6 +684,8 @@ export default function App() {
 
   return (
     <AppShell
+      registrantName={state.registrant?.fullName}
+      hasPassport={!needsPassportStart}
       maintenanceNotice={getOperatorOperations(state).maintenanceNotice}
       workspaceMode={workspaceMode}
       activeWorkspaceKey={activeWorkspaceKey}
@@ -677,6 +760,7 @@ export default function App() {
           stage={onboardingPassport?.status === 'active' ? 'live' : 'draft'}
           onContinue={() => {
             setOnboarding(false);
+            setOnboardingJustActivated(true);
             navigate('for-you');
           }}
         />
@@ -990,10 +1074,35 @@ export default function App() {
             const fromId = state.activePersona;
             setState((prev) => sendCollaborationEnquiry(prev, fromId, toId, purpose, message));
           }}
+          onRequestRelationship={(toId, type, sharedContext) => {
+            if (state.activePersona === 'visitor') return;
+            const fromId = state.activePersona;
+            setState((prev) => requestRelationship(prev, fromId, toId, type, sharedContext));
+          }}
+          onRespondRelationship={(relId, accept) =>
+            setState((prev) => respondToRelationship(prev, relId, accept))
+          }
+          onEndorseOrRecommend={(kind, params) => {
+            if (state.activePersona === 'visitor') return;
+            const authorId = state.activePersona;
+            setState((prev) => addEndorsementOrRecommendation(prev, kind, { ...params, authorId }));
+          }}
         />
       )}
 
-      {workspaceMode === 'personal' && currentPersonalRoute === 'for-you' && (
+      {workspaceMode === 'personal' &&
+        needsPassportStart &&
+        (currentPersonalRoute === 'for-you' ||
+          currentPersonalRoute === 'my-passport' ||
+          currentPersonalRoute === 'cv-import') && (
+          <WelcomeView
+            lang={state.language}
+            name={activePerson?.fullName ?? ''}
+            onStart={handleStartPassport}
+          />
+        )}
+
+      {workspaceMode === 'personal' && !needsPassportStart && currentPersonalRoute === 'for-you' && (
         <ForYouView
           state={state}
           lang={state.language}
@@ -1002,6 +1111,8 @@ export default function App() {
             setSelectedPassportId(passportId);
             navigate('public-passport');
           }}
+          onNavigate={(target) => navigate(target)}
+          isNewlyActivated={state.activePersona === 'jeanne' && onboardingJustActivated}
           onTogglePersonalisation={(enabled, availability) => {
             if (state.activePersona === 'visitor') return;
             const id = state.activePersona;
@@ -1015,7 +1126,7 @@ export default function App() {
         />
       )}
 
-      {workspaceMode === 'personal' && currentPersonalRoute === 'my-passport' && (
+      {workspaceMode === 'personal' && !needsPassportStart && currentPersonalRoute === 'my-passport' && (
         <MyPassportView
           state={state}
           lang={state.language}
@@ -1029,6 +1140,18 @@ export default function App() {
           onEditRecord={(recordId, input) =>
             setState((prev) => editWorkRecord(prev, recordId, input).nextState)
           }
+          onRemoveRecord={(recordId) => {
+            const res = removeWorkRecord(state, recordId);
+            if (res.error) {
+              showToast(
+                state.language === 'fr'
+                  ? 'Cet élément a une activité de vérification et ne peut pas être supprimé.'
+                  : 'This record has verification activity and cannot be deleted.'
+              );
+              return;
+            }
+            setState(res.nextState);
+          }}
           onToggleRecordVisibility={(recordId, visibility) =>
             setState((prev) => setRecordVisibility(prev, recordId, visibility))
           }
@@ -1049,16 +1172,16 @@ export default function App() {
             setState((prev) => respondToOrgOffer(prev, offerId, pid, accept));
           }}
           onNavigateCvImport={() => navigate('cv-import')}
-          onNavigatePartnerClaim={() => navigate('claim-invite')}
+          onNavigatePartnerClaim={() => navigate('claim-invite', true)}
         />
       )}
 
-      {workspaceMode === 'personal' && currentPersonalRoute === 'cv-import' && (
+      {workspaceMode === 'personal' && !needsPassportStart && currentPersonalRoute === 'cv-import' && (
         <CvImportView
           lang={state.language}
           organisations={state.organisations}
           t={t}
-          onSaveDraftRecords={(records) => {
+          onSaveDraftRecords={(records, headline) => {
             const ownerId =
               state.activePersona === 'visitor' ? 'jeanne' : state.activePersona;
             setState((prev) => {
@@ -1069,8 +1192,18 @@ export default function App() {
               for (const rec of records) {
                 next = addWorkRecord(next, ownerId, rec, 'cv_import', false);
               }
+              if (headline && onboarding && ownerId === 'jeanne') {
+                next = setPersonHeadline(next, ownerId, headline);
+              }
               return next;
             });
+            // Import leads straight to the draft passport review. Everything saved is private.
+            navigate('my-passport');
+            showToast(
+              state.language === 'fr'
+                ? `${records.length} brouillon(s) privé(s) enregistré(s). Relisez votre passeport brouillon.`
+                : `${records.length} private draft record(s) saved. Review your draft passport.`
+            );
           }}
           onBackToPassport={() => navigate('my-passport')}
         />
@@ -1144,21 +1277,13 @@ export default function App() {
           state={state}
           lang={state.language}
           t={t}
-          onRequestRelationship={(toId, type, sharedContext) => {
-            if (state.activePersona === 'visitor') return;
-            const fromId = state.activePersona;
-            setState((prev) => requestRelationship(prev, fromId, toId, type, sharedContext));
+          onOpenPassport={(passportId) => {
+            setSelectedPassportId(passportId);
+            navigate('public-passport');
           }}
           onRespondRelationship={(relId, accept) =>
             setState((prev) => respondToRelationship(prev, relId, accept))
           }
-          onAddEndorsementOrRecommendation={(kind, params) => {
-            if (state.activePersona === 'visitor') return;
-            const authorId = state.activePersona;
-            setState((prev) =>
-              addEndorsementOrRecommendation(prev, kind, { ...params, authorId })
-            );
-          }}
         />
       )}
 
@@ -1178,20 +1303,6 @@ export default function App() {
           onRevokeShareGrant={(grantId) =>
             setState((prev) => revokeShareGrant(prev, grantId))
           }
-        />
-      )}
-
-      {workspaceMode === 'personal' && currentPersonalRoute === 'org-directory' && (
-        <OrganisationDirectoryView
-          state={state}
-          lang={state.language}
-          t={t}
-          onSubmitOrgClaim={(orgId, evidenceNote) => {
-            if (state.activePersona === 'visitor') return;
-            const subId = state.activePersona;
-            setState((prev) => submitOrgClaim(prev, orgId, subId, evidenceNote));
-            showToast(t('org.claimSubmittedNotice'));
-          }}
         />
       )}
 
