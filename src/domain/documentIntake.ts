@@ -639,13 +639,48 @@ function getConflictingRoleKeys(items: ProposedRequirementItem[]): Set<string> {
   return conflicting;
 }
 
+type NumericRequirementField =
+  | 'roleWeightPoints'
+  | 'weightPercent'
+  | 'maxPoints'
+  | 'minimumThresholdMonths';
+
+function isValidNumericField(item: ProposedRequirementItem, field: NumericRequirementField): boolean {
+  const raw = item[field];
+  if (field === 'weightPercent' && item.mandatory === true) return true;
+  if (raw === undefined || raw === null) return true; // cleared field is not an invalid numeric value
+  if (!Number.isFinite(raw) || raw <= 0) return false;
+  if (field === 'weightPercent') return raw <= 100;
+  return true;
+}
+
+function getInvalidNumericFields(item: ProposedRequirementItem): NumericRequirementField[] {
+  if (Array.isArray(item.invalidNumericFields)) return item.invalidNumericFields;
+  if (!item.ambiguityFlags.includes('invalid_numeric_value')) return [];
+  // Legacy stored rows without field-level tracking: keep suspect null fields flagged until corrected.
+  const inferred: NumericRequirementField[] = [];
+  if (item.roleWeightPoints === null) inferred.push('roleWeightPoints');
+  if (item.mandatory === false && item.weightPercent === null) inferred.push('weightPercent');
+  if (item.mandatory !== true && item.maxPoints === null) inferred.push('maxPoints');
+  if (item.minimumThresholdMonths === undefined) inferred.push('minimumThresholdMonths');
+  return inferred.length ? inferred : ['roleWeightPoints'];
+}
+
+function hasValidThreshold(item: ProposedRequirementItem): boolean {
+  return (
+    item.minimumThresholdMonths !== undefined &&
+    item.minimumThresholdMonths !== null &&
+    Number.isFinite(item.minimumThresholdMonths) &&
+    item.minimumThresholdMonths > 0
+  );
+}
+
 function recomputeItemFlags(
   item: ProposedRequirementItem,
-  conflictingRoles: Set<string>,
-  preserveInvalidNumeric = false
+  conflictingRoles: Set<string>
 ): AmbiguityFlag[] {
   const flags: AmbiguityFlag[] = [];
-  if (preserveInvalidNumeric && item.ambiguityFlags.includes('invalid_numeric_value')) {
+  if (getInvalidNumericFields(item).length > 0) {
     flags.push('invalid_numeric_value');
   }
   if (item.roleWeightPoints === null || !Number.isFinite(item.roleWeightPoints) || item.roleWeightPoints <= 0) {
@@ -662,18 +697,18 @@ function recomputeItemFlags(
       flags.push('missing_max_points');
     }
   }
-  if (item.category === 'general_experience' && (!item.minimumThresholdMonths || !Number.isFinite(item.minimumThresholdMonths) || item.minimumThresholdMonths <= 0)) {
+  if ((item.category === 'general_experience' || item.scoringRule === 'threshold_months') && !hasValidThreshold(item)) {
     flags.push('missing_threshold');
   }
   if (!item.acceptableEvidenceEn.trim()) flags.push('missing_evidence_rule');
   return flags;
 }
 
-function recomputeAllDraftFlags(items: ProposedRequirementItem[], preserveInvalidForIds?: Set<string>): ProposedRequirementItem[] {
+function recomputeAllDraftFlags(items: ProposedRequirementItem[]): ProposedRequirementItem[] {
   const conflictingRoles = getConflictingRoleKeys(items);
   return items.map((item) => ({
     ...item,
-    ambiguityFlags: recomputeItemFlags(item, conflictingRoles, preserveInvalidForIds?.has(item.id) ?? false),
+    ambiguityFlags: recomputeItemFlags(item, conflictingRoles),
   }));
 }
 
@@ -709,7 +744,6 @@ function parseCsvScheduleRequirements(doc: AssignmentSourceDocument): ProposedRe
   const cPage = idx(['page']);
 
   const rawItems: ProposedRequirementItem[] = [];
-  const invalidIds = new Set<string>();
 
   for (let r = 1; r < rows.length; r += 1) {
     const row = rows[r];
@@ -737,11 +771,12 @@ function parseCsvScheduleRequirements(doc: AssignmentSourceDocument): ProposedRe
     const maxParsed = cMax >= 0 ? parseStrictPositiveNumber(row[cMax]) : { value: null, invalid: false };
     const monthsParsed = cMonths >= 0 ? parseStrictPositiveNumber(row[cMonths]) : { value: null, invalid: false };
 
-    const hasInvalidNumeric =
-      roleWeightParsed.invalid ||
-      (mandatory !== true && weightParsed.invalid) ||
-      (mandatory !== true && maxParsed.invalid) ||
-      monthsParsed.invalid;
+    const invalidNumericFields: NumericRequirementField[] = [];
+    if (roleWeightParsed.invalid) invalidNumericFields.push('roleWeightPoints');
+    if (mandatory !== true && weightParsed.invalid) invalidNumericFields.push('weightPercent');
+    if (mandatory !== true && maxParsed.invalid) invalidNumericFields.push('maxPoints');
+    if (monthsParsed.invalid) invalidNumericFields.push('minimumThresholdMonths');
+    const hasInvalidNumeric = invalidNumericFields.length > 0;
 
     const roleWeightPoints = roleWeightParsed.value;
     const weightPercent = mandatory === true ? 0 : weightParsed.value;
@@ -768,7 +803,6 @@ function parseCsvScheduleRequirements(doc: AssignmentSourceDocument): ProposedRe
             : 'weighted_score';
 
     const id = `prop-${doc.id}-row-${r}`;
-    if (hasInvalidNumeric) invalidIds.add(id);
 
     rawItems.push({
       id,
@@ -797,11 +831,12 @@ function parseCsvScheduleRequirements(doc: AssignmentSourceDocument): ProposedRe
       sourcePage: cPage >= 0 ? (row[cPage] ?? '').trim() || undefined : undefined,
       sourceQuote: row.join(' | ').slice(0, 180),
       ambiguityFlags: hasInvalidNumeric ? ['invalid_numeric_value'] : [],
+      invalidNumericFields,
       reviewStatus: 'pending',
     });
   }
 
-  return recomputeAllDraftFlags(rawItems, invalidIds);
+  return recomputeAllDraftFlags(rawItems);
 }
 
 export function parseRequirementsFromDocument(doc: AssignmentSourceDocument): {
@@ -1063,15 +1098,18 @@ export function validateInstrumentDraft(
         });
       }
     }
-    if (
-      item.category === 'general_experience' &&
-      (!item.minimumThresholdMonths || !Number.isFinite(item.minimumThresholdMonths) || item.minimumThresholdMonths <= 0)
-    ) {
+    if ((item.category === 'general_experience' || item.scoringRule === 'threshold_months') && !hasValidThreshold(item)) {
       issues.push({
         code: 'missing_threshold',
         itemId: item.id,
-        messageEn: `“${item.titleEn}”: general experience threshold (months) is missing or invalid.`,
-        messageFr: `« ${item.titleFr} » : le seuil d’expérience générale (mois) est manquant ou invalide.`,
+        messageEn:
+          item.scoringRule === 'threshold_months'
+            ? `“${item.titleEn}”: threshold-months scoring requires a valid positive threshold in months.`
+            : `“${item.titleEn}”: general experience threshold (months) is missing or invalid.`,
+        messageFr:
+          item.scoringRule === 'threshold_months'
+            ? `« ${item.titleFr} » : la règle de seuil en mois exige un seuil positif valide en mois.`
+            : `« ${item.titleFr} » : le seuil d’expérience générale (mois) est manquant ou invalide.`,
       });
     }
     if (item.ambiguityFlags.includes('invalid_numeric_value')) {
@@ -1304,23 +1342,28 @@ export function updateProposedRoleWeight(
     roleWeightPoints !== null && Number.isFinite(roleWeightPoints) && roleWeightPoints > 0
       ? roleWeightPoints
       : null;
-  const preserveInvalid = new Set(
-    draft.items.filter((i) => i.ambiguityFlags.includes('invalid_numeric_value')).map((i) => i.id)
-  );
   const updated = draft.items.map((item) => {
     if (item.roleKey !== roleKey) return item;
-    if (sanitized !== null) preserveInvalid.delete(item.id);
+    let invalidFields = getInvalidNumericFields(item);
+    if (roleWeightPoints === null) {
+      // Field cleared: no invalid numeric value remains (missing weight is flagged separately).
+      invalidFields = invalidFields.filter((f) => f !== 'roleWeightPoints');
+    } else if (sanitized !== null) {
+      invalidFields = invalidFields.filter((f) => f !== 'roleWeightPoints');
+    } else if (!invalidFields.includes('roleWeightPoints')) {
+      invalidFields = [...invalidFields, 'roleWeightPoints'];
+    }
     return {
       ...item,
       roleWeightPoints: sanitized,
-      reviewStatus: item.reviewStatus === 'pending' ? ('edited' as const) : item.reviewStatus,
+      invalidNumericFields: invalidFields,
     };
   });
   return {
     nextState: updateAssignment(state, {
       ...check.assignment,
       updatedAt: state.currentReferenceDate,
-      instrumentDraft: { ...draft, items: recomputeAllDraftFlags(updated, preserveInvalid) },
+      instrumentDraft: { ...draft, items: recomputeAllDraftFlags(updated) },
     }),
   };
 }
@@ -1337,9 +1380,12 @@ export function updateProposedRequirement(
   const draft = check.assignment.instrumentDraft;
   if (!draft) return { nextState: state, error: 'instrument_draft_not_found' };
 
-  const preserveInvalid = new Set(
-    draft.items.filter((i) => i.ambiguityFlags.includes('invalid_numeric_value')).map((i) => i.id)
-  );
+  const numericFields: NumericRequirementField[] = [
+    'roleWeightPoints',
+    'weightPercent',
+    'maxPoints',
+    'minimumThresholdMonths',
+  ];
 
   const nextItems = draft.items.map((item) => {
     if (item.id !== itemId) return item;
@@ -1362,14 +1408,21 @@ export function updateProposedRequirement(
       }
     }
 
-    if (
-      patch.roleWeightPoints !== undefined ||
-      patch.weightPercent !== undefined ||
-      patch.maxPoints !== undefined ||
-      patch.minimumThresholdMonths !== undefined
-    ) {
-      preserveInvalid.delete(itemId);
+    // Only clear the invalid-numeric marker for the specific field being corrected.
+    let invalidFields = getInvalidNumericFields(item);
+    const touchedFields = new Set<NumericRequirementField>();
+    for (const field of numericFields) {
+      if (Object.prototype.hasOwnProperty.call(patch, field)) touchedFields.add(field);
     }
+    if (patch.mandatory === true) touchedFields.add('weightPercent');
+    for (const field of touchedFields) {
+      if (isValidNumericField(merged, field)) {
+        invalidFields = invalidFields.filter((f) => f !== field);
+      } else if (!invalidFields.includes(field)) {
+        invalidFields = [...invalidFields, field];
+      }
+    }
+    merged.invalidNumericFields = invalidFields;
 
     if (!patch.reviewStatus) merged.reviewStatus = 'edited';
     return merged;
@@ -1379,7 +1432,7 @@ export function updateProposedRequirement(
     nextState: updateAssignment(state, {
       ...check.assignment,
       updatedAt: state.currentReferenceDate,
-      instrumentDraft: { ...draft, items: recomputeAllDraftFlags(nextItems, preserveInvalid) },
+      instrumentDraft: { ...draft, items: recomputeAllDraftFlags(nextItems) },
     }),
   };
 }
@@ -1421,16 +1474,13 @@ export function addProposedRequirement(
     ambiguityFlags: [],
     reviewStatus: 'edited',
   };
-  const preserveInvalid = new Set(
-    existingDraft.items.filter((i) => i.ambiguityFlags.includes('invalid_numeric_value')).map((i) => i.id)
-  );
   return {
     nextState: updateAssignment(state, {
       ...check.assignment,
       updatedAt: state.currentReferenceDate,
       instrumentDraft: {
         ...existingDraft,
-        items: recomputeAllDraftFlags([...existingDraft.items, created], preserveInvalid),
+        items: recomputeAllDraftFlags([...existingDraft.items, created]),
       },
     }),
     data: { itemId: id },
@@ -1448,14 +1498,11 @@ export function removeProposedRequirement(
   const draft = check.assignment.instrumentDraft;
   if (!draft) return { nextState: state, error: 'instrument_draft_not_found' };
   const remaining = draft.items.filter((i) => i.id !== itemId);
-  const preserveInvalid = new Set(
-    remaining.filter((i) => i.ambiguityFlags.includes('invalid_numeric_value')).map((i) => i.id)
-  );
   return {
     nextState: updateAssignment(state, {
       ...check.assignment,
       updatedAt: state.currentReferenceDate,
-      instrumentDraft: { ...draft, items: recomputeAllDraftFlags(remaining, preserveInvalid) },
+      instrumentDraft: { ...draft, items: recomputeAllDraftFlags(remaining) },
     }),
   };
 }

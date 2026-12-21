@@ -480,6 +480,198 @@ test('Oversized text and DOCX XML are bounded with explicit truncation warnings'
   assert.match(docxRes.noteFr, /tronqué/i);
 });
 
+test('Changing a role weight preserves each requirement review status; pending stays pending', async () => {
+  let state = createInitialDemoState();
+  const draftAsg = createAssignmentDraft(state, 'buyer', {
+    reference: 'GLPA-2027-ROLESTATUS',
+    titleEn: 'Role Status Preservation',
+    buyerOrgId: 'org-glpa',
+    procurementType: 'technical_consultancy',
+    evaluationMethod: 'mandatory_then_weighted',
+    submissionsDeadline: '2027-07-10',
+  });
+  state = draftAsg.nextState;
+  const asgId = (draftAsg.data as { assignmentId: string }).assignmentId;
+  const csv = [
+    'role,kind,role_weight,criterion,category,mandatory,weight_percent,max_points,threshold_months,scoring_rule,evidence,section,page',
+    'Lead Engineer,expert,4,Degree in engineering,qualification,true,0,100,,pass_fail,Diploma,§1.1,p. 1',
+    'Lead Engineer,expert,4,Specific design experience,specific_experience,false,100,100,,weighted_score,References,§1.2,p. 2',
+  ].join('\n');
+  const parsed = await extractTextFromBytes('role_status.csv', new TextEncoder().encode(csv));
+  const attached = attachSourceDocument(state, 'buyer', asgId, {
+    name: 'role_status.csv',
+    category: 'evaluation_schedule',
+    format: parsed.format,
+    sizeBytes: csv.length,
+    extractionStatus: parsed.status,
+    extractionNoteEn: parsed.noteEn,
+    extractionNoteFr: parsed.noteFr,
+    extractedText: parsed.extractedText,
+    sections: parsed.sections,
+  });
+  state = attached.nextState;
+  const docId = (attached.data as { documentId: string }).documentId;
+  state = generateInstrumentFromDocuments(state, 'buyer', asgId, [docId]).nextState;
+  let draft = findAssignment(state, asgId)!.instrumentDraft!;
+  assert.equal(draft.items.length, 2);
+  assert.ok(draft.items.every((i) => i.reviewStatus === 'pending'));
+
+  const roleKey = draft.items[0].roleKey;
+  // Accept only the first requirement, leave the second pending.
+  state = updateProposedRequirement(state, 'buyer', asgId, draft.items[0].id, { reviewStatus: 'accepted' }).nextState;
+  state = updateProposedRoleWeight(state, 'buyer', asgId, roleKey, 6).nextState;
+  draft = findAssignment(state, asgId)!.instrumentDraft!;
+  assert.ok(draft.items.every((i) => i.roleWeightPoints === 6));
+  assert.equal(draft.items[0].reviewStatus, 'accepted');
+  assert.equal(draft.items[1].reviewStatus, 'pending');
+
+  // Second weight edit still leaves pending items pending.
+  state = updateProposedRoleWeight(state, 'buyer', asgId, roleKey, 5).nextState;
+  draft = findAssignment(state, asgId)!.instrumentDraft!;
+  assert.equal(draft.items[0].reviewStatus, 'accepted');
+  assert.equal(draft.items[1].reviewStatus, 'pending');
+  assert.ok(draft.items.every((i) => i.roleWeightPoints === 5));
+});
+
+test('Invalid numeric warnings clear only when the specific invalid field is corrected', async () => {
+  const malformedCsv = [
+    'role,kind,role_weight,criterion,category,mandatory,weight_percent,max_points,threshold_months,scoring_rule,evidence,section,page',
+    'Lead Analyst,expert,abc,General analysis experience,general_experience,false,-10,12pts,zero,weighted_score,Work records,§2.1,p. 2',
+  ].join('\n');
+
+  let state = createInitialDemoState();
+  const draftAsg = createAssignmentDraft(state, 'buyer', {
+    reference: 'GLPA-2027-NUMERIC',
+    titleEn: 'Invalid Numeric Fields',
+    buyerOrgId: 'org-glpa',
+    procurementType: 'technical_consultancy',
+    evaluationMethod: 'mandatory_then_weighted',
+    submissionsDeadline: '2027-07-15',
+  });
+  state = draftAsg.nextState;
+  const asgId = (draftAsg.data as { assignmentId: string }).assignmentId;
+  const parsed = await extractTextFromBytes('numeric.csv', new TextEncoder().encode(malformedCsv));
+  const attached = attachSourceDocument(state, 'buyer', asgId, {
+    name: 'numeric.csv',
+    category: 'evaluation_schedule',
+    format: parsed.format,
+    sizeBytes: malformedCsv.length,
+    extractionStatus: parsed.status,
+    extractionNoteEn: parsed.noteEn,
+    extractionNoteFr: parsed.noteFr,
+    extractedText: parsed.extractedText,
+    sections: parsed.sections,
+  });
+  state = attached.nextState;
+  const docId = (attached.data as { documentId: string }).documentId;
+  state = generateInstrumentFromDocuments(state, 'buyer', asgId, [docId]).nextState;
+  let item = findAssignment(state, asgId)!.instrumentDraft!.items[0];
+  assert.ok(item.ambiguityFlags.includes('invalid_numeric_value'));
+  assert.deepEqual([...item.invalidNumericFields!].sort(), [
+    'maxPoints',
+    'minimumThresholdMonths',
+    'roleWeightPoints',
+    'weightPercent',
+  ]);
+
+  // Correct only weightPercent -> warning stays for the other invalid fields.
+  state = updateProposedRequirement(state, 'buyer', asgId, item.id, { weightPercent: 50 }).nextState;
+  item = findAssignment(state, asgId)!.instrumentDraft!.items[0];
+  assert.ok(item.ambiguityFlags.includes('invalid_numeric_value'));
+  assert.ok(!item.invalidNumericFields!.includes('weightPercent'));
+  assert.ok(item.invalidNumericFields!.includes('maxPoints'));
+  assert.ok(item.invalidNumericFields!.includes('roleWeightPoints'));
+  assert.ok(item.invalidNumericFields!.includes('minimumThresholdMonths'));
+  assert.ok(
+    validateInstrumentDraft(findAssignment(state, asgId)!.instrumentDraft!, 'mandatory_then_weighted').issues.some(
+      (i) => i.code === 'invalid_numeric_value'
+    )
+  );
+
+  // Correct maxPoints -> still flagged until role weight and threshold are corrected.
+  state = updateProposedRequirement(state, 'buyer', asgId, item.id, { maxPoints: 100 }).nextState;
+  item = findAssignment(state, asgId)!.instrumentDraft!.items[0];
+  assert.ok(item.ambiguityFlags.includes('invalid_numeric_value'));
+  assert.deepEqual([...item.invalidNumericFields!].sort(), ['minimumThresholdMonths', 'roleWeightPoints']);
+
+  // Correct role weight at role level -> only threshold remains flagged.
+  state = updateProposedRoleWeight(state, 'buyer', asgId, item.roleKey, 4).nextState;
+  item = findAssignment(state, asgId)!.instrumentDraft!.items[0];
+  assert.ok(item.ambiguityFlags.includes('invalid_numeric_value'));
+  assert.deepEqual(item.invalidNumericFields, ['minimumThresholdMonths']);
+
+  // Correct the last invalid field -> invalid numeric warning clears.
+  state = updateProposedRequirement(state, 'buyer', asgId, item.id, { minimumThresholdMonths: 24 }).nextState;
+  item = findAssignment(state, asgId)!.instrumentDraft!.items[0];
+  assert.ok(!item.ambiguityFlags.includes('invalid_numeric_value'));
+  assert.deepEqual(item.invalidNumericFields, []);
+});
+
+test('threshold_months scoring rule requires a valid positive threshold before approval', async () => {
+  let state = createInitialDemoState();
+  const draftAsg = createAssignmentDraft(state, 'buyer', {
+    reference: 'GLPA-2027-THRESH',
+    titleEn: 'Threshold Rule Validation',
+    buyerOrgId: 'org-glpa',
+    procurementType: 'technical_consultancy',
+    evaluationMethod: 'mandatory_then_weighted',
+    submissionsDeadline: '2027-07-20',
+  });
+  state = draftAsg.nextState;
+  const asgId = (draftAsg.data as { assignmentId: string }).assignmentId;
+  const csv = [
+    'role,kind,role_weight,criterion,category,mandatory,weight_percent,max_points,threshold_months,scoring_rule,evidence,section,page',
+    'Lead Engineer,expert,4,Relevant project experience,specific_experience,false,100,100,,threshold_months,Work Passport records,§3.1,p. 3',
+  ].join('\n');
+  const parsed = await extractTextFromBytes('threshold.csv', new TextEncoder().encode(csv));
+  const attached = attachSourceDocument(state, 'buyer', asgId, {
+    name: 'threshold.csv',
+    category: 'evaluation_schedule',
+    format: parsed.format,
+    sizeBytes: csv.length,
+    extractionStatus: parsed.status,
+    extractionNoteEn: parsed.noteEn,
+    extractionNoteFr: parsed.noteFr,
+    extractedText: parsed.extractedText,
+    sections: parsed.sections,
+  });
+  state = attached.nextState;
+  const docId = (attached.data as { documentId: string }).documentId;
+  state = generateInstrumentFromDocuments(state, 'buyer', asgId, [docId]).nextState;
+  let item = findAssignment(state, asgId)!.instrumentDraft!.items[0];
+  assert.equal(item.scoringRule, 'threshold_months');
+  assert.equal(item.minimumThresholdMonths, undefined);
+  assert.ok(item.ambiguityFlags.includes('missing_threshold'));
+
+  state = updateProposedRequirement(state, 'buyer', asgId, item.id, { reviewStatus: 'accepted' }).nextState;
+  let validation = validateInstrumentDraft(findAssignment(state, asgId)!.instrumentDraft!, 'mandatory_then_weighted');
+  assert.equal(validation.valid, false);
+  assert.ok(validation.issues.some((i) => i.code === 'missing_threshold'));
+  assert.equal(applyInstrumentDraftToRubric(state, 'buyer', asgId).error, 'instrument_validation_failed');
+
+  // Zero is not a valid positive threshold.
+  state = updateProposedRequirement(state, 'buyer', asgId, item.id, { minimumThresholdMonths: 0 }).nextState;
+  validation = validateInstrumentDraft(findAssignment(state, asgId)!.instrumentDraft!, 'mandatory_then_weighted');
+  assert.equal(validation.valid, false);
+  assert.ok(validation.issues.some((i) => i.code === 'missing_threshold'));
+  assert.equal(applyInstrumentDraftToRubric(state, 'buyer', asgId).error, 'instrument_validation_failed');
+
+  // Valid positive threshold clears the issue and allows approval.
+  state = updateProposedRequirement(state, 'buyer', asgId, item.id, { minimumThresholdMonths: 24 }).nextState;
+  item = findAssignment(state, asgId)!.instrumentDraft!.items[0];
+  assert.ok(!item.ambiguityFlags.includes('missing_threshold'));
+  assert.equal(validateInstrumentDraft(findAssignment(state, asgId)!.instrumentDraft!, 'mandatory_then_weighted').valid, true);
+  const applied = applyInstrumentDraftToRubric(state, 'buyer', asgId);
+  assert.equal(applied.error, undefined);
+  state = applied.nextState;
+  const rubric = findAssignment(state, asgId)!.rubricVersions.find(
+    (r) => r.id === (applied.data as { rubricVersionId: string }).rubricVersionId
+  )!;
+  assert.equal(rubric.criteria[0].scoringRule, 'threshold_months');
+  assert.equal(rubric.criteria[0].minimumThresholdMonths, 24);
+  assert.equal(approveRubric(state, 'buyer', asgId).error, undefined);
+});
+
 test('PDF extraction labels text streams as page unknown instead of physical page numbers', async () => {
   const pdfBytes = buildMinimalPdf([
     'Key Expert 1: Water Specialist (weight: 4 points)',

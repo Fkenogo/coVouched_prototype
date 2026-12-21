@@ -146,6 +146,12 @@ export type AmbiguityFlag =
   | 'missing_evidence_rule'
   | 'invalid_numeric_value';
 
+export type NumericRequirementField =
+  | 'roleWeightPoints'
+  | 'weightPercent'
+  | 'maxPoints'
+  | 'minimumThresholdMonths';
+
 export interface ProposedRequirementItem {
   id: string;
   roleKey: string;
@@ -173,6 +179,7 @@ export interface ProposedRequirementItem {
   sourcePage?: string;
   sourceQuote?: string;
   ambiguityFlags: AmbiguityFlag[];
+  invalidNumericFields?: NumericRequirementField[];
   reviewStatus: ProposedRequirementStatus;
 }
 
