@@ -71,11 +71,44 @@
 - ![Operator Console — Platform Operations (EN)](../screenshots/institutional-workspaces/16-operator-console.png)
 - ![Academic Institution — Mobile 390×844 (EN)](../screenshots/institutional-workspaces/18-academic-mobile.png)
 
-## Known Limitations & Items for Founder Review
-- Minor visual polish noted during Playwright inspection:
-  1. In Claudine's sidebar footer while inside the **Horizon Skills Institute** Academic workspace, the compact persona descriptor still mentions `Cedar Bridge Communications`.
-  2. On narrow mobile viewports (`390×844`) inside the Academic workspace, both the shell's horizontal tab bar and the inner `AcademicWorkspaceView` tab bar render (no horizontal overflow, minor duplication).
-- In the first Playwright script, the Academic workspace switch looked for a `<select>` rather than opening the header **Account & Workspaces** menu, and the mobile check timed out because `DemoControlsBar` hides the desktop `<select>` at `390px`; both were re-verified cleanly with the follow-up script.
+## PR #5 Final Correction Pass
+
+**Previous reviewed head SHA:** `b0d9301b05e77118e8e6ce79126f8c637e8b2733`  
+**Correction implementation SHA:** `b4288c91cf386e5393af6cdcfee7f8afcb97e972`
+
+1. **Consistent suspension & authority guards (`src/domain/institutional.ts`, `src/domain/evaluation.ts`):**
+   - Added `hasActiveInstitutionalAccess()` and tightened `hasInstitutionalPermission()`, `hasInstitutionalPermissionRaw()`, `listInstitutionAssignments()`, `createInstitutionalAssignment()`, `getSharedShortlistPreview()` (both owner and client sides), `getInstitutionalMatrix()` (non-procurement), `getInstitutionalEvidenceReview()` (non-procurement), `getInstitutionAnalytics()`, and `getAcademicWorkspaceProjection()`.
+   - Every check now enforces non-visitor, non-operator, active platform account (`isPlatformAccountActive`), approved organisation claim (`claimStatus === 'approved'`), active membership (`authorityStatus === 'active'`), and active recruitment partner access (`!isPartnerAccessSuspended`).
+2. **Immutable versioned client-safe shortlist shares (`src/domain/evaluationTypes.ts`, `src/domain/institutionalTypes.ts`, `src/domain/institutional.ts`, `src/views/InstitutionalEvaluationWorkspace.tsx`):**
+   - `shareInstitutionalShortlistWithClient()` now captures a frozen snapshot (`versionNumber`, `rubricVersionId`, `rubricVersionNumber`, `capturedRows`) at share time via `buildClientSafeShortlistRows()`.
+   - Subsequent edits to the agency's live shortlist never alter existing shares; revoking a share blocks previews with `shortlist_share_revoked`; creating a new share produces the next version (`v2`, etc.).
+   - Private notes, scores, and readiness estimates remain strictly excluded (`includesPrivateNotes: false`, `includesPrivateEstimates: false`).
+3. **Per-submission weighted procurement matrix (`src/domain/institutionalTypes.ts`, `src/domain/institutional.ts`, `src/views/InstitutionalEvaluationWorkspace.tsx`):**
+   - Added `SubmissionMatrixSummary` and `submissionSummaries` on procurement `InstitutionalMatrixResult`.
+   - Each competing submission displays its own weighted total (`Kigali Engineering Advisory v2: 7.36 / 12`, `Nyanza Infrastructure Partners v1: 0.00 / 12`) with `totalPossibleWeight` reflecting a single rubric (`12`), never summed across competing bids (`24`).
+   - Assignment-wide counts remain aggregated (`openMandatoryGaps: 7`, `pendingVerifications: 2`, `vacantPositions: 1`, `vacantWeight: 2`, `fullyCompliantCount: 2`).
+4. **Sidebar footer & mobile nav polish (`src/components/AppShell.tsx`, `src/views/InstitutionalEvaluationWorkspace.tsx`):**
+   - Sidebar footer now displays the active institution context's role and org name (`Partnerships & Records Lead · Horizon Skills Institute`) instead of a static persona summary.
+   - `AcademicWorkspaceView` hides its inner horizontal tab bar below `md` (`hidden md:flex`) so mobile `390×844` renders a single navigation strip.
+
+### Correction Pass Verification
+- **Typecheck (`npx tsc --noEmit`):** PASS (0 errors).
+- **Domain tests (`npx tsx --test src/domain/__tests__/*.test.ts`):** **76/76 pass, 0 fail** (including new tests for all three suspension layers — account, recruitment partner operational access, and single membership — plus immutable versioned shortlist share snapshot, revoke, and re-share, and two-submission procurement scoring).
+- **Production build (`npm run build`):** PASS (`vite build`, PWA `precache 23 entries (2348.86 KiB)`).
+- **Targeted Playwright check (Headless Chrome at `http://127.0.0.1:4173/`):** **10/10 passed, 0 console/page errors**:
+  - Procurement EN: `Weighted results per competing submission`, `Kigali Engineering Advisory v2: 7.36 / 12`, `Nyanza Infrastructure Partners v1: 0.00 / 12`, no summed `/ 24`.
+  - Procurement FR: `Résultats pondérés par soumission concurrente`, `7.36 / 12`.
+  - Academic Horizon desktop: sidebar footer shows `Horizon Skills Institute` and omits `Cedar Bridge`.
+  - Academic Horizon mobile `390×844`: `0px` horizontal overflow, `1` visible nav strip.
+
+### Correction Pass Screenshots
+- ![Procurement Matrix per Submission (EN)](../screenshots/institutional-workspaces/pr5-procurement-matrix-per-submission-en.png)
+- ![Procurement Matrix per Submission (FR)](../screenshots/institutional-workspaces/pr5-procurement-matrix-per-submission-fr.png)
+- ![Academic Horizon Sidebar Footer (Desktop)](../screenshots/institutional-workspaces/pr5-academic-horizon-footer-desktop.png)
+- ![Academic Horizon Mobile Deduplicated Nav (390×844)](../screenshots/institutional-workspaces/pr5-academic-mobile-deduped.png)
+
+## Remaining Limitations & Items for Founder Review
+- The two minor visual polish items noted in the initial v0.3.0 pass (sidebar footer for multi-institution personas and duplicated mobile tab bar on Academic Institution) are resolved in `b4288c91cf386e5393af6cdcfee7f8afcb97e972`.
 - All persistence is browser-local synthetic data (`localStorage`); production auth, multi-tenant authorization, server-side audit immutability, and real file storage remain future engineering scope.
 - Pricing, subscriptions, and payments remain intentionally out of scope.
 - **Founder decisions requested:**
