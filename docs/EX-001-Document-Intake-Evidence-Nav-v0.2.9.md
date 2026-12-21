@@ -41,9 +41,9 @@
 - Seeded a synthetic sample source document (`Synthetic_TOR_GLPA-2026-014_EN.pdf`) on `GLPA-2026-014` in [src/domain/evaluationFixtures.ts](../src/domain/evaluationFixtures.ts).
 
 ## Verification
-- **Domain tests:** `npx tsx --test src/domain/__tests__/*.test.ts` → **64 tests, 64 pass, 0 fail** (including 10 suites in [src/domain/__tests__/documentIntake.test.ts](../src/domain/__tests__/documentIntake.test.ts)).
+- **Domain tests:** `npx tsx --test src/domain/__tests__/*.test.ts` → **67 tests, 67 pass, 0 fail** (including 13 suites in [src/domain/__tests__/documentIntake.test.ts](../src/domain/__tests__/documentIntake.test.ts)).
 - **Typecheck:** `npm run lint` (`tsc --noEmit`) → **pass (0 errors)**.
-- **Production build:** `npm run build` → **pass** (`precache 23 entries (2169.58 KiB)`, `dist/sw.js`, `dist/workbox-35e397ac.js`).
+- **Production build:** `npm run build` → **pass** (`precache 23 entries (2170.43 KiB)`, `dist/sw.js`, `dist/workbox-35e397ac.js`).
 - **Playwright verification (Headless Chrome against `http://127.0.0.1:3001/`):**
   - Desktop `1280×900`: `scrollWidth: 1280`, `overflow: false`, candidate drawer + live passport tab verified, TOR citation drawer verified, `.txt` upload → `Generate proposed instrument` extracted `Lead Hydraulic Engineer`, CSV conflicting role-weight upload (`5` vs `3`) → resolved once at role level (`4`), mandatory→scored transition (`Weighted score`, `40%`/`60%`), console/page errors: **0**.
   - Mobile `390×844`: `scrollWidth: 390`, `overflow: false`, French Documents & Intake (`Traitement local synthétique` verified), candidate drawer (FR), TOR citation drawer, console/page errors: **0**.
@@ -55,6 +55,30 @@
 4. **Bounded DOCX/PDF decompression & deadlock fix:** Added `MAX_DECOMPRESSED_BYTES` (1 MB) and `MAX_PDF_STREAMS` (50) with explicit `truncated` flags, `partial` status, and EN/FR truncation warnings in both the intake list and preview drawer. Fixed a `DecompressionStream` backpressure deadlock in `inflateBytes()` by feeding the writer concurrently with the reader loop.
 5. **PDF citation accuracy:** Raw PDF text streams are now labeled `--- Text stream N (page unknown) ---` instead of fabricated `--- Page N ---` headers; requirement citations show `Text stream N` with `Page unknown` / `Page inconnue` when page numbers cannot be established.
 6. **FR labels:** Added EN/FR mappings for criterion categories (`labelCriterionCategory`), scoring rules (`labelScoringRule`), `conflicting_role_weight`, `invalid_numeric_value`, `Truncated` / `Tronqué`, and `Page unknown` / `Page inconnue`.
+
+## Final Review Correction (PR #4)
+**Candidate implementation SHA:** `565271602dd422a11d4a1cd16e876fb150b6198e`  
+**Base `main` SHA:** `0af70b6bd9969da9a8b86249a39d54c5b54e2d28`
+
+1. **Role weight edits preserve review status:** `updateProposedRoleWeight()` now updates `roleWeightPoints` for every criterion in the role without changing `reviewStatus`. Pending requirements remain `pending`; accepted/edited requirements keep their existing status.
+2. **Field-level invalid numeric tracking:** `ProposedRequirementItem` now stores `invalidNumericFields` (`roleWeightPoints`, `weightPercent`, `maxPoints`, `minimumThresholdMonths`). `updateProposedRequirement()` and `updateProposedRoleWeight()` clear `invalid_numeric_value` only for the specific invalid field being corrected, and keep the warning while any other invalid numeric field remains. CSV parsing records the specific invalid fields per row.
+3. **Threshold rule validation:** `validateInstrumentDraft()` and ambiguity flags now require a valid positive `minimumThresholdMonths` whenever `scoringRule === 'threshold_months'`, blocking application/approval until a positive threshold is entered.
+4. **Regression tests:** Added three tests in [src/domain/__tests__/documentIntake.test.ts](../src/domain/__tests__/documentIntake.test.ts): role weight edit keeps pending items pending; invalid numeric warnings clear only for the corrected field; `threshold_months` requires a positive threshold before approval.
+5. **Browser verification (Headless Chrome via Playwright at `1280×900`, fresh `v0.2.8` seed, `http://127.0.0.1:3001/`):**
+   - Uploaded `pr4_final_tor.txt` to draft `GLPA-2026-021` (`Uploaded & extracted locally`), generated 3 proposed requirements (all `Pending review`).
+   - Changed role weight `4` → `5`; all 3 requirements stayed `Pending review`.
+   - Changed mandatory criterion → scored (validation issues shown) and restored to mandatory.
+   - Accepted all 3 requirements explicitly (`Pending review: 0`, `Accepted: 3`), applied validated instrument to draft rubric, opened Rubric tab (`Rubric v1 (Draft)`, Water Storage Engineer, 36-month threshold), and approved & locked (`Approved & locked`, amendment form available).
+   - Opened TOR source citation drawer showing the uploaded document and §2.1 p. 1 quote.
+   - Opened `GLPA-2026-014` → Evidence & Scoring: deterministic weighted calculation visible (`role weight × role score ÷ 100`; e.g. `Team Leader 4 × 64.00 = 2.56`, total shown as `Incomplete / 12` while two scored criteria are not yet assessed), and FR toggle showed `Calcul pondéré déterministe`.
+   - Console/page errors: **0**.
+
+### Final Review Screenshots
+- ![Pending review preserved after role weight edit (EN)](../screenshots/doc-intake-nav/pr4-final-review-pending-roleweight.png)
+- ![Draft rubric from reviewed instrument (EN)](../screenshots/doc-intake-nav/pr4-final-draft-rubric-review.png)
+- ![Approved & locked rubric with amendment option (EN)](../screenshots/doc-intake-nav/pr4-final-approved-rubric.png)
+- ![TOR source citation drawer (EN)](../screenshots/doc-intake-nav/pr4-final-source-drawer.png)
+- ![Deterministic weighted calculation (EN)](../screenshots/doc-intake-nav/pr4-final-calculation.png)
 
 ## Screenshots
 - ![Desktop Role Conflict & Intake (EN)](../screenshots/doc-intake-nav/pr4-review-role-conflict-desktop.png)
