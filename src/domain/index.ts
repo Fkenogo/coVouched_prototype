@@ -14,3 +14,5 @@ export * from './institutional';
 export * from './institutionalFixtures';
 export * from './onboarding';
 export * from './personalWorkspace';
+export * from './passportPublic';
+export * from './passportCreation';

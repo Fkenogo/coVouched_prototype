@@ -55,6 +55,7 @@ import {
   registrantStage,
   signInDemoAccount,
   startWorkPassport,
+  ensurePassportDraft,
   removeWorkRecord,
   resetRegistrantSlot,
   setPersonHeadline,
@@ -97,6 +98,8 @@ import { CvImportView } from './views/CvImportView';
 import { ClaimPartnerInviteView } from './views/ClaimPartnerInviteView';
 import { ForYouView } from './views/ForYouView';
 import { WelcomeView } from './views/WelcomeView';
+import { PassportCreationView } from './views/creation/PassportCreationView';
+import { ResumeCreationCard } from './views/creation/ResumeCreationCard';
 import { RequestsView } from './views/RequestsView';
 import { ConnectionsView } from './views/ConnectionsView';
 import { SharePrivacyView } from './views/SharePrivacyView';
@@ -494,7 +497,7 @@ export default function App() {
 
   /** "Create your Work Passport": the passport only begins here. */
   const handleStartPassport = () => {
-    setState((prev) => startWorkPassport(prev));
+    setState((prev) => ensurePassportDraft(startWorkPassport(prev)));
     setOnboarding(true);
     setRouteStack(['my-passport']);
   };
@@ -676,7 +679,11 @@ export default function App() {
   const needsPassportStart =
     state.activePersona === 'jeanne' && !!state.registrant && registrantStage(state) === 'no_passport';
   const onboardingPassport = state.passports.find((p) => p.ownerId === 'jeanne');
+  /** The guided creation journey: the registrant (or seeded Jeanne) has no active passport yet. */
+  const isCreatingPassport =
+    state.activePersona === 'jeanne' && !needsPassportStart && onboardingPassport?.status !== 'active';
   const showOnboardingBanner =
+    !isCreatingPassport &&
     onboarding &&
     state.activePersona === 'jeanne' &&
     workspaceMode === 'personal' &&
@@ -1102,6 +1109,41 @@ export default function App() {
           />
         )}
 
+      {workspaceMode === 'personal' && isCreatingPassport && currentPersonalRoute === 'for-you' && (
+        <ResumeCreationCard
+          lang={state.language}
+          step={state.passportDraft?.currentStep ?? 'profile'}
+          onResume={() => navigate('my-passport')}
+        />
+      )}
+
+      {workspaceMode === 'personal' &&
+        isCreatingPassport &&
+        (currentPersonalRoute === 'my-passport' || currentPersonalRoute === 'cv-import') && (
+          <PassportCreationView
+            state={state}
+            lang={state.language}
+            t={t}
+            apply={(fn) => setState(fn)}
+            notify={showToast}
+            onExit={() => navigate('for-you')}
+            onActivated={(mode) => {
+              setOnboarding(false);
+              setOnboardingJustActivated(true);
+              navigate('for-you');
+              showToast(
+                state.language === 'fr'
+                  ? mode === 'public'
+                    ? 'Passeport activé en public avec les informations choisies.'
+                    : 'Passeport activé en privé.'
+                  : mode === 'public'
+                    ? 'Passport activated publicly with the information you chose.'
+                    : 'Passport activated privately.'
+              );
+            }}
+          />
+        )}
+
       {workspaceMode === 'personal' && !needsPassportStart && currentPersonalRoute === 'for-you' && (
         <ForYouView
           state={state}
@@ -1126,7 +1168,7 @@ export default function App() {
         />
       )}
 
-      {workspaceMode === 'personal' && !needsPassportStart && currentPersonalRoute === 'my-passport' && (
+      {workspaceMode === 'personal' && !needsPassportStart && !isCreatingPassport && currentPersonalRoute === 'my-passport' && (
         <MyPassportView
           state={state}
           lang={state.language}
@@ -1176,7 +1218,7 @@ export default function App() {
         />
       )}
 
-      {workspaceMode === 'personal' && !needsPassportStart && currentPersonalRoute === 'cv-import' && (
+      {workspaceMode === 'personal' && !needsPassportStart && !isCreatingPassport && currentPersonalRoute === 'cv-import' && (
         <CvImportView
           lang={state.language}
           organisations={state.organisations}

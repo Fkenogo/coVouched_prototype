@@ -444,7 +444,84 @@ export interface DemoRegistrant {
   passportStarted?: boolean;
 }
 
+
+/* ------------------------------------------------------------------ Passport creation draft */
+
+export type QualificationKind = 'degree' | 'diploma' | 'certificate' | 'short_course' | 'other';
+export type QualificationStatus = 'completed' | 'in_progress' | 'incomplete';
+export type LanguageProficiency = 'basic' | 'conversational' | 'professional' | 'fluent' | 'native';
+export type EvidenceKind = 'certificate' | 'reference_letter' | 'completion_document' | 'portfolio_link';
+export type CreationStep = 'profile' | 'experience' | 'education' | 'skills' | 'evidence' | 'review';
+
+export interface DraftProfile {
+  headline: string;
+  country: Country | '';
+  city: string;
+  /** Short professional summary. Appears on the passport only if the owner chooses so at activation. */
+  summary: string;
+  preferredLanguage: Language;
+  /** PRIVATE. Never part of any projection. */
+  telephone: string;
+  /** PRIVATE (YYYY-MM-DD). Never part of any projection. */
+  dateOfBirth: string;
+}
+
+export interface DraftQualification {
+  id: string;
+  kind: QualificationKind;
+  institutionId?: string;
+  institutionName: string;
+  title: string;
+  field: string;
+  startDate: string; // YYYY-MM, optional
+  endDate: string; // YYYY-MM, optional unless completed
+  status: QualificationStatus;
+  /** Always self-declared until appropriately confirmed. */
+  visibility: VisibilityLevel;
+}
+
+export interface DraftLanguage {
+  id: string;
+  name: string;
+  proficiency: LanguageProficiency;
+  visibility: VisibilityLevel;
+}
+
+export interface DraftEvidence {
+  id: string;
+  kind: EvidenceKind;
+  name: string;
+  /** Simulated file label. No file is ever uploaded or read. */
+  fileLabel?: string;
+  url?: string;
+  linkedType: 'work_record' | 'qualification';
+  linkedId: string;
+  /** Evidence is private by default and never makes a record confirmed. */
+  visibility: 'private';
+  simulated: true;
+  addedAt: string;
+}
+
+export interface PassportDraft {
+  ownerId: Exclude<PersonaId, 'visitor'>;
+  profile: DraftProfile;
+  skills: string[];
+  qualifications: DraftQualification[];
+  languages: DraftLanguage[];
+  evidence: DraftEvidence[];
+  summaryVisibility: VisibilityLevel;
+  skillsVisibility: VisibilityLevel;
+  currentStep: CreationStep;
+  visited: CreationStep[];
+  skipped: CreationStep[];
+  savedAt: string;
+  /** Set once the passport was activated through the creation journey. */
+  activatedAs?: 'private' | 'public';
+}
+
 export interface DemoState {
+  /** Guided passport creation draft for the single registrant slot. */
+  passportDraft?: PassportDraft;
   /** Simulated new-account registrant occupying the single demo registrant slot (persona `jeanne`). */
   registrant?: DemoRegistrant;
   operatorOps?: import('./operator').OperatorOperations;

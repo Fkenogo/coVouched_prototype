@@ -1,4 +1,12 @@
 import { searchOrganisations } from './personalWorkspace';
+import {
+  PublicLanguage,
+  PublicQualification,
+  publicBio,
+  publicLanguages,
+  publicQualifications,
+  publicSkills,
+} from './passportPublic';
 import { isPlatformAccountActive } from './operator';
 import { isOperatorPersona, isPartnerAccessSuspended } from './operatorExtended';
 import { getActiveVersion, resolveEffectiveEvidence, calculateUniqueElapsedMonths } from './evidence';
@@ -115,6 +123,8 @@ export interface PublicPassportDetail {
   skills: string[];
   uniqueMonths: number;
   records: PublicWorkRecordView[];
+  qualifications: PublicQualification[];
+  languages: PublicLanguage[];
   endorsements: SkillEndorsement[];
   recommendations: Recommendation[];
 }
@@ -165,9 +175,10 @@ export function projectPublicSearch(
     if (filters.availability !== 'all' && person.availability !== filters.availability) {
       continue;
     }
+    const shownSkills = publicSkills(state, person);
     if (
       filters.skill !== 'all' &&
-      !person.skills.some((s) => s.toLowerCase() === filters.skill.toLowerCase()) &&
+      !shownSkills.some((s) => s.toLowerCase() === filters.skill.toLowerCase()) &&
       !publicRecords.some((r) =>
         getActiveVersion(r).skills.some((s) => s.toLowerCase() === filters.skill.toLowerCase())
       )
@@ -201,7 +212,7 @@ export function projectPublicSearch(
       ) {
         matchReasons.push(`location:${person.city}, ${person.country}`);
       }
-      for (const s of person.skills) {
+      for (const s of shownSkills) {
         if (s.toLowerCase().includes(q)) {
           matchReasons.push(`skill:${s}`);
           break;
@@ -239,7 +250,7 @@ export function projectPublicSearch(
       sectorEn: person.sectorEn,
       sectorFr: person.sectorFr,
       availability: person.availability,
-      skills: person.skills,
+      skills: shownSkills,
       publicRecordCount: publicRecords.length,
       uniqueMonths: calculateUniqueElapsedMonths(publicRecords, state.currentReferenceDate),
       evidenceCategories: categories,
@@ -288,11 +299,13 @@ export function projectPublicPassport(
     city: person.city,
     sectorEn: person.sectorEn,
     sectorFr: person.sectorFr,
-    bioEn: person.bioEn,
-    bioFr: person.bioFr,
+    bioEn: publicBio(state, person).bioEn,
+    bioFr: publicBio(state, person).bioFr,
     availability: person.availability,
-    skills: person.skills,
+    skills: publicSkills(state, person),
     uniqueMonths: calculateUniqueElapsedMonths(publicRecords, state.currentReferenceDate),
+    qualifications: publicQualifications(state, person.id),
+    languages: publicLanguages(state, person.id),
     records: publicRecords.map((r) => ({
       recordId: r.id,
       activeVersion: getActiveVersion(r),

@@ -411,6 +411,7 @@ export const DICTIONARY: Record<Language, TranslationDict> = {
     'validation.endDateRequired': 'Enter a valid end month (YYYY-MM) or mark ongoing.',
     'validation.dateOrderInvalid': 'End month cannot be earlier than start month.',
     'validation.descriptionRequired': 'Please include a short description of your work.',
+    'validation.duplicateRecord': 'A record with the same title, organisation and start month already exists.',
 
     // CV Import (Journey C)
     'cv.title': 'Synthetic CV Import Review',
@@ -958,6 +959,7 @@ export const DICTIONARY: Record<Language, TranslationDict> = {
     'validation.endDateRequired': 'Saisissez un mois de fin valide (AAAA-MM) ou cochez en cours.',
     'validation.dateOrderInvalid': 'Le mois de fin ne peut pas précéder le mois de début.',
     'validation.descriptionRequired': 'Veuillez décrire brièvement votre mission.',
+    'validation.duplicateRecord': 'Un élément avec le même intitulé, la même organisation et le même mois de début existe déjà.',
 
     // CV Import
     'cv.title': 'Revue d’import de CV synthétique',

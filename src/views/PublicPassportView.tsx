@@ -11,6 +11,7 @@ import {
 import { PassportRelationshipPanel } from '../components/PassportRelationshipPanel';
 import { AttestationBreakdown, EvidenceBadge } from '../components/EvidenceBadge';
 import { formatFullDate, formatMonthYear } from '../i18n/dictionary';
+import { CREATION_COPY } from '../i18n/passportCreation';
 
 interface PublicPassportViewProps {
   state: DemoState;
@@ -216,6 +217,49 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
           );
         })}
       </section>
+
+      {(projection.qualifications.length > 0 || projection.languages.length > 0) && (
+        <section className="grid gap-4 md:grid-cols-2" data-testid="public-edu-lang">
+          {projection.qualifications.length > 0 && (
+            <div className="rounded-lg border border-[#D9E0E3] bg-white p-4">
+              <h2 className="text-base font-semibold text-[#101820]">
+                {lang === 'fr' ? 'Formation et qualifications' : 'Education and qualifications'}
+              </h2>
+              <ul className="mt-2 space-y-2">
+                {projection.qualifications.map((q) => (
+                  <li key={q.id} className="text-sm text-[#101820]">
+                    <span className="font-semibold">{q.title}</span>
+                    <span className="text-[#52616B]">
+                      {' · '}
+                      {q.institutionName}
+                      {q.field ? ` · ${q.field}` : ''}
+                    </span>
+                    <span className="block text-xs text-[#52616B]">
+                      {lang === 'fr' ? 'Déclaré par la personne, non confirmé' : 'Self-declared, not confirmed'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {projection.languages.length > 0 && (
+            <div className="rounded-lg border border-[#D9E0E3] bg-white p-4">
+              <h2 className="text-base font-semibold text-[#101820]">{lang === 'fr' ? 'Langues' : 'Languages'}</h2>
+              <ul className="mt-2 space-y-1">
+                {projection.languages.map((l) => (
+                  <li key={l.id} className="text-sm text-[#101820]">
+                    <span className="font-semibold">{l.name}</span>
+                    <span className="text-[#52616B]"> · {CREATION_COPY[lang].skills.levels[l.proficiency]}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-xs text-[#52616B]">
+                {lang === 'fr' ? 'Niveaux déclarés par la personne.' : 'Levels described by the person.'}
+              </p>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Skills & Observed Endorsements */}
       <section className="rounded-lg border border-[#D9E0E3] bg-white p-4">

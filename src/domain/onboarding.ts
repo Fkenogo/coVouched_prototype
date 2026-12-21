@@ -148,8 +148,9 @@ export function resetRegistrantSlot(state: DemoState): DemoState {
   const recordIds = new Set(
     state.workRecords.filter((r) => r.ownerId === REGISTRANT_PERSONA).map((r) => r.id)
   );
-  const { registrant: _removed, ...rest } = state;
+  const { registrant: _removed, passportDraft: _draft, ...rest } = state;
   void _removed;
+  void _draft;
   return {
     ...rest,
     people: { ...state.people, [REGISTRANT_PERSONA]: fresh.people[REGISTRANT_PERSONA] },

@@ -18,6 +18,10 @@ interface WorkRecordFormModalProps {
   isEditing?: boolean;
   organisations: Organisation[];
   lang?: Language;
+  /** Passport creation decides visibility at the final step, so the field is hidden there. */
+  hideVisibility?: boolean;
+  /** Returns true when the input repeats an existing record. Shown beside the title field. */
+  checkDuplicate?: (input: WorkRecordInput) => boolean;
   onSubmit: (input: WorkRecordInput) => void;
   onClose: () => void;
   t: (k: string) => string;
@@ -36,12 +40,25 @@ const ENGAGEMENT_TYPES: EngagementType[] = [
 
 const COUNTRIES: Country[] = ['Uganda', 'Kenya', 'Rwanda', 'Burundi'];
 
+/** Which field each validation message belongs beside. */
+const ERROR_FIELD: Record<string, string> = {
+  'validation.roleRequired': 'roleTitle',
+  'validation.duplicateRecord': 'roleTitle',
+  'validation.orgRequired': 'organisation',
+  'validation.startDateRequired': 'startDate',
+  'validation.dateOrderInvalid': 'endDate',
+  'validation.endDateRequired': 'endDate',
+  'validation.descriptionRequired': 'description',
+};
+
 export const WorkRecordFormModal: React.FC<WorkRecordFormModalProps> = ({
   title,
   initialValue,
   isEditing,
   organisations,
   lang = 'en',
+  hideVisibility,
+  checkDuplicate,
   onSubmit,
   onClose,
   t,
@@ -71,6 +88,14 @@ export const WorkRecordFormModal: React.FC<WorkRecordFormModalProps> = ({
   const [errorKey, setErrorKey] = useState<string | null>(null);
 
   const orgOptional = ORG_OPTIONAL_TYPES.includes(engagementType);
+  const errField = errorKey ? ERROR_FIELD[errorKey] : undefined;
+  const fieldErr = (name: string) =>
+    errField === name && errorKey ? (
+      <p role="alert" className="mt-1 text-xs font-medium text-[#B42318]">
+        {t(errorKey)}
+      </p>
+    ) : null;
+  const errCls = (name: string) => (errField === name ? 'border-[#B42318] bg-[#FEF2F2]' : 'border-[#D9E0E3] bg-white');
   const independentLabel = t('form.independentOrg');
 
   const handleSave = (e: React.FormEvent) => {
@@ -96,11 +121,19 @@ export const WorkRecordFormModal: React.FC<WorkRecordFormModalProps> = ({
       materialChangeNote,
     };
 
-    const validationError = validateWorkRecordInput(input);
+    const validationError =
+      validateWorkRecordInput(input) ??
+      (checkDuplicate && checkDuplicate(input) ? 'validation.duplicateRecord' : null);
     if (validationError) {
       setErrorKey(validationError);
+      // Move focus to the field the message belongs to.
+      setTimeout(() => {
+        const target = document.querySelector<HTMLElement>(`[data-field="${ERROR_FIELD[validationError]}"]`);
+        target?.focus();
+      }, 0);
       return;
     }
+    setErrorKey(null);
     onSubmit(input);
   };
 
@@ -127,15 +160,6 @@ export const WorkRecordFormModal: React.FC<WorkRecordFormModalProps> = ({
         </div>
 
         <form onSubmit={handleSave} className="mt-4 space-y-4">
-          {errorKey && (
-            <div
-              role="alert"
-              className="rounded border border-[#F5C2C0] bg-[#FEF2F2] px-3 py-2 text-sm text-[#B42318]"
-            >
-              {t(errorKey)}
-            </div>
-          )}
-
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="block text-sm">
               <span className="font-medium text-[#101820]">{t('form.engagementType')}</span>
@@ -152,6 +176,7 @@ export const WorkRecordFormModal: React.FC<WorkRecordFormModalProps> = ({
               </select>
             </label>
 
+            {!hideVisibility && (
             <label className="block text-sm">
               <span className="font-medium text-[#101820]">{t('form.visibility')}</span>
               <select
@@ -164,6 +189,7 @@ export const WorkRecordFormModal: React.FC<WorkRecordFormModalProps> = ({
               </select>
               <span className="mt-1 block text-xs text-[#52616B]">{t('form.visibilityHint')}</span>
             </label>
+            )}
           </div>
 
           <label className="block text-sm">
@@ -171,9 +197,12 @@ export const WorkRecordFormModal: React.FC<WorkRecordFormModalProps> = ({
             <input
               type="text"
               value={roleTitle}
+              data-field="roleTitle"
+              aria-invalid={errField === 'roleTitle'}
               onChange={(e) => setRoleTitle(e.target.value)}
-              className="mt-1 min-h-[44px] w-full rounded border border-[#D9E0E3] bg-white px-3 py-2 text-sm text-[#101820]"
+              className={`mt-1 min-h-[44px] w-full rounded border ${errCls('roleTitle')} px-3 py-2 text-sm text-[#101820]`}
             />
+            {fieldErr('roleTitle')}
           </label>
 
           <OrganisationPicker
@@ -189,6 +218,9 @@ export const WorkRecordFormModal: React.FC<WorkRecordFormModalProps> = ({
               if (ctry) setCountry(ctry);
             }}
           />
+          <div data-field="organisation" tabIndex={-1}>
+            {fieldErr('organisation')}
+          </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="block text-sm">
@@ -197,9 +229,12 @@ export const WorkRecordFormModal: React.FC<WorkRecordFormModalProps> = ({
                 type="text"
                 placeholder="2024-03"
                 value={startDate}
+                data-field="startDate"
+                aria-invalid={errField === 'startDate'}
                 onChange={(e) => setStartDate(e.target.value)}
-                className="mt-1 min-h-[44px] w-full rounded border border-[#D9E0E3] bg-white px-3 py-2 text-sm tabular-nums text-[#101820]"
+                className={`mt-1 min-h-[44px] w-full rounded border ${errCls('startDate')} px-3 py-2 text-sm tabular-nums text-[#101820]`}
               />
+              {fieldErr('startDate')}
             </label>
 
             <label className="block text-sm">
@@ -209,9 +244,12 @@ export const WorkRecordFormModal: React.FC<WorkRecordFormModalProps> = ({
                 placeholder="2025-11"
                 disabled={isOngoing}
                 value={isOngoing ? '' : endDate}
+                data-field="endDate"
+                aria-invalid={errField === 'endDate'}
                 onChange={(e) => setEndDate(e.target.value)}
-                className="mt-1 min-h-[44px] w-full rounded border border-[#D9E0E3] bg-white px-3 py-2 text-sm tabular-nums text-[#101820] disabled:bg-[#F1F4F6]"
+                className={`mt-1 min-h-[44px] w-full rounded border ${errCls('endDate')} px-3 py-2 text-sm tabular-nums text-[#101820] disabled:bg-[#F1F4F6]`}
               />
+              {fieldErr('endDate')}
             </label>
           </div>
 
@@ -257,9 +295,12 @@ export const WorkRecordFormModal: React.FC<WorkRecordFormModalProps> = ({
             <textarea
               rows={3}
               value={description}
+              data-field="description"
+              aria-invalid={errField === 'description'}
               onChange={(e) => setDescription(e.target.value)}
-              className="mt-1 w-full rounded border border-[#D9E0E3] bg-white px-3 py-2 text-sm text-[#101820]"
+              className={`mt-1 w-full rounded border ${errCls('description')} px-3 py-2 text-sm text-[#101820]`}
             />
+            {fieldErr('description')}
           </label>
 
           <label className="block text-sm">

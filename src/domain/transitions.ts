@@ -103,6 +103,7 @@ export function addWorkRecord(
     const existing = findOrganisationByName(organisations, input.organisationName);
     if (existing) {
       orgId = existing.id;
+      version.organisationId = orgId;
     } else {
       const newOrg: Organisation = {
         id: makeId('org'),
