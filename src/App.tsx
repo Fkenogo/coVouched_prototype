@@ -20,7 +20,10 @@ import {
   deletePartnerDraft,
   editWorkRecord,
   expireOrRevokeAttestation,
+  getAuthorizedWorkspaceContexts,
   getAuthorizedWorkspaces,
+  getInstitutionContext,
+  listInstitutionAssignments,
   inviteVerifier,
   issueOrgRecordOffer,
   orgRespondToSharedRecord,
@@ -46,6 +49,7 @@ import {
   toggleRepAuthority,
   updatePartnerDraftRecord,
   updatePersonalisationSettings,
+  type InstitutionWorkspaceContext,
 } from './domain';
 import { createTranslator } from './i18n/dictionary';
 import {
@@ -60,7 +64,16 @@ import {
   syncOfflineCachingMode,
   useOnlineStatus,
 } from './services/pwaManager';
-import { AppRoute, AppShell, OrgTab, PartnerTab, PersonalRoute } from './components/AppShell';
+import {
+  AcademicTab,
+  AppRoute,
+  AppShell,
+  OrgTab,
+  PartnerTab,
+  PersonalRoute,
+  ProcurementStep,
+  WorkspaceOption,
+} from './components/AppShell';
 import { DiscoverView } from './views/DiscoverView';
 import { PublicPassportView } from './views/PublicPassportView';
 import { MyPassportView } from './views/MyPassportView';
@@ -77,16 +90,77 @@ import { OperatorConsoleView } from './views/OperatorConsoleView';
 import { ProcurementWorkspaceView } from './views/ProcurementWorkspaceView';
 import { BidderWorkspaceView } from './views/BidderWorkspaceView';
 import { SettingsView } from './views/SettingsView';
+import {
+  AcademicWorkspaceView,
+  BidReadinessPanel,
+  InstitutionalEvaluationWorkspace,
+  InstitutionalPartnershipsPanel,
+  InstitutionalReportsPanel,
+} from './views/InstitutionalEvaluationWorkspace';
+
+const workspaceTypeLabel = (lang: Language, type: WorkspaceMode): string => {
+  const map: Record<WorkspaceMode, [string, string]> = {
+    personal: ['Personal', 'Personnel'],
+    organisation: ['Organisation', 'Organisation'],
+    recruitment: ['Recruitment Agency', 'Agence de recrutement'],
+    academic: ['Academic Institution', 'Institution académique'],
+    procurement: ['Procurement Agency', 'Agence de marchés publics'],
+    operator: ['Operator Console', 'Console opérateur'],
+  };
+  return lang === 'fr' ? map[type][1] : map[type][0];
+};
+
+function defaultTabForContext(
+  context: InstitutionWorkspaceContext
+): { orgTab: OrgTab; partnerTab: PartnerTab; academicTab: AcademicTab; procurementStep: ProcurementStep } {
+  if (context.workspaceType === 'organisation') {
+    return {
+      orgTab: context.orgId === 'org-kigali-advisory' ? 'bidprep' : 'evaluations',
+      partnerTab: 'assignments',
+      academicTab: 'verification',
+      procurementStep: 'assignment',
+    };
+  }
+  if (context.workspaceType === 'recruitment') {
+    return {
+      orgTab: 'evaluations',
+      partnerTab: 'assignments',
+      academicTab: 'verification',
+      procurementStep: 'assignment',
+    };
+  }
+  if (context.workspaceType === 'academic') {
+    return {
+      orgTab: 'evaluations',
+      partnerTab: 'overview',
+      academicTab: 'verification',
+      procurementStep: 'assignment',
+    };
+  }
+  return {
+    orgTab: 'evaluations',
+    partnerTab: 'overview',
+    academicTab: 'verification',
+    procurementStep: 'assignment',
+  };
+}
 
 export default function App() {
   const [state, setState] = useState<DemoState>(() => ({
     ...loadDemoState(),
     offlineCachingEnabled: loadOfflineCachePref(),
   }));
-  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>(() => canOperatePlatform(state, state.activePersona) ? 'operator' : 'personal');
-  const [routeStack, setRouteStack] = useState<PersonalRoute[]>(['discover']);
+  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>(() =>
+    canOperatePlatform(state, state.activePersona) ? 'operator' : 'personal'
+  );
+  const [activeWorkspaceKey, setActiveWorkspaceKey] = useState<string>(() =>
+    canOperatePlatform(state, state.activePersona) ? 'operator' : 'personal'
+  );
+  const [routeStack, setRouteStack] = useState<PersonalRouteStack>(['discover']);
   const [orgTab, setOrgTab] = useState<OrgTab>('overview');
   const [partnerTab, setPartnerTab] = useState<PartnerTab>('overview');
+  const [academicTab, setAcademicTab] = useState<AcademicTab>('verification');
+  const [procurementStep, setProcurementStep] = useState<ProcurementStep>('assignment');
   const [selectedPassportId, setSelectedPassportId] = useState<string>('pp-aline');
   const [demoClaimToken, setDemoClaimToken] = useState<string | undefined>(undefined);
   const [statusToast, setStatusToast] = useState<string | null>(null);
@@ -94,12 +168,17 @@ export default function App() {
 
   const currentPersonalRoute = routeStack[routeStack.length - 1];
   const currentAppRoute: AppRoute =
-    workspaceMode === 'operator' ? 'operator-workspace' :
-    workspaceMode === 'organisation'
-      ? 'org-workspace'
-      : workspaceMode === 'partner'
-        ? 'partner-workspace'
-        : currentPersonalRoute;
+    workspaceMode === 'operator'
+      ? 'operator-workspace'
+      : workspaceMode === 'organisation'
+        ? 'org-workspace'
+        : workspaceMode === 'recruitment'
+          ? 'recruitment-workspace'
+          : workspaceMode === 'academic'
+            ? 'academic-workspace'
+            : workspaceMode === 'procurement'
+              ? 'procurement-workspace'
+              : currentPersonalRoute;
 
   const t = useMemo(() => createTranslator(state.language), [state.language]);
 
@@ -117,21 +196,94 @@ export default function App() {
     syncOfflineCachingMode(state.offlineCachingEnabled);
   }, [state.offlineCachingEnabled]);
 
+  const authorizedWorkspaces = useMemo(
+    () => getAuthorizedWorkspaces(state, state.activePersona),
+    [state]
+  );
+  const workspaceContexts = useMemo(
+    () => getAuthorizedWorkspaceContexts(state, state.activePersona),
+    [state]
+  );
+
+  const workspaceOptions = useMemo<WorkspaceOption[]>(() => {
+    const opts: WorkspaceOption[] = [];
+    if (isOperatorPersona(state.activePersona)) {
+      const person = state.people[state.activePersona];
+      opts.push({
+        key: 'operator',
+        mode: 'operator',
+        label: workspaceTypeLabel(state.language, 'operator'),
+        sublabel: person?.fullName ?? 'Operator',
+      });
+      return opts;
+    }
+    opts.push({
+      key: 'personal',
+      mode: 'personal',
+      label: t('ws.personal'),
+      sublabel: t('ws.personalDesc'),
+    });
+    for (const ctx of workspaceContexts) {
+      opts.push({
+        key: `ctx:${ctx.membershipId}`,
+        mode: ctx.workspaceType as WorkspaceMode,
+        label: `${workspaceTypeLabel(state.language, ctx.workspaceType as WorkspaceMode)} · ${ctx.orgName}`,
+        sublabel: `${state.language === 'fr' ? ctx.roleTitleFr : ctx.roleTitleEn}`,
+        orgId: ctx.orgId,
+        contextId: ctx.membershipId,
+        workspaceType: ctx.workspaceType,
+        roleTitle: state.language === 'fr' ? ctx.roleTitleFr : ctx.roleTitleEn,
+      });
+    }
+    // Legacy organisation representative workspace (e.g. Samuel — verification authority, no HR membership)
+    for (const org of authorizedWorkspaces.organisations) {
+      if (workspaceContexts.some((c) => c.orgId === org.org.id)) continue;
+      opts.push({
+        key: `legacy-org:${org.org.id}`,
+        mode: 'organisation',
+        label: `${workspaceTypeLabel(state.language, 'organisation')} · ${org.org.name}`,
+        sublabel: org.rep.roleTitle,
+        orgId: org.org.id,
+        legacyOrg: true,
+        roleTitle: org.rep.roleTitle,
+      });
+    }
+    return opts;
+  }, [state.activePersona, state.language, state.people, workspaceContexts, authorizedWorkspaces, t]);
+
+  const activeContext: InstitutionWorkspaceContext | undefined = useMemo(() => {
+    if (!activeWorkspaceKey.startsWith('ctx:')) return undefined;
+    const membershipId = activeWorkspaceKey.slice(4);
+    return workspaceContexts.find((c) => c.membershipId === membershipId);
+  }, [activeWorkspaceKey, workspaceContexts]);
+
   const navigate = (next: AppRoute) => {
     if (isOperatorPersona(state.activePersona) && next !== 'operator-workspace') return;
     if (next === 'operator-workspace') {
-      if (canOperatePlatform(state, state.activePersona)) setWorkspaceMode('operator');
+      if (canOperatePlatform(state, state.activePersona)) {
+        setWorkspaceMode('operator');
+        setActiveWorkspaceKey('operator');
+      }
       return;
     }
     if (next === 'org-workspace') {
       setWorkspaceMode('organisation');
       return;
     }
-    if (next === 'partner-workspace') {
-      setWorkspaceMode('partner');
+    if (next === 'recruitment-workspace') {
+      setWorkspaceMode('recruitment');
+      return;
+    }
+    if (next === 'academic-workspace') {
+      setWorkspaceMode('academic');
+      return;
+    }
+    if (next === 'procurement-workspace') {
+      setWorkspaceMode('procurement');
       return;
     }
     setWorkspaceMode('personal');
+    setActiveWorkspaceKey('personal');
     setRouteStack((prev) => (prev[prev.length - 1] === next ? prev : [...prev, next]));
   };
 
@@ -139,6 +291,7 @@ export default function App() {
     if (workspaceMode === 'operator') return;
     if (workspaceMode !== 'personal') {
       setWorkspaceMode('personal');
+      setActiveWorkspaceKey('personal');
       return;
     }
     setRouteStack((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev));
@@ -149,39 +302,89 @@ export default function App() {
     setTimeout(() => setStatusToast(null), 3500);
   };
 
+  const handleSelectWorkspaceOption = (key: string) => {
+    const option = workspaceOptions.find((o) => o.key === key);
+    if (!option) return;
+    if (option.key === 'personal') {
+      setWorkspaceMode('personal');
+      setActiveWorkspaceKey('personal');
+      return;
+    }
+    if (option.mode === 'operator') {
+      if (!canOperatePlatform(state, state.activePersona)) return;
+      setWorkspaceMode('operator');
+      setActiveWorkspaceKey(option.key);
+      return;
+    }
+    if (option.legacyOrg) {
+      setWorkspaceMode('organisation');
+      setActiveWorkspaceKey(option.key);
+      setOrgTab('overview');
+      return;
+    }
+    const ctx = workspaceContexts.find((c) => c.membershipId === option.contextId);
+    if (!ctx) return;
+    const tabs = defaultTabForContext(ctx);
+    setWorkspaceMode(ctx.workspaceType as WorkspaceMode);
+    setActiveWorkspaceKey(option.key);
+    setOrgTab(tabs.orgTab);
+    setPartnerTab(tabs.partnerTab);
+    setAcademicTab(tabs.academicTab);
+    setProcurementStep(tabs.procurementStep);
+    setStatusToast(null);
+  };
+
+  const applyPersona = (persona: PersonaId) => {
+    const ctxs = getAuthorizedWorkspaceContexts(state, persona);
+    const nextState = { ...state, activePersona: persona };
+    if (isOperatorPersona(persona)) {
+      setState(nextState);
+      setWorkspaceMode('operator');
+      setActiveWorkspaceKey('operator');
+      return;
+    }
+    const preferred =
+      ctxs.find((c) => {
+        if (persona === 'bidder') return c.workspaceType === 'organisation';
+        if (persona === 'hr') return c.workspaceType === 'organisation';
+        if (persona === 'daniel') return c.workspaceType === 'recruitment';
+        if (['buyer', 'buyer-evaluator', 'buyer-approver'].includes(persona)) {
+          return c.workspaceType === 'procurement';
+        }
+        return true;
+      }) ?? ctxs[0];
+    if (preferred) {
+      const tabs = defaultTabForContext(preferred);
+      setState(nextState);
+      setWorkspaceMode(preferred.workspaceType as WorkspaceMode);
+      setActiveWorkspaceKey(`ctx:${preferred.membershipId}`);
+      setOrgTab(tabs.orgTab);
+      setPartnerTab(tabs.partnerTab);
+      setAcademicTab(tabs.academicTab);
+      setProcurementStep(tabs.procurementStep);
+      return;
+    }
+    const legacyOrgs = getAuthorizedWorkspaces(nextState, persona).organisations;
+    if (legacyOrgs.length > 0) {
+      setState(nextState);
+      setWorkspaceMode('organisation');
+      setActiveWorkspaceKey(`legacy-org:${legacyOrgs[0].org.id}`);
+      setOrgTab('overview');
+      return;
+    }
+    setState(nextState);
+    setWorkspaceMode('personal');
+    setActiveWorkspaceKey('personal');
+    setRouteStack(['discover']);
+  };
+
   const handlePersonaChange = (persona: PersonaId) => {
     setStatusToast(null);
     if (!isPlatformAccountActive(state, persona)) {
       showToast(state.language === 'fr' ? 'Compte suspendu.' : 'Account suspended.');
       return;
     }
-    setState((prev) => ({ ...prev, activePersona: persona }));
-    if (isOperatorPersona(persona)) {
-      setWorkspaceMode('operator');
-      return;
-    }
-    if (workspaceMode === 'operator') {
-      setWorkspaceMode('personal');
-      setRouteStack(['discover']);
-    }
-    if (persona === 'samuel' && workspaceMode === 'personal' && currentPersonalRoute === 'discover') {
-      setWorkspaceMode('organisation');
-      setOrgTab('overview');
-    } else if (persona === 'buyer' || persona === 'buyer-evaluator' || persona === 'buyer-approver') {
-      setWorkspaceMode('procurement');
-    } else if (persona === 'bidder') {
-      setWorkspaceMode('partner');
-    } else if (persona === 'daniel' && workspaceMode === 'personal' && currentPersonalRoute === 'discover') {
-      setWorkspaceMode('partner');
-      setPartnerTab('overview');
-    } else if (persona === 'mariam' && workspaceMode === 'personal' && currentPersonalRoute === 'discover') {
-      navigate('requests');
-    } else if (persona === 'visitor') {
-      if (workspaceMode !== 'personal' || (currentPersonalRoute !== 'discover' && currentPersonalRoute !== 'public-passport' && currentPersonalRoute !== 'org-directory' && currentPersonalRoute !== 'claim-invite')) {
-        setWorkspaceMode('personal');
-        setRouteStack(['discover']);
-      }
-    }
+    applyPersona(persona);
   };
 
   const handleResetDemo = () => {
@@ -193,17 +396,15 @@ export default function App() {
       offlineCachingEnabled: state.offlineCachingEnabled,
     });
     setWorkspaceMode('personal');
+    setActiveWorkspaceKey('personal');
     setRouteStack(['discover']);
     setOrgTab('overview');
     setPartnerTab('overview');
+    setAcademicTab('verification');
+    setProcurementStep('assignment');
     setDemoClaimToken(undefined);
     showToast(t('app.resetDemoDone'));
   };
-
-  const authorizedWorkspaces = useMemo(
-    () => getAuthorizedWorkspaces(state, state.activePersona),
-    [state]
-  );
 
   const pendingRequestCount = useMemo(() => {
     if (state.activePersona === 'visitor') return 0;
@@ -220,7 +421,7 @@ export default function App() {
       (s) => s.personId === state.activePersona && s.status === 'requested'
     ).length;
     return invCount + enqCount + evReqCount + shareCount;
-  }, [state.activePersona, state.invitations, state.enquiries]);
+  }, [state.activePersona, state.invitations, state.enquiries, state.evaluation]);
 
   const firstAuthOrg = authorizedWorkspaces.organisations[0];
   const orgPendingCount = useMemo(() => {
@@ -255,7 +456,6 @@ export default function App() {
 
   const activePerson =
     state.activePersona === 'visitor' ? undefined : state.people[state.activePersona];
-
   const activeOrgScope = firstAuthOrg
     ? [
         firstAuthOrg.rep.roleTitle,
@@ -265,33 +465,54 @@ export default function App() {
         .filter(Boolean)
         .join(' · ')
     : undefined;
-
   const activePartnerScope = firstAuthPartner
     ? `${firstAuthPartner.city}, ${firstAuthPartner.country} · ${t('partner.agencyBadge')}`
     : undefined;
+
+  const orgAssignments =
+    activeContext?.workspaceType === 'organisation'
+      ? listInstitutionAssignments(state, state.activePersona, activeContext.orgId, 'organisation')
+      : [];
+  const orgContext =
+    activeContext?.workspaceType === 'organisation'
+      ? getInstitutionContext(
+          state,
+          state.activePersona,
+          activeContext.orgId,
+          'organisation'
+        )
+      : undefined;
 
   return (
     <AppShell
       maintenanceNotice={getOperatorOperations(state).maintenanceNotice}
       workspaceMode={workspaceMode}
-      onSwitchWorkspace={(mode) => {
-        if (isOperatorPersona(state.activePersona) && mode !== 'operator') return;
-        if (mode === 'operator' && !canOperatePlatform(state, state.activePersona)) return;
-        setWorkspaceMode(mode);
-        if (mode === 'organisation') setOrgTab('overview');
-        if (mode === 'partner') setPartnerTab('overview');
-      }}
+      activeWorkspaceKey={activeWorkspaceKey}
+      workspaceOptions={workspaceOptions}
+      activeContext={activeContext}
+      onSelectWorkspaceOption={handleSelectWorkspaceOption}
       authorizedWorkspaces={authorizedWorkspaces}
-      activeOrgName={firstAuthOrg?.org.name}
+      activeOrgName={activeContext?.orgName ?? firstAuthOrg?.org.name}
       activeOrgScope={activeOrgScope}
-      activePartnerName={firstAuthPartner?.name}
+      activePartnerName={
+        activeContext?.workspaceType === 'recruitment'
+          ? activeContext.orgName
+          : firstAuthPartner?.name
+      }
       activePartnerScope={activePartnerScope}
       orgTab={orgTab}
       onChangeOrgTab={setOrgTab}
       partnerTab={partnerTab}
       onChangePartnerTab={setPartnerTab}
+      academicTab={academicTab}
+      onChangeAcademicTab={setAcademicTab}
+      procurementStep={procurementStep}
+      onChangeProcurementStep={setProcurementStep}
       route={currentAppRoute}
-      canGoBack={workspaceMode !== 'operator' && (workspaceMode !== 'personal' || routeStack.length > 1)}
+      canGoBack={
+        workspaceMode !== 'operator' &&
+        (workspaceMode !== 'personal' || routeStack.length > 1)
+      }
       onBack={goBack}
       onNavigate={navigate}
       activePersona={state.activePersona}
@@ -312,6 +533,7 @@ export default function App() {
       onSelectDemoClaimToken={(token) => {
         setDemoClaimToken(token);
         setWorkspaceMode('personal');
+        setActiveWorkspaceKey('personal');
         setRouteStack((prev) =>
           prev[prev.length - 1] === 'claim-invite' ? prev : [...prev, 'claim-invite']
         );
@@ -332,15 +554,134 @@ export default function App() {
       )}
 
       {workspaceMode === 'operator' && canOperatePlatform(state, state.activePersona) && (
-        <OperatorConsoleView key={state.activePersona} state={state} lang={state.language} onCommand={(command: OperatorCommand) => {
-          const result = applyOperatorCommand(state, state.activePersona, command);
-          if (result.error) return result.error;
-          setState(result.nextState);
-          return null;
-        }} />
+        <OperatorConsoleView
+          key={state.activePersona}
+          state={state}
+          lang={state.language}
+          onCommand={(command: OperatorCommand) => {
+            const result = applyOperatorCommand(state, state.activePersona, command);
+            if (result.error) return result.error;
+            setState(result.nextState);
+            return null;
+          }}
+        />
       )}
 
-      {workspaceMode === 'organisation' && (
+      {workspaceMode === 'organisation' &&
+        activeContext?.workspaceType === 'organisation' &&
+        activeContext.orgId === 'org-kigali-advisory' &&
+        orgTab === 'bidprep' && (
+          <div className="space-y-4">
+            <div className="rounded-lg border border-[#D9E0E3] bg-white px-4 py-3">
+              <p className="text-[11px] font-medium uppercase tracking-wide text-[#176480]">
+                {state.language === 'fr'
+                  ? 'Organisation · Préparation privée des offres'
+                  : 'Organisation · Private bid preparation'}
+              </p>
+              <h1 className="text-base font-semibold text-[#101820]">{activeContext.orgName}</h1>
+              <p className="text-xs text-[#52616B]">
+                {state.language === 'fr' ? activeContext.scopeNoteFr : activeContext.scopeNoteEn}
+              </p>
+            </div>
+            <BidderWorkspaceView
+              state={state}
+              lang={state.language}
+              onUpdateState={setState}
+              onNotify={showToast}
+            />
+          </div>
+        )}
+
+      {workspaceMode === 'organisation' &&
+        !(activeContext?.workspaceType === 'organisation' && activeContext.orgId === 'org-kigali-advisory' && orgTab === 'bidprep') &&
+        activeContext?.workspaceType === 'organisation' && (
+          <>
+            {orgTab === 'evaluations' && (
+              <InstitutionalEvaluationWorkspace
+                state={state}
+                lang={state.language}
+                actor={state.activePersona}
+                orgId={activeContext.orgId}
+                workspaceType="organisation"
+                onUpdateState={setState}
+                onNotify={showToast}
+              />
+            )}
+            {orgTab === 'bidprep' && (
+              <div className="space-y-4">
+                <div className="rounded-lg border border-[#F2D3A8] bg-[#FDF4E7] px-4 py-3 text-xs text-[#8A4B00]">
+                  <p className="font-semibold">
+                    {state.language === 'fr'
+                      ? 'Vue privée de préparation — jamais partagée avec l’acheteur ou le client.'
+                      : 'Private preparation view — never shared with the buyer or client.'}
+                  </p>
+                </div>
+                {orgAssignments.length > 0 ? (
+                  <BidReadinessPanel
+                    state={state}
+                    lang={state.language}
+                    actor={state.activePersona}
+                    assignmentId={orgAssignments[0].id}
+                    onUpdateState={setState}
+                    onNotify={showToast}
+                  />
+                ) : (
+                  <p className="rounded-lg border border-dashed border-[#D9E0E3] bg-white p-5 text-sm text-[#52616B]">
+                    {state.language === 'fr'
+                      ? 'Aucune mission de préparation. Créez une mission dans Évaluations RH pour utiliser la vue de préparation privée.'
+                      : 'No preparation assignment yet. Create an assignment under HR evaluations to use private bid readiness.'}
+                  </p>
+                )}
+              </div>
+            )}
+            {orgTab === 'reports' && (
+              <InstitutionalReportsPanel
+                state={state}
+                lang={state.language}
+                actor={state.activePersona}
+                assignmentId=""
+                orgId={activeContext.orgId}
+                workspaceType="organisation"
+                onUpdateState={setState}
+                onNotify={showToast}
+              />
+            )}
+            {orgTab === 'partnerships' && (
+              <InstitutionalPartnershipsPanel
+                state={state}
+                lang={state.language}
+                actor={state.activePersona}
+                assignmentId=""
+                orgId={activeContext.orgId}
+                workspaceType="organisation"
+                onUpdateState={setState}
+                onNotify={showToast}
+              />
+            )}
+            {orgTab === 'directory' && (
+              <OrganisationDirectoryView
+                state={state}
+                lang={state.language}
+                t={t}
+                onSubmitOrgClaim={(orgId, evidenceNote) => {
+                  if (state.activePersona === 'visitor') return;
+                  const subId = state.activePersona;
+                  setState((prev) => submitOrgClaim(prev, orgId, subId, evidenceNote));
+                  showToast(t('org.claimSubmittedNotice'));
+                }}
+              />
+            )}
+            {!['evaluations', 'bidprep', 'reports', 'partnerships', 'directory'].includes(orgTab) && (
+              <div className="rounded-lg border border-[#D9E0E3] bg-white p-5 text-sm text-[#52616B]">
+                {state.language === 'fr'
+                  ? 'Cette section est réservée aux représentants de l’organisation. Utilisez la navigation de l’espace pour les évaluations RH, la préparation privée, les rapports et les partenariats.'
+                  : 'This section is reserved for organisation representatives. Use the workspace navigation for HR evaluations, private bid readiness, reports and partnerships.'}
+              </div>
+            )}
+          </>
+        )}
+
+      {workspaceMode === 'organisation' && !activeContext && (
         <OrganisationWorkspaceView
           state={state}
           lang={state.language}
@@ -387,25 +728,20 @@ export default function App() {
           lang={state.language}
           onUpdateState={setState}
           onNotify={showToast}
+          step={procurementStep}
+          onChangeStep={setProcurementStep}
         />
       )}
 
-      {workspaceMode === 'partner' && state.activePersona === 'bidder' && (
-        <BidderWorkspaceView
-          state={state}
-          lang={state.language}
-          onUpdateState={setState}
-          onNotify={showToast}
-        />
-      )}
-
-      {workspaceMode === 'partner' && state.activePersona !== 'bidder' && (
+      {workspaceMode === 'recruitment' && (
         <PartnerWorkspaceView
           state={state}
           lang={state.language}
           t={t}
           activeTab={partnerTab}
           onChangeTab={setPartnerTab}
+          onUpdateState={setState}
+          onNotify={showToast}
           onStageBatch={(
             partnerOrgId,
             title,
@@ -479,7 +815,23 @@ export default function App() {
             setState(res.nextState);
             return null;
           }}
-          onBackToPersonal={() => setWorkspaceMode('personal')}
+          onBackToPersonal={() => {
+            setWorkspaceMode('personal');
+            setActiveWorkspaceKey('personal');
+          }}
+        />
+      )}
+
+      {workspaceMode === 'academic' && activeContext?.workspaceType === 'academic' && (
+        <AcademicWorkspaceView
+          state={state}
+          lang={state.language}
+          actor={state.activePersona}
+          orgId={activeContext.orgId}
+          activeTab={academicTab}
+          onChangeTab={setAcademicTab}
+          onUpdateState={setState}
+          onNotify={showToast}
         />
       )}
 
@@ -642,7 +994,13 @@ export default function App() {
             setState((prev) => respondToEnquiry(prev, enquiryId, status))
           }
           onRespondEvidenceRequest={(requestId, decision, responseText) => {
-            const res = respondToEvidenceRequest(state, state.activePersona, requestId, decision, responseText);
+            const res = respondToEvidenceRequest(
+              state,
+              state.activePersona,
+              requestId,
+              decision,
+              responseText
+            );
             if (!res.error) setState(res.nextState);
           }}
           onRespondCandidateShare={(shareId, decision) => {
@@ -683,8 +1041,9 @@ export default function App() {
           onCreateShareGrant={(label, recordIds, includeRecs, expiresAt) => {
             if (state.activePersona === 'visitor') return;
             const ownerId = state.activePersona;
-            setState((prev) =>
-              createShareGrant(prev, ownerId, label, recordIds, includeRecs, expiresAt).nextState
+            setState(
+              (prev) =>
+                createShareGrant(prev, ownerId, label, recordIds, includeRecs, expiresAt).nextState
             );
           }}
           onRevokeShareGrant={(grantId) =>
@@ -728,3 +1087,5 @@ export default function App() {
     </AppShell>
   );
 }
+
+type PersonalRouteStack = PersonalRoute[];

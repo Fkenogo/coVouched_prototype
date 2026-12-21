@@ -55,7 +55,7 @@ function roundTrip<T>(value: T): T {
 test('v0.2.8 seeded evaluation state has expected assignments, submissions and arithmetic 4 x 64 / 100 = 2.56', () => {
   const state = createInitialDemoState();
   assert.equal(state.schemaVersion, PROTOTYPE_VERSION);
-  assert.equal(PROTOTYPE_VERSION, 'coVouched-EX-001-v0.2.8');
+  assert.equal(PROTOTYPE_VERSION, 'coVouched-EX-001-v0.3.0');
 
   const evaluation = getEvaluationState(state);
   assert.ok(evaluation.assignments.some((a) => a.reference === 'GLPA-2026-014'));

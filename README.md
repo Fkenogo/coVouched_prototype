@@ -4,6 +4,20 @@ Mobile-first interactive PWA prototype demonstrating the **coVouched** Verified 
 
 > **Simulation Notice**: All identities, organisations, CV extractions, verification invitations, share links, and partner batches are fictional and simulated locally. No production authentication, external CV service, cloud database, or API secret is connected.
 
+## Institutional Workspaces & Shared Evaluation Experience — v0.3.0
+
+Version: `coVouched-EX-001-v0.3.0`. Six workspace types share one institutional membership and evaluation foundation: **Personal**, **Organisation**, **Recruitment Agency**, **Academic Institution**, **Procurement Agency**, and **Operator Console**. Evaluations is embedded inside Organisation, Recruitment Agency, and Procurement Agency rather than standing alone as a separate workspace.
+
+- **Workspace switcher**: Open the header **Account & Workspaces** menu to switch between all authorised workspace contexts; the sidebar shows only the active workspace navigation, institution name, and authorised role.
+- **Journey A — Organisation HR (`Claudine Mukamana` · `Cedar Bridge Communications`)**: Shared five-step workflow (`CBC-HR-2026-03`), public discovery separated from private scores, evaluation matrix, candidate evidence review, reports & analytics, and partnerships. No record verification or offer-issuance authority.
+- **Organisation Bidder (`Eric Mugisha` · `Kigali Advisory`)**: Private bid preparation inside Organisation workspace.
+- **Journey B — Recruitment Agency (`Daniel Okello` · `Northfield Talent Partners`)**: Client assignments (`NTP-CLT-2026-05`), rich filters, evidence gaps, candidate evidence requests, private readiness estimates (never exposed to buyers/clients), client-safe shortlist sharing, and scoped partnerships.
+- **Academic Institution (`Claudine Mukamana` · `Horizon Skills Institute`)**: Qualification verification queue, credential issuance (individual-controlled `private` by default), limited partnerships (`public_discovery_only`), and audit history.
+- **Journey C — Procurement Agency (`Diane Uwase` · `Great Lakes Procurement Authority`)**: Formal five-step workflow over submitted nominees only (`GLPA-2026-014`); public discovery blocked, sealed financial envelope excluded, clarifications enforced before approval, and versioned reports preserved.
+- **Operator Console (`Alex Nkurunziza`)**: Metadata-only evaluation oversight and platform operations, separate from institutional permissions.
+
+See [docs/EX-001-Institutional-Workspaces-v0.3.0.md](docs/EX-001-Institutional-Workspaces-v0.3.0.md) for the full HOV-01 handover, verification results, screenshots, and Founder review items.
+
 ## Local Setup & Run
 
 ```bash

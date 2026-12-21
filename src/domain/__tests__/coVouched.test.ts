@@ -476,7 +476,7 @@ test('v0.2.2 Candidate Token Gates & Two-Step Review (never auto-publishes befor
 
 test('v0.2.3 Seed & Walkthrough: Schema version, Cedar Bridge queue/history, offer states, and Lakeview non-authority claim', () => {
   const state = createInitialDemoState();
-  assert.equal(PROTOTYPE_VERSION, 'coVouched-EX-001-v0.2.8');
+  assert.equal(PROTOTYPE_VERSION, 'coVouched-EX-001-v0.3.0');
   assert.equal(state.schemaVersion, PROTOTYPE_VERSION);
 
   const cedarProj = projectOrganisationWorkspace(state, 'org-cedar', 'samuel');

@@ -65,12 +65,21 @@ import {
 } from './evaluationLabels';
 import { DocumentIntakePanel } from './DocumentIntakePanel';
 import { DrawerTarget, EvidenceDetailDrawer } from './EvidenceDetailDrawer';
+import { ProcurementStep } from '../components/AppShell';
+import {
+  CandidateEvidencePanel,
+  EvaluationMatrixPanel,
+  FiveStepRail,
+  type EvidenceTarget,
+} from './InstitutionalEvaluationWorkspace';
 
 interface ProcurementWorkspaceViewProps {
   state: DemoState;
   lang: Language;
   onUpdateState: (next: DemoState) => void;
   onNotify: (msg: string) => void;
+  step?: ProcurementStep;
+  onChangeStep?: (step: ProcurementStep) => void;
 }
 
 type EvalTab = 'assignments' | 'documents' | 'rubric' | 'panel' | 'submissions' | 'scoring' | 'clarifications' | 'reports';
@@ -91,6 +100,8 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
   lang,
   onUpdateState,
   onNotify,
+  step,
+  onChangeStep,
 }) => {
   const actor = state.activePersona;
   const workspace = useMemo(
@@ -138,6 +149,15 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
   const [decisionAuthority, setDecisionAuthority] = useState('Delegated Authority — GLPA Evaluation Committee');
   const [reportNote, setReportNote] = useState('');
   const [previewText, setPreviewText] = useState<string | null>(null);
+  const [internalStep, setInternalStep] = useState<ProcurementStep>('assignment');
+  const activeStep = step ?? internalStep;
+  const setActiveStep = (next: ProcurementStep) => {
+    if (onChangeStep) onChangeStep(next);
+    else setInternalStep(next);
+    setErrorMsg(null);
+  };
+  const [procEvidenceTarget, setProcEvidenceTarget] = useState<EvidenceTarget | null>(null);
+  const legacyScoringVisible = false;
 
   if (!workspace.authorized) {
     return (
@@ -181,6 +201,15 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
   const calc = effectiveSubmission
     ? calculateSubmission(state, effectiveSubmission.id, activeRubric?.id, 'auto')
     : null;
+  const firstProcTarget: EvidenceTarget | null = effectiveSubmission
+    ? (() => {
+        const nominee = effectiveSubmission.nominees.find((n) => n.status === 'nominated');
+        return nominee
+          ? { submissionId: effectiveSubmission.id, subjectId: nominee.id, roleId: nominee.roleId }
+          : { submissionId: effectiveSubmission.id, subjectId: 'firm' };
+      })()
+    : null;
+  const resolvedProcTarget = procEvidenceTarget ?? firstProcTarget;
 
   const handleAction = (res: { nextState: DemoState; error?: string }, successMsg: string) => {
     if (res.error) {
@@ -205,15 +234,11 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
-  const tabs: { id: EvalTab; en: string; fr: string; icon: React.ComponentType<{ className?: string }> }[] = [
-    { id: 'assignments', en: 'Assignments & TOR', fr: 'Missions et TDR', icon: FileText },
-    { id: 'documents', en: 'Documents & Intake', fr: 'Documents et extraction', icon: FileText },
-    { id: 'rubric', en: 'Rubric', fr: 'Grille', icon: Scale },
-    { id: 'panel', en: 'Panel & COI', fr: 'Panel et conflits', icon: Users },
-    { id: 'submissions', en: 'Submissions & Gate', fr: 'Offres et enveloppes', icon: Lock },
-    { id: 'scoring', en: 'Evidence & Scoring', fr: 'Preuves et notes', icon: CheckCircle2 },
-    { id: 'clarifications', en: 'Clarifications', fr: 'Précisions', icon: AlertTriangle },
-    { id: 'reports', en: 'Decisions & Reports', fr: 'Décisions et rapports', icon: Download },
+  const step1Tabs: { id: EvalTab; en: string; fr: string; icon: React.ComponentType<{ className?: string }> }[] = [
+    { id: 'assignments', en: 'Assignment & TOR', fr: 'Mission et TDR', icon: FileText },
+    { id: 'documents', en: 'Documents & intake', fr: 'Documents et extraction', icon: FileText },
+    { id: 'rubric', en: 'Rubric approval', fr: 'Approbation de la grille', icon: Scale },
+    { id: 'panel', en: 'Panel & conflicts', fr: 'Panel et conflits', icon: Users },
   ];
 
   const nextStatusMap: Partial<Record<AssignmentStatus, AssignmentStatus>> = {
@@ -262,6 +287,7 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
               onClick={() => {
                 setSelectedAssignmentId(sum.assignment.id);
                 setSelectedSubmissionId('');
+                setProcEvidenceTarget(null);
                 setPreviewText(null);
                 setErrorMsg(null);
               }}
@@ -280,31 +306,43 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
         })}
       </div>
 
-      {/* Sub-navigation */}
-      <nav className="flex gap-1.5 overflow-x-auto pb-1" aria-label={L(lang, 'Evaluation sections', 'Sections d’évaluation')}>
-        {tabs.map((item) => {
-          const Icon = item.icon;
-          const active = tab === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                setTab(item.id);
-                setErrorMsg(null);
-              }}
-              className={`inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded border px-3 text-xs font-medium ${
-                active
-                  ? 'border-[#176480] bg-[#176480] text-white'
-                  : 'border-[#D9E0E3] bg-white text-[#101820] hover:bg-[#F8F8F8]'
-              }`}
-            >
-              <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-              {lang === 'fr' ? item.fr : item.en}
-            </button>
-          );
-        })}
-      </nav>
+      {/* Shared five-step evaluation workflow — procurement adapts step 2 to submitted bids & nominees */}
+      <FiveStepRail
+        lang={lang}
+        activeStep={activeStep}
+        onChangeStep={(next) => {
+          setActiveStep(next);
+          if (next === 'assignment') setTab('assignments');
+        }}
+        submittedNominees
+      />
+
+      {activeStep === 'assignment' && (
+        <nav className="flex gap-1.5 overflow-x-auto pb-1" aria-label={L(lang, 'Assignment sections', 'Sections de la mission')}>
+          {step1Tabs.map((item) => {
+            const Icon = item.icon;
+            const active = tab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setTab(item.id);
+                  setErrorMsg(null);
+                }}
+                className={`inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded border px-3 text-xs font-medium ${
+                  active
+                    ? 'border-[#176480] bg-[#EEF6FA] text-[#176480]'
+                    : 'border-[#D9E0E3] bg-white text-[#101820] hover:bg-[#F8F8F8]'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                {lang === 'fr' ? item.fr : item.en}
+              </button>
+            );
+          })}
+        </nav>
+      )}
 
       {errorMsg && (
         <div role="alert" className="rounded border border-[#F5C2C0] bg-[#FEF2F2] px-3 py-2 text-xs text-[#B42318]">
@@ -313,7 +351,7 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
       )}
 
       {/* TAB: Assignments & TOR */}
-      {tab === 'assignments' && activeAssignment && (
+      {activeStep === 'assignment' && tab === 'assignments' && activeAssignment && (
         <div className="grid gap-4 lg:grid-cols-3">
           <section className="rounded-lg border border-[#D9E0E3] bg-white p-4 space-y-3 lg:col-span-2">
             <div className="flex flex-wrap items-start justify-between gap-2">
@@ -446,7 +484,7 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
       )}
 
       {/* TAB: Documents & Intake */}
-      {tab === 'documents' && activeAssignment && (
+      {activeStep === 'assignment' && tab === 'documents' && activeAssignment && (
         <DocumentIntakePanel
           state={state}
           actor={actor}
@@ -459,7 +497,7 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
       )}
 
       {/* TAB: Rubric */}
-      {tab === 'rubric' && activeAssignment && activeRubric && (
+      {activeStep === 'assignment' && tab === 'rubric' && activeAssignment && activeRubric && (
         <section className="rounded-lg border border-[#D9E0E3] bg-white p-4 space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
@@ -586,7 +624,7 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
       )}
 
       {/* TAB: Panel & COI */}
-      {tab === 'panel' && activeAssignment && (
+      {activeStep === 'assignment' && tab === 'panel' && activeAssignment && (
         <section className="rounded-lg border border-[#D9E0E3] bg-white p-4 space-y-4">
           <h2 className="text-base font-semibold text-[#101820]">
             {L(lang, 'Evaluation panel & conflict declarations', 'Panel d’évaluation et conflits d’intérêts')}
@@ -695,7 +733,7 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
       )}
 
       {/* TAB: Submissions & Financial Gate */}
-      {tab === 'submissions' && activeAssignment && (
+      {activeStep === 'nominees' && activeAssignment && (
         <section className="rounded-lg border border-[#D9E0E3] bg-white p-4 space-y-4">
           <div className="rounded border border-[#F2D3A8] bg-[#FDF4E7] p-3 text-xs text-[#8A4B00]">
             <strong className="flex items-center gap-1.5">
@@ -777,8 +815,113 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
         </section>
       )}
 
-      {/* TAB: Evidence & Scoring */}
-      {tab === 'scoring' && activeAssignment && activeRubric && (
+      {/* STEP 3: Shared Evaluation Matrix */}
+      {activeStep === 'matrix' && activeAssignment && (
+        <EvaluationMatrixPanel
+          state={state}
+          lang={lang}
+          actor={actor}
+          assignmentId={activeAssignment.id}
+          readOnlyNote={L(
+            lang,
+            'Procurement matrix uses only the authorised submitted snapshots and current submission versions. Evaluators cannot replace submitted nominees through public discovery.',
+            'La matrice des marchés utilise uniquement les instantanés soumis autorisés et les versions courantes. Les évaluateurs ne peuvent pas remplacer les candidats soumis via la découverte publique.'
+          )}
+          onOpenEvidence={(target) => {
+            setProcEvidenceTarget(target);
+            setActiveStep('evidence');
+          }}
+        />
+      )}
+
+      {/* STEP 4: Shared Candidate Evidence + procurement clarifications */}
+      {activeStep === 'evidence' && activeAssignment && (
+        <div className="space-y-4">
+          {effectiveSubmission && (
+            <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-[#D9E0E3] bg-white p-3 text-xs">
+              <span className="mr-1 font-medium text-[#52616B]">
+                {L(lang, 'Submitted nominee / subject:', 'Candidat soumis / objet :')}
+              </span>
+              {effectiveSubmission.nominees
+                .filter((n) => n.status === 'nominated')
+                .map((nom) => {
+                  const active =
+                    resolvedProcTarget?.submissionId === effectiveSubmission.id &&
+                    resolvedProcTarget?.subjectId === nom.id;
+                  return (
+                    <button
+                      key={nom.id}
+                      type="button"
+                      onClick={() =>
+                        setProcEvidenceTarget({
+                          submissionId: effectiveSubmission.id,
+                          subjectId: nom.id,
+                          roleId: nom.roleId,
+                        })
+                      }
+                      className={`min-h-[34px] rounded border px-2.5 text-[11px] font-medium ${
+                        active
+                          ? 'border-[#176480] bg-[#EEF6FA] text-[#176480]'
+                          : 'border-[#D9E0E3] bg-white text-[#101820]'
+                      }`}
+                    >
+                      {nom.displayName}
+                    </button>
+                  );
+                })}
+              {activeRubric?.roles.some((r) => r.kind === 'firm') && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setProcEvidenceTarget({
+                      submissionId: effectiveSubmission.id,
+                      subjectId: 'firm',
+                    })
+                  }
+                  className={`min-h-[34px] rounded border px-2.5 text-[11px] font-medium ${
+                    resolvedProcTarget?.submissionId === effectiveSubmission.id &&
+                    resolvedProcTarget?.subjectId === 'firm'
+                      ? 'border-[#176480] bg-[#EEF6FA] text-[#176480]'
+                      : 'border-[#D9E0E3] bg-white text-[#101820]'
+                  }`}
+                >
+                  {L(lang, 'Firm & proposal', 'Cabinet et proposition')}
+                </button>
+              )}
+              {submissions.length > 1 && (
+                <select
+                  value={effectiveSubmission.id}
+                  onChange={(e) => {
+                    setSelectedSubmissionId(e.target.value);
+                    setProcEvidenceTarget(null);
+                  }}
+                  aria-label={L(lang, 'Select submission', 'Sélectionner une offre')}
+                  className="ml-auto min-h-[34px] rounded border border-[#D9E0E3] bg-white px-2 text-[11px]"
+                >
+                  {submissions.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {lang === 'fr' ? s.bidderNameFr : s.bidderNameEn} · v{s.versionNumber}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          )}
+          <CandidateEvidencePanel
+            state={state}
+            lang={lang}
+            actor={actor}
+            assignmentId={activeAssignment.id}
+            target={resolvedProcTarget}
+            onUpdateState={onUpdateState}
+            onNotify={onNotify}
+            onBack={() => setActiveStep('matrix')}
+          />
+        </div>
+      )}
+
+      {/* Legacy scoring panel retained but hidden in favour of the shared matrix/evidence components */}
+      {legacyScoringVisible && tab === 'scoring' && activeAssignment && activeRubric && (
         <div className="space-y-4">
           {submissions.length === 0 ? (
             <div className="rounded-lg border border-[#D9E0E3] bg-white p-6 text-xs text-[#52616B]">
@@ -1056,8 +1199,8 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
         </div>
       )}
 
-      {/* TAB: Clarifications & Candidate Evidence Requests */}
-      {tab === 'clarifications' && activeAssignment && (
+      {/* STEP 4 (continued): Submission clarifications & candidate evidence requests */}
+      {activeStep === 'evidence' && activeAssignment && (
         <div className="grid gap-4 lg:grid-cols-2">
           <section className="rounded-lg border border-[#D9E0E3] bg-white p-4 space-y-3">
             <h2 className="text-sm font-semibold text-[#101820]">
@@ -1193,8 +1336,8 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
         </div>
       )}
 
-      {/* TAB: Decisions, Reassessment & Versioned Reports */}
-      {tab === 'reports' && activeAssignment && proj?.authorized && (
+      {/* STEP 5: Decisions, reassessment & versioned reports */}
+      {activeStep === 'report' && activeAssignment && proj?.authorized && (
         <div className="space-y-4">
           {/* Reassessment detection */}
           <section className="rounded-lg border border-[#D9E0E3] bg-white p-4 space-y-3">

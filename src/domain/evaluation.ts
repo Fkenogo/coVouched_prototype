@@ -1,8 +1,9 @@
-import type { DemoState, PersonaId, WorkRecord, WorkRecordVersion } from './types';
+import type { DemoState, InstitutionWorkspaceType, PersonaId, WorkRecord, WorkRecordVersion } from './types';
 import { getActiveVersion, resolveEffectiveEvidence } from './evidence';
 import { hasOperatorPermission, isOperatorPersona } from './operatorExtended';
 import type {
   AssignmentRecord,
+  AssignmentShortlistEntry,
   AssignmentStatus,
   BidExercise,
   BidExerciseNominee,
@@ -42,6 +43,33 @@ export interface EvaluationResult {
   nextState: DemoState;
   error?: string;
   data?: unknown;
+}
+
+export function getAssignmentWorkspaceType(
+  state: DemoState,
+  assignment: AssignmentRecord
+): InstitutionWorkspaceType {
+  if (assignment.workspaceType) return assignment.workspaceType;
+  const org = state.organisations.find((o) => o.id === assignment.buyerOrgId);
+  if (org?.workspaceType) return org.workspaceType;
+  if (org?.isPartnerWorkspace) return 'recruitment';
+  if (org?.id === 'org-glpa') return 'procurement';
+  return 'organisation';
+}
+
+export function hasInstitutionalPermissionRaw(
+  state: DemoState,
+  actor: PersonaId,
+  orgId: string,
+  permission: string
+): boolean {
+  return (state.institutional?.memberships ?? []).some(
+    (m) =>
+      m.personId === actor &&
+      m.orgId === orgId &&
+      m.authorityStatus === 'active' &&
+      (m.permissions as string[]).includes(permission)
+  );
 }
 
 export function getEvaluationState(state: DemoState): EvaluationState {
@@ -140,9 +168,8 @@ export function canViewAssignment(
 export function canUseProcurementWorkspace(state: DemoState, viewerId: PersonaId): boolean {
   if (!isAccountActive(state, viewerId)) return false;
   return getEvaluationState(state).assignments.some((assignment) => {
-    const buyerOrg = state.organisations.find((o) => o.id === assignment.buyerOrgId);
     return (
-      !buyerOrg?.isPartnerWorkspace &&
+      getAssignmentWorkspaceType(state, assignment) === 'procurement' &&
       getAssignmentRole(state, viewerId, assignment) !== null
     );
   });
@@ -150,9 +177,8 @@ export function canUseProcurementWorkspace(state: DemoState, viewerId: PersonaId
 
 export function getProcurementOrganisation(state: DemoState, viewerId: PersonaId) {
   const assignment = getEvaluationState(state).assignments.find((candidate) => {
-    const buyerOrg = state.organisations.find((o) => o.id === candidate.buyerOrgId);
     return (
-      !buyerOrg?.isPartnerWorkspace &&
+      getAssignmentWorkspaceType(state, candidate) === 'procurement' &&
       getAssignmentRole(state, viewerId, candidate) !== null
     );
   });
@@ -161,9 +187,8 @@ export function getProcurementOrganisation(state: DemoState, viewerId: PersonaId
 
 export function listVisibleAssignments(state: DemoState, viewerId: PersonaId): AssignmentRecord[] {
   return getEvaluationState(state).assignments.filter((assignment) => {
-    const buyerOrg = state.organisations.find((o) => o.id === assignment.buyerOrgId);
     return (
-      !buyerOrg?.isPartnerWorkspace &&
+      getAssignmentWorkspaceType(state, assignment) === 'procurement' &&
       getAssignmentRole(state, viewerId, assignment) !== null
     );
   });
@@ -532,6 +557,8 @@ export function createAssignmentDraft(
     titleEn: input.titleEn.trim(),
     titleFr: input.titleFr?.trim() || input.titleEn.trim(),
     buyerOrgId: input.buyerOrgId,
+    workspaceType:
+      buyerOrg.workspaceType ?? (buyerOrg.id === 'org-glpa' ? 'procurement' : 'organisation'),
     procurementType: input.procurementType,
     evaluationMethod: input.evaluationMethod,
     ownerPersonId: actor,
@@ -1161,6 +1188,309 @@ export function getSnapshotQualifyingMonths(
   return calculateQualifyingMonths(likes, submission.snapshot.capturedAt || referenceDate);
 }
 
+/**
+ * Capture the authorised public Work Passport view of a shortlisted candidate.
+ * Only public Work Passport fields, public credentials and explicit assignment
+ * share grants are included. Private records, contacts and notes are excluded.
+ */
+export function captureInstitutionalSnapshot(
+  state: DemoState,
+  assignmentId: string,
+  personId: Exclude<PersonaId, 'visitor'>,
+  rubricVersionId: string
+): EvidenceSnapshot {
+  const passport = state.passports.find(
+    (p) => p.ownerId === personId && p.status === 'active' && p.visibility === 'public'
+  );
+  const grant = getGrantedShare(state, assignmentId, personId);
+  const recordMap = new Map<string, WorkRecord>();
+  if (passport) {
+    for (const record of state.workRecords.filter(
+      (r) => r.ownerId === personId && r.visibility === 'public'
+    )) {
+      recordMap.set(record.id, record);
+    }
+  }
+  for (const recordId of grant?.recordIds ?? []) {
+    const record = state.workRecords.find((r) => r.ownerId === personId && r.id === recordId);
+    if (record) recordMap.set(record.id, record);
+  }
+  const items: EvidenceSnapshotItem[] = [];
+  const fullName = state.people[personId]?.fullName ?? personId;
+  for (const record of recordMap.values()) {
+    const version = getActiveVersion(record);
+    items.push({
+      key: `${personId}:work_record:${record.id}`,
+      evidenceType: 'work_passport_record',
+      refId: record.id,
+      ownerPersonId: personId,
+      versionId: version.versionId,
+      label: `${fullName} — ${version.roleTitle} @ ${version.organisationName}`,
+      capturedAt: state.currentReferenceDate,
+      verificationSource: evidenceConfidenceForRecord(state, record),
+      scope: grant?.recordIds.includes(record.id)
+        ? 'Assignment-specific share grant'
+        : 'Public Work Passport field (permitted purpose)',
+      fields: {
+        roleTitle: version.roleTitle,
+        organisationName: version.organisationName,
+        startDate: version.startDate,
+        endDate: version.endDate,
+        isOngoing: version.isOngoing,
+        sector: version.sector,
+        description: version.description,
+      },
+    });
+  }
+  const credentials = state.credentials.filter(
+    (c) =>
+      c.ownerId === personId &&
+      (c.visibility === 'public' || grant?.credentialIds.includes(c.id))
+  );
+  for (const credential of credentials) {
+    const valid = credential.validity === 'current';
+    items.push({
+      key: `${personId}:credential:${credential.id}`,
+      evidenceType: 'credential',
+      refId: credential.id,
+      ownerPersonId: personId,
+      label: `${fullName} — ${credential.title}`,
+      capturedAt: state.currentReferenceDate,
+      verificationSource:
+        valid && credential.authenticity === 'issuer_signed'
+          ? 'independently_confirmed'
+          : valid
+            ? 'document_supplied'
+            : 'self_declared',
+      scope:
+        credential.visibility === 'public'
+          ? 'Public Work Passport credential (qualification / registration)'
+          : 'Explicit assignment share grant credential',
+      fields: {
+        title: credential.title,
+        issuerName: credential.issuerName,
+        validity: credential.validity,
+        issuedDate: credential.issuedDate,
+        expiryDate: credential.expiryDate,
+      },
+    });
+  }
+  return { capturedAt: state.currentReferenceDate, rubricVersionId, items };
+}
+
+function credentialDocType(title: string): EvidenceDocument['docType'] {
+  return /register|registration|licen[cs]e|practitioner|board|bar\b/i.test(title)
+    ? 'registration'
+    : 'certificate';
+}
+
+export function getShortlistProbe(
+  state: DemoState,
+  assignment: AssignmentRecord,
+  entry: AssignmentShortlistEntry,
+  rubricVersionId?: string,
+  criterionId?: string
+): { submission: BidSubmission; nominee: Nominee } {
+  const rubric =
+    assignment.rubricVersions.find((r) => r.id === rubricVersionId) ??
+    getActiveRubric(assignment) ??
+    getLatestDraftRubric(assignment);
+  const excluded = new Set(
+    entry.evidenceDecisions
+      .filter(
+        (d) =>
+          d.decision === 'excluded' &&
+          (!criterionId || !d.criterionId || d.criterionId === criterionId)
+      )
+      .map((d) => d.refId)
+  );
+  const items = entry.snapshot.items.filter((i) => !excluded.has(i.refId));
+  const docs: EvidenceDocument[] = items
+    .filter((i) => i.evidenceType === 'credential')
+    .map((item) => {
+      const valid = item.fields.validity === 'current';
+      return {
+        id: item.refId,
+        title: item.fields.title ?? item.label,
+        docType: credentialDocType(item.fields.title ?? item.label),
+        fileName: `${item.refId}.synthetic`,
+        issuedAt: item.fields.issuedDate,
+        verificationStatus: !valid ? 'unverified_registration' : item.verificationSource,
+        noteEn: `${item.scope}; validity ${item.fields.validity ?? 'unknown'}`,
+        noteFr: `${item.scope} ; validité ${item.fields.validity ?? 'inconnue'}`,
+      };
+    });
+  const person = state.people[entry.personId];
+  const nominee: Nominee = {
+    id: entry.personId,
+    roleId: entry.roleId,
+    displayName: person?.fullName ?? entry.personId,
+    personId: entry.personId,
+    hasWorkPassport: true,
+    status: 'nominated',
+    submittedDocs: docs,
+  };
+  const submission: BidSubmission = {
+    id: `shortlist-${assignment.id}-${entry.personId}`,
+    assignmentId: assignment.id,
+    bidderOrgId: `shortlist-${entry.personId}`,
+    bidderNameEn: person?.fullName ?? entry.personId,
+    bidderNameFr: person?.fullName ?? entry.personId,
+    submissionRef: `SHORTLIST-${entry.personId.toUpperCase()}`,
+    versionNumber: 1,
+    status: 'submitted',
+    receivedAt: entry.addedAt,
+    deadlineStatus: 'on_time',
+    submittedByPersonId: entry.addedByPersonId,
+    nominees: [nominee],
+    firmEvidence: [],
+    proposal: {
+      methodologySummary: '',
+      workPlanSummary: '',
+      deliverablesSummary: '',
+      documents: docs,
+    },
+    completenessChecks: [],
+    eligibilityStatus: 'eligible',
+    eligibilityReasonsEn: [],
+    eligibilityReasonsFr: [],
+    financial: { sealed: true },
+    snapshot: {
+      capturedAt: entry.snapshot.capturedAt,
+      rubricVersionId: rubric?.id ?? '',
+      items,
+    },
+    isAuthorisedSnapshot: true,
+    clarificationIds: [],
+  };
+  return { submission, nominee };
+}
+
+export function suggestShortlistCriterion(
+  state: DemoState,
+  assignment: AssignmentRecord,
+  entry: AssignmentShortlistEntry,
+  criterion: RubricCriterion,
+  rubricVersionId?: string
+): EvidenceMatchSuggestion {
+  const { submission, nominee } = getShortlistProbe(
+    state,
+    assignment,
+    entry,
+    rubricVersionId,
+    criterion.id
+  );
+  return suggestEvidenceMatch(state, submission, nominee, criterion);
+}
+
+export function getShortlistQualifyingMonths(
+  state: DemoState,
+  assignment: AssignmentRecord,
+  entry: AssignmentShortlistEntry,
+  rubricVersionId?: string
+): QualifyingMonthsResult {
+  const { submission, nominee } = getShortlistProbe(state, assignment, entry, rubricVersionId);
+  return getSnapshotQualifyingMonths(
+    submission,
+    nominee,
+    entry.snapshot.capturedAt || state.currentReferenceDate
+  );
+}
+
+export function calculateShortlistCandidate(
+  state: DemoState,
+  assignment: AssignmentRecord,
+  entry: AssignmentShortlistEntry,
+  rubricVersionId?: string,
+  reviewerScope: PersonaId | 'consensus' | 'auto' = 'auto'
+): RoleCalculation | null {
+  const rubric = rubricVersionId
+    ? assignment.rubricVersions.find((r) => r.id === rubricVersionId)
+    : getActiveRubric(assignment);
+  if (!rubric) return null;
+  const role = rubric.roles.find((r) => r.id === entry.roleId);
+  if (!role) return null;
+  const submissionId = `shortlist-${assignment.id}-${entry.personId}`;
+  const subjectId = entry.personId;
+  const person = state.people[entry.personId];
+  const roleCriteria = rubric.criteria.filter((c) => c.roleId === role.id);
+  const mandatoryCriteria = roleCriteria.filter((c) => c.mandatory);
+  const scoredCriteria = roleCriteria.filter((c) => !c.mandatory);
+  const mandatoryResults = mandatoryCriteria.map((criterion) => {
+    const assessment = resolveAssessment(
+      state,
+      submissionId,
+      subjectId,
+      criterion.id,
+      reviewerScope,
+      rubric.id
+    );
+    return {
+      criterionId: criterion.id,
+      titleEn: criterion.titleEn,
+      titleFr: criterion.titleFr,
+      status: assessment?.status ?? ('not_assessed' as const),
+      gap: assessment?.status === 'not_evidenced' || assessment?.status === 'not_met',
+    };
+  });
+  const mandatoryStatus = aggregateMandatoryStatus(mandatoryResults);
+  let roleScoreTotal = 0;
+  let roleIncomplete = false;
+  const criterionResults: RoleCalculation['criterionResults'] = [];
+  for (const criterion of scoredCriteria) {
+    const assessment = resolveAssessment(
+      state,
+      submissionId,
+      subjectId,
+      criterion.id,
+      reviewerScope,
+      rubric.id
+    );
+    let contribution: number | null = null;
+    if (assessment && assessment.score !== null) {
+      contribution = (assessment.score / criterion.maxPoints) * criterion.weightPercent;
+      roleScoreTotal += contribution;
+    } else {
+      roleIncomplete = true;
+    }
+    criterionResults.push({
+      criterionId: criterion.id,
+      titleEn: criterion.titleEn,
+      titleFr: criterion.titleFr,
+      status: assessment?.status ?? 'not_assessed',
+      score: assessment?.score ?? null,
+      maxPoints: criterion.maxPoints,
+      weightPercent: criterion.weightPercent,
+      weightedContribution:
+        contribution === null ? null : roundTo(contribution, rubric.roundingDecimals),
+      reviewerId: assessment?.reviewerId ?? 'none',
+      rationale: assessment?.rationale ?? 'Not assessed yet.',
+    });
+  }
+  const nomineeScore = roleIncomplete ? null : roundTo(roleScoreTotal, rubric.roundingDecimals);
+  const weightedContribution =
+    nomineeScore === null
+      ? null
+      : roundTo((role.weightPoints * nomineeScore) / 100, rubric.roundingDecimals);
+  return {
+    roleId: role.id,
+    roleTitleEn: role.titleEn,
+    roleTitleFr: role.titleFr,
+    weightPoints: role.weightPoints,
+    maxScore: role.maxScore,
+    subjectId,
+    subjectName: person?.fullName ?? entry.personId,
+    vacant: false,
+    vacantTreatment: role.vacantTreatment,
+    mandatoryResults,
+    mandatoryStatus,
+    criterionResults,
+    nomineeScore,
+    weightedContribution,
+    incomplete: roleIncomplete,
+  };
+}
+
 export function suggestEvidenceMatch(
   state: DemoState,
   submission: BidSubmission,
@@ -1560,6 +1890,104 @@ export function resolveAssessment(
   return all[all.length - 1];
 }
 
+export function recordInstitutionalAssessment(
+  state: DemoState,
+  actor: PersonaId,
+  input: {
+    assignmentId: string;
+    submissionId?: string;
+    subjectId: string;
+    criterionId: string;
+    status: EvidenceAssessmentStatus;
+    score?: number | null;
+    rationale: string;
+    evidenceRefs?: EvidenceReference[];
+    isConsensus?: boolean;
+    overrideOfAssessmentId?: string;
+    overrideReason?: string;
+  }
+): EvaluationResult {
+  const assignment = findAssignment(state, input.assignmentId);
+  if (!assignment) return { nextState: state, error: 'assignment_not_found' };
+  const workspaceType = getAssignmentWorkspaceType(state, assignment);
+  if (workspaceType === 'procurement') {
+    return recordAssessment(state, actor, {
+      assignmentId: input.assignmentId,
+      submissionId: input.submissionId ?? `shortlist-${assignment.id}-${input.subjectId}`,
+      subjectId: input.subjectId,
+      criterionId: input.criterionId,
+      status: input.status,
+      score: input.score,
+      rationale: input.rationale,
+      evidenceRefs: input.evidenceRefs,
+      isConsensus: input.isConsensus,
+      overrideOfAssessmentId: input.overrideOfAssessmentId,
+      overrideReason: input.overrideReason,
+    });
+  }
+  if (assignment.status !== 'evaluation') return { nextState: state, error: 'evaluation_not_open' };
+  if (!input.rationale.trim()) return { nextState: state, error: 'assessment_rationale_required' };
+  const rubric = getActiveRubric(assignment);
+  if (!rubric || rubric.status !== 'approved') return { nextState: state, error: 'approved_rubric_required' };
+  const criterion = rubric.criteria.find((c) => c.id === input.criterionId);
+  if (!criterion) return { nextState: state, error: 'criterion_not_found' };
+  const role = getAssignmentRole(state, actor, assignment);
+  if (!role) return { nextState: state, error: 'assignment_not_authorized' };
+  if (!hasInstitutionalPermissionRaw(state, actor, assignment.buyerOrgId, 'assessment.record')) {
+    return { nextState: state, error: 'assessment_permission_required' };
+  }
+  const entry = (assignment.shortlist ?? []).find(
+    (e) => e.personId === input.subjectId && e.status !== 'withdrawn'
+  );
+  if (!entry) return { nextState: state, error: 'shortlist_candidate_not_found' };
+  if (input.status === 'not_applicable' && !criterion.allowNotApplicable) {
+    return { nextState: state, error: 'not_applicable_not_allowed' };
+  }
+  let score: number | null = null;
+  if (!criterion.mandatory) {
+    if (input.score !== undefined && input.score !== null) {
+      if (
+        !Number.isFinite(input.score) ||
+        input.score < 0 ||
+        input.score > criterion.maxPoints
+      ) {
+        return { nextState: state, error: 'score_out_of_range' };
+      }
+      score = Math.min(input.score, criterion.capPoints ?? criterion.maxPoints);
+    }
+  }
+  const evaluation = getEvaluationState(state);
+  const submissionId = `shortlist-${assignment.id}-${entry.personId}`;
+  const member = getPanelMember(assignment, actor);
+  const assessment: CriterionAssessment = {
+    id: `assess-${submissionId}-${entry.personId}-${criterion.id}-${actor}-${evaluation.assessments.length + 1}`,
+    assignmentId: assignment.id,
+    submissionId,
+    rubricVersionId: rubric.id,
+    subjectId: entry.personId,
+    criterionId: criterion.id,
+    reviewerId: actor,
+    reviewerName: getPerson(state, actor)?.fullName ?? actor,
+    reviewerRole:
+      member?.panelRole ??
+      (role === 'approver' ? 'approver' : role === 'evaluator' ? 'evaluator' : 'chair'),
+    status: input.status,
+    evidenceRefs: input.evidenceRefs ?? [],
+    rationale: input.rationale.trim(),
+    score,
+    updatedAt: state.currentReferenceDate,
+    overrideOfAssessmentId: input.overrideOfAssessmentId,
+    overrideReason: input.overrideReason?.trim(),
+  };
+  return {
+    nextState: withEvaluation(state, {
+      ...evaluation,
+      assessments: [...evaluation.assessments, assessment],
+    }),
+    data: { assessmentId: assessment.id },
+  };
+}
+
 export function recordFinalDecision(
   state: DemoState,
   actor: PersonaId,
@@ -1571,7 +1999,10 @@ export function recordFinalDecision(
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   const member = getAssignedPanelMember(assignment, actor, ['approver']);
-  if (!member) return { nextState: state, error: 'approver_required' };
+  const institutionalApprover =
+    getAssignmentWorkspaceType(state, assignment) !== 'procurement' &&
+    hasInstitutionalPermissionRaw(state, actor, assignment.buyerOrgId, 'decision.record');
+  if (!member && !institutionalApprover) return { nextState: state, error: 'approver_required' };
   if (assignment.status !== 'approval') return { nextState: state, error: 'assignment_not_in_approval' };
   if (!reason.trim() || !authorityNote.trim()) return { nextState: state, error: 'decision_reason_required' };
   const evaluation = getEvaluationState(state);
@@ -2305,12 +2736,9 @@ export function submitBidExercise(
   };
 }
 
-export function detectEvidenceChanges(state: DemoState, submissionId: string): EvidenceChange[] {
-  const evaluation = getEvaluationState(state);
-  const submission = evaluation.submissions.find((s) => s.id === submissionId);
-  if (!submission) return [];
+function detectChangesInSnapshot(state: DemoState, snapshot: EvidenceSnapshot): EvidenceChange[] {
   const changes: EvidenceChange[] = [];
-  for (const item of submission.snapshot.items) {
+  for (const item of snapshot.items) {
     if (item.evidenceType === 'work_passport_record') {
       const record = state.workRecords.find((r) => r.id === item.refId);
       if (!record) {
@@ -2341,7 +2769,7 @@ export function detectEvidenceChanges(state: DemoState, submissionId: string): E
       const credential = state.credentials.find((c) => c.id === item.refId);
       if (!credential) {
         changes.push({ key: item.key, label: item.label, oldSummary: `validity ${item.fields.validity}`, newSummary: 'Credential unavailable' });
-      } else if (
+      } else       if (
         credential.validity !== item.fields.validity ||
         credential.title !== item.fields.title ||
         credential.expiryDate !== item.fields.expiryDate
@@ -2356,6 +2784,20 @@ export function detectEvidenceChanges(state: DemoState, submissionId: string): E
     }
   }
   return changes;
+}
+
+export function detectEvidenceChanges(state: DemoState, submissionId: string): EvidenceChange[] {
+  const evaluation = getEvaluationState(state);
+  const submission = evaluation.submissions.find((s) => s.id === submissionId);
+  if (!submission) return [];
+  return detectChangesInSnapshot(state, submission.snapshot);
+}
+
+export function detectShortlistEvidenceChanges(
+  state: DemoState,
+  entry: AssignmentShortlistEntry
+): EvidenceChange[] {
+  return detectChangesInSnapshot(state, entry.snapshot);
 }
 
 export function requestReassessment(
@@ -2948,6 +3390,87 @@ function buildReportContent(
     }
   }
 
+  const shortlistEntries = (assignment.shortlist ?? []).filter(
+    (e) => e.status !== 'withdrawn'
+  );
+  for (const entry of shortlistEntries) {
+    const role = rubric.roles.find((r) => r.id === entry.roleId);
+    if (!role) continue;
+    const person = getPerson(state, entry.personId);
+    const personName = person?.fullName ?? entry.personId;
+    const submissionId = `shortlist-${assignment.id}-${entry.personId}`;
+    const subjectId = entry.personId;
+    const criteria = rubric.criteria.filter((c) => c.roleId === role.id);
+    for (const criterion of criteria) {
+      const assessment = resolveAssessment(state, submissionId, subjectId, criterion.id, 'auto', rubric.id);
+      const suggestion = suggestShortlistCriterion(state, assignment, entry, criterion, rubric.id);
+      const refs = assessment?.evidenceRefs.length ? assessment.evidenceRefs : suggestion.evidenceRefs;
+      const contribution =
+        !criterion.mandatory && assessment?.score !== null && assessment?.score !== undefined
+          ? roundTo((assessment.score / criterion.maxPoints) * criterion.weightPercent, rubric.roundingDecimals)
+          : null;
+      const clarificationOutstanding = evaluation.evidenceRequests.some(
+        (r) => r.assignmentId === assignment.id && r.targetPersonId === entry.personId && r.status === 'pending'
+      );
+      rows.push({
+        submissionId,
+        bidderNameEn: `${personName} (shortlist)`,
+        bidderNameFr: `${personName} (liste restreinte)`,
+        submissionVersion: 1,
+        roleId: role.id,
+        roleTitleEn: role.titleEn,
+        roleTitleFr: role.titleFr,
+        subjectId,
+        subjectName: personName,
+        criterionId: criterion.id,
+        criterionTitleEn: criterion.titleEn,
+        criterionTitleFr: criterion.titleFr,
+        mandatory: criterion.mandatory,
+        assessmentStatus: assessment?.status ?? 'not_assessed',
+        evidenceStatus: refs[0]?.verificationSource ?? 'none',
+        evidenceRefs: refs.map((r) => `${r.label} [${r.verificationSource}; ${r.scope}]`),
+        rationale: assessment?.rationale ?? 'Not assessed.',
+        score: assessment?.score ?? null,
+        maxPoints: criterion.maxPoints,
+        weightPercent: criterion.weightPercent,
+        weightedContribution: contribution,
+        clarificationOutstanding,
+        reviewerName: assessment?.reviewerName ?? 'Not assessed',
+        reviewerRole: assessment?.reviewerRole ?? 'none',
+      });
+      if (criterion.mandatory) {
+        const status = assessment?.status ?? 'not_assessed';
+        compliance.push({
+          submissionId,
+          bidderNameEn: personName,
+          bidderNameFr: personName,
+          submissionVersion: 1,
+          nomineeName: personName,
+          roleTitleEn: role.titleEn,
+          criterionTitleEn: criterion.titleEn,
+          status,
+          mandatory: true,
+          noteEn:
+            status === 'not_evidenced'
+              ? 'Evidence gap — human reviewer applies the mandatory requirement rule.'
+              : status === 'not_met'
+                ? 'Mandatory requirement not met on the recorded evidence.'
+                : status === 'pending_verification'
+                  ? 'Verification pending; no automatic rejection.'
+                  : assessment?.rationale ?? 'Not assessed.',
+          noteFr:
+            status === 'not_evidenced'
+              ? 'Lacune de preuve — l’évaluateur applique la règle obligatoire.'
+              : status === 'not_met'
+                ? 'Exigence obligatoire non satisfaite selon les preuves consignées.'
+                : status === 'pending_verification'
+                  ? 'Vérification en attente ; aucun rejet automatique.'
+                  : assessment?.rationale ?? 'Non évalué.',
+        });
+      }
+    }
+  }
+
   for (const assessment of evaluation.assessments) {
     if (assessment.assignmentId !== assignment.id) continue;
     const key = `${assessment.submissionId}:${assessment.subjectId}:${assessment.criterionId}:${assessment.reviewerId}`;
@@ -2977,13 +3500,22 @@ function buildReportContent(
   return {
     rows,
     compliance,
-    submissionVersions: submissions.map((s) => ({
-      submissionId: s.id,
-      bidderNameEn: s.bidderNameEn,
-      bidderNameFr: s.bidderNameFr,
-      versionNumber: s.versionNumber,
-      receivedAt: s.receivedAt,
-    })),
+    submissionVersions: [
+      ...submissions.map((s) => ({
+        submissionId: s.id,
+        bidderNameEn: s.bidderNameEn,
+        bidderNameFr: s.bidderNameFr,
+        versionNumber: s.versionNumber,
+        receivedAt: s.receivedAt,
+      })),
+      ...shortlistEntries.map((entry) => ({
+        submissionId: `shortlist-${assignment.id}-${entry.personId}`,
+        bidderNameEn: `${getPerson(state, entry.personId)?.fullName ?? entry.personId} (shortlist)`,
+        bidderNameFr: `${getPerson(state, entry.personId)?.fullName ?? entry.personId} (liste restreinte)`,
+        versionNumber: 1,
+        receivedAt: entry.addedAt,
+      })),
+    ],
     clarifications: assignment.clarifications.map((c) => ({
       id: c.id,
       question: c.question,
@@ -3048,7 +3580,10 @@ export function approveReport(
   const assignment = findAssignment(state, report.assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   const member = getAssignedPanelMember(assignment, actor, ['approver']);
-  if (!member) return { nextState: state, error: 'approver_required' };
+  const institutionalApprover =
+    getAssignmentWorkspaceType(state, assignment) !== 'procurement' &&
+    hasInstitutionalPermissionRaw(state, actor, assignment.buyerOrgId, 'report.approve');
+  if (!member && !institutionalApprover) return { nextState: state, error: 'approver_required' };
   if (report.status !== 'draft') return { nextState: state, error: 'report_not_draft' };
   if (assignment.status !== 'approval') return { nextState: state, error: 'assignment_not_in_approval' };
   if (!assignment.decisions.length) return { nextState: state, error: 'final_decision_required' };

@@ -1,7 +1,8 @@
 import { DemoState } from './types';
 import { createInitialEvaluationState, withSeededEvaluationWorkflows } from './evaluationFixtures';
+import { withSeededInstitutionalState } from './institutionalFixtures';
 
-export const PROTOTYPE_VERSION = 'coVouched-EX-001-v0.2.8';
+export const PROTOTYPE_VERSION = 'coVouched-EX-001-v0.3.0';
 export const DEMO_STORAGE_KEY = 'covouched_demo_state_v1';
 export const CACHE_PREF_KEY = 'covouched_offline_cache_pref_v1';
 
@@ -284,6 +285,26 @@ export function createInitialDemoState(): DemoState {
         roleSummaryEn: 'Approver · Authorised human decision-maker for GLPA-2026-014',
         roleSummaryFr: 'Approbatrice · Décideuse humaine autorisée pour GLPA-2026-014',
       },
+      hr: {
+        id: 'hr',
+        fullName: 'Claudine Mukamana',
+        headlineEn: 'HR Manager',
+        headlineFr: 'Responsable RH',
+        country: 'Uganda',
+        city: 'Kampala',
+        sectorEn: 'Communications & Recruitment',
+        sectorFr: 'Communication et recrutement',
+        bioEn: 'Synthetic HR manager for Cedar Bridge Communications with HR evaluation permissions only; verification authority stays separate.',
+        bioFr: 'Responsable RH synthétique pour Cedar Bridge Communications avec permissions d’évaluation RH uniquement ; l’autorité de vérification reste séparée.',
+        availability: 'not_currently_seeking',
+        skills: ['Recruitment', 'Shortlisting', 'HR Governance'],
+        interests: [],
+        personalisationEnabled: false,
+        privateEmail: 'claudine.mukamana@example.com',
+        privatePhone: '+256 75 000 777',
+        roleSummaryEn: 'HR Manager · Cedar Bridge Communications · Evaluation only (no verification authority)',
+        roleSummaryFr: 'Responsable RH · Cedar Bridge Communications · Évaluation uniquement (sans autorité de vérification)',
+      },
       bidder: {
         id: 'bidder', fullName: 'Eric Mugisha',
         headlineEn: 'Bid Manager', headlineFr: 'Responsable des offres',
@@ -395,6 +416,7 @@ export function createInitialDemoState(): DemoState {
       {
         id: 'org-cedar',
         name: 'Cedar Bridge Communications',
+        workspaceType: 'organisation',
         typeEn: 'Communications Agency (Fictional)',
         typeFr: 'Agence de communication (fictive)',
         country: 'Uganda',
@@ -438,6 +460,7 @@ export function createInitialDemoState(): DemoState {
       {
         id: 'org-horizon',
         name: 'Horizon Skills Institute',
+        workspaceType: 'academic',
         typeEn: 'Training Institution (Fictional)',
         typeFr: 'Institut de formation (fictif)',
         country: 'Kenya',
@@ -466,6 +489,7 @@ export function createInitialDemoState(): DemoState {
       {
         id: 'org-northfield',
         name: 'Northfield Talent Partners',
+        workspaceType: 'recruitment',
         typeEn: 'Fictional recruitment agency',
         typeFr: 'Agence de recrutement fictive',
         country: 'Uganda',
@@ -494,6 +518,7 @@ export function createInitialDemoState(): DemoState {
       {
         id: 'org-riftvalley',
         name: 'Rift Valley Staffing Hub',
+        workspaceType: 'recruitment',
         typeEn: 'Recruitment Partner (Fictional · Isolation Check)',
         typeFr: 'Partenaire de recrutement (fictif · test d’isolation)',
         country: 'Kenya',
@@ -528,6 +553,7 @@ export function createInitialDemoState(): DemoState {
       {
         id: 'org-glpa',
         name: 'Great Lakes Procurement Authority',
+        workspaceType: 'procurement',
         typeEn: 'Public Procurement Institution (Fictional)',
         typeFr: 'Institution publique d’achats (fictive)',
         country: 'Rwanda',
@@ -541,6 +567,7 @@ export function createInitialDemoState(): DemoState {
       {
         id: 'org-kigali-advisory',
         name: 'Kigali Engineering Advisory',
+        workspaceType: 'organisation',
         typeEn: 'Consulting Firm (Fictional)',
         typeFr: 'Cabinet de conseil (fictif)',
         country: 'Rwanda',
@@ -567,6 +594,7 @@ export function createInitialDemoState(): DemoState {
       {
         id: 'org-nyanza',
         name: 'Nyanza Infrastructure Partners',
+        workspaceType: 'organisation',
         typeEn: 'Engineering Consultancy (Fictional)',
         typeFr: 'Cabinet d’ingénierie (fictif)',
         country: 'Rwanda',
@@ -858,6 +886,40 @@ export function createInitialDemoState(): DemoState {
       },
     ],
     credentials: [
+      {
+        id: 'cred-aline-degree',
+        ownerId: 'aline',
+        title: 'BSc Public Health & Communications',
+        issuerName: 'Great Lakes University (Fictional)',
+        issuedDate: '2019-07-01',
+        authenticity: 'issuer_signed',
+        validity: 'current',
+        visibility: 'public',
+        notes: 'Public qualification credential shared by the individual for authorised discovery and shortlisting.',
+      },
+      {
+        id: 'cred-grace-registration',
+        ownerId: 'grace',
+        title: 'Registered Supply-Chain Compliance Practitioner',
+        issuerName: 'Rwanda Supply-Chain Practitioners Board (Fictional)',
+        issuedDate: '2024-02-01',
+        expiryDate: '2027-02-01',
+        authenticity: 'authentic_copy',
+        validity: 'current',
+        visibility: 'public',
+        notes: 'Public registration copy; authenticity confirmation is pending independent verification.',
+      },
+      {
+        id: 'cred-kevin-degree',
+        ownerId: 'kevin',
+        title: 'BSc Information Design',
+        issuerName: 'Nairobi Institute of Design (Fictional)',
+        issuedDate: '2020-11-01',
+        authenticity: 'authentic_copy',
+        validity: 'current',
+        visibility: 'public',
+        notes: 'Public qualification copy shared for authorised discovery.',
+      },
       {
         id: 'cred-aline-horizon',
         ownerId: 'aline',
@@ -1260,5 +1322,5 @@ export function createInitialDemoState(): DemoState {
       },
     ],
   };
-  return withSeededEvaluationWorkflows(baseState);
+  return withSeededInstitutionalState(withSeededEvaluationWorkflows(baseState));
 }
