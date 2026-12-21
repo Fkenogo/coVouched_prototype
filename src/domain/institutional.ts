@@ -41,6 +41,7 @@ import type {
   SubmissionMatrixSummary,
 } from './institutionalTypes';
 import { isPlatformAccountActive } from './operator';
+import { publicSkills } from './passportPublic';
 import { isOperatorPersona, isPartnerAccessSuspended } from './operatorExtended';
 import type { EvaluationResult } from './evaluation';
 import {
@@ -1079,7 +1080,7 @@ function buildCandidateSummary(
     sectorEn: person.sectorEn,
     sectorFr: person.sectorFr,
     availability: person.availability,
-    headlineSkills: person.skills,
+    headlineSkills: publicSkills(state, person),
     qualificationTitles,
     registrationTitles,
     relevantMonths: months,

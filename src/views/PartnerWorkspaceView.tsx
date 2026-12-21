@@ -37,6 +37,7 @@ import {
   projectPartnerWorkspace,
   projectPublicPassport,
   projectPublicSearch,
+  publicSkills,
 } from '../domain';
 import { PartnerTab } from '../components/AppShell';
 import { AttestationBreakdown, EvidenceBadge } from '../components/EvidenceBadge';
@@ -224,7 +225,7 @@ export const PartnerWorkspaceView: React.FC<PartnerWorkspaceViewProps> = ({
       if (p.status !== 'active' || p.visibility !== 'public') continue;
       const person = state.people[p.ownerId];
       sectors.add(lang === 'fr' ? person.sectorFr : person.sectorEn);
-      for (const s of person.skills) skills.add(s);
+      for (const s of publicSkills(state, person)) skills.add(s);
     }
     return {
       sectors: Array.from(sectors),

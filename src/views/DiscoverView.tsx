@@ -8,6 +8,7 @@ import {
   Language,
   PublicSearchFilters,
   projectPublicSearch,
+  publicSkills,
 } from '../domain';
 import { EvidenceBadge } from '../components/EvidenceBadge';
 
@@ -45,7 +46,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
       if (p.status !== 'active' || p.visibility !== 'public') continue;
       const person = state.people[p.ownerId];
       sectors.add(lang === 'fr' ? person.sectorFr : person.sectorEn);
-      for (const s of person.skills) skills.add(s);
+      for (const s of publicSkills(state, person)) skills.add(s);
     }
     return {
       sectors: Array.from(sectors),
