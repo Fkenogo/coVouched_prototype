@@ -454,6 +454,7 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
       {/* Add / Edit Record Modals */}
       {showAddModal && (
         <WorkRecordFormModal
+          lang={lang}
           title={t('myPassport.addRecord')}
           organisations={state.organisations}
           initialValue={{ country: projection.person.country, sector: projection.person.sectorEn }}
@@ -468,6 +469,7 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
 
       {editingRecord && (
         <WorkRecordFormModal
+          lang={lang}
           title={t('myPassport.editRecord')}
           isEditing
           organisations={state.organisations}

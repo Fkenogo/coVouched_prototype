@@ -53,6 +53,11 @@ export interface AuthCopy {
     whatTitle: string;
     whatItems: string[];
     privacy: string;
+    howIntroTitle: string;
+    howIntro: string;
+    areas: { title: string; body: string }[];
+    defaultsTitle: string;
+    defaults: string[];
   };
 }
 
@@ -116,6 +121,33 @@ export const AUTH_COPY: Record<Language, AuthCopy> = {
         'Confirmation by other people is optional and can come later.',
       ],
       privacy: 'You can leave now and come back. Your account stays, and so does your choice about when to start.',
+      howIntroTitle: 'One Work Passport that grows with your career',
+      howIntro:
+        'Instead of rewriting a CV for every opportunity, you keep one Work Passport. You add to it over time, and share the parts you choose when an opportunity arises.',
+      areas: [
+        {
+          title: 'Employment history',
+          body: 'Your roles, employers and dates in one place, entered by hand or brought in from a CV you already have.',
+        },
+        {
+          title: 'Projects and practical experience',
+          body: 'Consultancy, freelance, volunteer and project work count too, even when there was no employer.',
+        },
+        {
+          title: 'Skills, qualifications and supporting evidence',
+          body: 'Add what you can do and what you hold, and attach documents that back it up. Each record shows how well it is supported.',
+        },
+        {
+          title: 'Sharing when opportunities arise',
+          body: 'When you apply or are asked, you choose what to show, to whom and for how long. You can stop sharing at any time.',
+        },
+      ],
+      defaultsTitle: 'You stay in control',
+      defaults: [
+        'Everything starts private. Nothing is public until you choose.',
+        'Confirmation by someone who worked with you is optional and is asked record by record. Records without it stay marked as self-declared.',
+        'coVouched never says a record is verified unless it has been confirmed or supported.',
+      ],
     },
   },
   fr: {
@@ -177,6 +209,33 @@ export const AUTH_COPY: Record<Language, AuthCopy> = {
         'La confirmation par d’autres personnes est facultative et peut venir plus tard.',
       ],
       privacy: 'Vous pouvez partir maintenant et revenir. Votre compte reste, et vous choisissez quand commencer.',
+      howIntroTitle: 'Un seul passeport professionnel qui grandit avec votre carrière',
+      howIntro:
+        'Au lieu de réécrire un CV pour chaque opportunité, vous gardez un seul passeport professionnel. Vous l’enrichissez avec le temps et vous partagez les parties de votre choix quand une opportunité se présente.',
+      areas: [
+        {
+          title: 'Parcours professionnel',
+          body: 'Vos postes, employeurs et dates au même endroit, saisis à la main ou repris d’un CV que vous avez déjà.',
+        },
+        {
+          title: 'Projets et expérience pratique',
+          body: 'Le conseil, le travail indépendant, le bénévolat et les projets comptent aussi, même sans employeur.',
+        },
+        {
+          title: 'Compétences, qualifications et preuves',
+          body: 'Ajoutez ce que vous savez faire et ce que vous détenez, avec des documents à l’appui. Chaque fiche indique son niveau de justification.',
+        },
+        {
+          title: 'Partage quand une opportunité se présente',
+          body: 'Quand vous postulez ou qu’on vous le demande, vous choisissez ce que vous montrez, à qui et pour combien de temps. Vous pouvez arrêter de partager à tout moment.',
+        },
+      ],
+      defaultsTitle: 'Vous gardez le contrôle',
+      defaults: [
+        'Tout commence en privé. Rien n’est public tant que vous ne le décidez pas.',
+        'La confirmation par une personne avec qui vous avez travaillé est facultative et se demande fiche par fiche. Sans elle, une fiche reste « déclarée par la personne ».',
+        'coVouched ne dit jamais qu’une fiche est vérifiée si elle n’a pas été confirmée ou étayée.',
+      ],
     },
   },
 };

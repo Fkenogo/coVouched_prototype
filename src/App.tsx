@@ -51,6 +51,7 @@ import {
   updatePersonalisationSettings,
   type InstitutionWorkspaceContext,
   registerDemoAccount,
+  resolvePersonalRoute,
   registrantStage,
   signInDemoAccount,
   startWorkPassport,
@@ -275,7 +276,7 @@ export default function App() {
     return workspaceContexts.find((c) => c.membershipId === membershipId);
   }, [activeWorkspaceKey, workspaceContexts]);
 
-  const navigate = (next: AppRoute) => {
+  const navigate = (next: AppRoute, viaInvitation = false) => {
     if (isOperatorPersona(state.activePersona) && next !== 'operator-workspace') return;
     if (next === 'operator-workspace') {
       if (canOperatePlatform(state, state.activePersona)) {
@@ -300,9 +301,26 @@ export default function App() {
       setWorkspaceMode('procurement');
       return;
     }
+    // Personal routes pass through the guard: retired or misplaced destinations redirect safely.
+    const resolved = resolvePersonalRoute(next, {
+      viaInvitation: !!demoClaimToken || viaInvitation,
+      passportStarted: !needsPassportStart,
+    });
+    const target = resolved.route as PersonalRoute;
+    if (resolved.notice) {
+      showToast(
+        resolved.notice === 'directory_moved'
+          ? state.language === 'fr'
+            ? 'L’annuaire des organisations fait désormais partie de la saisie d’une fiche. Les institutions revendiquent depuis leur espace.'
+            : 'The organisation directory is now part of adding a record. Institutions claim an organisation from their own workspace.'
+          : state.language === 'fr'
+            ? 'Les invitations de partenaires s’ouvrent depuis le lien d’invitation ou la création du passeport.'
+            : 'Partner invitations open from the invitation link or from creating your Work Passport.'
+      );
+    }
     setWorkspaceMode('personal');
     setActiveWorkspaceKey('personal');
-    setRouteStack((prev) => (prev[prev.length - 1] === next ? prev : [...prev, next]));
+    setRouteStack((prev) => (prev[prev.length - 1] === target ? prev : [...prev, target]));
   };
 
   const goBack = () => {
@@ -667,6 +685,7 @@ export default function App() {
   return (
     <AppShell
       registrantName={state.registrant?.fullName}
+      hasPassport={!needsPassportStart}
       maintenanceNotice={getOperatorOperations(state).maintenanceNotice}
       workspaceMode={workspaceMode}
       activeWorkspaceKey={activeWorkspaceKey}
@@ -1055,6 +1074,19 @@ export default function App() {
             const fromId = state.activePersona;
             setState((prev) => sendCollaborationEnquiry(prev, fromId, toId, purpose, message));
           }}
+          onRequestRelationship={(toId, type, sharedContext) => {
+            if (state.activePersona === 'visitor') return;
+            const fromId = state.activePersona;
+            setState((prev) => requestRelationship(prev, fromId, toId, type, sharedContext));
+          }}
+          onRespondRelationship={(relId, accept) =>
+            setState((prev) => respondToRelationship(prev, relId, accept))
+          }
+          onEndorseOrRecommend={(kind, params) => {
+            if (state.activePersona === 'visitor') return;
+            const authorId = state.activePersona;
+            setState((prev) => addEndorsementOrRecommendation(prev, kind, { ...params, authorId }));
+          }}
         />
       )}
 
@@ -1140,7 +1172,7 @@ export default function App() {
             setState((prev) => respondToOrgOffer(prev, offerId, pid, accept));
           }}
           onNavigateCvImport={() => navigate('cv-import')}
-          onNavigatePartnerClaim={() => navigate('claim-invite')}
+          onNavigatePartnerClaim={() => navigate('claim-invite', true)}
         />
       )}
 
@@ -1165,6 +1197,13 @@ export default function App() {
               }
               return next;
             });
+            // Import leads straight to the draft passport review. Everything saved is private.
+            navigate('my-passport');
+            showToast(
+              state.language === 'fr'
+                ? `${records.length} brouillon(s) privé(s) enregistré(s). Relisez votre passeport brouillon.`
+                : `${records.length} private draft record(s) saved. Review your draft passport.`
+            );
           }}
           onBackToPassport={() => navigate('my-passport')}
         />
@@ -1238,21 +1277,13 @@ export default function App() {
           state={state}
           lang={state.language}
           t={t}
-          onRequestRelationship={(toId, type, sharedContext) => {
-            if (state.activePersona === 'visitor') return;
-            const fromId = state.activePersona;
-            setState((prev) => requestRelationship(prev, fromId, toId, type, sharedContext));
+          onOpenPassport={(passportId) => {
+            setSelectedPassportId(passportId);
+            navigate('public-passport');
           }}
           onRespondRelationship={(relId, accept) =>
             setState((prev) => respondToRelationship(prev, relId, accept))
           }
-          onAddEndorsementOrRecommendation={(kind, params) => {
-            if (state.activePersona === 'visitor') return;
-            const authorId = state.activePersona;
-            setState((prev) =>
-              addEndorsementOrRecommendation(prev, kind, { ...params, authorId })
-            );
-          }}
         />
       )}
 
@@ -1272,20 +1303,6 @@ export default function App() {
           onRevokeShareGrant={(grantId) =>
             setState((prev) => revokeShareGrant(prev, grantId))
           }
-        />
-      )}
-
-      {workspaceMode === 'personal' && currentPersonalRoute === 'org-directory' && (
-        <OrganisationDirectoryView
-          state={state}
-          lang={state.language}
-          t={t}
-          onSubmitOrgClaim={(orgId, evidenceNote) => {
-            if (state.activePersona === 'visitor') return;
-            const subId = state.activePersona;
-            setState((prev) => submitOrgClaim(prev, orgId, subId, evidenceNote));
-            showToast(t('org.claimSubmittedNotice'));
-          }}
         />
       )}
 

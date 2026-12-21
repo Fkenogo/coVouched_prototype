@@ -1,3 +1,4 @@
+import { canRequestConnection, findOrganisationByName } from './personalWorkspace';
 import { getExtendedOperations, isPartnerAccessSuspended } from './operatorExtended';
 import { getActiveVersion } from './evidence';
 import {
@@ -99,9 +100,7 @@ export function addWorkRecord(
   let organisations = state.organisations;
   let orgId = input.organisationId;
   if (!orgId && input.organisationName.trim()) {
-    const existing = organisations.find(
-      (o) => o.name.toLowerCase() === input.organisationName.trim().toLowerCase()
-    );
+    const existing = findOrganisationByName(organisations, input.organisationName);
     if (existing) {
       orgId = existing.id;
     } else {
@@ -655,6 +654,8 @@ export function requestRelationship(
   type: RelationshipType,
   sharedContext: string
 ): DemoState {
+  // No self-requests and no duplicates: ignore the call when the check fails.
+  if (!canRequestConnection(state, fromPersonId, toPersonId).ok) return state;
   return {
     ...state,
     relationships: [
@@ -706,6 +707,19 @@ export function addEndorsementOrRecommendation(
   }
 ): DemoState {
   const author = state.people[params.authorId];
+  // No self-endorsement or self-recommendation, and no repeat endorsement of the same skill.
+  if (params.authorId === params.recipientId) return state;
+  if (
+    kind === 'endorsement' &&
+    state.endorsements.some(
+      (e) =>
+        e.endorserPersonId === params.authorId &&
+        e.recipientPersonId === params.recipientId &&
+        e.skill.trim().toLowerCase() === params.skillOrTitle.trim().toLowerCase()
+    )
+  ) {
+    return state;
+  }
   if (kind === 'endorsement') {
     return {
       ...state,

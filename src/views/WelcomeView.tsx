@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { CheckCircle2, Lock } from 'lucide-react';
 import { Language } from '../domain';
 import { AUTH_COPY } from '../i18n/auth';
-import { PUBLIC_COPY } from '../i18n/publicSite';
 
 /**
  * Dashboard for a signed-in account that has not started a Work Passport.
@@ -14,7 +13,6 @@ export const WelcomeView: React.FC<{
   onStart: () => void;
 }> = ({ lang, name, onStart }) => {
   const w = AUTH_COPY[lang].welcome;
-  const steps = PUBLIC_COPY[lang].how.steps;
   const [showHow, setShowHow] = useState(false);
   const first = name.trim().split(/\s+/)[0] || name;
 
@@ -52,26 +50,30 @@ export const WelcomeView: React.FC<{
       </section>
 
       {showHow && (
-        <section id="welcome-how" className="rounded-2xl border border-[#D9E0E3] bg-white p-6">
-          <h2 className="text-lg font-semibold text-[#101820]">{w.whatTitle}</h2>
-          <ol className="mt-3 space-y-3">
-            {steps.map((st, i) => (
-              <li key={st.title} className="flex gap-3">
-                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#EEF6FA] text-sm font-semibold text-[#125066]">
+        <section id="welcome-how" className="space-y-5 rounded-2xl border border-[#D9E0E3] bg-white p-6">
+          <div>
+            <h2 className="text-lg font-semibold text-[#101820]">{w.howIntroTitle}</h2>
+            <p className="mt-2 text-sm leading-relaxed text-[#3A4953]">{w.howIntro}</p>
+          </div>
+          <ol className="grid gap-3 sm:grid-cols-2">
+            {w.areas.map((a, i) => (
+              <li key={a.title} className="rounded-xl border border-[#D9E0E3] bg-[#F8F8F8] p-4">
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#EEF6FA] text-sm font-semibold text-[#125066]">
                   {i + 1}
                 </span>
-                <span>
-                  <span className="block text-sm font-semibold text-[#101820]">{st.title}</span>
-                  <span className="block text-sm text-[#52616B]">{st.body}</span>
-                </span>
+                <span className="mt-2 block text-sm font-semibold text-[#101820]">{a.title}</span>
+                <span className="mt-1 block text-sm text-[#52616B]">{a.body}</span>
               </li>
             ))}
           </ol>
-          <ul className="mt-4 list-disc space-y-1 pl-5 text-sm text-[#52616B]">
-            {w.whatItems.map((i) => (
-              <li key={i}>{i}</li>
-            ))}
-          </ul>
+          <div className="rounded-xl border border-[#C5DEC0] bg-[#EEF5EC] p-4">
+            <h3 className="text-sm font-semibold text-[#35642B]">{w.defaultsTitle}</h3>
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-[#35642B]">
+              {w.defaults.map((d) => (
+                <li key={d}>{d}</li>
+              ))}
+            </ul>
+          </div>
         </section>
       )}
 

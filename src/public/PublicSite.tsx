@@ -190,6 +190,11 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
             onSendEnquiry={() => {
               /* visitors cannot send enquiries; the view prompts sign-in */
             }}
+            onRequestRelationship={() => {
+              /* signed-out visitors see a sign-in prompt instead of connection actions */
+            }}
+            onRespondRelationship={() => {}}
+            onEndorseOrRecommend={() => {}}
           />
         </div>
       );

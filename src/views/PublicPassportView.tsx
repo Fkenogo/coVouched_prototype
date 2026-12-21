@@ -4,8 +4,11 @@ import {
   DemoState,
   Language,
   PersonaId,
+  RelationshipType,
+  VisibilityLevel,
   projectPublicPassport,
 } from '../domain';
+import { PassportRelationshipPanel } from '../components/PassportRelationshipPanel';
 import { AttestationBreakdown, EvidenceBadge } from '../components/EvidenceBadge';
 import { formatFullDate, formatMonthYear } from '../i18n/dictionary';
 
@@ -21,6 +24,22 @@ interface PublicPassportViewProps {
     purpose: string,
     message: string
   ) => void;
+  onRequestRelationship: (
+    to: Exclude<PersonaId, 'visitor'>,
+    type: RelationshipType,
+    context: string
+  ) => void;
+  onRespondRelationship: (relId: string, accept: boolean) => void;
+  onEndorseOrRecommend: (
+    kind: 'endorsement' | 'recommendation',
+    p: {
+      recipientId: Exclude<PersonaId, 'visitor'>;
+      skillOrTitle: string;
+      context: string;
+      body?: string;
+      visibility: VisibilityLevel;
+    }
+  ) => void;
 }
 
 export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
@@ -31,6 +50,9 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
   onBack,
   onSignInAsPersona,
   onSendEnquiry,
+  onRequestRelationship,
+  onRespondRelationship,
+  onEndorseOrRecommend,
 }) => {
   const projection = projectPublicPassport(state, passportId, state.activePersona);
   const [showEnquiryModal, setShowEnquiryModal] = useState(false);
@@ -236,6 +258,16 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
           </div>
         </section>
       )}
+
+      <PassportRelationshipPanel
+        state={state}
+        lang={lang}
+        ownerId={projection.ownerId}
+        ownerSkills={projection.skills}
+        onRequest={onRequestRelationship}
+        onRespond={onRespondRelationship}
+        onEndorseOrRecommend={onEndorseOrRecommend}
+      />
 
       {/* Collaboration enquiry / Simulated sign-in modal */}
       {showEnquiryModal && (

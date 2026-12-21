@@ -13,3 +13,4 @@ export * from './institutionalTypes';
 export * from './institutional';
 export * from './institutionalFixtures';
 export * from './onboarding';
+export * from './personalWorkspace';

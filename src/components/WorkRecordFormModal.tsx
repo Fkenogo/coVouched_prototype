@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
 import { X } from 'lucide-react';
+import { OrganisationPicker } from './OrganisationPicker';
 import {
   ORG_OPTIONAL_TYPES,
   Country,
   EngagementType,
+  Language,
   Organisation,
   VisibilityLevel,
   WorkRecordInput,
-  suggestMatchingOrganisations,
   validateWorkRecordInput,
 } from '../domain';
 
@@ -16,6 +17,7 @@ interface WorkRecordFormModalProps {
   initialValue?: Partial<WorkRecordInput>;
   isEditing?: boolean;
   organisations: Organisation[];
+  lang?: Language;
   onSubmit: (input: WorkRecordInput) => void;
   onClose: () => void;
   t: (k: string) => string;
@@ -39,6 +41,7 @@ export const WorkRecordFormModal: React.FC<WorkRecordFormModalProps> = ({
   initialValue,
   isEditing,
   organisations,
+  lang = 'en',
   onSubmit,
   onClose,
   t,
@@ -66,8 +69,6 @@ export const WorkRecordFormModal: React.FC<WorkRecordFormModalProps> = ({
   );
   const [materialChangeNote, setMaterialChangeNote] = useState('');
   const [errorKey, setErrorKey] = useState<string | null>(null);
-
-  const orgMatches = suggestMatchingOrganisations(organisations, organisationName);
 
   const orgOptional = ORG_OPTIONAL_TYPES.includes(engagementType);
   const independentLabel = t('form.independentOrg');
@@ -175,55 +176,19 @@ export const WorkRecordFormModal: React.FC<WorkRecordFormModalProps> = ({
             />
           </label>
 
-          <div className="space-y-1.5">
-            <label className="block text-sm">
-              <span className="font-medium text-[#101820]">
-                {t('form.organisation')}
-                {orgOptional && (
-                  <span className="ml-1 font-normal text-[#52616B]">({t('form.optional')})</span>
-                )}
-              </span>
-              <input
-                type="text"
-                value={organisationName}
-                onChange={(e) => {
-                  setOrganisationName(e.target.value);
-                  setOrganisationId(undefined);
-                }}
-                className="mt-1 min-h-[44px] w-full rounded border border-[#D9E0E3] bg-white px-3 py-2 text-sm text-[#101820]"
-              />
-              {orgOptional && (
-                <span className="mt-1 block text-xs text-[#52616B]">{t('form.orgOptionalHint')}</span>
-              )}
-            </label>
-            {orgMatches.length > 0 && (
-              <div className="rounded border border-[#D9E0E3] bg-[#F8F8F8] p-2">
-                <p className="text-[11px] font-medium text-[#52616B]">
-                  {t('form.orgSuggestions')}
-                </p>
-                <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  {orgMatches.map((org) => (
-                    <button
-                      key={org.id}
-                      type="button"
-                      onClick={() => {
-                        setOrganisationId(org.id);
-                        setOrganisationName(org.name);
-                        setCountry(org.country);
-                      }}
-                      className={`min-h-[34px] rounded border px-2.5 py-1 text-xs font-medium ${
-                        organisationId === org.id
-                          ? 'border-[#176480] bg-[#176480] text-white'
-                          : 'border-[#D9E0E3] bg-white text-[#101820] hover:border-[#176480]'
-                      }`}
-                    >
-                      {org.name} ({t(`org.claimStatus.${org.claimStatus}`)})
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
+          <OrganisationPicker
+            lang={lang}
+            organisations={organisations}
+            label={`${t('form.organisation')}${orgOptional ? ` (${t('form.optional')})` : ''}`}
+            value={organisationName}
+            selectedId={organisationId}
+            optionalHint={orgOptional ? t('form.orgOptionalHint') : undefined}
+            onChange={(name, id, ctry) => {
+              setOrganisationName(name);
+              setOrganisationId(id);
+              if (ctry) setCountry(ctry);
+            }}
+          />
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="block text-sm">

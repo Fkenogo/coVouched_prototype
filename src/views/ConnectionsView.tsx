@@ -1,325 +1,193 @@
-import React, { useState } from 'react';
-import { Award, Check, UserCheck, Users, X } from 'lucide-react';
-import {
-  DemoState,
-  Language,
-  PersonaId,
-  RelationshipType,
-  VisibilityLevel,
-} from '../domain';
+import React from 'react';
+import { Check, ExternalLink, Lightbulb, Users, X, Clock } from 'lucide-react';
+import { DemoState, Language, connectionOverview } from '../domain';
+import { CONNECTIONS_COPY } from '../i18n/connections';
 import { formatFullDate } from '../i18n/dictionary';
 
 interface ConnectionsViewProps {
   state: DemoState;
   lang: Language;
   t: (k: string) => string;
-  onRequestRelationship: (
-    toPersonId: Exclude<PersonaId, 'visitor'>,
-    type: RelationshipType,
-    sharedContext: string
-  ) => void;
+  onOpenPassport: (passportId: string) => void;
   onRespondRelationship: (relId: string, accept: boolean) => void;
-  onAddEndorsementOrRecommendation: (
-    kind: 'endorsement' | 'recommendation',
-    params: {
-      recipientId: Exclude<PersonaId, 'visitor'>;
-      skillOrTitle: string;
-      context: string;
-      body?: string;
-      visibility: VisibilityLevel;
-    }
-  ) => void;
 }
+
+const Card: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <li className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-[#D9E0E3] bg-white p-3.5">
+    {children}
+  </li>
+);
 
 export const ConnectionsView: React.FC<ConnectionsViewProps> = ({
   state,
   lang,
   t,
-  onRequestRelationship,
+  onOpenPassport,
   onRespondRelationship,
-  onAddEndorsementOrRecommendation,
 }) => {
-  const [targetId, setTargetId] = useState<Exclude<PersonaId, 'visitor'>>('aline');
-  const [relType, setRelType] = useState<RelationshipType>('collaborator');
-  const [relContext, setRelContext] = useState('Regional public health delivery (2024)');
-  const [endorseSkill, setEndorseSkill] = useState('Stakeholder Communications');
-  const [endorseContext, setEndorseContext] = useState('Observed during joint Kigali workshop');
-  const [recBody, setRecBody] = useState('');
-  const [recVisibility, setRecVisibility] = useState<VisibilityLevel>('public');
+  const c = CONNECTIONS_COPY[lang];
 
   if (state.activePersona === 'visitor') {
     return (
       <div className="rounded-lg border border-[#D9E0E3] bg-white p-6">
-        <h1 className="text-lg font-semibold text-[#101820]">{t('rel.title')}</h1>
-        <p className="mt-1 text-sm text-[#52616B]">
-          {lang === 'fr'
-            ? 'Connectez-vous (ex. Grace Mutesi ou Aline Ndayizeye) pour gérer vos relations et recommandations.'
-            : 'Switch to a signed-in persona (such as Grace Mutesi or Aline Ndayizeye) to manage connections and recommendations.'}
-        </p>
+        <h1 className="text-lg font-semibold text-[#101820]">{c.title}</h1>
+        <p className="mt-1 text-sm text-[#52616B]">{c.panel.signedOut}</p>
       </div>
     );
   }
 
   const me = state.activePersona;
-  const suggestions = state.relationships.filter(
-    (r) => r.status === 'suggested' && (r.fromPersonId === me || r.toPersonId === me)
-  );
-  const pending = state.relationships.filter(
-    (r) => r.status === 'pending' && (r.fromPersonId === me || r.toPersonId === me)
-  );
-  const accepted = state.relationships.filter(
-    (r) => r.status === 'accepted' && (r.fromPersonId === me || r.toPersonId === me)
-  );
+  const { connected, pending, suggested } = connectionOverview(state, me);
+  const head = (e: { headlineEn: string; headlineFr: string }) => (lang === 'fr' ? e.headlineFr : e.headlineEn);
 
-  const otherPeople = (Object.keys(state.people) as Exclude<PersonaId, 'visitor'>[]).filter(
-    (id) => id !== me
-  );
+  const ViewButton: React.FC<{ id?: string; primary?: boolean }> = ({ id, primary }) =>
+    id ? (
+      <button
+        type="button"
+        onClick={() => onOpenPassport(id)}
+        className={`inline-flex min-h-[40px] items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium ${
+          primary
+            ? 'bg-[#176480] text-white hover:bg-[#125066]'
+            : 'border border-[#176480] bg-white text-[#176480] hover:bg-[#EEF6FA]'
+        }`}
+      >
+        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+        {c.viewPassport}
+      </button>
+    ) : (
+      <span className="text-xs text-[#52616B]">{c.passportNotShared}</span>
+    );
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold text-[#101820]">{t('rel.title')}</h1>
-        <span className="text-xs text-[#52616B]">{t('rel.noPublicScores')}</span>
-      </div>
+    <div className="space-y-6">
+      <header className="space-y-1">
+        <h1 className="text-xl font-semibold text-[#101820]">{c.title}</h1>
+        <p className="text-sm text-[#52616B]">{c.intro}</p>
+        <p className="text-xs text-[#52616B]">{c.noScores}</p>
+      </header>
 
-      {/* Suggested relationships */}
-      {suggestions.length > 0 && (
-        <section className="rounded-lg border border-[#D9E0E3] bg-white p-4 space-y-3">
-          <h2 className="text-sm font-semibold text-[#101820]">{t('rel.suggestions')}</h2>
-          {suggestions.map((rel) => {
-            const otherId = rel.fromPersonId === me ? rel.toPersonId : rel.fromPersonId;
-            return (
-              <div
-                key={rel.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded border border-[#D9E0E3] bg-[#F8F8F8] p-3 text-xs"
-              >
-                <div>
-                  <p className="font-semibold text-[#101820]">{state.people[otherId].fullName}</p>
-                  <p className="text-[#52616B]">{rel.sharedContext}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onRequestRelationship(otherId, rel.type, rel.sharedContext)}
-                  className="min-h-[40px] rounded bg-[#176480] px-3 py-1.5 font-medium text-white"
-                >
-                  {t('rel.sendRequest')}
-                </button>
-              </div>
-            );
-          })}
-        </section>
-      )}
-
-      {/* Pending & Accepted Relationships */}
-      <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <div className="rounded-lg border border-[#D9E0E3] bg-white p-4 space-y-3">
-          <h2 className="flex items-center gap-2 text-sm font-semibold text-[#101820]">
-            <Users className="h-4 w-4 text-[#176480]" aria-hidden="true" />
-            <span>{t('rel.pending')}</span>
-          </h2>
-          {pending.length === 0 ? (
-            <p className="text-xs text-[#52616B]">—</p>
-          ) : (
-            pending.map((rel) => {
-              const incoming = rel.toPersonId === me;
-              const otherId = incoming ? rel.fromPersonId : rel.toPersonId;
+      <section aria-labelledby="conn-connected" className="space-y-2.5">
+        <h2 id="conn-connected" className="flex items-center gap-2 text-base font-semibold text-[#101820]">
+          <Users className="h-4 w-4 text-[#35642B]" aria-hidden="true" />
+          {c.connected}
+        </h2>
+        {connected.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-[#D9E0E3] bg-white p-4 text-sm text-[#52616B]" data-testid="connected-empty">
+            {c.connectedEmpty}
+          </p>
+        ) : (
+          <ul className="space-y-2" data-testid="connected-list">
+            {connected.map((e) => {
+              const rel = state.relationships.find((r) => r.id === e.relationshipId);
               return (
-                <div
-                  key={rel.id}
-                  className="space-y-2 border-t border-[#D9E0E3] pt-2.5 text-xs"
-                >
-                  <p className="font-semibold text-[#101820]">
-                    {state.people[otherId].fullName} · {rel.type}
+                <Card key={e.relationshipId}>
+                  <div className="min-w-0 text-sm">
+                    <p className="font-semibold text-[#101820]">{e.name}</p>
+                    <p className="text-xs text-[#52616B]">{head(e)}</p>
+                    <p className="mt-1 text-xs text-[#52616B]">
+                      {c.relType[e.type] ?? e.type} · {e.sharedContext}
+                      {rel && (
+                        <>
+                          {' · '}
+                          {c.since} <span className="tabular-nums">{formatFullDate(rel.respondedAt ?? rel.createdAt, lang)}</span>
+                        </>
+                      )}
+                    </p>
+                  </div>
+                  <ViewButton id={e.passportId} />
+                </Card>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <section aria-labelledby="conn-suggested" className="space-y-2.5">
+        <h2 id="conn-suggested" className="flex items-center gap-2 text-base font-semibold text-[#101820]">
+          <Lightbulb className="h-4 w-4 text-[#176480]" aria-hidden="true" />
+          {c.suggested}
+        </h2>
+        <p className="text-xs text-[#52616B]">{c.suggestedIntro}</p>
+        {suggested.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-[#D9E0E3] bg-white p-4 text-sm text-[#52616B]" data-testid="suggested-empty">
+            {c.suggestedEmpty}
+          </p>
+        ) : (
+          <ul className="space-y-2" data-testid="suggested-list">
+            {suggested.map((e) => (
+              <Card key={e.personId}>
+                <div className="min-w-0 text-sm">
+                  <p className="font-semibold text-[#101820]">{e.name}</p>
+                  <p className="text-xs text-[#52616B]">{head(e)}</p>
+                  <ul className="mt-1.5 space-y-0.5 text-xs text-[#3A4953]">
+                    {e.reasons.map((r, i) => (
+                      <li key={i}>
+                        {r.kind === 'shared_organisation'
+                          ? c.reasonOrg(r.organisation)
+                          : r.kind === 'shared_sector'
+                            ? c.reasonSector(lang === 'fr' ? r.sectorFr : r.sectorEn)
+                            : r.text}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <ViewButton id={e.passportId} primary />
+              </Card>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section aria-labelledby="conn-pending" className="space-y-2.5">
+        <h2 id="conn-pending" className="flex items-center gap-2 text-base font-semibold text-[#101820]">
+          <Clock className="h-4 w-4 text-[#8A4B00]" aria-hidden="true" />
+          {c.pending}
+        </h2>
+        {pending.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-[#D9E0E3] bg-white p-4 text-sm text-[#52616B]" data-testid="pending-empty">
+            {c.pendingEmpty}
+          </p>
+        ) : (
+          <ul className="space-y-2" data-testid="pending-list">
+            {pending.map((e) => (
+              <Card key={e.relationshipId}>
+                <div className="min-w-0 text-sm">
+                  <p className="font-semibold text-[#101820]">{e.name}</p>
+                  <p className="text-xs text-[#52616B]">{head(e)}</p>
+                  <p className="mt-1 text-xs text-[#52616B]">{e.sharedContext}</p>
+                  <p className="mt-1 text-xs font-medium text-[#8A4B00]">
+                    {e.direction === 'incoming' ? c.incoming : `${c.outgoing}. ${c.awaiting}`}
                   </p>
-                  <p className="text-[#52616B]">{rel.sharedContext}</p>
-                  {incoming ? (
-                    <div className="flex gap-2">
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {e.direction === 'incoming' && (
+                    <>
                       <button
                         type="button"
-                        onClick={() => onRespondRelationship(rel.id, true)}
-                        className="inline-flex min-h-[36px] items-center gap-1 rounded bg-[#35642B] px-3 py-1 font-medium text-white"
+                        onClick={() => onRespondRelationship(e.relationshipId, true)}
+                        className="inline-flex min-h-[40px] items-center gap-1 rounded bg-[#35642B] px-3 py-1.5 text-xs font-medium text-white"
                       >
                         <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>{t('requests.accept')}</span>
+                        {c.accept}
                       </button>
                       <button
                         type="button"
-                        onClick={() => onRespondRelationship(rel.id, false)}
-                        className="inline-flex min-h-[36px] items-center gap-1 rounded border border-[#F5C2C0] px-3 py-1 font-medium text-[#B42318]"
+                        onClick={() => onRespondRelationship(e.relationshipId, false)}
+                        className="inline-flex min-h-[40px] items-center gap-1 rounded border border-[#D9E0E3] bg-white px-3 py-1.5 text-xs font-medium text-[#B42318]"
                       >
                         <X className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>{t('requests.decline')}</span>
+                        {c.decline}
                       </button>
-                    </div>
-                  ) : (
-                    <p className="text-[#8A4B00]">Awaiting recipient acceptance</p>
+                    </>
                   )}
+                  <ViewButton id={e.passportId} />
                 </div>
-              );
-            })
-          )}
-        </div>
-
-        <div className="rounded-lg border border-[#D9E0E3] bg-white p-4 space-y-3">
-          <h2 className="flex items-center gap-2 text-sm font-semibold text-[#101820]">
-            <UserCheck className="h-4 w-4 text-[#35642B]" aria-hidden="true" />
-            <span>{t('rel.accepted')}</span>
-          </h2>
-          {accepted.length === 0 ? (
-            <p className="text-xs text-[#52616B]">—</p>
-          ) : (
-            accepted.map((rel) => {
-              const otherId = rel.fromPersonId === me ? rel.toPersonId : rel.fromPersonId;
-              return (
-                <div key={rel.id} className="border-t border-[#D9E0E3] pt-2.5 text-xs">
-                  <p className="font-semibold text-[#101820]">
-                    {state.people[otherId].fullName} · {rel.type}
-                  </p>
-                  <p className="text-[#52616B]">
-                    {rel.sharedContext} ·{' '}
-                    <span className="tabular-nums">
-                      {formatFullDate(rel.respondedAt ?? rel.createdAt, lang)}
-                    </span>
-                  </p>
-                </div>
-              );
-            })
-          )}
-        </div>
+              </Card>
+            ))}
+          </ul>
+        )}
       </section>
-
-      {/* New directional request + Endorsement + Recommendation */}
-      <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            onRequestRelationship(targetId, relType, relContext);
-          }}
-          className="rounded-lg border border-[#D9E0E3] bg-white p-4 space-y-3"
-        >
-          <h2 className="text-sm font-semibold text-[#101820]">{t('rel.sendRequest')}</h2>
-          <label className="block text-xs">
-            <span className="font-medium text-[#101820]">Person</span>
-            <select
-              value={targetId}
-              onChange={(e) => setTargetId(e.target.value as Exclude<PersonaId, 'visitor'>)}
-              className="mt-1 min-h-[40px] w-full rounded border border-[#D9E0E3] bg-white px-2.5 text-xs"
-            >
-              {otherPeople.map((id) => (
-                <option key={id} value={id}>
-                  {state.people[id].fullName}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block text-xs">
-            <span className="font-medium text-[#101820]">Directional role</span>
-            <select
-              value={relType}
-              onChange={(e) => setRelType(e.target.value as RelationshipType)}
-              className="mt-1 min-h-[40px] w-full rounded border border-[#D9E0E3] bg-white px-2.5 text-xs"
-            >
-              <option value="collaborator">Peer collaborator</option>
-              <option value="supervisor_to_report">I supervised this person</option>
-              <option value="report_to_supervisor">I reported to this person</option>
-              <option value="client_to_consultant">Client to consultant</option>
-            </select>
-          </label>
-          <label className="block text-xs">
-            <span className="font-medium text-[#101820]">Shared context</span>
-            <input
-              type="text"
-              required
-              value={relContext}
-              onChange={(e) => setRelContext(e.target.value)}
-              className="mt-1 min-h-[40px] w-full rounded border border-[#D9E0E3] bg-white px-2.5 text-xs"
-            />
-          </label>
-          <button
-            type="submit"
-            className="min-h-[40px] rounded bg-[#176480] px-4 py-1.5 text-xs font-medium text-white"
-          >
-            {t('rel.sendRequest')}
-          </button>
-        </form>
-
-        <div className="rounded-lg border border-[#D9E0E3] bg-white p-4 space-y-4">
-          <div className="space-y-2">
-            <h2 className="flex items-center gap-2 text-sm font-semibold text-[#101820]">
-              <Award className="h-4 w-4 text-[#487838]" aria-hidden="true" />
-              <span>{t('rel.endorseTitle')}</span>
-            </h2>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <input
-                type="text"
-                value={endorseSkill}
-                onChange={(e) => setEndorseSkill(e.target.value)}
-                aria-label="Skill"
-                className="min-h-[40px] rounded border border-[#D9E0E3] px-2.5 text-xs"
-              />
-              <input
-                type="text"
-                value={endorseContext}
-                onChange={(e) => setEndorseContext(e.target.value)}
-                aria-label="Observed context"
-                className="min-h-[40px] rounded border border-[#D9E0E3] px-2.5 text-xs"
-              />
-            </div>
-            <button
-              type="button"
-              onClick={() =>
-                onAddEndorsementOrRecommendation('endorsement', {
-                  recipientId: targetId,
-                  skillOrTitle: endorseSkill,
-                  context: endorseContext,
-                  visibility: recVisibility,
-                })
-              }
-              className="min-h-[40px] rounded border border-[#176480] px-3 py-1.5 text-xs font-medium text-[#176480]"
-            >
-              {t('rel.endorseTitle')} ({state.people[targetId].fullName})
-            </button>
-          </div>
-
-          <div className="space-y-2 border-t border-[#D9E0E3] pt-3">
-            <h2 className="text-sm font-semibold text-[#101820]">{t('rel.recommendTitle')}</h2>
-            <textarea
-              rows={2}
-              value={recBody}
-              onChange={(e) => setRecBody(e.target.value)}
-              placeholder="Write a voluntary recommendation grounded in observed work..."
-              className="w-full rounded border border-[#D9E0E3] px-2.5 py-2 text-xs"
-            />
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <select
-                value={recVisibility}
-                onChange={(e) => setRecVisibility(e.target.value as VisibilityLevel)}
-                className="min-h-[36px] rounded border border-[#D9E0E3] bg-white px-2 text-xs"
-              >
-                <option value="public">{t('term.public')}</option>
-                <option value="private">{t('term.private')}</option>
-              </select>
-              <button
-                type="button"
-                disabled={!recBody.trim()}
-                onClick={() => {
-                  onAddEndorsementOrRecommendation('recommendation', {
-                    recipientId: targetId,
-                    skillOrTitle: '',
-                    context: relContext,
-                    body: recBody,
-                    visibility: recVisibility,
-                  });
-                  setRecBody('');
-                }}
-                className="min-h-[40px] rounded bg-[#176480] px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
-              >
-                {t('rel.recommendTitle')}
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
+      <span className="sr-only">{t('rel.noPublicScores')}</span>
     </div>
   );
 };

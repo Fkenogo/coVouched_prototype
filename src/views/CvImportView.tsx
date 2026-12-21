@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { OrganisationPicker } from '../components/OrganisationPicker';
 import { AlertCircle, CheckCircle2, FileText, RefreshCw, Trash2 } from 'lucide-react';
 import {
   Country,
@@ -6,7 +7,6 @@ import {
   Language,
   Organisation,
   WorkRecordInput,
-  suggestMatchingOrganisations,
   validateWorkRecordInput,
 } from '../domain';
 import { SAMPLE_CVS, SampleCvSource, simulateCvExtraction } from '../services/cvExtraction';
@@ -94,6 +94,9 @@ export const CvImportView: React.FC<CvImportViewProps> = ({
   return (
     <div className="space-y-5">
       <section className="rounded-lg border border-[#D9E0E3] bg-white p-4 md:p-6 space-y-3">
+        <p className="text-xs font-medium uppercase tracking-wide text-[#176480]">
+          {lang === 'fr' ? 'Création de votre passeport professionnel' : 'Creating your Work Passport'}
+        </p>
         <h1 className="text-xl font-semibold text-[#101820]">{t('cv.title')}</h1>
         <p className="text-xs leading-relaxed text-[#52616B]">{t('cv.disclaimer')}</p>
         <p className="text-xs leading-relaxed text-[#52616B]">
@@ -208,7 +211,6 @@ export const CvImportView: React.FC<CvImportViewProps> = ({
 
             {drafts.map((draft, idx) => {
               if (removed.has(idx)) return null;
-              const orgMatches = suggestMatchingOrganisations(organisations, draft.organisationName);
               return (
                 <div
                   key={idx}
@@ -266,45 +268,20 @@ export const CvImportView: React.FC<CvImportViewProps> = ({
                     </label>
                   </div>
 
-                  <label className="block text-xs">
-                    <span className="font-medium text-[#101820]">
-                      {t('form.organisation')}{' '}
-                      {draft.uncertainFields.includes('organisationName') && (
-                        <span className="text-[#8A4B00]">({t('cv.uncertainBadge')})</span>
-                      )}
-                    </span>
-                    <input
-                      type="text"
-                      value={draft.organisationName}
-                      onChange={(e) =>
-                        updateDraft(idx, {
-                          organisationName: e.target.value,
-                          organisationId: undefined,
-                        })
-                      }
-                      className="mt-1 min-h-[40px] w-full rounded border border-[#D9E0E3] bg-white px-2.5 text-xs"
-                    />
-                  </label>
-
-                  {orgMatches.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {orgMatches.map((org) => (
-                        <button
-                          key={org.id}
-                          type="button"
-                          onClick={() =>
-                            updateDraft(idx, {
-                              organisationId: org.id,
-                              organisationName: org.name,
-                            })
-                          }
-                          className="min-h-[32px] rounded border border-[#D9E0E3] bg-white px-2 text-[11px] font-medium text-[#176480]"
-                        >
-                          Match: {org.name}
-                        </button>
-                      ))}
-                    </div>
-                  )}
+                  <OrganisationPicker
+                    lang={lang}
+                    compact
+                    organisations={organisations}
+                    label={`${t('form.organisation')}${
+                      draft.uncertainFields.includes('organisationName') ? ` (${t('cv.uncertainBadge')})` : ''
+                    }`}
+                    value={draft.organisationName}
+                    selectedId={draft.organisationId}
+                    inputClassName="mt-1 min-h-[40px] w-full rounded border border-[#D9E0E3] bg-white px-2.5 text-xs"
+                    onChange={(name, id) =>
+                      updateDraft(idx, { organisationName: name, organisationId: id })
+                    }
+                  />
 
                   <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                     <label className="text-xs">
