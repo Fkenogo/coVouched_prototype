@@ -5,6 +5,10 @@ export type TranslationDict = Record<string, string>;
 export const DICTIONARY: Record<Language, TranslationDict> = {
   en: {
     'app.brand': 'coVouched',
+    'form.independentOrg': 'Independent / self-directed',
+    'form.optional': 'optional',
+    'form.orgOptionalHint': 'Leave blank if this was independent work with no organisation.',
+    'form.visibilityHint': 'Records start Private. Only records you set to Public can appear in public search, and only once your passport is activated as Public.',
     'app.tagline': 'Verified Work Passport',
     'app.demoIndicator': 'Demo Workspace · Fictional Data Only',
     'app.demoExpand': 'Demo tools',
@@ -548,6 +552,10 @@ export const DICTIONARY: Record<Language, TranslationDict> = {
   },
   fr: {
     'app.brand': 'coVouched',
+    'form.independentOrg': 'Indépendant / à titre personnel',
+    'form.optional': 'facultatif',
+    'form.orgOptionalHint': 'Laissez vide s’il s’agit d’un travail indépendant sans organisation.',
+    'form.visibilityHint': 'Les éléments commencent en Privé. Seuls ceux que vous rendez Publics peuvent apparaître dans la recherche publique, et seulement si votre passeport est activé en Public.',
     'app.tagline': 'Passeport professionnel vérifié',
     'app.demoIndicator': 'Espace démo · Données fictives uniquement',
     'app.demoExpand': 'Outils démo',

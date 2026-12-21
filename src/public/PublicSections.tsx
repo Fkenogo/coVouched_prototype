@@ -20,8 +20,23 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react';
+import { DemoState, projectPublicPassport } from '../domain';
+import { formatMonthYear } from '../i18n/dictionary';
 import { PublicCopy } from '../i18n/publicSite';
 import { LinkButton, Section, SectionHeading, routeToHash } from './PublicUi';
+
+export const EXAMPLE_PASSPORT_ID = 'pp-aline';
+
+const ENGAGEMENT_LABEL: Record<string, [string, string]> = {
+  employment: ['Work', 'Emploi'],
+  contract: ['Contract', 'Contrat'],
+  consultancy: ['Consultancy', 'Conseil'],
+  freelance: ['Freelance', 'Freelance'],
+  project: ['Project', 'Projet'],
+  internship: ['Internship', 'Stage'],
+  volunteer: ['Volunteering', 'Bénévolat'],
+  learning: ['Learning', 'Formation'],
+};
 
 interface SectionProps {
   c: PublicCopy;
@@ -52,37 +67,41 @@ const StatusPill: React.FC<{ status: Status; label: string }> = ({ status, label
   );
 };
 
-export const ExamplePassportCard: React.FC<SectionProps> = ({ c, go }) => {
+const ENGAGEMENT_ICON: Record<string, React.ReactNode> = {
+  employment: <Briefcase className="h-4 w-4" aria-hidden="true" />,
+  contract: <Briefcase className="h-4 w-4" aria-hidden="true" />,
+  consultancy: <Compass className="h-4 w-4" aria-hidden="true" />,
+  freelance: <Compass className="h-4 w-4" aria-hidden="true" />,
+  project: <Users className="h-4 w-4" aria-hidden="true" />,
+  internship: <Rocket className="h-4 w-4" aria-hidden="true" />,
+  volunteer: <Heart className="h-4 w-4" aria-hidden="true" />,
+  learning: <GraduationCap className="h-4 w-4" aria-hidden="true" />,
+};
+
+/**
+ * The hero example is read from the same authorised public projection that the
+ * "Open the example passport" link opens, so the two can never disagree. Private records
+ * and private credentials are never present in that projection.
+ */
+export const ExamplePassportCard: React.FC<SectionProps & { state: DemoState }> = ({ c, go, state }) => {
   const h = c.hero;
-  const rows: { icon: React.ReactNode; section: string; role: string; org: string; dates: string; status: Status; label: string }[] = [
-    {
-      icon: <Briefcase className="h-4 w-4" aria-hidden="true" />,
-      section: h.sectionWork,
-      role: h.roleCedar,
-      org: h.orgCedar,
-      dates: h.datesCedar,
-      status: 'confirmed',
-      label: h.statusConfirmed,
-    },
-    {
-      icon: <Users className="h-4 w-4" aria-hidden="true" />,
-      section: h.sectionProject,
-      role: h.roleProject,
-      org: h.orgProject,
-      dates: h.datesProject,
-      status: 'self',
-      label: h.statusSelf,
-    },
-    {
-      icon: <GraduationCap className="h-4 w-4" aria-hidden="true" />,
-      section: h.sectionQualification,
-      role: h.roleQual,
-      org: h.orgQual,
-      dates: h.datesQual,
-      status: 'document',
-      label: h.statusDoc,
-    },
-  ];
+  const lang = state.language;
+  const projected = projectPublicPassport(state, EXAMPLE_PASSPORT_ID, 'visitor');
+  const pub = projected.authorized ? projected : null;
+  const rows = (pub?.records ?? []).map((r) => {
+    const v = r.activeVersion;
+    const confirmed = r.evidence.primaryCategory === 'organisation_confirmed';
+    return {
+      key: r.recordId,
+      icon: ENGAGEMENT_ICON[v.engagementType],
+      section: ENGAGEMENT_LABEL[v.engagementType][lang === 'fr' ? 1 : 0],
+      role: v.roleTitle,
+      org: v.organisationName,
+      dates: `${formatMonthYear(v.startDate, lang)} – ${v.isOngoing ? (lang === 'fr' ? 'En cours' : 'Ongoing') : formatMonthYear(v.endDate, lang)}`,
+      status: (confirmed ? 'confirmed' : 'self') as Status,
+      label: confirmed ? h.statusConfirmed : h.statusSelf,
+    };
+  });
   return (
     <figure className="m-0">
       <div className="overflow-hidden rounded-2xl border border-[#D9E0E3] bg-white shadow-[0_18px_40px_-24px_rgba(16,24,32,0.35)]">
@@ -98,17 +117,19 @@ export const ExamplePassportCard: React.FC<SectionProps> = ({ c, go }) => {
             className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#176480] text-base font-semibold text-white"
             aria-hidden="true"
           >
-            AN
+            {(pub?.fullName ?? '').split(' ').map((w) => w[0]).slice(0, 2).join('')}
           </div>
           <div className="min-w-0">
-            <p className="text-lg font-semibold leading-tight text-[#101820]">Aline Ndayizeye</p>
-            <p className="text-sm text-[#52616B]">{h.headline}</p>
-            <p className="text-xs text-[#52616B]">{h.place}</p>
+            <p className="text-lg font-semibold leading-tight text-[#101820]">{pub?.fullName}</p>
+            <p className="text-sm text-[#52616B]">{lang === 'fr' ? pub?.headlineFr : pub?.headlineEn}</p>
+            <p className="text-xs text-[#52616B]">
+              {pub?.city}, {pub?.country}
+            </p>
           </div>
         </div>
         <ul className="mt-3 divide-y divide-[#EDF1F3] px-4 pb-1">
           {rows.map((r) => (
-            <li key={r.role} className="py-3">
+            <li key={r.key} className="py-3">
               <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-[#52616B]">
                 <span className="text-[#176480]">{r.icon}</span>
                 {r.section}
@@ -132,10 +153,10 @@ export const ExamplePassportCard: React.FC<SectionProps> = ({ c, go }) => {
             {h.share}
           </span>
           <a
-            href={routeToHash({ name: 'passport', passportId: 'pp-aline' })}
+            href={routeToHash({ name: 'passport', passportId: EXAMPLE_PASSPORT_ID })}
             onClick={(e) => {
               e.preventDefault();
-              go(routeToHash({ name: 'passport', passportId: 'pp-aline' }));
+              go(routeToHash({ name: 'passport', passportId: EXAMPLE_PASSPORT_ID }));
             }}
             className="inline-flex min-h-[44px] items-center text-sm font-semibold text-[#176480] underline-offset-4 hover:underline"
           >

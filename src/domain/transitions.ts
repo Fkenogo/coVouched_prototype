@@ -40,9 +40,20 @@ export interface WorkRecordInput {
   materialChangeNote?: string;
 }
 
+/** Engagement types that may be self-directed, with no formal employer or issuing body. */
+export const ORG_OPTIONAL_TYPES: WorkRecordInput['engagementType'][] = [
+  'consultancy',
+  'freelance',
+  'project',
+  'volunteer',
+  'learning',
+];
+
 export function validateWorkRecordInput(input: WorkRecordInput): string | null {
   if (!input.roleTitle.trim()) return 'validation.roleRequired';
-  if (!input.organisationName.trim()) return 'validation.orgRequired';
+  if (!input.organisationName.trim() && !ORG_OPTIONAL_TYPES.includes(input.engagementType)) {
+    return 'validation.orgRequired';
+  }
   if (!input.startDate || !/^\d{4}-\d{2}$/.test(input.startDate)) {
     return 'validation.startDateRequired';
   }

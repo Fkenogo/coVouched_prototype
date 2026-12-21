@@ -12,3 +12,4 @@ export * from './documentIntake';
 export * from './institutionalTypes';
 export * from './institutional';
 export * from './institutionalFixtures';
+export * from './onboarding';

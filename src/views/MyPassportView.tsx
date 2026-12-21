@@ -8,6 +8,7 @@ import {
   Lock,
   Plus,
   Send,
+  Trash2,
   UserPlus,
 } from 'lucide-react';
 import {
@@ -23,6 +24,12 @@ import {
 import { AttestationBreakdown, EvidenceBadge } from '../components/EvidenceBadge';
 import { WorkRecordFormModal } from '../components/WorkRecordFormModal';
 import { formatFullDate, formatMonthYear } from '../i18n/dictionary';
+import {
+  ActivationPreviewModal,
+  BuildPassportCard,
+  InvitationStatusList,
+  TrustExplainer,
+} from '../components/PassportOnboarding';
 
 interface MyPassportViewProps {
   state: DemoState;
@@ -31,6 +38,7 @@ interface MyPassportViewProps {
   onSelectPersona: (id: Exclude<PersonaId, 'visitor'>) => void;
   onAddRecord: (input: WorkRecordInput) => void;
   onEditRecord: (recordId: string, input: WorkRecordInput) => void;
+  onRemoveRecord: (recordId: string) => void;
   onToggleRecordVisibility: (recordId: string, visibility: VisibilityLevel) => void;
   onActivatePassport: (visibility: VisibilityLevel) => void;
   onInviteVerifier: (params: {
@@ -53,6 +61,7 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
   onSelectPersona,
   onAddRecord,
   onEditRecord,
+  onRemoveRecord,
   onToggleRecordVisibility,
   onActivatePassport,
   onInviteVerifier,
@@ -64,7 +73,7 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
   const [editingRecord, setEditingRecord] = useState<WorkRecord | null>(null);
   const [inviteRecord, setInviteRecord] = useState<WorkRecord | null>(null);
   const [showActivationPreview, setShowActivationPreview] = useState(false);
-  const [chosenActivationVis, setChosenActivationVis] = useState<VisibilityLevel>('public');
+  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
   const [editVersionNotice, setEditVersionNotice] = useState(false);
 
   // Verifier invite form state
@@ -133,14 +142,18 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
               <span>
                 {t('myPassport.statusLabel')}:{' '}
                 <strong className="text-[#101820]">
-                  {t(`myPassport.status.${projection.passport.status}`)}
+                  {projection.passport.status === 'active'
+                    ? t('myPassport.status.active')
+                    : lang === 'fr' ? 'Brouillon (pas encore public)' : 'Draft (not public yet)'}
                 </strong>
               </span>
               <span aria-hidden="true">·</span>
               <span>
                 {t('myPassport.visibilityLabel')}:{' '}
                 <strong className="text-[#101820]">
-                  {projection.passport.visibility === 'public' ? t('term.public') : t('term.private')}
+                  {projection.passport.status !== 'active'
+                    ? lang === 'fr' ? 'Privé (brouillon)' : 'Private (draft)'
+                    : projection.passport.visibility === 'public' ? t('term.public') : t('term.private')}
                 </strong>
               </span>
               <span aria-hidden="true">·</span>
@@ -170,42 +183,16 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
           </div>
         </div>
 
-        {/* Pre-activation preview & visibility gate */}
+        {/* Pre-activation: build, preview, then explicitly choose visibility */}
         {projection.passport.status !== 'active' && (
-          <div className="mt-4 rounded border border-[#D9E0E3] bg-[#F8F8F8] p-4">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="space-y-1">
-                <h2 className="text-sm font-semibold text-[#101820]">
-                  {projection.records.length === 0
-                    ? t('myPassport.emptyTitle')
-                    : t('myPassport.previewActivate')}
-                </h2>
-                <p className="text-xs text-[#52616B]">
-                  {projection.records.length === 0
-                    ? t('myPassport.emptyBody')
-                    : t('myPassport.publicDefaultNotice')}
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {projection.records.length === 0 && (
-                  <button
-                    type="button"
-                    onClick={onNavigatePartnerClaim}
-                    className="min-h-[40px] rounded border border-[#D9E0E3] bg-white px-3 py-1.5 text-xs font-medium text-[#176480]"
-                  >
-                    {t('myPassport.claimInvite')}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setShowActivationPreview(true)}
-                  className="min-h-[40px] rounded bg-[#487838] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#35642B]"
-                >
-                  {t('myPassport.previewActivate')}
-                </button>
-              </div>
-            </div>
-          </div>
+          <BuildPassportCard
+            lang={lang}
+            recordCount={projection.records.length}
+            onAdd={() => setShowAddModal(true)}
+            onImport={onNavigateCvImport}
+            onPreview={() => setShowActivationPreview(true)}
+            onClaim={onNavigatePartnerClaim}
+          />
         )}
       </section>
 
@@ -256,6 +243,8 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
           ))}
         </section>
       )}
+
+      <TrustExplainer lang={lang} />
 
       {/* Work Records List */}
       <section className="space-y-3">
@@ -331,6 +320,10 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
               </p>
 
               <AttestationBreakdown evidence={evidence} lang={lang} t={t} />
+              <InvitationStatusList
+                lang={lang}
+                invitations={state.invitations.filter((i) => i.recordId === record.id)}
+              />
 
               <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#D9E0E3] pt-3">
                 <button
@@ -373,7 +366,48 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
                   <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>{t('myPassport.inviteVerifier')}</span>
                 </button>
+
+                {confirmRemoveId === record.id ? (
+                  <span className="inline-flex flex-wrap items-center gap-2 text-xs">
+                    <span className="font-medium text-[#B42318]">
+                      {lang === 'fr' ? 'Supprimer cet élément ?' : 'Delete this record?'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onRemoveRecord(record.id);
+                        setConfirmRemoveId(null);
+                      }}
+                      className="min-h-[40px] rounded bg-[#B42318] px-3 py-1.5 font-medium text-white"
+                    >
+                      {lang === 'fr' ? 'Supprimer' : 'Delete'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmRemoveId(null)}
+                      className="min-h-[40px] rounded border border-[#D9E0E3] bg-white px-3 py-1.5 font-medium text-[#101820]"
+                    >
+                      {t('form.cancel')}
+                    </button>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmRemoveId(record.id)}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded border border-[#D9E0E3] bg-white px-3 py-1.5 text-xs font-medium text-[#52616B] hover:text-[#B42318]"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{lang === 'fr' ? 'Supprimer' : 'Delete'}</span>
+                  </button>
+                )}
               </div>
+              {projection.passport.status !== 'active' && (
+                <p className="mt-2 text-xs text-[#52616B]">
+                  {lang === 'fr'
+                    ? 'Vous pourrez demander une confirmation de cet élément après l’activation de votre passeport.'
+                    : 'You can ask someone to confirm this record once your passport is active.'}
+                </p>
+              )}
             </article>
           ))
         )}
@@ -453,60 +487,21 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
 
       {/* Preview & Activation Modal */}
       {showActivationPreview && (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-[#101820]/45 md:items-center md:p-4"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="w-full max-w-md rounded-t-2xl border border-[#D9E0E3] bg-white p-5 md:rounded-xl space-y-4">
-            <h2 className="text-base font-semibold text-[#101820]">
-              {t('myPassport.previewActivate')}
-            </h2>
-            <p className="text-xs leading-relaxed text-[#52616B]">
-              {t('myPassport.publicDefaultNotice')}
-            </p>
-            <div className="space-y-2">
-              <label className="flex min-h-[44px] items-center gap-2 rounded border border-[#D9E0E3] p-2.5 text-sm">
-                <input
-                  type="radio"
-                  name="passportVis"
-                  checked={chosenActivationVis === 'public'}
-                  onChange={() => setChosenActivationVis('public')}
-                />
-                <span>{t('myPassport.activatePublic')}</span>
-              </label>
-              <label className="flex min-h-[44px] items-center gap-2 rounded border border-[#D9E0E3] p-2.5 text-sm">
-                <input
-                  type="radio"
-                  name="passportVis"
-                  checked={chosenActivationVis === 'private'}
-                  onChange={() => setChosenActivationVis('private')}
-                />
-                <span>{t('myPassport.activatePrivate')}</span>
-              </label>
-            </div>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowActivationPreview(false)}
-                className="min-h-[44px] rounded border border-[#D9E0E3] px-4 py-2 text-sm"
-              >
-                {t('form.cancel')}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onActivatePassport(chosenActivationVis);
-                  setShowActivationPreview(false);
-                }}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded bg-[#35642B] px-4 py-2 text-sm font-medium text-white"
-              >
-                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                <span>{t('myPassport.previewActivate')}</span>
-              </button>
-            </div>
-          </div>
-        </div>
+        <ActivationPreviewModal
+          lang={lang}
+          person={projection.person}
+          records={projection.records.map(({ record, activeVersion }) => ({
+            record,
+            version: activeVersion,
+          }))}
+          engagementLabel={(type) => t(`engagement.${type}`)}
+          onToggleRecord={onToggleRecordVisibility}
+          onConfirm={(visibility) => {
+            onActivatePassport(visibility);
+            setShowActivationPreview(false);
+          }}
+          onClose={() => setShowActivationPreview(false)}
+        />
       )}
 
       {/* Invite Verifier Modal */}
@@ -534,6 +529,11 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
             <h2 className="text-base font-semibold text-[#101820]">
               {t('myPassport.inviteVerifier')} — {getActiveVersion(inviteRecord).roleTitle}
             </h2>
+            <p className="rounded border border-[#BCD8E5] bg-[#EEF6FA] px-3 py-2 text-xs text-[#125066]">
+              {lang === 'fr'
+                ? 'Cette demande concerne uniquement cet élément. La personne ne confirme que ce qu’elle connaît, et peut refuser ou demander des précisions. Une simple relation professionnelle ne vérifie rien.'
+                : 'This request is only about this one record. The person confirms only what they personally know, and can decline or ask for clarification. A professional connection alone verifies nothing.'}
+            </p>
             <label className="block text-sm">
               <span className="font-medium text-[#101820]">Verifier persona</span>
               <select

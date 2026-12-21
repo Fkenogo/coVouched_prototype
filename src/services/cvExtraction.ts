@@ -79,6 +79,24 @@ FORMATION
         missingNotesFr:
           'Le nom peut correspondre à l’organisation « Cedar Bridge Communications ».',
       },
+      {
+        engagementType: 'learning',
+        organisationName: 'Institut de Santé Gitega',
+        roleTitle: 'Attestation en coordination sanitaire de district',
+        startDate: '2023-06',
+        endDate: '2023-06',
+        isOngoing: false,
+        location: 'Gitega',
+        country: 'Burundi' as Country,
+        sector: 'Community Health & Training',
+        description: 'Formation certifiante en coordination sanitaire de district.',
+        skills: ['District Coordination'],
+        visibility: 'private',
+        sourceExcerpt: 'Attestation en coordination sanitaire de district — Institut de Santé Gitega (année non précisée)',
+        uncertainFields: ['startDate', 'endDate'],
+        missingNotesEn: 'The year is not stated in the CV. 2023-06 is a placeholder: please correct it.',
+        missingNotesFr: 'L’année n’est pas précisée dans le CV. 2023-06 est provisoire : veuillez la corriger.',
+      },
     ],
   },
   {
@@ -97,7 +115,11 @@ EXPERIENCE
 
 • Youth Facilitation Fellow — Great Lakes Civic Lab
   2024 – Present (start month omitted)
-  Facilitated civic feedback workshops with local youth councils.`,
+  Facilitated civic feedback workshops with local youth councils.
+
+EDUCATION
+• Certificate in Project Coordination — Horizon Skills Institute
+  Sep – Dec 2022 | Kampala`,
     extractedHeadline: 'Field Monitoring & Facilitation Officer',
     extractedRecords: [
       {
@@ -135,6 +157,22 @@ EXPERIENCE
         uncertainFields: ['startDate'],
         missingNotesEn: 'Exact start month omitted in source CV; defaulted to 2024-01 for your correction.',
         missingNotesFr: 'Mois de début omis dans le CV ; valeur provisoire 2024-01 à corriger.',
+      },
+      {
+        engagementType: 'learning',
+        organisationName: 'Horizon Skills Institute',
+        roleTitle: 'Certificate in Project Coordination',
+        startDate: '2022-09',
+        endDate: '2022-12',
+        isOngoing: false,
+        location: 'Kampala',
+        country: 'Uganda' as Country,
+        sector: 'Logistics & Programme Operations',
+        description: 'Short course covering project planning, monitoring and reporting.',
+        skills: ['Project Coordination'],
+        visibility: 'private',
+        sourceExcerpt: 'Certificate in Project Coordination — Horizon Skills Institute · Sep – Dec 2022',
+        uncertainFields: [],
       },
     ],
   },

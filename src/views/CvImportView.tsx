@@ -1,13 +1,21 @@
 import React, { useState } from 'react';
-import { AlertCircle, CheckCircle2, FileText, RefreshCw } from 'lucide-react';
-import { Country, EngagementType, Language, Organisation, WorkRecordInput, suggestMatchingOrganisations } from '../domain';
+import { AlertCircle, CheckCircle2, FileText, RefreshCw, Trash2 } from 'lucide-react';
+import {
+  Country,
+  EngagementType,
+  Language,
+  Organisation,
+  WorkRecordInput,
+  suggestMatchingOrganisations,
+  validateWorkRecordInput,
+} from '../domain';
 import { SAMPLE_CVS, SampleCvSource, simulateCvExtraction } from '../services/cvExtraction';
 
 interface CvImportViewProps {
   lang: Language;
   organisations: Organisation[];
   t: (k: string) => string;
-  onSaveDraftRecords: (records: WorkRecordInput[]) => void;
+  onSaveDraftRecords: (records: WorkRecordInput[], headline?: string) => void;
   onBackToPassport: () => void;
 }
 
@@ -23,11 +31,15 @@ export const CvImportView: React.FC<CvImportViewProps> = ({
   const [activeSample, setActiveSample] = useState<SampleCvSource | null>(null);
   const [drafts, setDrafts] = useState<SampleCvSource['extractedRecords']>([]);
   const [savedDone, setSavedDone] = useState(false);
+  const [removed, setRemoved] = useState<Set<number>>(new Set());
+  const [issues, setIssues] = useState<Record<number, string>>({});
 
   const runExtraction = async (sampleId: SampleCvSource['id'], simulateFail = false) => {
     setLoading(true);
     setErrorKey(null);
     setSavedDone(false);
+    setRemoved(new Set());
+    setIssues({});
     const res = await simulateCvExtraction(sampleId, simulateFail);
     setLoading(false);
     if (!res.ok) {
@@ -45,24 +57,36 @@ export const CvImportView: React.FC<CvImportViewProps> = ({
     setDrafts((prev) => prev.map((item, i) => (i === idx ? { ...item, ...patch } : item)));
   };
 
+  const toInput = (d: SampleCvSource['extractedRecords'][number]): WorkRecordInput => ({
+    engagementType: d.engagementType,
+    organisationId: d.organisationId,
+    organisationName: d.organisationName,
+    roleTitle: d.roleTitle,
+    startDate: d.startDate,
+    endDate: d.isOngoing ? undefined : d.endDate,
+    isOngoing: d.isOngoing,
+    location: d.location,
+    country: d.country,
+    sector: d.sector,
+    description: d.description,
+    skills: d.skills,
+    visibility: 'private',
+  });
+
+  const keptIndexes = drafts.map((_, i) => i).filter((i) => !removed.has(i));
+
   const handleSave = () => {
-    if (drafts.length === 0) return;
+    if (savedDone || keptIndexes.length === 0) return;
+    const found: Record<number, string> = {};
+    for (const i of keptIndexes) {
+      const err = validateWorkRecordInput(toInput(drafts[i]));
+      if (err) found[i] = err;
+    }
+    setIssues(found);
+    if (Object.keys(found).length > 0) return;
     onSaveDraftRecords(
-      drafts.map((d) => ({
-        engagementType: d.engagementType,
-        organisationId: d.organisationId,
-        organisationName: d.organisationName,
-        roleTitle: d.roleTitle,
-        startDate: d.startDate,
-        endDate: d.isOngoing ? undefined : d.endDate,
-        isOngoing: d.isOngoing,
-        location: d.location,
-        country: d.country,
-        sector: d.sector,
-        description: d.description,
-        skills: d.skills,
-        visibility: 'private',
-      }))
+      keptIndexes.map((i) => toInput(drafts[i])),
+      activeSample?.extractedHeadline
     );
     setSavedDone(true);
   };
@@ -72,6 +96,11 @@ export const CvImportView: React.FC<CvImportViewProps> = ({
       <section className="rounded-lg border border-[#D9E0E3] bg-white p-4 md:p-6 space-y-3">
         <h1 className="text-xl font-semibold text-[#101820]">{t('cv.title')}</h1>
         <p className="text-xs leading-relaxed text-[#52616B]">{t('cv.disclaimer')}</p>
+        <p className="text-xs leading-relaxed text-[#52616B]">
+          {lang === 'fr'
+            ? 'Les CV d’exemple appartiennent à des personnes fictives, et non au compte connecté. Avec un vrai fichier, vous relirez de la même façon vos propres informations.'
+            : 'The sample CVs belong to fictional people, not to the signed-in account. With a real file you would review your own details in the same way.'}
+        </p>
 
         <div className="flex flex-wrap gap-2 pt-1">
           <button
@@ -147,7 +176,7 @@ export const CvImportView: React.FC<CvImportViewProps> = ({
             onClick={onBackToPassport}
             className="min-h-[40px] rounded bg-[#35642B] px-3.5 py-1.5 text-xs font-medium text-white"
           >
-            {t('myPassport.previewActivate')}
+            {lang === 'fr' ? 'Relire mon passeport brouillon' : 'Review my draft passport'}
           </button>
         </div>
       )}
@@ -171,15 +200,37 @@ export const CvImportView: React.FC<CvImportViewProps> = ({
                 {t('term.private')} · {t('term.selfDeclared')}
               </span>
             </div>
+            <p className="rounded border border-[#BCD8E5] bg-[#EEF6FA] px-3 py-2 text-xs text-[#125066]">
+              {lang === 'fr'
+                ? 'Relisez chaque élément, corrigez les points signalés, supprimez ce que vous ne voulez pas garder. Les brouillons sont enregistrés en privé : rien n’est public tant que vous n’avez pas activé votre passeport.'
+                : 'Review each record, correct anything flagged and remove what you do not want to keep. Drafts are saved as private: nothing is public until you activate your passport.'}
+            </p>
 
             {drafts.map((draft, idx) => {
+              if (removed.has(idx)) return null;
               const orgMatches = suggestMatchingOrganisations(organisations, draft.organisationName);
               return (
                 <div
                   key={idx}
                   className="space-y-3 rounded border border-[#D9E0E3] bg-[#F8F8F8] p-3.5"
                 >
-                  <p className="text-xs text-[#52616B]">{draft.sourceExcerpt}</p>
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-xs text-[#52616B]">{draft.sourceExcerpt}</p>
+                    <button
+                      type="button"
+                      disabled={savedDone}
+                      onClick={() => setRemoved((prev) => new Set(prev).add(idx))}
+                      className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded border border-[#D9E0E3] bg-white px-2 text-[11px] font-medium text-[#52616B] hover:text-[#B42318] disabled:opacity-50"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      {lang === 'fr' ? 'Retirer' : 'Remove'}
+                    </button>
+                  </div>
+                  {issues[idx] && (
+                    <p role="alert" className="rounded border border-[#F5C2C0] bg-[#FEF2F2] px-2.5 py-1.5 text-xs font-medium text-[#B42318]">
+                      {t(issues[idx])}
+                    </p>
+                  )}
                   {(draft.missingNotesEn || draft.missingNotesFr) && (
                     <p className="rounded border border-[#F2D3A8] bg-[#FDF4E7] px-2.5 py-1.5 text-xs font-medium text-[#8A4B00]">
                       {t('cv.uncertainBadge')}:{' '}
@@ -208,10 +259,9 @@ export const CvImportView: React.FC<CvImportViewProps> = ({
                         }
                         className="mt-1 min-h-[40px] w-full rounded border border-[#D9E0E3] bg-white px-2.5 text-xs"
                       >
-                        <option value="employment">{t('engagement.employment')}</option>
-                        <option value="contract">{t('engagement.contract')}</option>
-                        <option value="volunteer">{t('engagement.volunteer')}</option>
-                        <option value="internship">{t('engagement.internship')}</option>
+                        {(['employment','contract','consultancy','freelance','project','internship','volunteer','learning'] as EngagementType[]).map((et) => (
+                          <option key={et} value={et}>{t(`engagement.${et}`)}</option>
+                        ))}
                       </select>
                     </label>
                   </div>
@@ -306,13 +356,23 @@ export const CvImportView: React.FC<CvImportViewProps> = ({
               );
             })}
 
-            <div className="flex justify-end pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
               <button
                 type="button"
-                onClick={handleSave}
-                className="min-h-[44px] rounded bg-[#176480] px-4 py-2 text-sm font-medium text-white hover:bg-[#125066]"
+                onClick={onBackToPassport}
+                className="min-h-[44px] rounded border border-[#D9E0E3] bg-white px-4 py-2 text-sm font-medium text-[#101820]"
               >
-                {t('cv.savePrivateDrafts')}
+                {lang === 'fr' ? 'Retour au passeport' : 'Back to passport'}
+              </button>
+              <button
+                type="button"
+                disabled={savedDone || keptIndexes.length === 0}
+                onClick={handleSave}
+                className="min-h-[44px] rounded bg-[#176480] px-4 py-2 text-sm font-medium text-white hover:bg-[#125066] disabled:cursor-not-allowed disabled:bg-[#9DB4BF]"
+              >
+                {savedDone
+                  ? lang === 'fr' ? 'Brouillons enregistrés' : 'Drafts saved'
+                  : `${t('cv.savePrivateDrafts')} (${keptIndexes.length})`}
               </button>
             </div>
           </section>

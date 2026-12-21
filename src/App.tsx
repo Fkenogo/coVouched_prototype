@@ -50,6 +50,10 @@ import {
   updatePartnerDraftRecord,
   updatePersonalisationSettings,
   type InstitutionWorkspaceContext,
+  registerDemoAccount,
+  removeWorkRecord,
+  resetRegistrantSlot,
+  setPersonHeadline,
 } from './domain';
 import { createTranslator } from './i18n/dictionary';
 import {
@@ -77,7 +81,11 @@ import {
 import { DemoControlsBar } from './components/DemoControlsBar';
 import { OnboardingBanner } from './components/OnboardingBanner';
 import { PublicSite } from './public/PublicSite';
-import { INSTITUTION_PERSONA, type InstitutionKind } from './public/PublicFlows';
+import {
+  INSTITUTION_PERSONA,
+  type InstitutionKind,
+  type RegisterAttempt,
+} from './public/PublicFlows';
 import { DiscoverView } from './views/DiscoverView';
 import { PublicPassportView } from './views/PublicPassportView';
 import { MyPassportView } from './views/MyPassportView';
@@ -169,6 +177,7 @@ export default function App() {
   const [demoClaimToken, setDemoClaimToken] = useState<string | undefined>(undefined);
   const [statusToast, setStatusToast] = useState<string | null>(null);
   const [onboarding, setOnboarding] = useState(false);
+  const [onboardingJustActivated, setOnboardingJustActivated] = useState(false);
   const isOnline = useOnlineStatus();
 
   const currentPersonalRoute = routeStack[routeStack.length - 1];
@@ -386,6 +395,7 @@ export default function App() {
   const handlePersonaChange = (persona: PersonaId) => {
     setStatusToast(null);
     setOnboarding(false);
+    setOnboardingJustActivated(false);
     if (persona === 'visitor') {
       window.location.hash = '#/';
     }
@@ -399,6 +409,7 @@ export default function App() {
   /** Public site sign-in: simulate the persona, optionally returning to the intended passport. */
   const handlePublicSignIn = (persona: Exclude<PersonaId, 'visitor'>, returnPassportId?: string) => {
     setOnboarding(false);
+    setOnboardingJustActivated(false);
     if (!isPlatformAccountActive(state, persona)) {
       showToast(state.language === 'fr' ? 'Compte suspendu.' : 'Account suspended.');
       return;
@@ -417,6 +428,41 @@ export default function App() {
   };
 
   /** "Create free Work Passport": simulated registration as the demo registrant, then guided draft. */
+  const handleRegister = (input: { fullName: string; email: string }): RegisterAttempt => {
+    const res = registerDemoAccount(state, input);
+    if (res.outcome === 'created') {
+      setState(res.nextState);
+      return { outcome: 'created' };
+    }
+    if (res.outcome === 'returning') {
+      return { outcome: 'returning', hasActivePassport: res.hasActivePassport };
+    }
+    return { outcome: 'slot_in_use', existingName: res.existingName };
+  };
+
+  /** Repeat registration with a known email: sign in to the existing demo account, no reset. */
+  const handleResumeExisting = ({ email }: { email: string }) => {
+    const res = registerDemoAccount(state, { fullName: '', email });
+    if (res.outcome !== 'returning') return;
+    const persona = res.personaId;
+    if (persona === 'jeanne' && !res.hasActivePassport) {
+      applyPersona(persona);
+      setOnboarding(true);
+      setRouteStack(['my-passport']);
+      return;
+    }
+    setOnboarding(false);
+    applyPersona(persona);
+    if (persona === 'jeanne') setRouteStack(['for-you']);
+  };
+
+  /** Clears only the registrant slot, then registers the new person. Other demo people are untouched. */
+  const handleReplaceRegistrant = (input: { fullName: string; email: string }) => {
+    const cleared = resetRegistrantSlot(state);
+    const res = registerDemoAccount(cleared, input);
+    setState(res.outcome === 'created' ? res.nextState : cleared);
+  };
+
   const handleStartIndividual = (next: 'cv-import' | 'my-passport') => {
     applyPersona('jeanne');
     setOnboarding(true);
@@ -562,6 +608,7 @@ export default function App() {
           t={t}
           demoBarProps={{
             activePersona: state.activePersona,
+            registrantName: state.registrant?.fullName,
             language: state.language,
             fontPreset: state.fontPreset,
             isOnline,
@@ -588,6 +635,9 @@ export default function App() {
           onChangeLanguage={(language: Language) => setState((prev) => ({ ...prev, language }))}
           onSignIn={handlePublicSignIn}
           onStartIndividual={handleStartIndividual}
+          onRegister={handleRegister}
+          onResumeExisting={handleResumeExisting}
+          onReplaceRegistrant={handleReplaceRegistrant}
           onEnterInstitution={handleEnterInstitution}
         />
       </>
@@ -603,6 +653,7 @@ export default function App() {
 
   return (
     <AppShell
+      registrantName={state.registrant?.fullName}
       maintenanceNotice={getOperatorOperations(state).maintenanceNotice}
       workspaceMode={workspaceMode}
       activeWorkspaceKey={activeWorkspaceKey}
@@ -677,6 +728,7 @@ export default function App() {
           stage={onboardingPassport?.status === 'active' ? 'live' : 'draft'}
           onContinue={() => {
             setOnboarding(false);
+            setOnboardingJustActivated(true);
             navigate('for-you');
           }}
         />
@@ -1002,6 +1054,8 @@ export default function App() {
             setSelectedPassportId(passportId);
             navigate('public-passport');
           }}
+          onNavigate={(target) => navigate(target)}
+          isNewlyActivated={state.activePersona === 'jeanne' && onboardingJustActivated}
           onTogglePersonalisation={(enabled, availability) => {
             if (state.activePersona === 'visitor') return;
             const id = state.activePersona;
@@ -1029,6 +1083,18 @@ export default function App() {
           onEditRecord={(recordId, input) =>
             setState((prev) => editWorkRecord(prev, recordId, input).nextState)
           }
+          onRemoveRecord={(recordId) => {
+            const res = removeWorkRecord(state, recordId);
+            if (res.error) {
+              showToast(
+                state.language === 'fr'
+                  ? 'Cet élément a une activité de vérification et ne peut pas être supprimé.'
+                  : 'This record has verification activity and cannot be deleted.'
+              );
+              return;
+            }
+            setState(res.nextState);
+          }}
           onToggleRecordVisibility={(recordId, visibility) =>
             setState((prev) => setRecordVisibility(prev, recordId, visibility))
           }
@@ -1058,7 +1124,7 @@ export default function App() {
           lang={state.language}
           organisations={state.organisations}
           t={t}
-          onSaveDraftRecords={(records) => {
+          onSaveDraftRecords={(records, headline) => {
             const ownerId =
               state.activePersona === 'visitor' ? 'jeanne' : state.activePersona;
             setState((prev) => {
@@ -1068,6 +1134,9 @@ export default function App() {
                   : prev;
               for (const rec of records) {
                 next = addWorkRecord(next, ownerId, rec, 'cv_import', false);
+              }
+              if (headline && onboarding && ownerId === 'jeanne') {
+                next = setPersonHeadline(next, ownerId, headline);
               }
               return next;
             });

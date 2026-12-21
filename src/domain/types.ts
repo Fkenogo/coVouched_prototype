@@ -433,7 +433,15 @@ export interface PartnerShortlistItem {
   addedAt: string;
 }
 
+export interface DemoRegistrant {
+  fullName: string;
+  email: string;
+  registeredAt: string;
+}
+
 export interface DemoState {
+  /** Simulated new-account registrant occupying the single demo registrant slot (persona `jeanne`). */
+  registrant?: DemoRegistrant;
   operatorOps?: import('./operator').OperatorOperations;
   evaluation?: import('./evaluationTypes').EvaluationState;
   institutional?: import('./institutionalTypes').InstitutionalState;

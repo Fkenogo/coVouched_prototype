@@ -104,6 +104,7 @@ export interface WorkspaceOption {
 }
 
 interface AppShellProps {
+  registrantName?: string;
   maintenanceNotice: boolean;
   workspaceMode: WorkspaceMode;
   activeWorkspaceKey: string;
@@ -160,6 +161,7 @@ const wsTypeLabel = (lang: Language, type: WorkspaceMode): string => {
 };
 
 export const AppShell: React.FC<AppShellProps> = ({
+  registrantName,
   maintenanceNotice,
   workspaceMode,
   activeWorkspaceKey,
@@ -398,6 +400,7 @@ export const AppShell: React.FC<AppShellProps> = ({
     <div className="flex min-h-screen flex-col bg-[#F8F8F8] text-[#101820]">
       <DemoControlsBar
         activePersona={activePersona}
+        registrantName={registrantName}
         language={language}
         fontPreset={fontPreset}
         isOnline={isOnline}

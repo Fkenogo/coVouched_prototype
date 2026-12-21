@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import {
+  ORG_OPTIONAL_TYPES,
   Country,
   EngagementType,
   Organisation,
@@ -61,19 +62,23 @@ export const WorkRecordFormModal: React.FC<WorkRecordFormModalProps> = ({
   const [description, setDescription] = useState(initialValue?.description ?? '');
   const [skillsText, setSkillsText] = useState((initialValue?.skills ?? []).join(', '));
   const [visibility, setVisibility] = useState<VisibilityLevel>(
-    initialValue?.visibility ?? 'public'
+    initialValue?.visibility ?? 'private'
   );
   const [materialChangeNote, setMaterialChangeNote] = useState('');
   const [errorKey, setErrorKey] = useState<string | null>(null);
 
   const orgMatches = suggestMatchingOrganisations(organisations, organisationName);
 
+  const orgOptional = ORG_OPTIONAL_TYPES.includes(engagementType);
+  const independentLabel = t('form.independentOrg');
+
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     const input: WorkRecordInput = {
       engagementType,
       organisationId,
-      organisationName,
+      organisationName:
+        organisationName.trim() === '' && orgOptional ? independentLabel : organisationName,
       roleTitle,
       startDate,
       endDate: isOngoing ? undefined : endDate,
@@ -153,9 +158,10 @@ export const WorkRecordFormModal: React.FC<WorkRecordFormModalProps> = ({
                 onChange={(e) => setVisibility(e.target.value as VisibilityLevel)}
                 className="mt-1 min-h-[44px] w-full rounded border border-[#D9E0E3] bg-white px-3 py-2 text-sm text-[#101820]"
               >
-                <option value="public">{t('term.public')}</option>
                 <option value="private">{t('term.private')}</option>
+                <option value="public">{t('term.public')}</option>
               </select>
+              <span className="mt-1 block text-xs text-[#52616B]">{t('form.visibilityHint')}</span>
             </label>
           </div>
 
@@ -171,7 +177,12 @@ export const WorkRecordFormModal: React.FC<WorkRecordFormModalProps> = ({
 
           <div className="space-y-1.5">
             <label className="block text-sm">
-              <span className="font-medium text-[#101820]">{t('form.organisation')}</span>
+              <span className="font-medium text-[#101820]">
+                {t('form.organisation')}
+                {orgOptional && (
+                  <span className="ml-1 font-normal text-[#52616B]">({t('form.optional')})</span>
+                )}
+              </span>
               <input
                 type="text"
                 value={organisationName}
@@ -181,6 +192,9 @@ export const WorkRecordFormModal: React.FC<WorkRecordFormModalProps> = ({
                 }}
                 className="mt-1 min-h-[44px] w-full rounded border border-[#D9E0E3] bg-white px-3 py-2 text-sm text-[#101820]"
               />
+              {orgOptional && (
+                <span className="mt-1 block text-xs text-[#52616B]">{t('form.orgOptionalHint')}</span>
+              )}
             </label>
             {orgMatches.length > 0 && (
               <div className="rounded border border-[#D9E0E3] bg-[#F8F8F8] p-2">

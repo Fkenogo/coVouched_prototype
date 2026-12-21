@@ -6,7 +6,7 @@ import { DemoControlsBar } from '../components/DemoControlsBar';
 import { DiscoverView } from '../views/DiscoverView';
 import { PublicPassportView } from '../views/PublicPassportView';
 import { HomePage, HowPage, IndividualsPage, InstitutionsPage } from './PublicPages';
-import { InstitutionKind, InstitutionRegisterPage, RegisterPage, SignInPage } from './PublicFlows';
+import { InstitutionKind, InstitutionRegisterPage, RegisterAttempt, RegisterPage, SignInPage } from './PublicFlows';
 import { PublicRoute, parseHash, routeToHash } from './PublicUi';
 
 interface PublicSiteProps {
@@ -16,6 +16,9 @@ interface PublicSiteProps {
   onChangeLanguage: (lang: Language) => void;
   onSignIn: (persona: Exclude<PersonaId, 'visitor'>, returnPassportId?: string) => void;
   onStartIndividual: (next: 'cv-import' | 'my-passport') => void;
+  onRegister: (input: { fullName: string; email: string }) => RegisterAttempt;
+  onResumeExisting: (input: { email: string }) => void;
+  onReplaceRegistrant: (input: { fullName: string; email: string }) => void;
   onEnterInstitution: (kind: InstitutionKind) => void;
 }
 
@@ -28,6 +31,9 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
   onChangeLanguage,
   onSignIn,
   onStartIndividual,
+  onRegister,
+  onResumeExisting,
+  onReplaceRegistrant,
   onEnterInstitution,
 }) => {
   const lang = state.language;
@@ -191,7 +197,16 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
       );
       break;
     case 'register':
-      page = <RegisterPage c={c} lang={lang} go={go} onStart={onStartIndividual} />;
+      page = <RegisterPage
+          c={c}
+          lang={lang}
+          go={go}
+          onStart={onStartIndividual}
+          onRegister={onRegister}
+          onResumeExisting={onResumeExisting}
+          onReplaceRegistrant={onReplaceRegistrant}
+          registrantName={state.registrant?.fullName}
+        />;
       break;
     case 'register-institution':
       page = (
@@ -210,7 +225,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
       );
       break;
     default:
-      page = <HomePage c={c} go={go} />;
+      page = <HomePage c={c} go={go} state={state} />;
   }
 
   const showBack = route.name === 'register' || route.name === 'register-institution' || route.name === 'sign-in';
