@@ -15,10 +15,9 @@ interface PublicSiteProps {
   demoBarProps: React.ComponentProps<typeof DemoControlsBar>;
   onChangeLanguage: (lang: Language) => void;
   onSignIn: (persona: Exclude<PersonaId, 'visitor'>, returnPassportId?: string) => void;
-  onStartIndividual: (next: 'cv-import' | 'my-passport') => void;
-  onRegister: (input: { fullName: string; email: string }) => RegisterAttempt;
-  onResumeExisting: (input: { email: string }) => void;
-  onReplaceRegistrant: (input: { fullName: string; email: string }) => void;
+  onRegister: (input: { fullName: string; email: string; password: string }) => RegisterAttempt;
+  onReplaceRegistrant: (input: { fullName: string; email: string; password: string }) => void;
+  onSignInWithPassword: (input: { email: string; password: string }) => boolean;
   onEnterInstitution: (kind: InstitutionKind) => void;
 }
 
@@ -30,10 +29,9 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
   demoBarProps,
   onChangeLanguage,
   onSignIn,
-  onStartIndividual,
   onRegister,
-  onResumeExisting,
   onReplaceRegistrant,
+  onSignInWithPassword,
   onEnterInstitution,
 }) => {
   const lang = state.language;
@@ -201,11 +199,8 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
           c={c}
           lang={lang}
           go={go}
-          onStart={onStartIndividual}
           onRegister={onRegister}
-          onResumeExisting={onResumeExisting}
           onReplaceRegistrant={onReplaceRegistrant}
-          registrantName={state.registrant?.fullName}
         />;
       break;
     case 'register-institution':
@@ -221,6 +216,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
           go={go}
           returnPassportId={route.returnPassportId}
           onSignIn={onSignIn}
+          onSignInWithPassword={onSignInWithPassword}
         />
       );
       break;

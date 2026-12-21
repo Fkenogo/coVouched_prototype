@@ -51,6 +51,9 @@ import {
   updatePersonalisationSettings,
   type InstitutionWorkspaceContext,
   registerDemoAccount,
+  registrantStage,
+  signInDemoAccount,
+  startWorkPassport,
   removeWorkRecord,
   resetRegistrantSlot,
   setPersonHeadline,
@@ -92,6 +95,7 @@ import { MyPassportView } from './views/MyPassportView';
 import { CvImportView } from './views/CvImportView';
 import { ClaimPartnerInviteView } from './views/ClaimPartnerInviteView';
 import { ForYouView } from './views/ForYouView';
+import { WelcomeView } from './views/WelcomeView';
 import { RequestsView } from './views/RequestsView';
 import { ConnectionsView } from './views/ConnectionsView';
 import { SharePrivacyView } from './views/SharePrivacyView';
@@ -428,45 +432,53 @@ export default function App() {
   };
 
   /** "Create free Work Passport": simulated registration as the demo registrant, then guided draft. */
-  const handleRegister = (input: { fullName: string; email: string }): RegisterAttempt => {
+  /** Signs the simulated registrant account in. Where they land depends on their passport stage. */
+  const openRegistrantSession = (nextState: DemoState) => {
+    const stage = registrantStage(nextState);
+    setState({ ...nextState, activePersona: 'jeanne' });
+    setWorkspaceMode('personal');
+    setActiveWorkspaceKey('personal');
+    setOnboardingJustActivated(false);
+    if (stage === 'drafting') {
+      setOnboarding(true);
+      setRouteStack(['my-passport']);
+    } else {
+      setOnboarding(false);
+      setRouteStack(['for-you']);
+    }
+  };
+
+  /** Account registration only: name, email, password. No passport is created. */
+  const handleRegister = (input: { fullName: string; email: string; password: string }): RegisterAttempt => {
     const res = registerDemoAccount(state, input);
     if (res.outcome === 'created') {
-      setState(res.nextState);
+      openRegistrantSession(res.nextState);
       return { outcome: 'created' };
     }
-    if (res.outcome === 'returning') {
-      return { outcome: 'returning', hasActivePassport: res.hasActivePassport };
-    }
+    if (res.outcome === 'duplicate_email') return { outcome: 'duplicate_email' };
     return { outcome: 'slot_in_use', existingName: res.existingName };
   };
 
-  /** Repeat registration with a known email: sign in to the existing demo account, no reset. */
-  const handleResumeExisting = ({ email }: { email: string }) => {
-    const res = registerDemoAccount(state, { fullName: '', email });
-    if (res.outcome !== 'returning') return;
-    const persona = res.personaId;
-    if (persona === 'jeanne' && !res.hasActivePassport) {
-      applyPersona(persona);
-      setOnboarding(true);
-      setRouteStack(['my-passport']);
-      return;
-    }
-    setOnboarding(false);
-    applyPersona(persona);
-    if (persona === 'jeanne') setRouteStack(['for-you']);
-  };
-
-  /** Clears only the registrant slot, then registers the new person. Other demo people are untouched. */
-  const handleReplaceRegistrant = (input: { fullName: string; email: string }) => {
+  /** Clears only the registrant slot, then registers the new account. Other demo people are untouched. */
+  const handleReplaceRegistrant = (input: { fullName: string; email: string; password: string }) => {
     const cleared = resetRegistrantSlot(state);
     const res = registerDemoAccount(cleared, input);
-    setState(res.outcome === 'created' ? res.nextState : cleared);
+    if (res.outcome === 'created') openRegistrantSession(res.nextState);
   };
 
-  const handleStartIndividual = (next: 'cv-import' | 'my-passport') => {
-    applyPersona('jeanne');
+  /** Simulated email + password sign-in. Returns false for any wrong credential. */
+  const handleSignInWithPassword = (input: { email: string; password: string }): boolean => {
+    const res = signInDemoAccount(state, input);
+    if (!res.ok) return false;
+    openRegistrantSession(state);
+    return true;
+  };
+
+  /** "Create your Work Passport": the passport only begins here. */
+  const handleStartPassport = () => {
+    setState((prev) => startWorkPassport(prev));
     setOnboarding(true);
-    setRouteStack(next === 'cv-import' ? ['my-passport', 'cv-import'] : ['my-passport']);
+    setRouteStack(['my-passport']);
   };
 
   /** "Get started as an institution": simulated authorised entry into the matching workspace only. */
@@ -634,16 +646,17 @@ export default function App() {
           }}
           onChangeLanguage={(language: Language) => setState((prev) => ({ ...prev, language }))}
           onSignIn={handlePublicSignIn}
-          onStartIndividual={handleStartIndividual}
           onRegister={handleRegister}
-          onResumeExisting={handleResumeExisting}
           onReplaceRegistrant={handleReplaceRegistrant}
+          onSignInWithPassword={handleSignInWithPassword}
           onEnterInstitution={handleEnterInstitution}
         />
       </>
     );
   }
 
+  const needsPassportStart =
+    state.activePersona === 'jeanne' && !!state.registrant && registrantStage(state) === 'no_passport';
   const onboardingPassport = state.passports.find((p) => p.ownerId === 'jeanne');
   const showOnboardingBanner =
     onboarding &&
@@ -1045,7 +1058,19 @@ export default function App() {
         />
       )}
 
-      {workspaceMode === 'personal' && currentPersonalRoute === 'for-you' && (
+      {workspaceMode === 'personal' &&
+        needsPassportStart &&
+        (currentPersonalRoute === 'for-you' ||
+          currentPersonalRoute === 'my-passport' ||
+          currentPersonalRoute === 'cv-import') && (
+          <WelcomeView
+            lang={state.language}
+            name={activePerson?.fullName ?? ''}
+            onStart={handleStartPassport}
+          />
+        )}
+
+      {workspaceMode === 'personal' && !needsPassportStart && currentPersonalRoute === 'for-you' && (
         <ForYouView
           state={state}
           lang={state.language}
@@ -1069,7 +1094,7 @@ export default function App() {
         />
       )}
 
-      {workspaceMode === 'personal' && currentPersonalRoute === 'my-passport' && (
+      {workspaceMode === 'personal' && !needsPassportStart && currentPersonalRoute === 'my-passport' && (
         <MyPassportView
           state={state}
           lang={state.language}
@@ -1119,7 +1144,7 @@ export default function App() {
         />
       )}
 
-      {workspaceMode === 'personal' && currentPersonalRoute === 'cv-import' && (
+      {workspaceMode === 'personal' && !needsPassportStart && currentPersonalRoute === 'cv-import' && (
         <CvImportView
           lang={state.language}
           organisations={state.organisations}

@@ -437,6 +437,11 @@ export interface DemoRegistrant {
   fullName: string;
   email: string;
   registeredAt: string;
+  /** SIMULATED credential check only: salted non-cryptographic digest. The password itself is never stored. */
+  passwordSalt?: string;
+  passwordDigest?: string;
+  /** True once the person has chosen "Create your Work Passport". Accounts exist without one. */
+  passportStarted?: boolean;
 }
 
 export interface DemoState {

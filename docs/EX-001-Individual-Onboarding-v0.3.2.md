@@ -1,3 +1,26 @@
+# Correction (Founder direction on PR #7): registration is separate from Work Passport creation
+
+Baseline: PR #7 head before this correction `1ee011f7877c34516560f83660a7571e07f89e9e`; `origin/main` `fefcca325660d942fb71cd10d031a81f8602c47f`. Unrelated local files (`dev-dist/sw.js`, `package-lock.json`, `.claude/`) preserved, not committed. Product repo not modified. Candidate SHA = PR head (quoted in the PR comment).
+
+## What registration is now
+- `#/register` has exactly **Full name, Email address, Password** (show/hide, three visible requirements: 8+ characters, a letter, a number; inline validation; duplicate-email message with a Sign in link; Create account; Sign in link; Back to home). No date of birth, phone, education, languages, CV or visibility questions.
+- **Simulated and labelled as such.** The password is never stored: the prototype keeps only a salted non-cryptographic digest (`simulatedDigest`, documented as not secure) so the sign-in check can be demonstrated. No auth service, no network. Test with made-up passwords.
+- On success the account is created, the user is signed in and lands on the **welcome dashboard** ("Welcome, <first name>.", prominent *Create your Work Passport*, secondary *Explore how coVouched works*, which expands the how-it-works steps in place). No charts or suggestions.
+- The account exists without a passport: `registrant.passportStarted = false`, no records, passport status stays `unclaimed_draft`. My Passport, CV Import and For You show the welcome state until the CTA is chosen. Choosing it sets `passportStarted` and opens the existing PR #7 passport creation (CV import, manual records, preview, explicit visibility, optional confirmation) unchanged.
+- **Sign-in** (`#/sign-in`) has an email + password form. Wrong password and unknown email give the same message. A returning user with no passport returns to the welcome dashboard; one who has started a draft returns to the draft; one with an active passport reaches their personal workspace. The persona list remains, headed "Demo tooling: continue as a fictional person".
+- Duplicate email (the registered account, or any seeded persona email) is an inline error. A *different* email while the demo account exists explains the one-account limit and offers "Clear it and create this account" (clears only that account) or "Keep it".
+
+## Deliberately not in this correction
+Per the direction to focus on registration and the first dashboard and keep passport creation for the next review: **date of birth, telephone, education, languages and supporting-evidence entry are not built yet**; the PR #7 passport flow is unchanged. When added, DOB and phone will be private by default. The public "Create your free Work Passport" CTAs now lead to account creation first.
+
+## Verification (correction)
+- Domain tests 89 pass, 0 fail (new: password rules; no readable password stored; no passport content at registration; sign-in correct/incorrect; stage no_passport, drafting, active; duplicate email incl. seeded persona).
+- `npm run lint` clean; `npm run build` OK.
+- Scripted browser run (Playwright) desktop 1280, mobile 390, EN and FR; zero console errors; no horizontal overflow. Demonstrated: creation; empty/invalid fields; weak password; show/hide; duplicate email; wrong password and unknown email; sign-out; dashboard before passport; passport only after the CTA; returning user without and with a passport; FR registration, validation, welcome, incorrect sign-in.
+- Screenshots: `screenshots/registration-correction/` (17).
+
+---
+
 # EX-001 Individual Onboarding & Work Passport Journey — v0.3.2 handover
 
 ## START-01 baseline
