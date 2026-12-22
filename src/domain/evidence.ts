@@ -188,3 +188,19 @@ export function calculateExperience(
 export function calculateUniqueElapsedMonths(records: WorkRecord[], referenceDate: string): number {
   return calculateExperience(records, referenceDate).months;
 }
+
+/**
+ * The most months the records could cover if every year-only date were read as widely as possible
+ * (January for a start, December for an end, never past the reference date). Used only to decide
+ * whether incomplete dates could change a threshold result. Never shown as experience.
+ */
+export function calculateMaxPossibleMonths(records: WorkRecord[], referenceDate: string): number {
+  const widen = (value: string | undefined, month: string) => (value && /^\d{4}$/.test(value) ? `${value}-${month}` : value);
+  return calculateExperience(
+    records.map((r) => ({
+      ...r,
+      versions: r.versions.map((v) => ({ ...v, startDate: widen(v.startDate, '01') ?? '', endDate: widen(v.endDate, '12') })),
+    })),
+    referenceDate
+  ).months;
+}

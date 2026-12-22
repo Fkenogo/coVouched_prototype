@@ -349,7 +349,7 @@ function roleCriteriaForHr(): RubricCriterion[] {
       acceptableEvidenceEn: 'Degree certificate or verified qualification credential.',
       acceptableEvidenceFr: 'Diplôme ou titre de qualification vérifié.',
       sourceRef: { section: 'Role profile §2', page: 'p. 1' },
-      relevanceKeywords: ['degree', 'communications', 'public health'],
+      relevanceKeywords: ['degree', 'communications', 'public health', 'communication', 'santé publique'],
     },
     {
       id: 'c-hr-gen', roleId: 'role-hr-comms', category: 'general_experience', mandatory: false,
@@ -385,6 +385,28 @@ function roleCriteriaForHr(): RubricCriterion[] {
       sourceRef: { section: 'Role profile §5', page: 'p. 2' },
       relevanceKeywords: ['health', 'community', 'rwanda', 'burundi', 'uganda', 'kenya', 'development'],
     },
+  ];
+}
+
+/** EV-001 walkthrough: the Cedar communications rubric plus a mandatory registration and a longer threshold. */
+function roleCriteriaForEvDemo(): RubricCriterion[] {
+  const [qual, general, specific, sector] = roleCriteriaForHr();
+  return [
+    { ...qual, id: 'c-ev-qual' },
+    {
+      id: 'c-ev-reg', roleId: 'role-hr-comms', category: 'registration', mandatory: true,
+      titleEn: 'Current professional practitioner registration',
+      titleFr: 'Inscription professionnelle de praticien en cours',
+      descriptionEn: 'Synthetic requirement. Scope and validity must be confirmed with the issuing body.',
+      descriptionFr: 'Exigence synthétique. La portée et la validité doivent être confirmées auprès de l’émetteur.',
+      maxPoints: 100, weightPercent: 0, scoringRule: 'pass_fail',
+      acceptableEvidenceEn: 'Confirmed registration.', acceptableEvidenceFr: 'Inscription confirmée.',
+      sourceRef: { section: 'Role profile §2', page: 'p. 1' },
+      relevanceKeywords: ['practitioner', 'registration'],
+    },
+    { ...general, id: 'c-ev-gen', minimumThresholdMonths: 48, thresholdTextEn: 'Minimum 48 months', thresholdTextFr: 'Minimum 48 mois' },
+    { ...specific, id: 'c-ev-spec' },
+    { ...sector, id: 'c-ev-sector' },
   ];
 }
 
@@ -508,6 +530,13 @@ export function createInitialEvaluationState(): EvaluationState {
     'asg-cedar-hr-001',
     hrRoles(),
     roleCriteriaForHr(),
+    'approved'
+  );
+  const rubricEvDemo = rubric(
+    'rubric-asg-cedar-ev-demo-v1',
+    'asg-cedar-ev-demo',
+    hrRoles(),
+    roleCriteriaForEvDemo(),
     'approved'
   );
   const rubricNtpClient = rubric(
@@ -808,6 +837,45 @@ export function createInitialEvaluationState(): EvaluationState {
       rubricVersions: [rubricHr],
       activeRubricVersionId: rubricHr.id,
       panel: [{ id: 'panel-cedar-hr', assignmentId: 'asg-cedar-hr-001', personId: 'hr', panelRole: 'chair', status: 'assigned', assignedAt: '2026-12-12' }],
+      financialGate: {
+        restricted: false,
+        openingStage: 'not_applicable',
+        conditionsEn: 'No financial stage applies to this HR recruitment assignment.',
+        conditionsFr: 'Aucune étape financière ne s’applique à cette mission de recrutement RH.',
+      },
+      statusHistory: [
+        { status: 'draft', at: '2026-12-12', by: 'hr' },
+        { status: 'approved', at: '2026-12-13', by: 'hr' },
+        { status: 'receiving_submissions', at: '2026-12-14', by: 'hr' },
+        { status: 'evaluation', at: '2026-12-16', by: 'hr', reason: 'Shortlist evaluation opened against the approved rubric.' },
+      ],
+      decisions: [],
+      shortlist: [],
+      shortlistShares: [],
+    }),
+    assignment({
+      id: 'asg-cedar-ev-demo',
+      reference: 'CBC-EV-DEMO',
+      titleEn: 'EV-001 demonstration: Communications Officer (synthetic)',
+      titleFr: 'Démonstration EV-001 : chargé de communication (synthétique)',
+      buyerOrgId: 'org-cedar',
+      workspaceType: 'organisation',
+      ownerPersonId: 'hr',
+      authorisedParticipantIds: ['hr'],
+      procurementType: 'recruitment_role',
+      evaluationMethod: 'mandatory_then_weighted',
+      submissionsDeadline: '2027-01-10',
+      clarificationDeadline: '2027-01-20',
+      torTitle: 'Role profile — Communications & Outreach Officer',
+      torText: 'Synthetic employer vacancy: degree in communications or related field; a current practitioner registration; 48 months relevant experience; stakeholder engagement and regional health/development exposure scored against an approved rubric.',
+      torSourceDoc: 'Synthetic_Role_CBC-EV-DEMO.pdf',
+      submissionInstructions: 'Authorised HR discovery and shortlist. Candidates come only from public Work Passport fields and public credentials.',
+      stageDescriptionEn: 'Evaluation: shortlisted candidates are assessed against the approved HR rubric.',
+      stageDescriptionFr: 'Évaluation : les candidats présélectionnés sont évalués selon la grille RH approuvée.',
+      status: 'evaluation',
+      rubricVersions: [rubricEvDemo],
+      activeRubricVersionId: rubricEvDemo.id,
+      panel: [{ id: 'panel-cedar-ev', assignmentId: 'asg-cedar-ev-demo', personId: 'hr', panelRole: 'chair', status: 'assigned', assignedAt: '2026-12-12' }],
       financialGate: {
         restricted: false,
         openingStage: 'not_applicable',

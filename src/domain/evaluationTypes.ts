@@ -324,6 +324,9 @@ export interface EvidenceDocument {
 }
 
 export interface EvidenceSnapshotField {
+  skills?: string[];
+  inProgress?: boolean;
+  academic?: boolean;
   roleTitle?: string;
   organisationName?: string;
   startDate?: string;
@@ -469,7 +472,7 @@ export interface CandidateShare {
   personId: Exclude<PersonaId, 'visitor'>;
   recordIds: string[];
   credentialIds: string[];
-  status: 'requested' | 'granted' | 'declined';
+  status: 'requested' | 'granted' | 'declined' | 'revoked';
   requestedAt: string;
   respondedAt?: string;
   purposeEn: string;

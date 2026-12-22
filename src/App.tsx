@@ -33,6 +33,7 @@ import {
   requestRelationship,
   resolvePartnerDuplicate,
   respondToCandidateShare,
+  revokeCandidateShare,
   respondToEnquiry,
   respondToEvidenceRequest,
   respondToOrgOffer,
@@ -1322,7 +1323,9 @@ export default function App() {
             if (!res.error) setState(res.nextState);
           }}
           onRespondCandidateShare={(shareId, decision) => {
-            const res = respondToCandidateShare(state, state.activePersona, shareId, decision);
+            const res = decision === 'revoked'
+              ? revokeCandidateShare(state, state.activePersona, shareId)
+              : respondToCandidateShare(state, state.activePersona, shareId, decision);
             if (!res.error) setState(res.nextState);
           }}
         />

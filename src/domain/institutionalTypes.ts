@@ -83,6 +83,10 @@ export interface InstitutionalCandidateSummary {
   registrationTitles: string[];
   relevantMonths: number;
   relevantMonthsIncomplete: boolean;
+  /** Upper bound used only to decide whether incomplete dates could change a threshold result. */
+  relevantMonthsMaximum: number;
+  /** Set by a minimum-experience search: kept although the documented months fall short. */
+  experienceUncertain?: boolean;
   evidenceConfidence: EvidenceConfidence | 'none';
   verificationStatus: 'confirmed' | 'document_supplied' | 'pending_verification' | 'self_declared' | 'none';
   mandatoryMet: number;
@@ -101,6 +105,8 @@ export interface InstitutionalDiscoveryFilters {
   qualification?: string | 'all';
   registration?: string | 'all';
   minRelevantMonths?: number;
+  /** Exclude people whose documented months fall short even if year-only dates could make up the difference. */
+  documentedExperienceOnly?: boolean;
   mandatoryMetMin?: number;
   evidenceConfidence?: EvidenceConfidence | 'all';
   verificationStatus?: 'confirmed' | 'document_supplied' | 'pending_verification' | 'self_declared' | 'none' | 'all';
@@ -200,6 +206,7 @@ export interface InstitutionalEvidenceCriterion {
   gapsFr: string[];
   evidenceRefs: EvidenceReference[];
   qualifyingMonths?: number;
+  qualifyingMonthsIncomplete?: boolean;
   assumptionsEn: string[];
   assumptionsFr: string[];
   decisions: AssignmentShortlistEntry['evidenceDecisions'];
@@ -351,4 +358,11 @@ export interface InstitutionAnalyticsProjection {
   }[];
   denominatorsNoteEn: string;
   denominatorsNoteFr: string;
+}
+
+export interface ExperienceExclusion {
+  personId: Exclude<PersonaId, 'visitor'>;
+  fullName: string;
+  documentedMonths: number;
+  maximumMonths: number;
 }

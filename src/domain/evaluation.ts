@@ -1,3 +1,6 @@
+import { calculateMaxPossibleMonths } from './evidence';
+import { authorisedCredentials, type AuthorisedCredential } from './qualificationEvidence';
+import { isListedPublicly } from './passportPublic';
 import type { DemoState, InstitutionWorkspaceType, PersonaId, WorkRecord, WorkRecordVersion } from './types';
 import { getActiveVersion, hasImpreciseDates, resolveEffectiveEvidence } from './evidence';
 import { hasOperatorPermission, isOperatorPersona, isPartnerAccessSuspended } from './operatorExtended';
@@ -1053,28 +1056,78 @@ function referenceFromDocument(nominee: Nominee, doc: EvidenceDocument, isAltern
   };
 }
 
-function referenceFromCredential(
-  state: DemoState,
-  assignmentId: string,
-  nominee: Nominee,
-  credentialId: string
-): EvidenceReference | null {
-  if (!nominee.personId) return null;
-  const grant = getGrantedShare(state, assignmentId, nominee.personId);
-  if (!grant?.credentialIds.includes(credentialId)) return null;
-  const credential = state.credentials.find((c) => c.id === credentialId && c.ownerId === nominee.personId);
-  if (!credential) return null;
+function referenceFromCredential(nominee: Nominee, credential: AuthorisedCredential): EvidenceReference {
   return {
     id: `ref-${nominee.id}-${credential.id}`,
     type: 'credential',
     refId: credential.id,
     label: `${credential.title} — ${credential.issuerName}`,
     ownerPersonId: nominee.personId,
-    verificationSource:
-      credential.validity === 'current' ? 'document_supplied' : 'self_declared',
-    scope: `Explicit assignment share grant · validity ${credential.validity} · authenticity ${credential.authenticity}`,
+    verificationSource: credential.verificationSource,
+    scope: `${credential.scope} · validity ${credential.validity}`,
     snapshotSummary: `${credential.title}; validity ${credential.validity}`,
   };
+}
+
+function credentialSnapshotItem(
+  state: DemoState,
+  keyPrefix: string,
+  name: string,
+  personId: Exclude<PersonaId, 'visitor'>,
+  credential: AuthorisedCredential
+): EvidenceSnapshotItem {
+  return {
+    key: `${keyPrefix}:credential:${credential.id}`,
+    evidenceType: 'credential',
+    refId: credential.id,
+    ownerPersonId: personId,
+    label: `${name} — ${credential.title}`,
+    capturedAt: state.currentReferenceDate,
+    verificationSource: credential.verificationSource,
+    scope: credential.scope,
+    fields: {
+      title: credential.title,
+      issuerName: credential.issuerName,
+      validity: credential.validity,
+      issuedDate: credential.issuedDate,
+      expiryDate: credential.expiryDate,
+      inProgress: credential.inProgress,
+      academic: credential.academic,
+    },
+  };
+}
+
+/** A qualification or registration as the matcher reads it. It carries no file. */
+function credentialAsDocument(
+  id: string,
+  title: string,
+  issuedAt: string | undefined,
+  validity: string | undefined,
+  source: EvidenceConfidence,
+  inProgress: boolean | undefined,
+  academic?: boolean
+): EvidenceDocument & { inProgress?: boolean } {
+  const docType = academic ? 'certificate' : credentialDocType(title);
+  return {
+    id,
+    title,
+    docType,
+    fileName: `${id}.synthetic`,
+    issuedAt: issuedAt ?? '',
+    verificationStatus: docType === 'registration' && validity !== 'current' ? 'unverified_registration' : source,
+    noteEn: '',
+    noteFr: '',
+    inProgress,
+  };
+}
+
+/** Words that name the kind of requirement, not its subject. */
+const GENERIC_KEYWORDS = ['registration', 'certificate', 'certification', 'professional body', 'degree'];
+
+/** A document counts for a criterion only when its own title is about the criterion's subject. */
+function isAboutCriterion(doc: EvidenceDocument, criterion: RubricCriterion): boolean {
+  const subject = (criterion.relevanceKeywords ?? []).filter((k) => !GENERIC_KEYWORDS.includes(k.toLowerCase()));
+  return hasKeywordMatch(doc.docType === 'cv' ? `${doc.title} ${doc.noteEn ?? ''}` : doc.title, subject);
 }
 
 function hasKeywordMatch(text: string, keywords?: string[]): boolean {
@@ -1153,7 +1206,10 @@ function getSnapshotEvidenceForNominee(
       scope: item.scope,
       snapshotSummary: `${item.fields.title ?? ''} — validity ${item.fields.validity ?? 'unknown'} (snapshot ${submission.snapshot.capturedAt})`,
     })),
-    ...documents.map((doc) => referenceFromDocument(nominee, doc, !nominee.hasWorkPassport)),
+    // A qualification read from the snapshot is already listed as a credential above.
+    ...documents
+      .filter((doc) => !snapshotCredentials.some((c) => c.refId === doc.id))
+      .map((doc) => referenceFromDocument(nominee, doc, !nominee.hasWorkPassport)),
   ];
   return { snapshotRecords, snapshotCredentials, documents, refs };
 }
@@ -1182,7 +1238,7 @@ function snapshotItemToWorkRecordLike(item: EvidenceSnapshotItem): WorkRecord | 
         country: 'Rwanda',
         sector: item.fields.sector ?? '',
         description: item.fields.description ?? '',
-        skills: [],
+        skills: item.fields.skills ?? [],
         createdAt: item.capturedAt,
       },
     ],
@@ -1252,41 +1308,12 @@ export function captureInstitutionalSnapshot(
         isOngoing: version.isOngoing,
         sector: version.sector,
         description: version.description,
+        skills: version.skills,
       },
     });
   }
-  const credentials = state.credentials.filter(
-    (c) =>
-      c.ownerId === personId &&
-      (c.visibility === 'public' || grant?.credentialIds.includes(c.id))
-  );
-  for (const credential of credentials) {
-    const valid = credential.validity === 'current';
-    items.push({
-      key: `${personId}:credential:${credential.id}`,
-      evidenceType: 'credential',
-      refId: credential.id,
-      ownerPersonId: personId,
-      label: `${fullName} — ${credential.title}`,
-      capturedAt: state.currentReferenceDate,
-      verificationSource:
-        valid && credential.authenticity === 'issuer_signed'
-          ? 'independently_confirmed'
-          : valid
-            ? 'document_supplied'
-            : 'self_declared',
-      scope:
-        credential.visibility === 'public'
-          ? 'Public Work Passport credential (qualification / registration)'
-          : 'Explicit assignment share grant credential',
-      fields: {
-        title: credential.title,
-        issuerName: credential.issuerName,
-        validity: credential.validity,
-        issuedDate: credential.issuedDate,
-        expiryDate: credential.expiryDate,
-      },
-    });
+  for (const credential of authorisedCredentials(state, personId, grant?.credentialIds)) {
+    items.push(credentialSnapshotItem(state, personId, fullName, personId, credential));
   }
   return { capturedAt: state.currentReferenceDate, rubricVersionId, items };
 }
@@ -1320,19 +1347,9 @@ export function getShortlistProbe(
   const items = entry.snapshot.items.filter((i) => !excluded.has(i.refId));
   const docs: EvidenceDocument[] = items
     .filter((i) => i.evidenceType === 'credential')
-    .map((item) => {
-      const valid = item.fields.validity === 'current';
-      return {
-        id: item.refId,
-        title: item.fields.title ?? item.label,
-        docType: credentialDocType(item.fields.title ?? item.label),
-        fileName: `${item.refId}.synthetic`,
-        issuedAt: item.fields.issuedDate,
-        verificationStatus: !valid ? 'unverified_registration' : item.verificationSource,
-        noteEn: `${item.scope}; validity ${item.fields.validity ?? 'unknown'}`,
-        noteFr: `${item.scope} ; validité ${item.fields.validity ?? 'inconnue'}`,
-      };
-    });
+    .map((item) =>
+      credentialAsDocument(item.refId, item.fields.title ?? item.label, item.fields.issuedDate, item.fields.validity, item.verificationSource, item.fields.inProgress, item.fields.academic)
+    );
   const person = state.people[entry.personId];
   const nominee: Nominee = {
     id: entry.personId,
@@ -1518,7 +1535,13 @@ export function suggestEvidenceMatch(
 
   if (isSubmittedSnapshot) {
     const snap = getSnapshotEvidenceForNominee(submission, nominee);
-    documents = snap.documents;
+    documents = [...snap.documents];
+    for (const item of snap.snapshotCredentials) {
+      if (documents.some((d) => d.id === item.refId)) continue;
+      documents.push(
+        credentialAsDocument(item.refId, item.fields.title ?? item.label, item.fields.issuedDate, item.fields.validity, item.verificationSource, item.fields.inProgress, item.fields.academic)
+      );
+    }
     refs = snap.refs;
     records = [];
     recordConfidenceById = new Map<string, EvidenceConfidence>();
@@ -1543,9 +1566,11 @@ export function suggestEvidenceMatch(
     for (const doc of evidence.documents) refs.push(referenceFromDocument(nominee, doc, !nominee.hasWorkPassport));
     if (nominee.personId) {
       const grant = getGrantedShare(state, submission.assignmentId, nominee.personId);
-      for (const credentialId of grant?.credentialIds ?? []) {
-        const ref = referenceFromCredential(state, submission.assignmentId, nominee, credentialId);
-        if (ref) refs.push(ref);
+      for (const c of authorisedCredentials(state, nominee.personId, grant?.credentialIds)) {
+        refs.push(referenceFromCredential(nominee, c));
+        if (!documents.some((d) => d.id === c.id)) {
+          documents.push(credentialAsDocument(c.id, c.title, c.issuedDate, c.validity, c.verificationSource, c.inProgress, c.academic));
+        }
       }
     }
   }
@@ -1575,37 +1600,59 @@ export function suggestEvidenceMatch(
   }
 
   if (criterion.category === 'qualification') {
-    const docs = evidence.documents.filter((d) => d.docType === 'certificate' || d.docType === 'cv');
+    const supplied = evidence.documents.filter((d) => d.docType === 'certificate' || d.docType === 'cv');
+    const relevantDocs = supplied.filter((d) => isAboutCriterion(d, criterion));
+    const docs = relevantDocs.filter((d) => !(d as { inProgress?: boolean }).inProgress);
     if (!docs.length) {
-      pushGap('Qualification certificate or CV not supplied.', 'Diplôme ou CV non fourni.');
+      if (relevantDocs.length) pushGap('The matching qualification is not completed.', 'La qualification correspondante n’est pas achevée.');
+      else if (supplied.length) pushGap('The qualifications supplied could not be matched to the required field. A reviewer should check them.', 'Les qualifications fournies n’ont pas pu être rattachées au domaine requis. Un évaluateur doit les vérifier.');
+      else pushGap('Qualification certificate or CV not supplied.', 'Diplôme ou CV non fourni.');
       return {
         suggestedStatus: 'not_evidenced',
         confidence: 'none',
         evidenceRefs: refs,
-        rationaleEn: 'No qualification document is present in the submitted evidence.',
-        rationaleFr: 'Aucun document de qualification ne figure dans les preuves soumises.',
+        rationaleEn: 'No completed qualification matching this criterion is present in the authorised evidence.',
+        rationaleFr: 'Aucune qualification achevée correspondant à ce critère ne figure dans les preuves autorisées.',
         gapsEn,
         gapsFr,
       };
     }
-    const confirmed = docs.some((d) => d.verificationStatus === 'independently_confirmed');
+    const evidenceRefs = refs.filter((r) => docs.some((d) => r.refId === d.id));
+    if (docs.some((d) => d.verificationStatus === 'independently_confirmed')) {
+      return {
+        suggestedStatus: 'met',
+        confidence: 'independently_confirmed',
+        evidenceRefs,
+        rationaleEn: 'A matching qualification is independently confirmed.',
+        rationaleFr: 'Une qualification correspondante est confirmée de façon indépendante.',
+        gapsEn: [],
+        gapsFr: [],
+      };
+    }
+    if (docs.some((d) => d.verificationStatus === 'document_supplied')) {
+      return {
+        suggestedStatus: 'partly_met',
+        confidence: 'document_supplied',
+        evidenceRefs,
+        rationaleEn: 'Qualification document is supplied but not independently confirmed.',
+        rationaleFr: 'Le document de qualification est fourni mais pas confirmé de façon indépendante.',
+        gapsEn: ['Qualification is document-supplied only.'],
+        gapsFr: ['La qualification provient seulement d’un document fourni.'],
+      };
+    }
     return {
-      suggestedStatus: confirmed ? 'met' : 'partly_met',
-      confidence: confirmed ? 'independently_confirmed' : 'document_supplied',
-      evidenceRefs: refs.filter((r) => docs.some((d) => r.refId === d.id)),
-      rationaleEn: confirmed
-        ? 'Qualification document is supplied and independently confirmed.'
-        : 'Qualification document is supplied but not independently confirmed.',
-      rationaleFr: confirmed
-        ? 'Le document de qualification est fourni et confirmé de façon indépendante.'
-        : 'Le document de qualification est fourni mais pas confirmé de façon indépendante.',
-      gapsEn: confirmed ? [] : ['Qualification is document-supplied only.'],
-      gapsFr: confirmed ? [] : ['La qualification provient seulement d’un document fourni.'],
+      suggestedStatus: 'pending_verification',
+      confidence: 'self_declared',
+      evidenceRefs,
+      rationaleEn: 'The matching qualification is self-declared. No document or confirmation is available.',
+      rationaleFr: 'La qualification correspondante est déclarée. Aucun document ni confirmation n’est disponible.',
+      gapsEn: ['Qualification is self-declared.'],
+      gapsFr: ['La qualification est déclarée par le candidat.'],
     };
   }
 
   if (criterion.category === 'registration') {
-    const regDocs = evidence.documents.filter((d) => d.docType === 'registration');
+    const regDocs = evidence.documents.filter((d) => d.docType === 'registration' && isAboutCriterion(d, criterion));
     if (!regDocs.length) {
       pushGap('Professional registration evidence is missing.', 'La preuve d’inscription professionnelle est absente.');
       return {
@@ -1646,10 +1693,12 @@ export function suggestEvidenceMatch(
   if (criterion.category === 'general_experience') {
     const calc = calculateQualifyingMonths(evidence.records, refDate);
     const threshold = criterion.minimumThresholdMonths ?? 0;
-    // Disclosure only: the threshold rule and suggested status are unchanged.
+    // Missing months never add experience, but they send a result that they could change to a person.
+    const maxMonths = calc.incomplete ? calculateMaxPossibleMonths(evidence.records, refDate) : calc.months;
+    const couldMeet = calc.months < threshold && maxMonths >= threshold;
     const partialEn = calc.incomplete ? ' Some records give only the year, so this total is incomplete; confirm the months before relying on it.' : '';
     const partialFr = calc.incomplete ? ' Certains éléments n’indiquent que l’année : le total est incomplet ; confirmez les mois avant de vous y fier.' : '';
-    if (calc.months === 0) {
+    if (maxMonths === 0) {
       pushGap('No qualifying employment periods were found.', 'Aucune période d’emploi admissible trouvée.');
       return {
         suggestedStatus: 'not_evidenced',
@@ -1666,15 +1715,24 @@ export function suggestEvidenceMatch(
     }
     const meets = calc.months >= threshold;
     if (!meets) pushGap(`Qualifying experience is ${calc.months} months against a ${threshold}-month threshold.`, `L’expérience admissible est de ${calc.months} mois pour un seuil de ${threshold} mois.`);
-    const hasConfirmed = evidence.records.some((r) => confidenceOfRecord(r) === 'independently_confirmed');
+    // "Confirmed" describes the total only if the confirmed records alone carry the result.
+    const confirmedMonths = calculateQualifyingMonths(
+      evidence.records.filter((r) => confidenceOfRecord(r) === 'independently_confirmed'),
+      refDate
+    ).months;
+    const hasConfirmed = confirmedMonths > 0 && confirmedMonths >= Math.min(threshold || calc.months, calc.months);
     return {
-      suggestedStatus: meets ? 'met' : 'partly_met',
+      suggestedStatus: meets ? 'met' : couldMeet ? 'pending_verification' : 'partly_met',
       confidence: hasConfirmed ? 'independently_confirmed' : 'self_declared',
       evidenceRefs: refs.filter((r) => r.type === 'work_passport_record'),
-      rationaleEn: (meets
+      rationaleEn: (couldMeet
+        ? `Documented qualifying experience is ${calc.months} months; the ${threshold}-month threshold is not yet established. A person must confirm the missing months.`
+        : meets
         ? `Qualifying experience is ${calc.months} months (threshold ${threshold} months); overlapping months counted once.`
         : `Qualifying experience is ${calc.months} months, below the ${threshold}-month threshold; overlapping months counted once.`) + partialEn,
-      rationaleFr: (meets
+      rationaleFr: (couldMeet
+        ? `L’expérience admissible documentée est de ${calc.months} mois ; le seuil de ${threshold} mois n’est pas encore établi. Une personne doit confirmer les mois manquants.`
+        : meets
         ? `L’expérience admissible est de ${calc.months} mois (seuil ${threshold} mois) ; les mois qui se chevauchent ne comptent qu’une fois.`
         : `L’expérience admissible est de ${calc.months} mois, sous le seuil de ${threshold} mois ; les mois qui se chevauchent ne comptent qu’une fois.`) + partialFr,
       gapsEn,
@@ -1691,8 +1749,9 @@ export function suggestEvidenceMatch(
       const text = `${v.roleTitle} ${v.description} ${v.sector} ${v.skills.join(' ')}`;
       return hasKeywordMatch(text, criterion.relevanceKeywords);
     });
-    const matchingDocs = evidence.documents.filter((d) =>
-      hasKeywordMatch(`${d.title} ${d.noteEn ?? ''}`, criterion.relevanceKeywords)
+    // A qualification or registration is not evidence that a project was done or led.
+    const matchingDocs = evidence.documents.filter(
+      (d) => d.docType !== 'certificate' && d.docType !== 'registration' && hasKeywordMatch(`${d.title} ${d.noteEn ?? ''}`, criterion.relevanceKeywords)
     );
     if (!relevant.length && !matchingDocs.length) {
       pushGap('No specific evidence matches the required scope.', 'Aucune preuve spécifique ne correspond à la portée requise.');
@@ -1721,7 +1780,9 @@ export function suggestEvidenceMatch(
         ? 'independently_confirmed'
         : confirmed.length
           ? 'independently_confirmed'
-          : 'document_supplied',
+          : matchingDocs.length || relevant.some((r) => confidenceOfRecord(r) === 'document_supplied')
+            ? 'document_supplied'
+            : 'self_declared',
       evidenceRefs: refs.filter(
         (r) =>
           (r.type === 'work_passport_record' && relevant.some((rec) => rec.id === r.refId)) ||
@@ -2284,6 +2345,23 @@ export function respondToCandidateShare(
   };
 }
 
+/** The person ends a share they granted. Snapshots already captured stay as the historical record. */
+export function revokeCandidateShare(state: DemoState, actor: PersonaId, shareId: string): EvaluationResult {
+  const evaluation = getEvaluationState(state);
+  const share = evaluation.candidateShares.find((s) => s.id === shareId);
+  if (!share) return { nextState: state, error: 'share_not_found' };
+  if (share.personId !== actor) return { nextState: state, error: 'share_not_authorized' };
+  if (share.status !== 'granted') return { nextState: state, error: 'unchanged' };
+  return {
+    nextState: withEvaluation(state, {
+      ...evaluation,
+      candidateShares: evaluation.candidateShares.map((s) =>
+        s.id === shareId ? { ...s, status: 'revoked' as const, respondedAt: state.currentReferenceDate } : s
+      ),
+    }),
+  };
+}
+
 export function listCandidateEvaluationRequests(state: DemoState, personId: PersonaId) {
   const evaluation = getEvaluationState(state);
   return {
@@ -2324,31 +2402,14 @@ function buildEvidenceSnapshotItems(
           isOngoing: version.isOngoing,
           sector: version.sector,
           description: version.description,
+          skills: version.skills,
         },
       });
     }
     if (nominee.personId) {
       const grant = getGrantedShare(state, assignmentId, nominee.personId);
-      for (const credentialId of grant?.credentialIds ?? []) {
-        const credential = state.credentials.find((c) => c.id === credentialId && c.ownerId === nominee.personId);
-        if (!credential) continue;
-        items.push({
-          key: `${nominee.id}:credential:${credential.id}`,
-          evidenceType: 'credential',
-          refId: credential.id,
-          ownerPersonId: nominee.personId,
-          label: `${nominee.displayName} — ${credential.title}`,
-          capturedAt: state.currentReferenceDate,
-          verificationSource: credential.validity === 'current' ? 'document_supplied' : 'self_declared',
-          scope: 'Explicit assignment share grant',
-          fields: {
-            title: credential.title,
-            issuerName: credential.issuerName,
-            validity: credential.validity,
-            issuedDate: credential.issuedDate,
-            expiryDate: credential.expiryDate,
-          },
-        });
+      for (const credential of authorisedCredentials(state, nominee.personId, grant?.credentialIds)) {
+        items.push(credentialSnapshotItem(state, nominee.id, nominee.displayName, nominee.personId, credential));
       }
     }
     for (const doc of nominee.submittedDocs) {
@@ -2752,9 +2813,26 @@ export function submitBidExercise(
   };
 }
 
-function detectChangesInSnapshot(state: DemoState, snapshot: EvidenceSnapshot): EvidenceChange[] {
+function detectChangesInSnapshot(
+  state: DemoState,
+  snapshot: EvidenceSnapshot,
+  assignmentId: string
+): EvidenceChange[] {
   const changes: EvidenceChange[] = [];
+  const withdrawn = (item: EvidenceSnapshotItem) =>
+    changes.push({ key: item.key, label: item.label, oldSummary: item.scope, newSummary: 'No longer shared', recordId: item.refId });
   for (const item of snapshot.items) {
+    const owner = item.ownerPersonId;
+    const grant = owner ? getGrantedShare(state, assignmentId, owner) : undefined;
+    if (owner && item.evidenceType === 'work_passport_record') {
+      const record = state.workRecords.find((r) => r.id === item.refId);
+      const shared =
+        grant?.recordIds.includes(item.refId) || (isListedPublicly(state, owner) && record?.visibility === 'public');
+      if (record && !shared) {
+        withdrawn(item);
+        continue;
+      }
+    }
     if (item.evidenceType === 'work_passport_record') {
       const record = state.workRecords.find((r) => r.id === item.refId);
       if (!record) {
@@ -2781,11 +2859,11 @@ function detectChangesInSnapshot(state: DemoState, snapshot: EvidenceSnapshot): 
         });
       }
     }
-    if (item.evidenceType === 'credential') {
-      const credential = state.credentials.find((c) => c.id === item.refId);
+    if (owner && item.evidenceType === 'credential') {
+      const credential = authorisedCredentials(state, owner, grant?.credentialIds).find((c) => c.id === item.refId);
       if (!credential) {
-        changes.push({ key: item.key, label: item.label, oldSummary: `validity ${item.fields.validity}`, newSummary: 'Credential unavailable' });
-      } else       if (
+        withdrawn(item);
+      } else if (
         credential.validity !== item.fields.validity ||
         credential.title !== item.fields.title ||
         credential.expiryDate !== item.fields.expiryDate
@@ -2806,14 +2884,14 @@ export function detectEvidenceChanges(state: DemoState, submissionId: string): E
   const evaluation = getEvaluationState(state);
   const submission = evaluation.submissions.find((s) => s.id === submissionId);
   if (!submission) return [];
-  return detectChangesInSnapshot(state, submission.snapshot);
+  return detectChangesInSnapshot(state, submission.snapshot, submission.assignmentId);
 }
 
 export function detectShortlistEvidenceChanges(
   state: DemoState,
   entry: AssignmentShortlistEntry
 ): EvidenceChange[] {
-  return detectChangesInSnapshot(state, entry.snapshot);
+  return detectChangesInSnapshot(state, entry.snapshot, entry.assignmentId);
 }
 
 export function requestReassessment(

@@ -29,7 +29,7 @@ interface RequestsViewProps {
   ) => void;
   onRespondEnquiry: (enquiryId: string, status: 'accepted' | 'declined' | 'ignored') => void;
   onRespondEvidenceRequest?: (requestId: string, decision: 'responded' | 'declined', responseText: string) => void;
-  onRespondCandidateShare?: (shareId: string, decision: 'granted' | 'declined') => void;
+  onRespondCandidateShare?: (shareId: string, decision: 'granted' | 'declined' | 'revoked') => void;
 }
 
 export const RequestsView: React.FC<RequestsViewProps> = ({
@@ -414,6 +414,15 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
               <p className="text-[11px] text-[#52616B]">
                 {lang === 'fr' ? 'Fiches demandées :' : 'Requested records:'} {share.recordIds.join(', ')}
               </p>
+              {share.status === 'granted' && onRespondCandidateShare && (
+                <button
+                  type="button"
+                  onClick={() => onRespondCandidateShare(share.id, 'revoked')}
+                  className="mt-2 min-h-[36px] rounded border border-[#B42318] bg-white px-3 text-[11px] font-medium text-[#B42318]"
+                >
+                  {lang === 'fr' ? 'Retirer le partage' : 'Withdraw sharing'}
+                </button>
+              )}
               {share.status === 'requested' && onRespondCandidateShare && (
                 <div className="flex flex-wrap gap-2">
                   <button

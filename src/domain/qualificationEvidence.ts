@@ -1,0 +1,82 @@
+import { isListedPublicly } from './passportPublic';
+import { qualificationTrust } from './trustStatus';
+import type { EvidenceConfidence } from './evaluationTypes';
+import type { DemoState, PersonaId } from './types';
+
+/**
+ * The one place where qualifications and registrations become evaluation evidence.
+ * Seeded credentials and guided-passport qualifications are reconciled by id.
+ * An item is returned only if it is public on a published public passport, or named in a share
+ * grant for this assignment. Certificates and other files are never part of the result.
+ */
+export interface AuthorisedCredential {
+  id: string;
+  title: string;
+  issuerName: string;
+  validity: 'current' | 'expired' | 'revoked' | 'unknown';
+  issuedDate: string;
+  expiryDate?: string;
+  verificationSource: EvidenceConfidence;
+  inProgress: boolean;
+  /** A degree or diploma by the owner's own choice: never read as a professional registration from its title. */
+  academic?: boolean;
+  scope: string;
+}
+
+export function authorisedCredentials(
+  state: DemoState,
+  personId: Exclude<PersonaId, 'visitor'>,
+  grantedIds: string[] = []
+): AuthorisedCredential[] {
+  const listed = isListedPublicly(state, personId);
+  const allowed = (id: string, visibility: string) =>
+    grantedIds.includes(id) || (listed && visibility === 'public');
+  const scope = (id: string) =>
+    grantedIds.includes(id)
+      ? 'Explicit assignment share grant'
+      : 'Public Work Passport field (permitted purpose)';
+  const byId = new Map<string, AuthorisedCredential>();
+  for (const c of state.credentials) {
+    if (c.ownerId !== personId || !allowed(c.id, c.visibility)) continue;
+    byId.set(c.id, {
+      id: c.id,
+      title: c.title,
+      issuerName: c.issuerName,
+      validity: c.validity,
+      issuedDate: c.issuedDate,
+      expiryDate: c.expiryDate,
+      verificationSource:
+        c.validity !== 'current'
+          ? 'self_declared'
+          : c.authenticity === 'issuer_signed'
+            ? 'independently_confirmed'
+            : 'document_supplied',
+      inProgress: false,
+      scope: scope(c.id),
+    });
+  }
+  const draft = state.passportDraft?.ownerId === personId ? state.passportDraft : undefined;
+  for (const q of draft?.qualifications ?? []) {
+    if (byId.has(q.id) || !allowed(q.id, q.visibility)) continue;
+    const { trust } = qualificationTrust(state, q.id);
+    const completed = q.status === 'completed';
+    byId.set(q.id, {
+      id: q.id,
+      title: q.field && !q.title.toLowerCase().includes(q.field.toLowerCase()) ? `${q.title} (${q.field})` : q.title,
+      issuerName: q.institutionName,
+      validity: completed ? 'current' : 'unknown',
+      issuedDate: q.endDate,
+      verificationSource: !completed
+        ? 'self_declared'
+        : trust === 'certificate_verified'
+          ? 'independently_confirmed'
+          : trust === 'self_declared'
+            ? 'self_declared'
+            : 'document_supplied',
+      inProgress: !completed,
+      academic: q.kind === 'degree' || q.kind === 'diploma',
+      scope: scope(q.id),
+    });
+  }
+  return Array.from(byId.values());
+}

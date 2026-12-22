@@ -76,6 +76,7 @@ import {
   labelReviewerRole,
   labelRubricStatus,
   labelAssignmentStatus,
+  labelDecisionType,
 } from './evaluationLabels';
 import { DocumentIntakePanel } from './DocumentIntakePanel';
 import { DrawerTarget, EvidenceDetailDrawer } from './EvidenceDetailDrawer';
@@ -676,7 +677,7 @@ const CriterionCard: React.FC<{
           </p>
           {criterionEntry.qualifyingMonths !== undefined ? (
             <p className="mt-1 text-base font-semibold tabular-nums text-[#101820]">
-              {criterionEntry.qualifyingMonths} {L(lang, 'elapsed months', 'mois écoulés')}
+              <ExperienceTotal months={criterionEntry.qualifyingMonths} incomplete={Boolean(criterionEntry.qualifyingMonthsIncomplete)} lang={lang} />
             </p>
           ) : (
             <p className="mt-1 text-[#52616B]">{L(lang, 'Not an elapsed-time criterion.', 'Critère sans durée écoulée.')}</p>
@@ -2264,6 +2265,14 @@ export const InstitutionalEvaluationWorkspace: React.FC<{
                           className="mt-1 min-h-[36px] w-full rounded border border-[#D9E0E3] px-2"
                         />
                       </label>
+                      <label className="flex min-h-[36px] items-center gap-2 self-end text-[11px] text-[#101820]">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(discoveryFilters.documentedExperienceOnly)}
+                          onChange={(e) => setDiscoveryFilters((f) => ({ ...f, documentedExperienceOnly: e.target.checked }))}
+                        />
+                        {L(lang, 'Documented months only', 'Mois documentés uniquement')}
+                      </label>
                       <label className="text-[11px]">
                         <span className="block font-medium text-[#52616B]">{L(lang, 'Mandatory requirements met (min)', 'Exigences obligatoires satisfaites (min.)')}</span>
                         <input
@@ -2332,6 +2341,22 @@ export const InstitutionalEvaluationWorkspace: React.FC<{
                     {discovery && !discovery.authorized && (
                       <p className="rounded border border-[#F5C2C0] bg-[#FEF2F2] p-2 text-[11px] text-[#B42318]">{discovery.reason}</p>
                     )}
+                    {discovery && discovery.authorized && discovery.excluded.length > 0 && (
+                      <div className="rounded border border-[#F3D9A4] bg-[#FFF8EA] p-2 text-[11px] text-[#8A5A00]" role="status">
+                        <p className="font-medium">{L(lang, 'Excluded because documented months fall short', 'Exclus : les mois documentés sont insuffisants')}</p>
+                        <ul className="mt-1 list-disc pl-4">
+                          {discovery.excluded.map((e) => (
+                            <li key={e.personId}>
+                              {L(
+                                lang,
+                                `${e.fullName}: ${e.documentedMonths} documented months; year-only dates could cover up to ${e.maximumMonths}.`,
+                                `${e.fullName} : ${e.documentedMonths} mois documentés ; les dates sans mois pourraient couvrir jusqu’à ${e.maximumMonths}.`
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                     {discovery && discovery.authorized && (
                       <div className="grid gap-2 lg:grid-cols-2">
                         {discovery.candidates.length === 0 ? (
@@ -2380,6 +2405,15 @@ export const InstitutionalEvaluationWorkspace: React.FC<{
                                     {L(lang, 'Availability:', 'Disponibilité :')} {cand.availability.replace(/_/g, ' ')}
                                   </span>
                                 </div>
+                                {cand.experienceUncertain && (
+                                  <p className="rounded border border-[#F3D9A4] bg-[#FFF8EA] px-2 py-1 text-[10px] text-[#8A5A00]">
+                                    {L(
+                                      lang,
+                                      'Minimum experience not yet established: some dates give only the year. A person needs to confirm the months.',
+                                      'Expérience minimale non encore établie : certaines dates n’indiquent que l’année. Une personne doit confirmer les mois.'
+                                    )}
+                                  </p>
+                                )}
                                 <p className="text-[10px] text-[#52616B]">
                                   {L(lang, 'Public qualifications:', 'Qualifications publiques :')}{' '}
                                   {cand.qualificationTitles.length ? cand.qualificationTitles.join('; ') : '—'} ·{' '}
@@ -2701,7 +2735,7 @@ export const InstitutionalEvaluationWorkspace: React.FC<{
                               </p>
                               {report.finalDecision && (
                                 <p className="mt-1 text-[11px]">
-                                  {L(lang, 'Decision:', 'Décision :')} {report.finalDecision.decision} — {report.finalDecision.reason}
+                                  {L(lang, 'Decision:', 'Décision :')} {labelDecisionType(lang, report.finalDecision.decision)} — {report.finalDecision.reason}
                                 </p>
                               )}
                             </div>
@@ -2865,7 +2899,7 @@ export const InstitutionalEvaluationWorkspace: React.FC<{
                     <ul className="mt-2 space-y-2">
                       {activeAssignment.decisions.map((d) => (
                         <li key={d.id} className="rounded border border-[#D9E0E3] p-2">
-                          <p className="font-medium">{d.decision} · {d.decidedByName} · {d.decidedAt}</p>
+                          <p className="font-medium">{labelDecisionType(lang, d.decision)} · {d.decidedByName} · {d.decidedAt}</p>
                           <p className="text-[11px] text-[#52616B]">{d.reason}</p>
                           <p className="text-[10px] text-[#52616B]">{d.authorityNote}</p>
                         </li>

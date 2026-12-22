@@ -1,3 +1,5 @@
+import { authorisedCredentials } from './qualificationEvidence';
+import { calculateMaxPossibleMonths } from './evidence';
 import type {
   DemoState,
   InstitutionMembership,
@@ -26,6 +28,7 @@ import type {
   InstitutionAnalyticsProjection,
   InstitutionWorkspaceContext,
   InstitutionalCandidateSummary,
+  ExperienceExclusion,
   InstitutionalDiscoveryFilters,
   InstitutionalEvidenceCriterion,
   InstitutionalEvidenceReview,
@@ -975,7 +978,7 @@ function evidenceConfidenceOfRecords(
 }
 
 function registrationPattern(): RegExp {
-  return /register|registration|licen[cs]e|practitioner|board|bar\b|certif/i;
+  return /register|registration|licen[cs]e|practitioner|board|bar\b|certification/i;
 }
 
 function buildCandidateSummary(
@@ -995,28 +998,27 @@ function buildCandidateSummary(
   const publicRecords = state.workRecords.filter(
     (r) => listed && r.ownerId === personId && r.visibility === 'public'
   );
-  const publicCredentials = state.credentials.filter(
-    (c) => listed && c.ownerId === personId && c.visibility === 'public'
-  );
+  // Seeded credentials and guided qualifications, public ones only.
+  const publicCredentials = authorisedCredentials(state, personId);
   const regPattern = registrationPattern();
   const registrationTitles = publicCredentials
-    .filter((c) => regPattern.test(c.title))
+    .filter((c) => !c.academic && regPattern.test(c.title))
     .map((c) => c.title);
   const qualificationTitles = publicCredentials
-    .filter((c) => !regPattern.test(c.title))
+    .filter((c) => (c.academic || !regPattern.test(c.title)) && !c.inProgress)
     .map((c) => c.title);
   const experience = calculateQualifyingMonths(publicRecords, state.currentReferenceDate);
   const months = experience.months;
   const baseStatus = evidenceConfidenceOfRecords(state, publicRecords);
   const pendingRegistration = publicCredentials.some(
-    (c) => regPattern.test(c.title) && (c.validity !== 'current' || c.authenticity !== 'issuer_signed')
+    (c) => !c.academic && regPattern.test(c.title) && c.verificationSource !== 'independently_confirmed'
   );
   const verificationStatus: InstitutionalCandidateSummary['verificationStatus'] =
     pendingRegistration
       ? 'pending_verification'
       : baseStatus.verificationStatus;
   const evidenceConfidence: EvidenceConfidence | 'none' =
-    publicCredentials.some((c) => c.authenticity === 'issuer_signed' && c.validity === 'current')
+    publicCredentials.some((c) => c.verificationSource === 'independently_confirmed')
       ? 'independently_confirmed'
       : baseStatus.confidence;
 
@@ -1089,6 +1091,7 @@ function buildCandidateSummary(
     registrationTitles,
     relevantMonths: months,
     relevantMonthsIncomplete: experience.incomplete,
+    relevantMonthsMaximum: experience.incomplete ? calculateMaxPossibleMonths(publicRecords, state.currentReferenceDate) : months,
     evidenceConfidence,
     verificationStatus,
     mandatoryMet,
@@ -1099,6 +1102,24 @@ function buildCandidateSummary(
     isCurrentlyDiscoverable: passport.status === 'active' && passport.visibility === 'public',
     matchReasons,
   };
+}
+
+/** Applies the minimum-experience filter, flagging or explaining results that incomplete dates could change. */
+function applyExperienceFilter(
+  candidates: InstitutionalCandidateSummary[],
+  filters: InstitutionalDiscoveryFilters
+): { candidates: InstitutionalCandidateSummary[]; excluded: ExperienceExclusion[] } {
+  const min = filters.minRelevantMonths;
+  const excluded: ExperienceExclusion[] = [];
+  if (!min) return { candidates, excluded };
+  const kept = candidates.flatMap((c) => {
+    if (c.relevantMonths >= min) return [c];
+    if (!c.relevantMonthsIncomplete || c.relevantMonthsMaximum < min) return [];
+    if (!filters.documentedExperienceOnly) return [{ ...c, experienceUncertain: true }];
+    excluded.push({ personId: c.personId, fullName: c.fullName, documentedMonths: c.relevantMonths, maximumMonths: c.relevantMonthsMaximum });
+    return [];
+  });
+  return { candidates: kept, excluded };
 }
 
 function candidateMatchesFilters(
@@ -1139,9 +1160,6 @@ function candidateMatchesFilters(
       return false;
     }
   }
-  if (filters.minRelevantMonths && candidate.relevantMonths < filters.minRelevantMonths) {
-    return false;
-  }
   if (filters.mandatoryMetMin && candidate.mandatoryMet < filters.mandatoryMetMin) {
     return false;
   }
@@ -1179,7 +1197,7 @@ export function searchInstitutionalCandidates(
   viewerId: PersonaId,
   assignmentId: string,
   filters: InstitutionalDiscoveryFilters = {}
-): { authorized: true; candidates: InstitutionalCandidateSummary[] } | { authorized: false; reason: string } {
+): { authorized: true; candidates: InstitutionalCandidateSummary[]; excluded: ExperienceExclusion[] } | { authorized: false; reason: string } {
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { authorized: false, reason: 'assignment_not_found' };
   const workspaceType = getAssignmentWorkspaceType(state, assignment);
@@ -1220,7 +1238,7 @@ export function searchInstitutionalCandidates(
       candidates.push(publicSummary);
     }
   }
-  return { authorized: true, candidates };
+  return { authorized: true, ...applyExperienceFilter(candidates, filters) };
 }
 
 /**
@@ -1232,7 +1250,7 @@ export function filterInstitutionalShortlist(
   viewerId: PersonaId,
   assignmentId: string,
   filters: InstitutionalDiscoveryFilters = {}
-): { authorized: true; candidates: InstitutionalCandidateSummary[]; scoreFilterApplied: boolean } | { authorized: false; reason: string } {
+): { authorized: true; candidates: InstitutionalCandidateSummary[]; excluded: ExperienceExclusion[]; scoreFilterApplied: boolean } | { authorized: false; reason: string } {
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { authorized: false, reason: 'assignment_not_found' };
   const workspaceType = getAssignmentWorkspaceType(state, assignment);
@@ -1270,7 +1288,7 @@ export function filterInstitutionalShortlist(
   }
   return {
     authorized: true,
-    candidates,
+    ...applyExperienceFilter(candidates, filters),
     scoreFilterApplied: Boolean(approved && scoreFilterRequested),
   };
 }
@@ -1344,7 +1362,7 @@ function countsFromCriteria(
     else mandatoryStatus = 'missing_evidence';
   }
   const evidenceStatus: EvidenceConfidence | 'none' =
-    pendingVerificationCount > 0
+    confidences.includes('unverified_registration')
       ? 'unverified_registration'
       : confidences.includes('independently_confirmed')
         ? 'independently_confirmed'
@@ -1791,6 +1809,7 @@ export function getInstitutionalEvidenceReview(
         gapsFr: suggestion.gapsFr,
         evidenceRefs: suggestion.evidenceRefs,
         qualifyingMonths: suggestion.qualifyingMonths ?? months.months,
+        qualifyingMonthsIncomplete: months.incomplete,
         assumptionsEn: suggestion.assumptionsEn ?? months.assumptionsEn,
         assumptionsFr: suggestion.assumptionsFr ?? months.assumptionsFr,
         decisions,
