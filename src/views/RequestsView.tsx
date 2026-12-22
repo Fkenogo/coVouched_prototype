@@ -3,6 +3,7 @@ import { presentLabel } from '../i18n/passportRefine';
 import { CheckCircle2, Clock, HelpCircle, ShieldAlert, XCircle } from 'lucide-react';
 import {
   DemoState,
+  getActiveVersion,
   Language,
   listCandidateEvaluationRequests,
   projectInvitedVerifier,
@@ -412,7 +413,14 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
               </div>
               <p className="text-[#101820]">{lang === 'fr' ? share.purposeFr : share.purposeEn}</p>
               <p className="text-[11px] text-[#52616B]">
-                {lang === 'fr' ? 'Fiches demandées :' : 'Requested records:'} {share.recordIds.join(', ')}
+                {lang === 'fr' ? 'Éléments demandés :' : 'Requested items:'}{' '}
+                {[
+                  ...share.recordIds.map((id) => {
+                    const record = state.workRecords.find((r) => r.id === id);
+                    return record ? getActiveVersion(record).roleTitle : id;
+                  }),
+                  ...(share.credentialIds ?? []).map((id) => state.credentials.find((c) => c.id === id)?.title ?? id),
+                ].join(' · ')}
               </p>
               {share.status === 'granted' && onRespondCandidateShare && (
                 <button

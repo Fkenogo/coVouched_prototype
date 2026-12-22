@@ -47,6 +47,7 @@ import {
   requestReassessment,
   suggestEvidenceMatch,
   transitionAssignment,
+  getInstitutionMemberships,
 } from '../domain';
 import {
   labelAssessmentStatus,
@@ -65,6 +66,7 @@ import {
   labelRubricStatus,
 } from './evaluationLabels';
 import { DocumentIntakePanel } from './DocumentIntakePanel';
+import { EvaluationSwitch, TeamEvaluationWorkspace } from './TeamEvaluationWorkspace';
 import { DrawerTarget, EvidenceDetailDrawer } from './EvidenceDetailDrawer';
 import { ProcurementStep } from '../components/AppShell';
 import {
@@ -96,7 +98,36 @@ const ASSESSMENT_STATUSES: EvidenceAssessmentStatus[] = [
   'not_applicable',
 ];
 
-export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> = ({
+const TEAM_STEP = { assignment: 'requirements', nominees: 'team', matrix: 'matrix', evidence: 'matrix', report: 'matrix' } as const;
+
+export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> = (props) => {
+  const { state, lang, onUpdateState, onNotify, step } = props;
+  const actor = state.activePersona;
+  const membership = getInstitutionMemberships(state, actor).find((m) => m.workspaceType === 'procurement' && m.authorityStatus === 'active');
+  return (
+    <EvaluationSwitch
+      lang={lang}
+      team={
+        membership ? (
+          <TeamEvaluationWorkspace
+            key={actor}
+            state={state}
+            lang={lang}
+            actor={actor}
+            orgId={membership.orgId}
+            workspaceType="procurement"
+            onUpdateState={onUpdateState}
+            onNotify={onNotify}
+            requestedStep={step && step !== 'assignment' ? TEAM_STEP[step] : undefined}
+          />
+        ) : null
+      }
+      earlier={<EarlierProcurementView {...props} />}
+    />
+  );
+};
+
+const EarlierProcurementView: React.FC<ProcurementWorkspaceViewProps> = ({
   state,
   lang,
   onUpdateState,
@@ -236,10 +267,9 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
   };
 
   const step1Tabs: { id: EvalTab; en: string; fr: string; icon: React.ComponentType<{ className?: string }> }[] = [
-    { id: 'assignments', en: 'Assignment & TOR', fr: 'Mission et TDR', icon: FileText },
-    { id: 'documents', en: 'Documents & intake', fr: 'Documents et extraction', icon: FileText },
+    { id: 'assignments', en: 'Assignment, TOR & documents', fr: 'Mission, TDR et documents', icon: FileText },
     { id: 'rubric', en: 'Rubric approval', fr: 'Approbation de la grille', icon: Scale },
-    { id: 'panel', en: 'Panel & conflicts', fr: 'Panel et conflits', icon: Users },
+    { id: 'panel', en: 'Settings: panel & conflicts', fr: 'Réglages : panel et conflits', icon: Users },
   ];
 
   const nextStatusMap: Partial<Record<AssignmentStatus, AssignmentStatus>> = {
@@ -485,7 +515,7 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
       )}
 
       {/* TAB: Documents & Intake */}
-      {activeStep === 'assignment' && tab === 'documents' && activeAssignment && (
+      {activeStep === 'assignment' && tab === 'assignments' && activeAssignment && (
         <DocumentIntakePanel
           state={state}
           actor={actor}

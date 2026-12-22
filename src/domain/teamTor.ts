@@ -1,0 +1,161 @@
+import type { TeamCriterionKind, TeamDraftCriterion, TeamDraftRole, TeamRequirementDraft, TeamSource } from './evaluationTypes';
+
+/**
+ * Reads only the proposed-team part of a TOR: roles, responsibilities, qualifications,
+ * registrations, experience, and scoring rules and weights where the text states them.
+ * Anything absent stays null. Firm, methodology and financial sections are skipped.
+ * ponytail: line-based patterns for structured EN/FR text; a reviewer corrects the rest.
+ */
+
+const ROLE = /^(?:key expert\s*\d*|team member\s*\d*|role|position|expert\s*\d+|poste|expert cl[ée]\s*\d*)\s*[:—–-]\s*(.+)$/i;
+const RESPONSIBILITIES = /^(responsibilities|duties|tasks|responsabilit[ée]s|t[âa]ches|missions)\b\s*:?/i;
+const QUALIFICATIONS = /^(qualifications?|education|registrations?|formation|dipl[ôo]mes?|inscription)\b[^:]{0,30}:?$/i;
+const EXPERIENCE = /^(experience|exp[ée]rience)\b[^:]{0,30}:?$/i;
+const SCORING = /^(scoring rules?|evaluation rules?|r[èe]gles? de notation|bar[èe]me)\b\s*:?/i;
+const OUT_OF_SCOPE = /^(?:[\d.]+\s*|§\s*[\d.]+\s*)?(methodology|work ?plan|deliverables|firm|company|financial|price|budget|submission|m[ée]thodologie|plan de travail|livrables|cabinet|offre financi[èe]re|proposition financi[èe]re)\b/i;
+const HEADING = /^(?:#{1,3}\s*)?((?:§|section)\s*\d+(?:\.\d+)*[^:]*|\d+(?:\.\d+)*\.?\s+[A-ZÉ][^:.]{2,60})$/i;
+
+const STOPWORDS = new Set(
+  ('a an and or of in on the to for with at least minimum min years year months month experience experiences experienced relevant related field fields area areas ' +
+    'degree degrees bachelor bachelors master masters phd doctorate university diploma qualification qualifications professional registration registered register practice practitioner ' +
+    'body board member membership work working proven demonstrated mandatory required must desirable preferred advantage asset similar equivalent level higher comparable ' +
+    'lead leading leadership management managing delivery delivering including such as is are be held hold holds valid current general overall total specific ' +
+    'de des du le la les un une et ou en dans sur au aux pour avec moins ans an année années mois expérience pertinente pertinent domaine diplôme licence maîtrise universitaire inscription professionnelle ordre ' +
+    'obligatoire requis requise souhaitable atout supérieur équivalent niveau').split(' ')
+);
+
+export function criterionKeywords(text: string): string[] {
+  const words = text
+    .toLowerCase()
+    .replace(/\(?\d+(?:\.\d+)?\s*(?:%|points?|pts)\)?/g, ' ')
+    .split(/[^a-zà-ÿ]+/)
+    .filter((w) => w.length > 2 && !STOPWORDS.has(w))
+    // Light suffix trim so "communications" matches "communication", "engineering" matches "engineer".
+    .map((w) => (w.length > 6 ? w.replace(/(ings?|ations|s)$/, (s) => (s.startsWith('ation') ? 'ation' : '')) : w));
+  return Array.from(new Set(words)).slice(0, 5);
+}
+
+/** Two thirds of the terms must appear (1 of 1, 2 of 2 or 3, 3 of 4, 4 of 5), so one shared word is not relevance. */
+export function keywordMinimum(keywords: string[]): number {
+  return Math.max(1, Math.ceil((keywords.length * 2) / 3));
+}
+
+export function parseMonths(text: string): number | null {
+  const m = text.match(/(\d{1,3})\s*(?:\(\w+\)\s*)?(years?|ans|années?|months?|mois)\b/i);
+  if (!m) return null;
+  const n = Number(m[1]);
+  if (!n) return null;
+  return /^(y|a)/i.test(m[2]) ? n * 12 : n;
+}
+
+export function parseMandatory(text: string): boolean | null {
+  if (/\b(desirable|preferred|advantage|an asset|souhaitable|atout)\b/i.test(text)) return false;
+  if (/\b(not mandatory|non obligatoire)\b/i.test(text)) return false;
+  if (/\b(mandatory|must|required|obligatoire|requise?|doit)\b/i.test(text)) return true;
+  return null;
+}
+
+const percent = (text: string): number | null => {
+  const m = text.match(/(\d{1,3}(?:\.\d+)?)\s*%/);
+  return m && Number(m[1]) > 0 && Number(m[1]) <= 100 ? Number(m[1]) : null;
+};
+
+const points = (text: string): number | null => {
+  const m = text.match(/(\d{1,3}(?:\.\d+)?)\s*(?:points?|pts)\b/i) ?? text.match(/(?:weight|poids)\s*[:=]?\s*(\d{1,3}(?:\.\d+)?)/i);
+  return m && Number(m[1]) > 0 ? Number(m[1]) : null;
+};
+
+function guessKind(text: string, section: TeamCriterionKind | null): TeamCriterionKind {
+  if (/registration|licen[cs]e|chartered|inscription|ordre\b/i.test(text)) return 'registration';
+  if (parseMonths(text) !== null || section === 'experience') return 'experience';
+  return 'qualification';
+}
+
+export function parseTeamRequirements(text: string, docName: string): Omit<TeamRequirementDraft, 'docIds'> {
+  const roles: TeamDraftRole[] = [];
+  const scoringNotes: string[] = [];
+  let role: TeamDraftRole | null = null;
+  let mode: 'none' | 'responsibilities' | 'criteria' | 'scoring' = 'none';
+  let kindSection: TeamCriterionKind | null = null;
+  let section: string | undefined;
+
+  text.replace(/\r\n?/g, '\n').split('\n').forEach((raw, index) => {
+    const line = raw.trim().replace(/^#{1,3}\s*/, '');
+    if (!line) return;
+    const bullet = /^([-*•]|\d+[.)])\s+/.test(line);
+    const body = line.replace(/^([-*•]|\d+[.)])\s+/, '');
+    const source: TeamSource = { docName, section, line: index + 1, quote: body.slice(0, 200) };
+
+    const roleMatch = body.match(ROLE);
+    if (roleMatch) {
+      const rest = roleMatch[1].trim();
+      const title = rest.replace(/\s*\([^)]*(?:points?|pts|weight|poids|%)[^)]*\)/gi, '').trim() || rest;
+      let id = `role-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32) || roles.length + 1}`;
+      if (roles.some((r) => r.id === id)) id = `${id}-${roles.length + 1}`;
+      role = { id, title, weightPoints: points(rest), responsibilities: [], source, criteria: [] };
+      roles.push(role);
+      mode = 'none';
+      kindSection = null;
+      return;
+    }
+    if (SCORING.test(body)) {
+      mode = 'scoring';
+      role = null;
+      const inline = body.replace(SCORING, '').trim();
+      if (inline) scoringNotes.push(inline);
+      return;
+    }
+    if (!bullet && OUT_OF_SCOPE.test(body)) {
+      role = null;
+      mode = 'none';
+      return;
+    }
+    if (!bullet && HEADING.test(body) && !RESPONSIBILITIES.test(body) && !QUALIFICATIONS.test(body) && !EXPERIENCE.test(body)) {
+      section = body.slice(0, 80);
+      role = null;
+      mode = 'none';
+      return;
+    }
+    if (mode === 'scoring') {
+      scoringNotes.push(body);
+      return;
+    }
+    if (!role) return;
+    if (!bullet && RESPONSIBILITIES.test(body)) {
+      mode = 'responsibilities';
+      const inline = body.replace(RESPONSIBILITIES, '').trim();
+      if (inline) role.responsibilities.push(inline);
+      return;
+    }
+    if (!bullet && (QUALIFICATIONS.test(body) || EXPERIENCE.test(body))) {
+      mode = 'criteria';
+      kindSection = EXPERIENCE.test(body) ? 'experience' : 'qualification';
+      return;
+    }
+    if (/^(weight|poids)\b/i.test(body)) {
+      role.weightPoints = points(body);
+      return;
+    }
+    if (mode === 'responsibilities') {
+      role.responsibilities.push(body);
+      return;
+    }
+    // Criterion lines: under a heading, or a line that plainly states a requirement.
+    if (mode !== 'criteria' && !/(degree|diploma|bachelor|master|registration|experience|dipl[ôo]me|licence|inscription|exp[ée]rience)/i.test(body)) return;
+    const clean = body.replace(/^(mandatory|obligatoire|desirable|souhaitable)\s*[:—–-]\s*/i, '').replace(/\s*\(\s*\d{1,3}(?:\.\d+)?\s*%\s*\)\s*\.?$/, '').trim();
+    const kind = guessKind(body, kindSection);
+    const criterion: TeamDraftCriterion = {
+      id: `${role.id}-c${role.criteria.length + 1}`,
+      kind,
+      text: clean,
+      mandatory: parseMandatory(body),
+      months: kind === 'experience' ? parseMonths(body) : null,
+      keywords: criterionKeywords(clean),
+      weightPercent: percent(body),
+      source,
+    };
+    role.criteria.push(criterion);
+  });
+
+  return { roles, scoringNotes };
+}

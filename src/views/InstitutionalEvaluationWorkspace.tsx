@@ -79,6 +79,7 @@ import {
   labelDecisionType,
 } from './evaluationLabels';
 import { DocumentIntakePanel } from './DocumentIntakePanel';
+import { EvaluationSwitch, TeamEvaluationWorkspace } from './TeamEvaluationWorkspace';
 import { DrawerTarget, EvidenceDetailDrawer } from './EvidenceDetailDrawer';
 import type { AcademicTab, ProcurementStep } from '../components/AppShell';
 
@@ -1685,7 +1686,7 @@ const ROLE_LABEL = (lang: Language, workspaceType: InstitutionWorkspaceType) => 
   return L(lang, 'Organisation', 'Organisation');
 };
 
-export const InstitutionalEvaluationWorkspace: React.FC<{
+interface InstitutionalWorkspaceProps {
   state: DemoState;
   lang: Language;
   actor: PersonaId;
@@ -1694,7 +1695,22 @@ export const InstitutionalEvaluationWorkspace: React.FC<{
   onUpdateState: (next: DemoState) => void;
   onNotify: (msg: string) => void;
   onOpenReadiness?: () => void;
-}> = ({ state, lang, actor, orgId, workspaceType, onUpdateState, onNotify }) => {
+}
+
+export const InstitutionalEvaluationWorkspace: React.FC<InstitutionalWorkspaceProps> = (props) => {
+  const member = getInstitutionMemberships(props.state, props.actor).some(
+    (m) => m.orgId === props.orgId && m.workspaceType === props.workspaceType && m.authorityStatus === 'active'
+  );
+  return (
+    <EvaluationSwitch
+      lang={props.lang}
+      team={member ? <TeamEvaluationWorkspace key={`${props.actor}-${props.orgId}`} {...props} /> : null}
+      earlier={<EarlierInstitutionalWorkspace {...props} />}
+    />
+  );
+};
+
+const EarlierInstitutionalWorkspace: React.FC<InstitutionalWorkspaceProps> = ({ state, lang, actor, orgId, workspaceType, onUpdateState, onNotify }) => {
   const assignments = useMemo(
     () => listInstitutionAssignments(state, actor, orgId, workspaceType),
     [state, actor, orgId, workspaceType]

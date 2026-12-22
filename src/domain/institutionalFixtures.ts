@@ -166,7 +166,11 @@ export function withSeededInstitutionalState(baseState: DemoState): DemoState {
       'organisation',
       'Bid Manager',
       'Responsable des offres',
-      ['bid.prepare', 'readiness.view', 'discovery.search', 'shortlist.manage', 'evidence.review', 'reports.view'],
+      [
+        'bid.prepare', 'readiness.view', 'discovery.search', 'shortlist.manage', 'evidence.review', 'reports.view',
+        // Own team evaluations in the firm's workspace (D14). No buyer assignment access.
+        'assignments.manage', 'tor.manage', 'rubric.edit', 'rubric.approve', 'assessment.record', 'report.export',
+      ],
       'Private bid preparation workspace for Kigali Engineering Advisory. Private estimates are never shared with buyers.',
       'Espace privé de préparation des offres pour Kigali Engineering Advisory. Les estimations privées ne sont jamais partagées avec les acheteurs.'
     ),

@@ -898,7 +898,7 @@ export function reassignReviewer(
 export function calculateQualifyingMonths(
   records: WorkRecord[],
   referenceDate: string,
-  filter?: { keywords?: string[]; sectorKeywords?: string[] }
+  filter?: { keywords?: string[]; sectorKeywords?: string[]; keywordMinimum?: number }
 ): QualifyingMonthsResult {
   const refYm = referenceDate.slice(0, 7);
   const months = new Set<string>();
@@ -910,7 +910,7 @@ export function calculateQualifyingMonths(
   for (const record of records) {
     const version = getActiveVersion(record);
     const haystack = `${version.roleTitle} ${version.organisationName} ${version.description} ${version.sector} ${version.skills.join(' ')}`.toLowerCase();
-    if (lowerKeywords.length && !lowerKeywords.some((k) => haystack.includes(k))) continue;
+    if (!hasKeywordMatch(haystack, lowerKeywords, filter?.keywordMinimum)) continue;
     if (lowerSector.length && !lowerSector.some((k) => haystack.includes(k))) continue;
     if (hasImpreciseDates(version, referenceDate)) incomplete = true;
     if (version.startDate && !/^\d{4}-\d{2}$/.test(version.startDate)) continue;
@@ -1127,13 +1127,14 @@ const GENERIC_KEYWORDS = ['registration', 'certificate', 'certification', 'profe
 /** A document counts for a criterion only when its own title is about the criterion's subject. */
 function isAboutCriterion(doc: EvidenceDocument, criterion: RubricCriterion): boolean {
   const subject = (criterion.relevanceKeywords ?? []).filter((k) => !GENERIC_KEYWORDS.includes(k.toLowerCase()));
-  return hasKeywordMatch(doc.docType === 'cv' ? `${doc.title} ${doc.noteEn ?? ''}` : doc.title, subject);
+  return hasKeywordMatch(doc.docType === 'cv' ? `${doc.title} ${doc.noteEn ?? ''}` : doc.title, subject, criterion.keywordMinimum);
 }
 
-function hasKeywordMatch(text: string, keywords?: string[]): boolean {
+function hasKeywordMatch(text: string, keywords?: string[], minimum = 1): boolean {
   if (!keywords?.length) return true;
   const haystack = text.toLowerCase();
-  return keywords.some((k) => haystack.toLowerCase().includes(k.toLowerCase()));
+  const found = keywords.filter((k) => haystack.includes(k.toLowerCase())).length;
+  return found >= Math.min(minimum, keywords.length);
 }
 
 export function getCurrentSubmissions(
@@ -1690,11 +1691,19 @@ export function suggestEvidenceMatch(
     };
   }
 
-  if (criterion.category === 'general_experience') {
-    const calc = calculateQualifyingMonths(evidence.records, refDate);
+  // A months threshold is always calculated, over all records or only those matching the scope.
+  const scoped = criterion.category === 'specific_experience' || criterion.category === 'sector_project';
+  if (criterion.category === 'general_experience' || (scoped && criterion.minimumThresholdMonths)) {
+    const records = scoped
+      ? evidence.records.filter((record) => {
+          const v = getActiveVersion(record);
+          return hasKeywordMatch(`${v.roleTitle} ${v.description} ${v.sector} ${v.skills.join(' ')}`, criterion.relevanceKeywords, criterion.keywordMinimum);
+        })
+      : evidence.records;
+    const calc = calculateQualifyingMonths(records, refDate);
     const threshold = criterion.minimumThresholdMonths ?? 0;
     // Missing months never add experience, but they send a result that they could change to a person.
-    const maxMonths = calc.incomplete ? calculateMaxPossibleMonths(evidence.records, refDate) : calc.months;
+    const maxMonths = calc.incomplete ? calculateMaxPossibleMonths(records, refDate) : calc.months;
     const couldMeet = calc.months < threshold && maxMonths >= threshold;
     const partialEn = calc.incomplete ? ' Some records give only the year, so this total is incomplete; confirm the months before relying on it.' : '';
     const partialFr = calc.incomplete ? ' Certains éléments n’indiquent que l’année : le total est incomplet ; confirmez les mois avant de vous y fier.' : '';
@@ -1717,14 +1726,14 @@ export function suggestEvidenceMatch(
     if (!meets) pushGap(`Qualifying experience is ${calc.months} months against a ${threshold}-month threshold.`, `L’expérience admissible est de ${calc.months} mois pour un seuil de ${threshold} mois.`);
     // "Confirmed" describes the total only if the confirmed records alone carry the result.
     const confirmedMonths = calculateQualifyingMonths(
-      evidence.records.filter((r) => confidenceOfRecord(r) === 'independently_confirmed'),
+      records.filter((r) => confidenceOfRecord(r) === 'independently_confirmed'),
       refDate
     ).months;
     const hasConfirmed = confirmedMonths > 0 && confirmedMonths >= Math.min(threshold || calc.months, calc.months);
     return {
       suggestedStatus: meets ? 'met' : couldMeet ? 'pending_verification' : 'partly_met',
       confidence: hasConfirmed ? 'independently_confirmed' : 'self_declared',
-      evidenceRefs: refs.filter((r) => r.type === 'work_passport_record'),
+      evidenceRefs: refs.filter((r) => r.type === 'work_passport_record' && records.some((rec) => rec.id === r.refId)),
       rationaleEn: (couldMeet
         ? `Documented qualifying experience is ${calc.months} months; the ${threshold}-month threshold is not yet established. A person must confirm the missing months.`
         : meets
@@ -1747,11 +1756,11 @@ export function suggestEvidenceMatch(
     const relevant = evidence.records.filter((record) => {
       const v = getActiveVersion(record);
       const text = `${v.roleTitle} ${v.description} ${v.sector} ${v.skills.join(' ')}`;
-      return hasKeywordMatch(text, criterion.relevanceKeywords);
+      return hasKeywordMatch(text, criterion.relevanceKeywords, criterion.keywordMinimum);
     });
     // A qualification or registration is not evidence that a project was done or led.
     const matchingDocs = evidence.documents.filter(
-      (d) => d.docType !== 'certificate' && d.docType !== 'registration' && hasKeywordMatch(`${d.title} ${d.noteEn ?? ''}`, criterion.relevanceKeywords)
+      (d) => d.docType !== 'certificate' && d.docType !== 'registration' && hasKeywordMatch(`${d.title} ${d.noteEn ?? ''}`, criterion.relevanceKeywords, criterion.keywordMinimum)
     );
     if (!relevant.length && !matchingDocs.length) {
       pushGap('No specific evidence matches the required scope.', 'Aucune preuve spécifique ne correspond à la portée requise.');

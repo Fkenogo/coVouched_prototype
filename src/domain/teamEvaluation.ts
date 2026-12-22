@@ -1,0 +1,832 @@
+/**
+ * Team evaluation: proposed team members against team requirements, using only the
+ * Work Passport evidence the institution is permitted to read. Matching, snapshots and
+ * change detection are the shared evaluation functions; nothing here ranks or awards.
+ */
+import {
+  captureInstitutionalSnapshot,
+  createAssignmentDraft,
+  detectShortlistEvidenceChanges,
+  detectEvidenceChanges,
+  findAssignment,
+  getActiveRubric,
+  getAssignmentRole,
+  getAssignmentWorkspaceType,
+  getCurrentSubmissions,
+  getEvaluationState,
+  getPanelMember,
+  hasInstitutionalPermissionRaw,
+  suggestEvidenceMatch,
+  suggestShortlistCriterion,
+  type EvaluationResult,
+} from './evaluation';
+import { createInstitutionalAssignment } from './institutional';
+import { isListedPublicly } from './passportPublic';
+import { keywordMinimum, parseTeamRequirements } from './teamTor';
+import type {
+  AssignmentRecord,
+  AssignmentShortlistEntry,
+  AwaitingPassportMember,
+  BidSubmission,
+  CandidateShare,
+  CriterionAssessment,
+  EvidenceAssessmentStatus,
+  EvidenceReference,
+  Nominee,
+  RubricCriterion,
+  RubricRole,
+  RubricVersion,
+  TeamDraftCriterion,
+  TeamDraftRole,
+  TeamEvaluation,
+  TeamRequirementDraft,
+} from './evaluationTypes';
+import type { DemoState, InstitutionWorkspaceType, PersonaId } from './types';
+
+type Person = Exclude<PersonaId, 'visitor'>;
+const fail = (state: DemoState, error: string): EvaluationResult => ({ nextState: state, error });
+
+function putAssignment(state: DemoState, assignment: AssignmentRecord, by: PersonaId, action: string, detail: string): DemoState {
+  const evaluation = getEvaluationState(state);
+  const next: AssignmentRecord = {
+    ...assignment,
+    updatedAt: state.currentReferenceDate,
+    teamAudit: [...(assignment.teamAudit ?? []), { at: state.currentReferenceDate, byPersonId: by, action, detail }],
+  };
+  return { ...state, evaluation: { ...evaluation, assignments: evaluation.assignments.map((a) => (a.id === next.id ? next : a)) } };
+}
+
+/** The viewer must hold a role on the assignment and an active membership permission in its organisation. */
+function gate(state: DemoState, actor: PersonaId, assignmentId: string, ...permissions: string[]): { assignment?: AssignmentRecord; error?: string } {
+  const assignment = findAssignment(state, assignmentId);
+  if (!assignment) return { error: 'assignment_not_found' };
+  if (!getAssignmentRole(state, actor, assignment)) return { error: 'assignment_not_authorized' };
+  if (!permissions.some((p) => hasInstitutionalPermissionRaw(state, actor, assignment.buyerOrgId, p))) {
+    return { error: 'institutional_permission_required' };
+  }
+  return { assignment };
+}
+
+/** Why this reviewer may not evaluate or decide, if anything. Applies to people on the panel. */
+export function reviewerBlock(state: DemoState, actor: PersonaId, assignmentId: string): string | null {
+  const assignment = findAssignment(state, assignmentId);
+  const member = assignment && getPanelMember(assignment, actor);
+  if (!member || member.status === 'replaced') return null;
+  if (member.status === 'recused') return 'reviewer_recused';
+  if (!member.conflictDeclaration) return 'conflict_declaration_required';
+  return member.conflictDeclaration.hasConflict ? 'reviewer_conflict' : null;
+}
+
+export function listTeamEvaluations(state: DemoState, viewerId: PersonaId, orgId: string, workspaceType: InstitutionWorkspaceType): AssignmentRecord[] {
+  return getEvaluationState(state).assignments.filter(
+    (a) =>
+      a.buyerOrgId === orgId &&
+      getAssignmentWorkspaceType(state, a) === workspaceType &&
+      getAssignmentRole(state, viewerId, a) !== null &&
+      (state.institutional?.memberships ?? []).some((m) => m.personId === viewerId && m.orgId === orgId && m.authorityStatus === 'active')
+  );
+}
+
+export function createTeamEvaluation(
+  state: DemoState,
+  actor: PersonaId,
+  input: { orgId: string; workspaceType: InstitutionWorkspaceType; reference: string; title: string }
+): EvaluationResult {
+  if (!hasInstitutionalPermissionRaw(state, actor, input.orgId, 'assignments.manage')) return fail(state, 'institutional_permission_required');
+  const res =
+    input.workspaceType === 'procurement'
+      ? createAssignmentDraft(state, actor, {
+          reference: input.reference.trim(),
+          titleEn: input.title,
+          buyerOrgId: input.orgId,
+          procurementType: 'technical_consultancy',
+          evaluationMethod: 'technical_only',
+          submissionsDeadline: '2027-06-30',
+        })
+      : createInstitutionalAssignment(state, actor, {
+          orgId: input.orgId,
+          workspaceType: input.workspaceType,
+          reference: input.reference,
+          titleEn: input.title,
+        });
+  if (res.error) return res;
+  const assignmentId = (res.data as { assignmentId: string }).assignmentId;
+  const assignment = findAssignment(res.nextState, assignmentId)!;
+  return { nextState: putAssignment(res.nextState, assignment, actor, 'created', assignment.reference), data: { assignmentId } };
+}
+
+// ---------- Requirements ----------
+
+/** Extracts from attached source documents, or keeps an empty draft for manual entry. */
+export function draftTeamRequirements(state: DemoState, actor: PersonaId, assignmentId: string, docIds: string[]): EvaluationResult {
+  const { assignment, error } = gate(state, actor, assignmentId, 'tor.manage', 'rubric.edit');
+  if (!assignment) return fail(state, error!);
+  const roles: TeamDraftRole[] = [];
+  const scoringNotes: string[] = [];
+  for (const doc of (assignment.sourceDocuments ?? []).filter((d) => docIds.includes(d.id))) {
+    const parsed = parseTeamRequirements(doc.extractedText, doc.name);
+    for (const role of parsed.roles) {
+      if (!roles.some((r) => r.id === role.id)) roles.push(role);
+    }
+    scoringNotes.push(...parsed.scoringNotes);
+  }
+  if (docIds.length && !roles.length) return fail(state, 'no_team_roles_found');
+  const teamDraft: TeamRequirementDraft = { docIds, roles, scoringNotes };
+  return { nextState: putAssignment(state, { ...assignment, teamDraft }, actor, 'requirements_extracted', `${roles.length} role(s)`), data: { roleCount: roles.length } };
+}
+
+export function saveTeamDraft(state: DemoState, actor: PersonaId, assignmentId: string, draft: TeamRequirementDraft): EvaluationResult {
+  const { assignment, error } = gate(state, actor, assignmentId, 'tor.manage', 'rubric.edit');
+  if (!assignment) return fail(state, error!);
+  return { nextState: putAssignment(state, { ...assignment, teamDraft: draft }, actor, 'requirements_edited', 'Draft corrected by reviewer') };
+}
+
+/** Starts an amendment from the locked version. The locked version itself is never edited. */
+export function amendTeamRequirements(state: DemoState, actor: PersonaId, assignmentId: string): EvaluationResult {
+  const { assignment, error } = gate(state, actor, assignmentId, 'rubric.edit');
+  if (!assignment) return fail(state, error!);
+  const rubric = getActiveRubric(assignment);
+  if (!rubric || rubric.status !== 'approved') return fail(state, 'approved_rubric_required');
+  const teamDraft: TeamRequirementDraft = {
+    docIds: assignment.teamDraft?.docIds ?? [],
+    scoringNotes: assignment.teamDraft?.scoringNotes ?? [],
+    roles: rubric.roles
+      .filter((r) => r.kind !== 'firm')
+      .map((r) => ({
+        id: r.id,
+        title: r.titleEn,
+        weightPoints: r.weightPoints || null,
+        responsibilities: r.responsibilities ?? [],
+        source: { docName: `v${rubric.version}`, quote: r.titleEn },
+        criteria: rubric.criteria
+          .filter((c) => c.roleId === r.id)
+          .map((c) => ({
+            id: c.id,
+            kind: c.category === 'qualification' || c.category === 'registration' ? c.category : ('experience' as const),
+            text: c.titleEn,
+            mandatory: c.mandatory,
+            months: c.minimumThresholdMonths ?? null,
+            keywords: c.relevanceKeywords ?? [],
+            weightPercent: c.weightPercent || null,
+            source: { docName: `v${rubric.version}`, section: c.sourceRef.section, quote: c.sourceRef.quote ?? c.titleEn },
+          })),
+      })),
+  };
+  return { nextState: putAssignment(state, { ...assignment, teamDraft }, actor, 'amendment_started', `from v${rubric.version}`) };
+}
+
+export function teamDraftIssues(draft: TeamRequirementDraft, complianceOnly: boolean): string[] {
+  const issues: string[] = [];
+  if (!draft.roles.length) issues.push('roles_required');
+  for (const role of draft.roles) {
+    if (!role.title.trim()) issues.push('role_title_required');
+    if (!role.criteria.length) issues.push(`criteria_required:${role.title}`);
+    if (role.criteria.some((c) => !c.text.trim())) issues.push(`criterion_text_required:${role.title}`);
+    if (role.criteria.some((c) => c.mandatory === null)) issues.push(`mandatory_unconfirmed:${role.title}`);
+  }
+  if (!complianceOnly && hasAnyWeight(draft)) {
+    for (const role of draft.roles) {
+      const total = role.criteria.reduce((s, c) => s + (c.weightPercent ?? 0), 0);
+      if (!role.weightPoints || role.weightPoints <= 0) issues.push(`role_weight_missing:${role.title}`);
+      if (Math.abs(total - 100) > 0.001) issues.push(`criterion_weights_not_100:${role.title}`);
+    }
+  }
+  return issues;
+}
+
+export function hasAnyWeight(draft: TeamRequirementDraft): boolean {
+  return draft.roles.some((r) => r.weightPoints !== null || r.criteria.some((c) => c.weightPercent !== null));
+}
+
+function toRubricCriterion(role: TeamDraftRole, c: TeamDraftCriterion, weighted: boolean): RubricCriterion {
+  const scopedExperience = c.kind === 'experience' && c.keywords.length > 0;
+  const category = c.kind === 'experience' ? (scopedExperience ? 'specific_experience' : 'general_experience') : c.kind;
+  const keywords = c.kind === 'qualification' && !c.keywords.length ? ['bachelor', 'master', 'bsc', 'msc', 'phd', 'diploma', 'diplôme', 'licence'] : c.keywords;
+  return {
+    id: c.id,
+    roleId: role.id,
+    category,
+    mandatory: c.mandatory === true,
+    titleEn: c.text.trim(),
+    titleFr: c.text.trim(),
+    descriptionEn: c.text.trim(),
+    descriptionFr: c.text.trim(),
+    minimumThresholdMonths: c.months ?? undefined,
+    maxPoints: 100,
+    weightPercent: weighted ? (c.weightPercent ?? 0) : 0,
+    scoringRule: c.months ? 'threshold_months' : weighted && c.weightPercent ? 'weighted_score' : 'pass_fail',
+    acceptableEvidenceEn: '',
+    acceptableEvidenceFr: '',
+    sourceRef: { section: c.source.section, page: c.source.line ? `line ${c.source.line}` : undefined, quote: c.source.quote },
+    relevanceKeywords: keywords,
+    keywordMinimum: c.keywords.length ? keywordMinimum(c.keywords) : 1,
+  };
+}
+
+/** Human approval. Locks a new version; earlier versions stay as history. */
+export function approveTeamRequirements(
+  state: DemoState,
+  actor: PersonaId,
+  assignmentId: string,
+  input: { complianceOnly: boolean; amendmentReason?: string }
+): EvaluationResult {
+  const { assignment, error } = gate(state, actor, assignmentId, 'rubric.approve');
+  if (!assignment) return fail(state, error!);
+  const draft = assignment.teamDraft;
+  if (!draft) return fail(state, 'draft_required');
+  const issues = teamDraftIssues(draft, input.complianceOnly);
+  if (issues.length) return fail(state, issues[0]);
+  const previous = getActiveRubric(assignment);
+  if (previous?.status === 'approved' && !input.amendmentReason?.trim()) return fail(state, 'amendment_reason_required');
+  const version = previous?.status === 'approved' ? previous.version + 1 : 1;
+  const weighted = !input.complianceOnly && hasAnyWeight(draft);
+  const roles: RubricRole[] = draft.roles.map((r) => ({
+    id: r.id,
+    titleEn: r.title.trim(),
+    titleFr: r.title.trim(),
+    keyExpertRef: r.title.trim(),
+    kind: 'expert',
+    weightPoints: weighted ? (r.weightPoints ?? 0) : 0,
+    maxScore: 100,
+    vacantTreatment: 'not_scored_requires_decision',
+    responsibilities: r.responsibilities,
+  }));
+  const rubric: RubricVersion = {
+    id: `rubric-${assignmentId}-v${version}`,
+    assignmentId,
+    version,
+    status: 'approved',
+    createdAt: state.currentReferenceDate,
+    createdBy: actor,
+    approvedAt: state.currentReferenceDate,
+    approvedBy: actor,
+    lockedAt: state.currentReferenceDate,
+    roundingDecimals: 2,
+    scoringMode: weighted ? 'weighted' : 'compliance_only',
+    roles,
+    // Criterion ids are versioned so decisions on an earlier version can never carry over.
+    criteria: draft.roles.flatMap((r) => r.criteria.map((c) => toRubricCriterion(r, { ...c, id: version === 1 ? c.id : `${c.id.split('@')[0]}@v${version}` }, weighted))),
+    amendments:
+      previous?.status === 'approved'
+        ? [
+            ...previous.amendments,
+            {
+              id: `amend-${assignmentId}-v${version}`,
+              versionFrom: previous.version,
+              versionTo: version,
+              reason: input.amendmentReason!.trim(),
+              authority: actor,
+              affectedSubmissionIds: [],
+              requiresReassessment: true,
+              createdAt: state.currentReferenceDate,
+              createdBy: actor,
+            },
+          ]
+        : [],
+  };
+  const others = assignment.rubricVersions
+    .filter((r) => r.status !== 'draft')
+    .map((r) => (r.status === 'approved' ? { ...r, status: 'superseded' as const, supersededAt: state.currentReferenceDate } : r));
+  const next: AssignmentRecord = {
+    ...assignment,
+    teamDraft: undefined,
+    rubricVersions: [...others, rubric],
+    activeRubricVersionId: rubric.id,
+    status: 'evaluation',
+    stageDescriptionEn: 'Team evaluation: requirements are locked and proposed members are evaluated one at a time.',
+    stageDescriptionFr: 'Évaluation d’équipe : les exigences sont verrouillées et les membres proposés sont évalués un à un.',
+    statusHistory: [...assignment.statusHistory, { status: 'evaluation', at: state.currentReferenceDate, by: actor, reason: `Requirements v${version} approved.` }],
+  };
+  return { nextState: putAssignment(state, next, actor, 'requirements_approved', `v${version}, ${rubric.scoringMode}`), data: { version } };
+}
+
+// ---------- Team membership and access ----------
+
+export type PassportAccess = 'public' | 'granted' | 'requested' | 'declined' | 'withdrawn' | 'none';
+
+export function latestShare(state: DemoState, assignmentId: string, personId: PersonaId): CandidateShare | undefined {
+  return getEvaluationState(state).candidateShares.filter((s) => s.assignmentId === assignmentId && s.personId === personId).at(-1);
+}
+
+/** Procurement institutions need the person's grant. Other institutions may also read a published public passport. */
+export function passportAccess(state: DemoState, assignment: AssignmentRecord, personId: Person): PassportAccess {
+  const share = latestShare(state, assignment.id, personId);
+  if (share?.status === 'granted') return 'granted';
+  if (getAssignmentWorkspaceType(state, assignment) !== 'procurement' && isListedPublicly(state, personId)) return 'public';
+  if (share?.status === 'requested') return 'requested';
+  if (share?.status === 'declined') return 'declined';
+  if (share?.status === 'revoked') return 'withdrawn';
+  return 'none';
+}
+
+export const canRead = (access: PassportAccess) => access === 'public' || access === 'granted';
+
+export function submittedTeams(state: DemoState, assignmentId: string): BidSubmission[] {
+  return getCurrentSubmissions(getEvaluationState(state).submissions, assignmentId);
+}
+
+/**
+ * Finds published public passports by name. A procurement institution must type the name it was
+ * given (three letters or more) and can then only ask for access; it cannot browse.
+ */
+export function findTeamCandidates(
+  state: DemoState,
+  actor: PersonaId,
+  assignmentId: string,
+  query: string
+): { personId: Person; fullName: string; headline: string; access: PassportAccess }[] {
+  const { assignment } = gate(state, actor, assignmentId, 'shortlist.manage', 'assignments.manage');
+  if (!assignment || submittedTeams(state, assignmentId).length) return [];
+  const q = query.trim().toLowerCase();
+  const procurement = getAssignmentWorkspaceType(state, assignment) === 'procurement';
+  if (procurement && q.length < 3) return [];
+  return state.passports
+    .filter((p) => p.ownerId !== actor && isListedPublicly(state, p.ownerId))
+    .map((p) => p.ownerId)
+    .filter((id) => state.people[id]?.fullName.toLowerCase().includes(q))
+    .map((id) => ({
+      personId: id,
+      fullName: state.people[id].fullName,
+      headline: state.people[id].headlineEn,
+      access: passportAccess(state, assignment, id),
+    }));
+}
+
+export function requestPassportAccess(state: DemoState, actor: PersonaId, assignmentId: string, personId: Person): EvaluationResult {
+  const { assignment, error } = gate(state, actor, assignmentId, 'shortlist.manage', 'assignments.manage', 'clarification.request');
+  if (!assignment) return fail(state, error!);
+  if (!isListedPublicly(state, personId)) return fail(state, 'passport_not_available');
+  if (['granted', 'requested'].includes(passportAccess(state, assignment, personId))) return fail(state, 'access_already_requested');
+  const evaluation = getEvaluationState(state);
+  const share: CandidateShare = {
+    id: `share-${assignmentId}-${personId}-${evaluation.candidateShares.length + 1}`,
+    assignmentId,
+    personId,
+    // The person is asked for their public records only. Private records are never requested.
+    recordIds: state.workRecords.filter((r) => r.ownerId === personId && r.visibility === 'public').map((r) => r.id),
+    credentialIds: state.credentials.filter((c) => c.ownerId === personId && c.visibility === 'public').map((c) => c.id),
+    status: 'requested',
+    requestedAt: state.currentReferenceDate,
+    purposeEn: `Team evaluation ${assignment.reference}: ${assignment.titleEn}`,
+    purposeFr: `Évaluation d’équipe ${assignment.reference} : ${assignment.titleFr}`,
+  };
+  const withShare = { ...state, evaluation: { ...evaluation, candidateShares: [...evaluation.candidateShares, share] } };
+  return { nextState: putAssignment(withShare, assignment, actor, 'access_requested', state.people[personId].fullName) };
+}
+
+export function addTeamMember(state: DemoState, actor: PersonaId, assignmentId: string, roleId: string, personId: Person): EvaluationResult {
+  const { assignment, error } = gate(state, actor, assignmentId, 'shortlist.manage', 'assignments.manage');
+  if (!assignment) return fail(state, error!);
+  if (submittedTeams(state, assignmentId).length) return fail(state, 'submitted_team_is_fixed');
+  const rubric = getActiveRubric(assignment);
+  if (!rubric || rubric.status !== 'approved') return fail(state, 'approved_rubric_required');
+  if (!rubric.roles.some((r) => r.id === roleId && r.kind !== 'firm')) return fail(state, 'rubric_role_not_found');
+  if (!state.passports.some((p) => p.ownerId === personId)) return fail(state, 'work_passport_required');
+  if (!canRead(passportAccess(state, assignment, personId))) return fail(state, 'passport_access_required');
+  const shortlist = assignment.shortlist ?? [];
+  if (shortlist.some((e) => e.roleId === roleId && e.personId === personId && e.status !== 'withdrawn')) return fail(state, 'already_in_team');
+  const entry: AssignmentShortlistEntry = {
+    id: `sl-${assignmentId}-${roleId}-${personId}-${shortlist.length + 1}`,
+    assignmentId,
+    roleId,
+    personId,
+    addedByPersonId: actor,
+    addedAt: state.currentReferenceDate,
+    status: 'shortlisted',
+    // Nothing is read from the passport until the explicit Evaluate action.
+    snapshot: { capturedAt: state.currentReferenceDate, rubricVersionId: rubric.id, items: [] },
+    snapshotHistory: [],
+    evidenceDecisions: [],
+  };
+  return { nextState: putAssignment(state, { ...assignment, shortlist: [...shortlist, entry] }, actor, 'member_added', `${state.people[personId].fullName} → ${roleId}`), data: { memberKey: entry.id } };
+}
+
+export function addAwaitingPassport(state: DemoState, actor: PersonaId, assignmentId: string, roleId: string, name: string): EvaluationResult {
+  const { assignment, error } = gate(state, actor, assignmentId, 'shortlist.manage', 'assignments.manage');
+  if (!assignment) return fail(state, error!);
+  if (submittedTeams(state, assignmentId).length) return fail(state, 'submitted_team_is_fixed');
+  if (!name.trim()) return fail(state, 'name_required');
+  if (!getActiveRubric(assignment)?.roles.some((r) => r.id === roleId)) return fail(state, 'rubric_role_not_found');
+  const item: AwaitingPassportMember = { id: `await-${assignmentId}-${(assignment.teamAudit?.length ?? 0) + 1}`, roleId, name: name.trim(), addedAt: state.currentReferenceDate };
+  return { nextState: putAssignment(state, { ...assignment, awaitingPassport: [...(assignment.awaitingPassport ?? []), item] }, actor, 'awaiting_passport_added', `${item.name} → ${roleId}`) };
+}
+
+export function removeTeamMember(state: DemoState, actor: PersonaId, assignmentId: string, key: string): EvaluationResult {
+  const { assignment, error } = gate(state, actor, assignmentId, 'shortlist.manage', 'assignments.manage');
+  if (!assignment) return fail(state, error!);
+  if (submittedTeams(state, assignmentId).length) return fail(state, 'submitted_team_is_fixed');
+  return {
+    nextState: putAssignment(
+      state,
+      {
+        ...assignment,
+        awaitingPassport: (assignment.awaitingPassport ?? []).filter((m) => m.id !== key),
+        // Withdrawn, not deleted: evaluations and decisions stay in the history.
+        shortlist: (assignment.shortlist ?? []).map((e) => (e.id === key ? { ...e, status: 'withdrawn' as const } : e)),
+      },
+      actor,
+      'member_removed',
+      key
+    ),
+  };
+}
+
+// ---------- Evaluate ----------
+
+export interface TeamMember {
+  key: string;
+  roleId: string;
+  name: string;
+  personId?: Person;
+  hasPassport: boolean;
+  submitted: boolean;
+  bidderName?: string;
+  submissionId: string;
+  subjectId: string;
+}
+
+export function teamMembers(state: DemoState, assignment: AssignmentRecord, submissionId?: string): TeamMember[] {
+  const submissions = submittedTeams(state, assignment.id);
+  if (submissions.length) {
+    const submission = submissions.find((s) => s.id === submissionId) ?? submissions[0];
+    return submission.nominees
+      .filter((n) => n.status === 'nominated')
+      .map((n) => ({
+        key: `${submission.id}:${n.id}`,
+        roleId: n.roleId,
+        name: n.displayName,
+        personId: n.personId,
+        hasPassport: n.hasWorkPassport && Boolean(n.personId),
+        submitted: true,
+        bidderName: submission.bidderNameEn,
+        submissionId: submission.id,
+        subjectId: n.id,
+      }));
+  }
+  return [
+    ...(assignment.shortlist ?? [])
+      .filter((e) => e.status !== 'withdrawn')
+      .map((e) => ({
+        key: e.id,
+        roleId: e.roleId,
+        name: state.people[e.personId]?.fullName ?? e.personId,
+        personId: e.personId,
+        hasPassport: true,
+        submitted: false,
+        submissionId: `shortlist-${assignment.id}-${e.personId}`,
+        subjectId: e.personId as string,
+      })),
+    ...(assignment.awaitingPassport ?? []).map((m) => ({
+      key: m.id,
+      roleId: m.roleId,
+      name: m.name,
+      hasPassport: false,
+      submitted: false,
+      submissionId: '',
+      subjectId: m.id,
+    })),
+  ];
+}
+
+/** Whether the institution may open this member's records now. A submitted bid carries its own authorisation. */
+export function memberAccess(state: DemoState, assignment: AssignmentRecord, member: TeamMember): PassportAccess | 'submitted' | 'no_passport' {
+  if (!member.hasPassport || !member.personId) return 'no_passport';
+  return member.submitted ? 'submitted' : passportAccess(state, assignment, member.personId);
+}
+
+function submittedNominee(state: DemoState, member: TeamMember): { submission: BidSubmission; nominee: Nominee } {
+  const submission = getEvaluationState(state).submissions.find((s) => s.id === member.submissionId)!;
+  return { submission, nominee: submission.nominees.find((n) => n.id === member.subjectId)! };
+}
+
+export function evaluationsFor(assignment: AssignmentRecord, key: string): TeamEvaluation[] {
+  return (assignment.teamEvaluations ?? []).filter((e) => e.memberKey === key);
+}
+
+/** The explicit evaluation action. Each run is a new version; earlier runs are kept. */
+export function evaluateTeamMember(state: DemoState, actor: PersonaId, assignmentId: string, key: string, reason = ''): EvaluationResult {
+  const { assignment, error } = gate(state, actor, assignmentId, 'assessment.record');
+  if (!assignment) return fail(state, error!);
+  const blocked = reviewerBlock(state, actor, assignmentId);
+  if (blocked) return fail(state, blocked);
+  const rubric = getActiveRubric(assignment);
+  if (!rubric || rubric.status !== 'approved') return fail(state, 'approved_rubric_required');
+  const member = teamMembers(state, assignment, key.split(':')[0]).find((m) => m.key === key);
+  if (!member) return fail(state, 'member_not_found');
+  const access = memberAccess(state, assignment, member);
+  if (access === 'no_passport') return fail(state, 'work_passport_required');
+  if (access !== 'submitted' && !canRead(access)) return fail(state, 'passport_access_required');
+  const previous = evaluationsFor(assignment, key);
+  if (previous.length && !reason.trim()) return fail(state, 'reassessment_reason_required');
+
+  const criteria = rubric.criteria.filter((c) => c.roleId === member.roleId);
+  let snapshot: TeamEvaluation['snapshot'];
+  let results: TeamEvaluation['results'];
+  if (member.submitted) {
+    const { submission, nominee } = submittedNominee(state, member);
+    const own = (ownerPersonId?: string) => ownerPersonId === member.personId;
+    snapshot = { ...submission.snapshot, items: submission.snapshot.items.filter((i) => own(i.ownerPersonId)) };
+    results = criteria.map((c) => ({ criterionId: c.id, ...pick(suggestEvidenceMatch(state, submission, nominee, c)) }));
+  } else {
+    snapshot = captureInstitutionalSnapshot(state, assignmentId, member.personId!, rubric.id);
+    const entry = (assignment.shortlist ?? []).find((e) => e.id === key)!;
+    results = criteria.map((c) => ({ criterionId: c.id, ...pick(suggestShortlistCriterion(state, assignment, { ...entry, snapshot, evidenceDecisions: [] }, c, rubric.id)) }));
+  }
+  const run: TeamEvaluation = {
+    memberKey: key,
+    version: previous.length + 1,
+    rubricVersionId: rubric.id,
+    rubricVersionNumber: rubric.version,
+    evaluatedAt: state.currentReferenceDate,
+    evaluatedByPersonId: actor,
+    reason: reason.trim() || undefined,
+    snapshot,
+    results,
+  };
+  const next: AssignmentRecord = {
+    ...assignment,
+    teamEvaluations: [...(assignment.teamEvaluations ?? []), run],
+    shortlist: (assignment.shortlist ?? []).map((e) =>
+      e.id === key ? { ...e, snapshot, snapshotHistory: e.snapshot.items.length ? [...e.snapshotHistory, e.snapshot] : e.snapshotHistory } : e
+    ),
+  };
+  return { nextState: putAssignment(state, next, actor, previous.length ? 'reassessed' : 'evaluated', `${member.name} v${run.version}${run.reason ? `: ${run.reason}` : ''}`), data: { version: run.version } };
+}
+
+function pick(s: ReturnType<typeof suggestEvidenceMatch>) {
+  const { suggestedStatus, confidence, rationaleEn, rationaleFr, gapsEn, gapsFr, evidenceRefs, qualifyingMonths } = s;
+  return { suggestedStatus, confidence, rationaleEn, rationaleFr, gapsEn, gapsFr, evidenceRefs, qualifyingMonths };
+}
+
+/** The evaluator's decision on one requirement. A reason is always recorded; earlier decisions are kept. */
+export function recordTeamDecision(
+  state: DemoState,
+  actor: PersonaId,
+  assignmentId: string,
+  key: string,
+  criterionId: string,
+  input: { status: EvidenceAssessmentStatus; rationale: string; score?: number | null }
+): EvaluationResult {
+  const { assignment, error } = gate(state, actor, assignmentId, 'assessment.record');
+  if (!assignment) return fail(state, error!);
+  const blocked = reviewerBlock(state, actor, assignmentId);
+  if (blocked) return fail(state, blocked);
+  if (!input.rationale.trim()) return fail(state, 'assessment_rationale_required');
+  const rubric = getActiveRubric(assignment);
+  const criterion = rubric?.criteria.find((c) => c.id === criterionId);
+  const member = teamMembers(state, assignment, key.split(':')[0]).find((m) => m.key === key);
+  if (!rubric || !criterion || !member || criterion.roleId !== member.roleId) return fail(state, 'criterion_not_found');
+  const run = evaluationsFor(assignment, key).filter((e) => e.rubricVersionId === rubric.id).at(-1);
+  if (!run) return fail(state, 'evaluate_first');
+  const access = memberAccess(state, assignment, member);
+  if (access !== 'submitted' && (access === 'no_passport' || !canRead(access))) return fail(state, 'passport_access_required');
+  let score: number | null = null;
+  if (input.score !== undefined && input.score !== null) {
+    if (rubric.scoringMode === 'compliance_only' || !(criterion.weightPercent > 0)) return fail(state, 'no_scoring_rule');
+    if (!Number.isFinite(input.score) || input.score < 0 || input.score > criterion.maxPoints) return fail(state, 'score_out_of_range');
+    score = input.score;
+  }
+  const evaluation = getEvaluationState(state);
+  const prior = decisionsFor(state, member, criterionId).at(-1);
+  const result = run.results.find((r) => r.criterionId === criterionId);
+  const panel = getPanelMember(assignment, actor);
+  const assessment: CriterionAssessment = {
+    id: `assess-${assignmentId}-${evaluation.assessments.length + 1}`,
+    assignmentId,
+    submissionId: member.submissionId,
+    rubricVersionId: rubric.id,
+    subjectId: member.subjectId,
+    criterionId,
+    reviewerId: actor,
+    reviewerName: state.people[actor as Person]?.fullName ?? actor,
+    reviewerRole: panel?.panelRole ?? 'evaluator',
+    status: input.status,
+    evidenceRefs: result?.evidenceRefs ?? [],
+    rationale: input.rationale.trim(),
+    score,
+    updatedAt: state.currentReferenceDate,
+    overrideOfAssessmentId: prior?.id,
+    overrideReason: prior ? input.rationale.trim() : undefined,
+    evaluationVersion: run.version,
+  };
+  const withDecision = { ...state, evaluation: { ...evaluation, assessments: [...evaluation.assessments, assessment] } };
+  return { nextState: putAssignment(withDecision, assignment, actor, prior ? 'decision_corrected' : 'decision_recorded', `${member.name}: ${criterion.titleEn} = ${input.status}`) };
+}
+
+export function decisionsFor(state: DemoState, member: TeamMember, criterionId: string): CriterionAssessment[] {
+  return getEvaluationState(state).assessments.filter(
+    (a) => a.submissionId === member.submissionId && a.subjectId === member.subjectId && a.criterionId === criterionId
+  );
+}
+
+// ---------- Matrix ----------
+
+export interface TeamCell {
+  criterion: RubricCriterion;
+  status: EvidenceAssessmentStatus | 'not_evaluated';
+  decided: boolean;
+  result?: TeamEvaluation['results'][number];
+  decision?: CriterionAssessment;
+  history: CriterionAssessment[];
+  /** Evidence the viewer may still open. */
+  evidence: EvidenceReference[];
+  /** References captured earlier that are no longer shared. Contents are not shown. */
+  withheld: number;
+}
+
+export interface TeamMatrixRow {
+  member: TeamMember;
+  access: ReturnType<typeof memberAccess>;
+  evaluation?: TeamEvaluation;
+  stale: boolean;
+  changes: string[];
+  cells: TeamCell[];
+  /** Only with a weighted rubric and every weighted requirement scored by a reviewer. */
+  score: number | null;
+}
+
+export interface TeamMatrix {
+  authorized: true;
+  assignment: AssignmentRecord;
+  rubric?: RubricVersion;
+  submissions: BidSubmission[];
+  roles: { role: RubricRole; rows: TeamMatrixRow[] }[];
+}
+
+/** What a fresh capture would contain now, compared with what was evaluated. */
+function evidenceChanges(state: DemoState, assignment: AssignmentRecord, member: TeamMember, run: TeamEvaluation): { changes: string[]; withheld: Set<string> } {
+  if (member.submitted) {
+    const changed = detectEvidenceChanges(state, member.submissionId).filter((c) => run.snapshot.items.some((i) => i.key === c.key));
+    return {
+      changes: changed.map((c) => c.label),
+      withheld: new Set(changed.filter((c) => c.newSummary === 'No longer shared').map((c) => c.recordId ?? '')),
+    };
+  }
+  const access = memberAccess(state, assignment, member);
+  if (access !== 'no_passport' && access !== 'submitted' && !canRead(access)) {
+    return { changes: ['access_lost'], withheld: new Set(run.snapshot.items.map((i) => i.refId)) };
+  }
+  const entry = (assignment.shortlist ?? []).find((e) => e.id === member.key)!;
+  const detected = detectShortlistEvidenceChanges(state, { ...entry, snapshot: run.snapshot });
+  const now = captureInstitutionalSnapshot(state, assignment.id, member.personId!, run.rubricVersionId);
+  const before = new Map(run.snapshot.items.map((i) => [i.key, i]));
+  const added = now.items.filter((i) => !before.has(i.key));
+  const reverified = now.items.filter((i) => before.has(i.key) && before.get(i.key)!.verificationSource !== i.verificationSource);
+  const permitted = new Set(now.items.map((i) => i.refId));
+  const withheld = new Set(run.snapshot.items.filter((i) => !permitted.has(i.refId)).map((i) => i.refId));
+  // Labels of withheld items are not repeated.
+  const changed = new Set([
+    ...detected.filter((c) => !withheld.has(c.recordId ?? '') && c.newSummary !== 'No longer shared').map((c) => c.label),
+    ...reverified.map((i) => i.label),
+  ]);
+  const changes = [...changed, ...added.map((i) => `+ ${i.label}`), ...Array.from(withheld, () => 'withheld')];
+  return { changes, withheld };
+}
+
+export function getTeamMatrix(
+  state: DemoState,
+  viewerId: PersonaId,
+  assignmentId: string,
+  submissionId?: string
+): TeamMatrix | { authorized: false; reason: string } {
+  const assignment = findAssignment(state, assignmentId);
+  if (!assignment) return { authorized: false, reason: 'assignment_not_found' };
+  if (
+    !getAssignmentRole(state, viewerId, assignment) ||
+    !(state.institutional?.memberships ?? []).some((m) => m.personId === viewerId && m.orgId === assignment.buyerOrgId && m.authorityStatus === 'active')
+  ) {
+    return { authorized: false, reason: 'assignment_not_authorized' };
+  }
+  const rubric = getActiveRubric(assignment);
+  const approved = rubric?.status === 'approved' ? rubric : undefined;
+  const members = teamMembers(state, assignment, submissionId);
+  const roles = (approved?.roles ?? [])
+    .filter((r) => r.kind !== 'firm')
+    .map((role) => ({
+      role,
+      rows: members
+        .filter((m) => m.roleId === role.id)
+        .map((member): TeamMatrixRow => {
+          const runs = evaluationsFor(assignment, member.key);
+          const latest = runs.at(-1);
+          const stale = Boolean(latest && latest.rubricVersionId !== approved!.id);
+          const run = stale ? undefined : latest;
+          const { changes, withheld } = run ? evidenceChanges(state, assignment, member, run) : { changes: [], withheld: new Set<string>() };
+          const cells = approved!.criteria
+            .filter((c) => c.roleId === role.id)
+            .map((criterion): TeamCell => {
+              const result = run?.results.find((r) => r.criterionId === criterion.id);
+              const history = member.hasPassport ? decisionsFor(state, member, criterion.id) : [];
+              // A decision counts only for the evaluation run it was made on.
+              const decision = run && history.filter((d) => d.evaluationVersion === run.version || d.evaluationVersion === undefined).at(-1);
+              const refs = result?.evidenceRefs ?? [];
+              return {
+                criterion,
+                status: decision?.status ?? result?.suggestedStatus ?? 'not_evaluated',
+                decided: Boolean(decision),
+                result,
+                decision,
+                history,
+                evidence: refs.filter((r) => !withheld.has(r.refId)),
+                withheld: refs.filter((r) => withheld.has(r.refId)).length,
+              };
+            });
+          const weighted = cells.filter((c) => c.criterion.weightPercent > 0);
+          const score =
+            approved!.scoringMode !== 'compliance_only' && weighted.length && weighted.every((c) => c.decision && c.decision.score !== null)
+              ? Math.round(weighted.reduce((s, c) => s + (c.decision!.score! / c.criterion.maxPoints) * c.criterion.weightPercent, 0) * 100) / 100
+              : null;
+          return { member, access: memberAccess(state, assignment, member), evaluation: run, stale, changes, cells, score };
+        }),
+    }));
+  return { authorized: true, assignment, rubric: approved, submissions: submittedTeams(state, assignmentId), roles };
+}
+
+// ---------- Report ----------
+
+const csv = (value: unknown) => {
+  let text = value === null || value === undefined ? '' : String(value);
+  if (/^[=+\-@]/.test(text)) text = `'${text}`; // no spreadsheet formulas from imported text
+  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+};
+
+/** Team matrix, reviewer rationale, rubric version, evidence references and audit history. Nothing else. */
+export function exportTeamMatrix(
+  state: DemoState,
+  viewerId: PersonaId,
+  assignmentId: string,
+  format: 'csv' | 'markdown',
+  submissionId?: string
+): { ok: boolean; error?: string; filename?: string; content?: string; mime?: string } {
+  const gated = gate(state, viewerId, assignmentId, 'report.export');
+  if (!gated.assignment) return { ok: false, error: gated.error };
+  const matrix = getTeamMatrix(state, viewerId, assignmentId, submissionId);
+  if (!matrix.authorized) return { ok: false, error: matrix.reason };
+  if (!matrix.rubric) return { ok: false, error: 'approved_rubric_required' };
+  const { assignment, rubric } = matrix;
+  const name = (id: PersonaId | 'consensus') => (id === 'consensus' ? id : state.people[id as Person]?.fullName ?? id);
+  const header = ['Role', 'Nominee', 'State', 'Requirement', 'Mandatory', 'Result', 'Basis', 'Verification', 'Score', 'Reviewer rationale', 'Reviewer', 'Evidence references', 'Evaluation version', 'Previous decisions'];
+  const lines: string[][] = [];
+  for (const { role, rows } of matrix.roles) {
+    if (!rows.length) lines.push([role.titleEn, '', 'vacant role', '', '', '', '', '', '', '', '', '', '', '']);
+    for (const row of rows) {
+      const stateLabel =
+        row.access === 'no_passport' ? 'awaiting Work Passport' : row.changes.includes('access_lost') ? 'access withdrawn' : row.stale ? 'requirements changed: evaluate again' : row.evaluation ? 'evaluated' : 'not evaluated';
+      for (const cell of row.cells) {
+        lines.push([
+          role.titleEn,
+          row.member.name,
+          stateLabel,
+          cell.criterion.titleEn,
+          cell.criterion.mandatory ? 'yes' : 'no',
+          cell.status,
+          cell.decided ? 'reviewer decision' : cell.result ? 'suggestion, not yet reviewed' : '',
+          cell.result?.confidence ?? '',
+          cell.decision?.score === null || cell.decision?.score === undefined ? '' : String(cell.decision.score),
+          cell.decision?.rationale ?? '',
+          cell.decision ? name(cell.decision.reviewerId) : '',
+          [...cell.evidence.map((r) => `${r.refId}${r.versionId ? ` (${r.versionId})` : ''}: ${r.label}`), ...(cell.withheld ? [`${cell.withheld} reference(s) withheld: no longer shared`] : [])].join(' | '),
+          row.evaluation ? String(row.evaluation.version) : '',
+          cell.history.filter((d) => d.id !== cell.decision?.id).map((d) => `${d.status} — ${d.rationale} (${name(d.reviewerId)}, ${d.updatedAt})`).join(' | '),
+        ]);
+      }
+    }
+  }
+  const audit = (assignment.teamAudit ?? []).map((a) => [a.at, name(a.byPersonId), a.action, a.detail]);
+  const scoring = rubric.scoringMode === 'compliance_only' ? 'Compliance only: no numeric scores' : 'Weighted: scores entered by reviewers';
+  const bidder = matrix.submissions.length ? (matrix.submissions.find((s) => s.id === submissionId) ?? matrix.submissions[0]).bidderNameEn : 'Proposed team';
+  const meta = [
+    ['Team Evaluation Matrix (synthetic prototype)', ''],
+    ['Reference', assignment.reference],
+    ['Assignment', assignment.titleEn],
+    ['Team', bidder],
+    ['Requirements version', `v${rubric.version} approved ${rubric.approvedAt} by ${name(rubric.approvedBy!)}`],
+    ['Scoring', scoring],
+    ['Exported', `${state.currentReferenceDate} by ${name(viewerId)}`],
+    ['Note', 'Team members only. No ranking, award or hiring decision.'],
+  ];
+  const content =
+    format === 'csv'
+      ? [...meta, [], header, ...lines, [], ['Audit date', 'By', 'Action', 'Detail'], ...audit].map((l) => l.map(csv).join(',')).join('\n')
+      : [
+          `# ${meta[0][0]}`,
+          ...meta.slice(1).map(([k, v]) => `- ${k}: ${v}`),
+          '',
+          '## Matrix',
+          mdTable(header, lines),
+          '',
+          '## Audit history',
+          mdTable(['Date', 'By', 'Action', 'Detail'], audit),
+        ].join('\n');
+  return {
+    ok: true,
+    filename: `${assignment.reference}-team-matrix.${format === 'csv' ? 'csv' : 'md'}`,
+    content,
+    mime: format === 'csv' ? 'text/csv;charset=utf-8' : 'text/markdown;charset=utf-8',
+  };
+}
+
+function mdTable(header: string[], rows: string[][]): string {
+  const cell = (v: string) => v.replace(/\|/g, '\\|').replace(/\n/g, ' ');
+  return [header, header.map(() => '---'), ...rows].map((r) => `| ${r.map(cell).join(' | ')} |`).join('\n');
+}

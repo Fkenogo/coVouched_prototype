@@ -72,6 +72,85 @@ export type EvidenceRefType =
   | 'submission_document'
   | 'alternative_evidence';
 
+/** Where a team requirement came from in the source text. */
+export interface TeamSource {
+  docName: string;
+  section?: string;
+  line?: number;
+  quote: string;
+}
+
+export type TeamCriterionKind = 'qualification' | 'registration' | 'experience';
+
+export interface TeamDraftCriterion {
+  id: string;
+  kind: TeamCriterionKind;
+  text: string;
+  /** null until the source or a reviewer says so. Never inferred. */
+  mandatory: boolean | null;
+  months: number | null;
+  /** Terms a passport record or qualification title is matched against. Editable. */
+  keywords: string[];
+  weightPercent: number | null;
+  source: TeamSource;
+}
+
+export interface TeamDraftRole {
+  id: string;
+  title: string;
+  weightPoints: number | null;
+  responsibilities: string[];
+  source: TeamSource;
+  criteria: TeamDraftCriterion[];
+}
+
+export interface TeamRequirementDraft {
+  docIds: string[];
+  roles: TeamDraftRole[];
+  /** Scoring rules exactly as supplied. */
+  scoringNotes: string[];
+}
+
+export interface TeamCriterionResult {
+  criterionId: string;
+  suggestedStatus: EvidenceAssessmentStatus;
+  confidence: EvidenceConfidence | 'none';
+  rationaleEn: string;
+  rationaleFr: string;
+  gapsEn: string[];
+  gapsFr: string[];
+  evidenceRefs: EvidenceReference[];
+  qualifyingMonths?: number;
+}
+
+/** One run of the evaluation for one proposed member. Earlier versions are kept. */
+export interface TeamEvaluation {
+  memberKey: string;
+  version: number;
+  rubricVersionId: string;
+  rubricVersionNumber: number;
+  evaluatedAt: string;
+  evaluatedByPersonId: PersonaId;
+  reason?: string;
+  snapshot: EvidenceSnapshot;
+  results: TeamCriterionResult[];
+}
+
+/** A named proposed person with no Work Passport. Listed, never evaluated. */
+export interface AwaitingPassportMember {
+  id: string;
+  roleId: string;
+  name: string;
+  addedAt: string;
+}
+
+export interface TeamAuditEntry {
+  at: string;
+  byPersonId: PersonaId;
+  action: string;
+  detail: string;
+}
+
 export interface RubricRole {
   id: string;
   titleEn: string;
@@ -81,6 +160,7 @@ export interface RubricRole {
   weightPoints: number;
   maxScore: number;
   vacantTreatment: 'zero_contribution' | 'not_scored_requires_decision';
+  responsibilities?: string[];
 }
 
 export interface SourceReference {
@@ -217,6 +297,8 @@ export interface RubricCriterion {
   acceptableEvidenceFr: string;
   sourceRef: SourceReference;
   relevanceKeywords?: string[];
+  /** How many relevanceKeywords a record or title must contain. Default 1. */
+  keywordMinimum?: number;
   extractedSuggestion?: boolean;
 }
 
@@ -244,6 +326,8 @@ export interface RubricVersion {
   lockedAt?: string;
   supersededAt?: string;
   roundingDecimals: number;
+  /** compliance_only: the source gave no weights, so no numeric score exists. */
+  scoringMode?: 'weighted' | 'compliance_only';
   roles: RubricRole[];
   criteria: RubricCriterion[];
   amendments: RubricAmendment[];
@@ -451,6 +535,8 @@ export interface CriterionAssessment {
   overrideOfAssessmentId?: string;
   overrideReason?: string;
   authorityNote?: string;
+  /** The team evaluation run this decision was made on. */
+  evaluationVersion?: number;
 }
 
 export interface EvidenceMatchSuggestion {
@@ -817,6 +903,10 @@ export interface AssignmentRecord {
   instrumentDraft?: GeneratedInstrumentDraft;
   shortlist?: AssignmentShortlistEntry[];
   shortlistShares?: ShortlistShare[];
+  teamDraft?: TeamRequirementDraft;
+  teamEvaluations?: TeamEvaluation[];
+  awaitingPassport?: AwaitingPassportMember[];
+  teamAudit?: TeamAuditEntry[];
 }
 
 export interface RoleCalculation {
