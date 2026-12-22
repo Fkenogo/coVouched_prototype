@@ -2386,7 +2386,7 @@ export const InstitutionalEvaluationWorkspace: React.FC<{
                                   {cand.registrationTitles.length ? cand.registrationTitles.join('; ') : '—'}
                                 </p>
                                 <p className="text-[10px] text-[#52616B]">
-                                  {L(lang, 'Public sectors:', 'Secteurs publics :')} {lang === 'fr' ? cand.sectorFr : cand.sectorEn} ·{' '}
+                                  {cand.sectorEn ? `${L(lang, 'Public sectors:', 'Secteurs publics :')} ${lang === 'fr' ? cand.sectorFr : cand.sectorEn} · ` : ''}
                                   {trendLabel(cand, lang)}
                                 </p>
                               </article>

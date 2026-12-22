@@ -1,3 +1,4 @@
+import { MonthYearPicker } from '../components/DatePickers';
 import React, { useState } from 'react';
 import {
   AlertTriangle,
@@ -743,26 +744,24 @@ export const OrganisationWorkspaceView: React.FC<OrganisationWorkspaceViewProps>
                 />
               </label>
 
-              <label className="text-xs">
-                <span className="font-medium text-[#101820]">{t('form.startDate')}</span>
-                <input
-                  type="text"
-                  value={offerStart}
-                  onChange={(e) => setOfferStart(e.target.value)}
-                  className="mt-1 min-h-[40px] w-full rounded border border-[#D9E0E3] px-2.5 text-xs tabular-nums"
-                />
-              </label>
+              <MonthYearPicker
+                id="offer-startDate"
+                lang={lang}
+                label={t('form.startDate')}
+                value={offerStart}
+                maxYear={new Date().getFullYear()}
+                onChange={(v) => setOfferStart(v)}
+              />
 
-              <label className="text-xs">
-                <span className="font-medium text-[#101820]">{t('form.endDate')}</span>
-                <input
-                  type="text"
-                  disabled={offerOngoing}
-                  value={offerOngoing ? '' : offerEnd}
-                  onChange={(e) => setOfferEnd(e.target.value)}
-                  className="mt-1 min-h-[40px] w-full rounded border border-[#D9E0E3] px-2.5 text-xs tabular-nums disabled:bg-[#F1F4F6]"
-                />
-              </label>
+              <MonthYearPicker
+                id="offer-endDate"
+                lang={lang}
+                label={t('form.endDate')}
+                value={offerOngoing ? '' : offerEnd}
+                disabled={offerOngoing}
+                maxYear={new Date().getFullYear()}
+                onChange={(v) => setOfferEnd(v)}
+              />
             </div>
 
             <label className="inline-flex min-h-[36px] items-center gap-2 text-xs text-[#101820]">

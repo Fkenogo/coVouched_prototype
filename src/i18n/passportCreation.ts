@@ -7,10 +7,9 @@ const en = {
   progressLabel: 'Passport creation progress',
   stepState: { done: 'completed', skipped: 'skipped', current: 'current step', todo: 'not started' },
   steps: [
-    { short: 'Profile', title: 'Personal profile', intro: 'Start with who you are. Only a few details are needed.' },
+    { short: 'Profile', title: 'Personal profile', intro: 'Start with who you are and the languages you speak. Only a few details are needed.' },
     { short: 'Experience', title: 'Work and project experience', intro: 'Add the work you have done: jobs, contracts, consultancy, freelance work, projects, internships, volunteering and learning.' },
     { short: 'Education', title: 'Education and qualifications', intro: 'Add degrees, diplomas, certificates and courses. This step is optional.' },
-    { short: 'Skills', title: 'Skills and languages', intro: 'Describe what you can do and the languages you work in. This step is optional.' },
     { short: 'Review', title: 'Review and publish', intro: 'Check everything, choose what is visible, then publish your Work Passport.' },
   ],
   nav: {
@@ -154,7 +153,7 @@ const en = {
     linkBody: 'Choose which skills you used in each record. Endorsements are separate and optional.',
     linkNone: 'Add experience and skills first to link them.',
     noSkillToLink: 'Add skills above to link them.',
-    langTitle: 'Languages',
+    langTitle: 'Languages you speak',
     langIntro: 'Add every language you work in and describe your level in your own words.',
     langName: 'Language',
     langPh: 'For example: French',
@@ -265,10 +264,9 @@ const fr: typeof en = {
   progressLabel: 'Progression de la création du passeport',
   stepState: { done: 'terminée', skipped: 'passée', current: 'étape en cours', todo: 'non commencée' },
   steps: [
-    { short: 'Profil', title: 'Profil personnel', intro: 'Commencez par vous présenter. Quelques informations suffisent.' },
+    { short: 'Profil', title: 'Profil personnel', intro: 'Commencez par vous présenter et indiquer les langues que vous parlez. Quelques informations suffisent.' },
     { short: 'Expérience', title: 'Expérience professionnelle et projets', intro: 'Ajoutez votre travail : emplois, contrats, consultance, travail indépendant, projets, stages, bénévolat et apprentissage.' },
     { short: 'Formation', title: 'Formation et qualifications', intro: 'Ajoutez diplômes, certificats et formations. Cette étape est facultative.' },
-    { short: 'Compétences', title: 'Compétences et langues', intro: 'Décrivez ce que vous savez faire et les langues dans lesquelles vous travaillez. Cette étape est facultative.' },
     { short: 'Relecture', title: 'Relire et publier', intro: 'Vérifiez tout, choisissez ce qui est visible, puis publiez votre passeport.' },
   ],
   nav: {
@@ -412,7 +410,7 @@ const fr: typeof en = {
     linkBody: 'Choisissez les compétences utilisées dans chaque élément. Les appuis sont distincts et facultatifs.',
     linkNone: 'Ajoutez d’abord de l’expérience et des compétences pour les relier.',
     noSkillToLink: 'Ajoutez des compétences ci-dessus pour les relier.',
-    langTitle: 'Langues',
+    langTitle: 'Langues parlées',
     langIntro: 'Ajoutez chaque langue dans laquelle vous travaillez et décrivez votre niveau avec vos mots.',
     langName: 'Langue',
     langPh: 'Par exemple : Français',

@@ -55,14 +55,18 @@ export function validateWorkRecordInput(input: WorkRecordInput): string | null {
   if (!input.organisationName.trim() && !ORG_OPTIONAL_TYPES.includes(input.engagementType)) {
     return 'validation.orgRequired';
   }
-  if (!input.startDate || !/^\d{4}-\d{2}$/.test(input.startDate)) {
+  // YYYY-MM, or YYYY when the month is unknown. A month is never invented.
+  const partial = /^\d{4}(-(0[1-9]|1[0-2]))?$/;
+  if (!input.startDate || !partial.test(input.startDate)) {
     return 'validation.startDateRequired';
   }
   if (!input.isOngoing) {
-    if (!input.endDate || !/^\d{4}-\d{2}$/.test(input.endDate)) {
+    if (!input.endDate || !partial.test(input.endDate)) {
       return 'validation.endDateRequired';
     }
-    if (input.endDate < input.startDate) {
+    // Only compare what both sides state: an unknown month never counts against the owner.
+    const n = Math.min(input.startDate.length, input.endDate.length);
+    if (input.endDate.slice(0, n) < input.startDate.slice(0, n)) {
       return 'validation.dateOrderInvalid';
     }
   }

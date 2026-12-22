@@ -1,3 +1,34 @@
+# HOV-01 — Final Passport Creation and Discover Refinement (EX-001, v0.3.3)
+
+Synthetic prototype only. **Not merged, not deployed. Stops at Founder walkthrough.** The sections below this one are earlier handovers, kept as history.
+
+## Candidate
+- PR #8, branch `feat/passport-creation-v033`. Merge base and `origin/main`: `fa8ba041d208e36e70809a8cc43f9eb45fd1fbf8`.
+- Starting SHA: `f9039e25c2fe208c7fa204c9abad720f206574dd`. Ending SHA and preview build: quoted in the PR comment.
+- Untouched local items, not committed: `dev-dist/sw.js`, `package-lock.json`, `.claude/`.
+
+## What changed
+1. Four creation steps: Profile and languages; Work and projects; Education and qualifications; Review and publish. A draft saved on the old Skills step resumes at Review.
+2. Month/year pickers replace typed dates in work forms (add/edit, CV import review, invitation claim, partner drafting, organisation offers). Year-only is stored without a month.
+3. Skills are added on work and education records. The public summary is the de-duplicated skills of visible records. Older standalone skills are kept under "Other skills" and can be moved to a record or removed.
+4. Behaviour change: the skills Public/Private setting now governs only those standalone skills. Skills on a record follow that record's setting.
+5. Discover cards share one layout, show initials when there is no picture, omit empty or placeholder values, and summarise confirmation from visible records only.
+
+## Verification
+- `npx tsc --noEmit` clean; 137/137 domain tests; `npm run build` succeeds.
+- Acceptance journeys A–L: 34/34 in each of EN desktop, EN mobile, FR desktop, FR mobile.
+- Regressions (sign-in, CV import, organisation reuse, Connections, invitation claim, every workspace section): 40/40.
+- Institutional organisation claim and partner drafting with year-only dates: passed (EN desktop).
+- Screenshots: `screenshots/passport-simplification/`.
+
+## Remaining limitations
+- **Existing defect, also on `main`:** opening My Passport as a demo persona that has no passport (for example `hr`, `buyer`, `bidder`) throws and blanks the page. Not changed here; those screens were skipped in the regression sweep.
+- The claim journey was tested by marking the seeded invitation as sent and de-duplicated in local storage, not through the partner's screens.
+- The skills library is still a small ESCO subset. A larger library is a future engineering consideration.
+- Data lives in the browser only.
+
+---
+
 # HOV-01 — Passport Creation and Visibility Refinement (EX-001, v0.3.3)
 
 Synthetic prototype only. **Not merged, not deployed. Stops at Founder preview.** Supersedes the six-step handover below, kept as history.

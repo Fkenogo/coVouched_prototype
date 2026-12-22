@@ -1,3 +1,5 @@
+import { REFINE_COPY } from '../i18n/passportRefine';
+import { MonthYearPicker } from '../components/DatePickers';
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -38,6 +40,7 @@ import {
   projectPublicPassport,
   projectPublicSearch,
   publicSkills,
+  publicPerson,
 } from '../domain';
 import { PartnerTab } from '../components/AppShell';
 import { AttestationBreakdown, EvidenceBadge } from '../components/EvidenceBadge';
@@ -226,8 +229,9 @@ export const PartnerWorkspaceView: React.FC<PartnerWorkspaceViewProps> = ({
     const skills = new Set<string>();
     for (const p of state.passports) {
       if (p.status !== 'active' || p.visibility !== 'public') continue;
-      const person = state.people[p.ownerId];
-      sectors.add(lang === 'fr' ? person.sectorFr : person.sectorEn);
+      const person = publicPerson(state, state.people[p.ownerId]);
+      const sector = lang === 'fr' ? person.sectorFr : person.sectorEn;
+      if (sector) sectors.add(sector);
       for (const s of publicSkills(state, person)) skills.add(s);
     }
     return {
@@ -796,12 +800,12 @@ export const PartnerWorkspaceView: React.FC<PartnerWorkspaceViewProps> = ({
                           {formatLocation(openedPassportDetail.city, openedPassportDetail.country)}
                         </span>
                         <span aria-hidden="true">·</span>
-                        <span>
-                          {lang === 'fr'
-                            ? openedPassportDetail.sectorFr
-                            : openedPassportDetail.sectorEn}
-                        </span>
-                        <span aria-hidden="true">·</span>
+                        {openedPassportDetail.sectorEn && (
+                          <>
+                            <span>{lang === 'fr' ? openedPassportDetail.sectorFr : openedPassportDetail.sectorEn}</span>
+                            <span aria-hidden="true">·</span>
+                          </>
+                        )}
                         <span className="font-medium text-[#176480]">
                           {t(`availability.${openedPassportDetail.availability}`)}
                         </span>
@@ -1232,17 +1236,12 @@ export const PartnerWorkspaceView: React.FC<PartnerWorkspaceViewProps> = ({
 
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#52616B]">
                             <span>
-                              {formatLocation(item.city, item.country)}
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span>{lang === 'fr' ? item.sectorFr : item.sectorEn}</span>
-                            <span aria-hidden="true">·</span>
-                            <span className="tabular-nums">
-                              {item.publicRecordCount} {t('discover.recordsUnit')}
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span className="tabular-nums">
-                              {item.uniqueMonths} {t('discover.elapsedUnit')}
+                              {[
+                                formatLocation(item.city, item.country),
+                                lang === 'fr' ? item.sectorFr : item.sectorEn,
+                                item.publicRecordCount ? REFINE_COPY[lang].card.records(item.publicRecordCount) : '',
+                                item.uniqueMonths ? REFINE_COPY[lang].card.months(item.uniqueMonths) : '',
+                              ].filter(Boolean).join(' · ')}
                             </span>
                           </div>
 
@@ -1844,28 +1843,24 @@ export const PartnerWorkspaceView: React.FC<PartnerWorkspaceViewProps> = ({
                           className="mt-1 min-h-[40px] w-full rounded border border-[#D9E0E3] bg-white px-2.5 text-xs"
                         />
                       </label>
-                      <label className="text-xs">
-                        <span className="font-medium text-[#101820]">{t('form.startDate')}</span>
-                        <input
-                          type="text"
-                          value={wizardRecord.startDate}
-                          onChange={(e) =>
-                            setWizardRecord((r) => ({ ...r, startDate: e.target.value }))
-                          }
-                          className="mt-1 min-h-[40px] w-full rounded border border-[#D9E0E3] bg-white px-2.5 text-xs tabular-nums"
-                        />
-                      </label>
-                      <label className="text-xs">
-                        <span className="font-medium text-[#101820]">{t('form.endDate')}</span>
-                        <input
-                          type="text"
-                          value={wizardRecord.endDate ?? ''}
-                          onChange={(e) =>
-                            setWizardRecord((r) => ({ ...r, endDate: e.target.value }))
-                          }
-                          className="mt-1 min-h-[40px] w-full rounded border border-[#D9E0E3] bg-white px-2.5 text-xs tabular-nums"
-                        />
-                      </label>
+                      <MonthYearPicker
+                        id="partner-startDate"
+                        lang={lang}
+                        label={t('form.startDate')}
+                        value={wizardRecord.startDate}
+                        maxYear={new Date().getFullYear()}
+                        onChange={(v) =>
+                            setWizardRecord((r) => ({ ...r, startDate: v }))}
+                      />
+                      <MonthYearPicker
+                        id="partner-endDate"
+                        lang={lang}
+                        label={t('form.endDate')}
+                        value={wizardRecord.endDate ?? ''}
+                        maxYear={new Date().getFullYear()}
+                        onChange={(v) =>
+                            setWizardRecord((r) => ({ ...r, endDate: v }))}
+                      />
                     </div>
                     <label className="block text-xs">
                       <span className="font-medium text-[#101820]">{t('form.description')}</span>
@@ -2208,21 +2203,17 @@ export const PartnerWorkspaceView: React.FC<PartnerWorkspaceViewProps> = ({
                                 <option value="project">{t('engagement.project')}</option>
                               </select>
                             </label>
-                            <label>
-                              <span className="font-medium text-[#52616B]">
-                                {t('form.endDate')}
-                              </span>
-                              <input
-                                type="text"
-                                value={rec.endDate ?? ''}
-                                onChange={(e) =>
+                            <MonthYearPicker
+                              id={`partner-endDate-${rec.tempId}`}
+                              lang={lang}
+                              label={t('form.endDate')}
+                              value={rec.endDate ?? ''}
+                              maxYear={new Date().getFullYear()}
+                              onChange={(v) =>
                                   onUpdateDraftRecord(activeDraft.id, rec.tempId, {
-                                    endDate: e.target.value,
-                                  })
-                                }
-                                className="mt-1 min-h-[38px] w-full rounded border border-[#D9E0E3] bg-white px-2.5 text-xs tabular-nums"
-                              />
-                            </label>
+                                    endDate: v,
+                                  })}
+                            />
                           </div>
 
                           <label className="block">

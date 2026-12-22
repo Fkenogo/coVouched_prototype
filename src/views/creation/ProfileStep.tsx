@@ -17,11 +17,12 @@ import {
 import { DateOfBirthPicker } from '../../components/DatePickers';
 import { VisibilityToggle } from '../../components/VisibilityToggle';
 import { REFINE_COPY } from '../../i18n/passportRefine';
+import { LanguagesCard } from './LanguagesCard';
 import { Card, ErrorText, Field, StepProps, btnGhost, btnSecondary, inputCls } from './shared';
 
 export const ProfileStep: React.FC<
   StepProps & { fullName: string; profile: DraftProfile; errors: FieldErrors; showErrors: boolean }
-> = ({ state, lang, c, apply, fullName, profile, errors, showErrors }) => {
+> = ({ state, lang, c, apply, t, fullName, profile, errors, showErrors }) => {
   const p = c.profile;
   const r = REFINE_COPY[lang];
   const draft = ensurePassportDraft(state).passportDraft!;
@@ -162,6 +163,8 @@ export const ProfileStep: React.FC<
           </select>
         </Field>
       </Card>
+
+      <LanguagesCard state={state} lang={lang} c={c} apply={apply} t={t} />
 
       <Card className="space-y-4">
         <div>

@@ -153,8 +153,12 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
                   <span aria-hidden="true">·</span>
                 </>
               )}
-              <span>{lang === 'fr' ? projection.sectorFr : projection.sectorEn}</span>
-              <span aria-hidden="true">·</span>
+              {projection.sectorEn && (
+                <>
+                  <span>{lang === 'fr' ? projection.sectorFr : projection.sectorEn}</span>
+                  <span aria-hidden="true">·</span>
+                </>
+              )}
               <span className="font-medium text-[#176480]">
                 {t(`availability.${projection.availability}`)}
               </span>

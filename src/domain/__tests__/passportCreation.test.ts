@@ -4,6 +4,10 @@ import { connectionOverview } from '../personalWorkspace';
 import {
   addDraftSkill,
   addDraftWorkRecord,
+  associateStandaloneSkill,
+  calculateUniqueElapsedMonths,
+  publicSkills,
+  validateWorkRecordInput,
   addEvidence,
   addLanguage,
   addQualification,
@@ -301,7 +305,7 @@ test('multiple languages with self-described proficiency; edit, remove, no dupli
   assert.deepEqual(s.passportDraft!.languages.map((l) => l.name), ['Kirundi', 'English']);
 });
 
-test('skills: add, de-duplicate, link to records, suggest from records, remove unlinks', () => {
+test('standalone skills: add, de-duplicate, suggest, removal keeps record skills', () => {
   let s = registrant();
   s = addDraftWorkRecord(s, ownerId(), work({ skills: ['Coordination', 'Reporting'] })).nextState;
   const offered = () => ownerSkillSuggestions(s, 'jeanne', 'en', s.passportDraft!.skills, 20).map((x) => x.label);
@@ -317,7 +321,7 @@ test('skills: add, de-duplicate, link to records, suggest from records, remove u
   assert.ok(s.workRecords.find((r) => r.id === id)!.versions[0].skills.includes('Data collection'));
   s = removeDraftSkill(s, 'Data collection');
   assert.ok(!s.passportDraft!.skills.includes('Data collection'));
-  assert.ok(!s.workRecords.find((r) => r.id === id)!.versions[0].skills.includes('Data collection'));
+  assert.ok(s.workRecords.find((r) => r.id === id)!.versions[0].skills.includes('Data collection'));
 });
 
 /* ------------------------------------------------------------------ Evidence */
@@ -380,8 +384,8 @@ const viewAs = (s: DemoState, viewer: 'aline' | 'visitor' = 'aline') => {
 const hit = (s: DemoState, query = 'Test Registrant') => projectPublicSearch(s, query, ALL).find((x) => x.ownerId === OWNER);
 const recordId = (s: DemoState, title: string) => s.workRecords.find((r) => r.ownerId === OWNER && r.versions[0].roleTitle === title)!.id;
 
-test('the journey has five steps and no standalone evidence step', () => {
-  assert.deepEqual(CREATION_STEPS, ['profile', 'experience', 'education', 'skills', 'review']);
+test('the journey has four steps, with no skills or evidence step', () => {
+  assert.deepEqual(CREATION_STEPS, ['profile', 'experience', 'education', 'review']);
 });
 
 test('nothing is public before publishing; publishing needs a complete profile and happens once', () => {
@@ -658,4 +662,81 @@ test('connection lists respect a hidden headline', () => {
   s = setFieldVisibility(s, 'headline', 'private');
   assert.equal(entry().headlineEn, '');
   assert.equal(entry().headlineFr, '');
+});
+
+test('work dates: year-only, ongoing and ordering never invent a month', () => {
+  assert.equal(validateWorkRecordInput(work({ startDate: '2018', endDate: '2019' })), null);
+  assert.equal(validateWorkRecordInput(work({ startDate: '2019', endDate: '2019-03' })), null);
+  assert.equal(validateWorkRecordInput(work({ startDate: '2020', endDate: undefined, isOngoing: true })), null);
+  assert.equal(validateWorkRecordInput(work({ startDate: '2020', endDate: '2019' })), 'validation.dateOrderInvalid');
+  assert.equal(validateWorkRecordInput(work({ startDate: '2020-05', endDate: '2020-04' })), 'validation.dateOrderInvalid');
+  assert.equal(validateWorkRecordInput(work({ startDate: '-05' })), 'validation.startDateRequired');
+  assert.equal(validateWorkRecordInput(work({ endDate: '' })), 'validation.endDateRequired');
+  const s = addDraftWorkRecord(registrant(), ownerId(), work({ startDate: '2018', endDate: '2019' })).nextState;
+  const rec = s.workRecords.find((r) => r.ownerId === OWNER)!;
+  assert.equal(rec.versions[0].startDate, '2018');
+  assert.equal(calculateUniqueElapsedMonths([rec], s.currentReferenceDate), 0, 'unknown months are not counted');
+});
+
+test('a draft saved on the old Skills step resumes at Review with nothing lost', () => {
+  const s = full();
+  const old = {
+    ...s.passportDraft!,
+    currentStep: 'skills',
+    visited: ['profile', 'experience', 'education', 'skills'],
+    skipped: ['skills'],
+  } as unknown as NonNullable<DemoState['passportDraft']>;
+  const next = normalisePassportDraft(old);
+  assert.equal(next.currentStep, 'review');
+  assert.deepEqual(next.visited, ['profile', 'experience', 'education']);
+  assert.deepEqual(next.skipped, []);
+  assert.deepEqual(next.skills, ['Programme coordination']);
+  assert.equal(next.languages.length, 2);
+  assert.equal(next.evidence.length, 1);
+  assert.equal(normalisePassportDraft(next), next);
+});
+
+test('a standalone skill can be moved to one record and is not duplicated', () => {
+  let s = full();
+  const id = recordId(s, 'Field coordinator');
+  s = associateStandaloneSkill(s, 'Programme coordination', 'work_record', id);
+  assert.deepEqual(s.passportDraft!.skills, []);
+  assert.deepEqual(s.workRecords.find((r) => r.id === id)!.versions[0].skills, ['Coordination', 'Programme coordination']);
+  const q = s.passportDraft!.qualifications[0].id;
+  assert.equal(associateStandaloneSkill(s, 'Not held', 'qualification', q), s);
+});
+
+test('public skills come from visible records only, once each', () => {
+  let s = full();
+  s = addDraftWorkRecord(s, ownerId(), work({ roleTitle: 'Hidden adviser', startDate: '2019-01', endDate: '2019-06', skills: ['Secretskill', 'coordination'] })).nextState;
+  s = setItemVisibility(s, 'work_record', recordId(s, 'Hidden adviser'), 'private');
+  const skills = () => publicSkills(s, s.people[OWNER]);
+  assert.ok(!skills().includes('Coordination'), 'unpublished records add nothing');
+  s = publish(s);
+  assert.deepEqual(skills().filter((x) => x.toLowerCase() === 'coordination').length, 1);
+  assert.ok(!skills().includes('Secretskill'));
+  assert.equal(projectPublicSearch(s, 'Secretskill', ALL).length, 0);
+  assert.equal(projectPublicSearch(s, '', { ...ALL, skill: 'Secretskill' }).length, 0);
+  s = setFieldVisibility(s, 'skills', 'private');
+  assert.ok(skills().includes('Coordination') && !skills().includes('Programme coordination'));
+  s = setItemVisibility(s, 'work_record', recordId(s, 'Field coordinator'), 'private');
+  s = setItemVisibility(s, 'work_record', recordId(s, 'Independent evaluator'), 'private');
+  assert.ok(!skills().includes('Coordination'));
+});
+
+test('Discover omits placeholders and private highlights, and summarises visible records', () => {
+  let s = publish(full());
+  let card = hit(s)!;
+  assert.equal(card.sectorEn, '');
+  assert.equal(card.sectorFr, '');
+  assert.equal(card.work!.roleTitle, 'Independent evaluator', 'ongoing work is the latest');
+  assert.equal(card.qualification!.title, 'BSc Public Health');
+  assert.deepEqual(card.trust, { confirmed: 0, selfDeclared: 3 });
+  for (const r of s.workRecords.filter((x) => x.ownerId === OWNER)) s = setItemVisibility(s, 'work_record', r.id, 'private');
+  s = setItemVisibility(s, 'qualification', s.passportDraft!.qualifications[0].id, 'private');
+  card = hit(s)!;
+  assert.equal(card.work, undefined);
+  assert.equal(card.qualification, undefined);
+  assert.equal(card.publicRecordCount, 0);
+  assert.deepEqual(card.trust, { confirmed: 0, selfDeclared: 0 });
 });

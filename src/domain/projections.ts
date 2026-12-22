@@ -103,6 +103,9 @@ export interface PublicPassportSummary {
   hasPublicClaims: boolean;
   publicRecordCount: number;
   uniqueMonths: number;
+  /** Latest visible work and first visible qualification, for the Discover card. */
+  work?: { roleTitle: string; organisationName: string };
+  qualification?: { title: string; institutionName: string };
   evidenceCategories: EffectiveEvidenceCategory[];
   matchReasons: string[];
 }
@@ -262,7 +265,14 @@ export function projectPublicSearch(
     ];
     const confirmed = statuses.filter((s) => CONFIRMED_STATUSES.includes(s)).length;
 
+    const latest = publicRecords
+      .map((r) => getActiveVersion(r))
+      .sort((a, b) => Number(b.isOngoing) - Number(a.isOngoing) || b.startDate.localeCompare(a.startDate))[0];
+    const qualification = qualifications[0];
+
     results.push({
+      work: latest && { roleTitle: latest.roleTitle, organisationName: latest.organisationName },
+      qualification: qualification && { title: qualification.title, institutionName: qualification.institutionName },
       passportId: passport.id,
       ownerId: person.id,
       fullName: person.fullName,
@@ -759,17 +769,17 @@ export function projectForYouSuggestions(
         );
       } else {
         reasonsEn.push(
-          `Publicly open to collaboration in ${candidate.sectorEn} (${candidate.city}, ${candidate.country}).`
+          `Publicly open to collaboration${candidate.sectorEn ? ` in ${candidate.sectorEn}` : ''} (${candidate.city}, ${candidate.country}).`
         );
         reasonsFr.push(
-          `Ouvert publiquement aux collaborations dans le secteur « ${candidate.sectorFr} » (${candidate.city}, ${candidate.country}).`
+          `Ouvert publiquement aux collaborations${candidate.sectorFr ? ` dans le secteur « ${candidate.sectorFr} »` : ''} (${candidate.city}, ${candidate.country}).`
         );
       }
     }
 
     if (reasonsEn.length === 0) {
-      reasonsEn.push(`Public work record in ${candidate.sectorEn} (${candidate.country}).`);
-      reasonsFr.push(`Expérience publique dans le secteur « ${candidate.sectorFr} » (${candidate.country}).`);
+      reasonsEn.push(`Public work record${candidate.sectorEn ? ` in ${candidate.sectorEn}` : ''} (${candidate.country}).`);
+      reasonsFr.push(`Expérience publique${candidate.sectorFr ? ` dans le secteur « ${candidate.sectorFr} »` : ''} (${candidate.country}).`);
     }
 
     suggestions.push({

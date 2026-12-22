@@ -23,6 +23,7 @@ import { CreationCopy } from '../../i18n/passportCreation';
 import { formatPartialDate, REFINE_COPY } from '../../i18n/passportRefine';
 import { ReviewLine, TrustChip } from '../../components/TrustChip';
 import { VisibilityToggle } from '../../components/VisibilityToggle';
+import { OtherSkillsCard } from './OtherSkillsCard';
 import { Apply, Card, btnGhost } from './shared';
 
 /** Labels of everything a stranger would see with the current choices. Empty when private. */
@@ -45,7 +46,7 @@ export function visibleItems(state: DemoState, lang: Language, c: CreationCopy):
     p.dateOfBirth && on('dob') ? (p.dobDisplay === 'age' ? t.vis.ageShown : r.dob) : '',
     ...records.map((x) => getActiveVersion(x).roleTitle),
     ...draft.qualifications.filter((q) => shown('qualification', q.id)).map((q) => q.title),
-    draft.skills.length && on('skills') ? r.skills : '',
+    draft.skills.length && on('skills') ? t.other.title : '',
     ...draft.languages.filter((l) => shown('language', l.id)).map((l) => l.name),
   ].filter(Boolean);
 }
@@ -78,11 +79,13 @@ export const VisibilityList: React.FC<{
     <VisibilityToggle lang={lang} subject={subject} value={itemVisibilityChoice(state, kind, id)} testId={testId}
       onChange={(v) => apply((s) => setItemVisibility(s, kind, id, v))} />
   );
-  const head = (title: string, step: CreationStep) => (
+  const skillLine = (list: string[]) =>
+    list.length ? <p className="mt-1 text-xs text-[#3A4953]" data-testid="record-skills">{list.join(' · ')}</p> : null;
+  const head = (title: string, step: CreationStep, testId: string = step) => (
     <div className="flex items-center justify-between gap-2">
       <h3 className="text-base font-semibold text-[#101820]">{title}</h3>
       {goTo && (
-        <button type="button" onClick={() => goTo(step)} className={btnGhost} data-testid={`edit-${step}`}>
+        <button type="button" onClick={() => goTo(step)} className={btnGhost} data-testid={`edit-${testId}`}>
           <PencilLine className="h-4 w-4" aria-hidden="true" />
           {r.editSection}
         </button>
@@ -139,6 +142,15 @@ export const VisibilityList: React.FC<{
       </Card>
 
       <Card>
+        {head(r.languages, 'profile', 'languages')}
+        <div className="mt-2" data-testid="review-languages">
+          {draft.languages.length === 0 && <p className="text-sm text-[#52616B]">{r.none}</p>}
+          {draft.languages.map((l, i) =>
+            row(`language-${i}`, '', `${l.name} (${c.skills.levels[l.proficiency]})`, item('language', l.id, l.name, `vis-language-${i}`)))}
+        </div>
+      </Card>
+
+      <Card>
         {head(`${r.workTitle} (${records.length})`, 'experience')}
         <div className="mt-2" data-testid="review-work">
           {records.length === 0 && <p className="text-sm text-[#52616B]">{draft.skipped.includes('experience') ? r.skipped : r.none}</p>}
@@ -151,6 +163,7 @@ export const VisibilityList: React.FC<{
                 {formatPartialDate(v.startDate, lang)} – {v.isOngoing ? c.exp.ongoing : formatPartialDate(v.endDate ?? '', lang)}
               </p>
               <p className="mt-1 flex flex-wrap items-center gap-2"><TrustChip lang={lang} status={recordTrust(state, rec.id)} />{evidenceNote('work_record', rec.id)}</p>
+              {skillLine(v.skills)}
             </>, item('work_record', rec.id, v.roleTitle, `vis-record-${i}`));
           })}
         </div>
@@ -167,19 +180,13 @@ export const VisibilityList: React.FC<{
               <p className="text-[#3A4953]">{q.institutionName} · {c.edu.kinds[q.kind]} · {c.edu.statuses[q.status]}</p>
               <p className="mt-1 flex flex-wrap items-center gap-2"><TrustChip lang={lang} status={trust.trust} />{evidenceNote('qualification', q.id)}</p>
               <ReviewLine lang={lang} review={trust.review} />
+              {skillLine(q.skills ?? [])}
             </>, item('qualification', q.id, q.title, `vis-qualification-${i}`));
           })}
         </div>
       </Card>
 
-      <Card>
-        {head(r.skillsTitle, 'skills')}
-        <div className="mt-2">
-          {row('skills', r.skills, draft.skills.join(', ') || (draft.skipped.includes('skills') ? r.skipped : r.none), field('skills', r.skills))}
-          {draft.languages.map((l, i) =>
-            row(`language-${i}`, r.languages, `${l.name} (${c.skills.levels[l.proficiency]})`, item('language', l.id, l.name, `vis-language-${i}`)))}
-        </div>
-      </Card>
+      <OtherSkillsCard state={state} lang={lang} c={c} apply={apply} t={(k) => k} />
     </div>
   );
 };

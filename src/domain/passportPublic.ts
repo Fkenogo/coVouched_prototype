@@ -1,3 +1,5 @@
+import { getActiveVersion } from './evidence';
+import { uniqueSkills } from './skills';
 import { photoSrc } from './photoFixtures';
 import { qualificationTrust, QualificationTrust } from './trustStatus';
 import { Country, DemoState, DraftLanguage, DraftQualification, PassportField, Person, PersonaId } from './types';
@@ -40,6 +42,21 @@ export function isFieldPublic(state: DemoState, ownerId: Exclude<PersonaId, 'vis
   return draft.fields[field] === 'public';
 }
 
+/** Registration stores placeholders such as "Not specified"; those are never shown to anyone. */
+export const providedText = (v: string) => (/^(not specified|unspecified( sector)?|non précisée?|non spécifiée?)?$/i.test(v.trim()) ? '' : v);
+
+/** Skills carried by records and qualifications that are visible on a published, public passport. */
+function recordSkills(state: DemoState, ownerId: Exclude<PersonaId, 'visitor'>): string[] {
+  const listed = state.passports.some((p) => p.ownerId === ownerId && p.status === 'active' && p.visibility === 'public');
+  if (!listed) return [];
+  return [
+    ...state.workRecords
+      .filter((r) => r.ownerId === ownerId && r.visibility === 'public')
+      .flatMap((r) => getActiveVersion(r).skills),
+    ...publicQualifications(state, ownerId).flatMap((q) => q.skills),
+  ];
+}
+
 /** The person as others may see them: hidden fields are emptied, never merely styled away. */
 export function publicPerson(state: DemoState, person: Person): Person {
   const show = (f: PassportField) => isFieldPublic(state, person.id, f);
@@ -51,7 +68,9 @@ export function publicPerson(state: DemoState, person: Person): Person {
     country: show('location') ? person.country : ('' as Country),
     bioEn: show('summary') ? person.bioEn : '',
     bioFr: show('summary') ? person.bioFr : '',
-    skills: show('skills') ? person.skills : [],
+    skills: uniqueSkills([...recordSkills(state, person.id), ...(show('skills') ? person.skills : [])]),
+    sectorEn: providedText(person.sectorEn),
+    sectorFr: providedText(person.sectorFr),
     privateEmail: '',
     privatePhone: '',
   };

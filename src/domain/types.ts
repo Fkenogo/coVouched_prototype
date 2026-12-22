@@ -451,7 +451,7 @@ export type QualificationKind = 'degree' | 'diploma' | 'certificate' | 'short_co
 export type QualificationStatus = 'completed' | 'in_progress' | 'incomplete';
 export type LanguageProficiency = 'basic' | 'conversational' | 'professional' | 'fluent' | 'native';
 export type EvidenceKind = 'certificate' | 'reference_letter' | 'completion_document' | 'portfolio_link';
-export type CreationStep = 'profile' | 'experience' | 'education' | 'skills' | 'review';
+export type CreationStep = 'profile' | 'experience' | 'education' | 'review';
 /** Passport fields whose visibility the owner controls one by one. Account email is never eligible. */
 export type PassportField = 'headline' | 'location' | 'summary' | 'photo' | 'telephone' | 'dob' | 'skills';
 export type ItemKind = 'work_record' | 'qualification' | 'language';

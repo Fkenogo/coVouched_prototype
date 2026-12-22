@@ -29,3 +29,4 @@ O*NET database (CC BY 4.0, <https://www.onetcenter.org/license_db.html>): usable
 - This assessment was made by the implementer, not by legal counsel.
 - The full dataset was not downloaded (the download form asks for an email address, which was not submitted). A full import needs the official package and a new review.
 - A small subset means many searches find nothing and fall back to a custom skill.
+- Future engineering consideration: a larger skills library. This refinement did not expand the list or add a provider.

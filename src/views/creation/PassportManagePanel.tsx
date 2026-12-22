@@ -4,7 +4,7 @@ import { CREATION_COPY } from '../../i18n/passportCreation';
 import { REFINE_COPY } from '../../i18n/passportRefine';
 import { EducationStep } from './EducationStep';
 import { ProfileStep } from './ProfileStep';
-import { SkillsStep } from './SkillsStep';
+import { OtherSkillsCard } from './OtherSkillsCard';
 import { Apply } from './shared';
 import { VisibilityList } from './VisibilityList';
 
@@ -42,7 +42,7 @@ export const PassportManagePanel: React.FC<{
         />
       )}
       {section('manage-education', m.education, <EducationStep {...base} />)}
-      {section('manage-skills', m.skills, <SkillsStep {...base} />)}
+      {draft.skills.length > 0 && section('manage-skills', REFINE_COPY[lang].other.title, <OtherSkillsCard {...base} />)}
     </section>
   );
 };

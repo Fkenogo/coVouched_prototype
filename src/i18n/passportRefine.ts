@@ -63,7 +63,9 @@ const en = {
     matched: { name: 'Name', headline: 'Headline', location: 'Location', skill: 'Skill', org: 'Organisation', role: 'Role', qualification: 'Qualification', evidence: 'Evidence' },
     contact: 'Telephone', birth: 'Date of birth', age: (n: number) => `Age ${n}`,
   },
-  manage: { title: 'Passport details and visibility', intro: 'Changes apply immediately to Discover, your public passport and shared views.', profile: 'Profile and visibility', education: 'Education and qualifications', skills: 'Skills and languages' },
+  other: { title: 'Other skills', intro: 'Skills you saved earlier that are not on a record yet. Keep them, move them to a record, or remove them.', addTo: 'Move to a record', remove: 'Remove' },
+  card: { records: (n: number) => `${n} public ${n === 1 ? 'record' : 'records'}`, months: (n: number) => `${n} ${n === 1 ? 'month' : 'months'} of work`, work: 'Work', study: 'Qualification', tags: 'Skills and focus' },
+  manage: { title: 'Passport details and visibility', intro: 'Changes apply immediately to Discover, your public passport and shared views.', profile: 'Profile and languages', education: 'Education and qualifications', skills: 'Skills and languages' },
 };
 
 export type RefineCopy = typeof en;
@@ -130,7 +132,9 @@ const fr: RefineCopy = {
     matched: { name: 'Nom', headline: 'Titre', location: 'Lieu', skill: 'Compétence', org: 'Organisation', role: 'Fonction', qualification: 'Qualification', evidence: 'Preuve' },
     contact: 'Téléphone', birth: 'Date de naissance', age: (n) => `${n} ans`,
   },
-  manage: { title: 'Détails du passeport et visibilité', intro: 'Les changements s’appliquent immédiatement à Découvrir, à votre passeport public et aux vues partagées.', profile: 'Profil et visibilité', education: 'Formation et qualifications', skills: 'Compétences et langues' },
+  other: { title: 'Autres compétences', intro: 'Compétences enregistrées plus tôt et pas encore liées à un élément. Gardez-les, déplacez-les vers un élément ou retirez-les.', addTo: 'Déplacer vers un élément', remove: 'Retirer' },
+  card: { records: (n) => `${n} élément${n === 1 ? '' : 's'} public${n === 1 ? '' : 's'}`, months: (n) => `${n} mois d’expérience`, work: 'Travail', study: 'Qualification', tags: 'Compétences et domaine' },
+  manage: { title: 'Détails du passeport et visibilité', intro: 'Les changements s’appliquent immédiatement à Découvrir, à votre passeport public et aux vues partagées.', profile: 'Profil et langues', education: 'Formation et qualifications', skills: 'Compétences et langues' },
 };
 
 export const REFINE_COPY: Record<Language, RefineCopy> = { en, fr };

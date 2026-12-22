@@ -39,7 +39,6 @@ export const CREATION_STEPS: CreationStep[] = [
   'profile',
   'experience',
   'education',
-  'skills',
   'review',
 ];
 export const CREATION_COUNTRIES: Country[] = ['Uganda', 'Kenya', 'Rwanda', 'Burundi'];
@@ -146,18 +145,28 @@ export function initialPassportDraft(state: DemoState): PassportDraft {
   };
 }
 
-/** Upgrades a saved v0.3.3 draft (six steps, activation-time choices) without losing anything. */
+/** Retired steps resume at Review. Their content (evidence, languages, skills) stays in the draft. */
+function migrateSteps(draft: PassportDraft): PassportDraft {
+  const known = (x: string) => CREATION_STEPS.includes(x as CreationStep);
+  if ([draft.currentStep, ...draft.visited, ...draft.skipped].every(known)) return draft;
+  return {
+    ...draft,
+    currentStep: known(draft.currentStep) ? draft.currentStep : 'review',
+    visited: draft.visited.filter(known),
+    skipped: draft.skipped.filter(known),
+  };
+}
+
+/** Upgrades a saved draft (older step lists, activation-time choices) without losing anything. */
 export function normalisePassportDraft(draft: PassportDraft): PassportDraft {
-  if (draft.fields) return draft;
+  if (draft.fields) return migrateSteps(draft);
   const old = draft as PassportDraft & {
     summaryVisibility?: VisibilityLevel;
     skillsVisibility?: VisibilityLevel;
   };
   const { summaryVisibility, skillsVisibility, ...rest } = old;
-  const step = (x: string): CreationStep => (x === 'evidence' ? 'review' : (x as CreationStep));
-  const keep = (list: string[]) => list.filter((x) => x !== 'evidence') as CreationStep[];
   const published = !!draft.activatedAs;
-  return {
+  return migrateSteps({
     ...rest,
     profile: { ...draft.profile, dobDisplay: 'full', photoId: '' },
     qualifications: draft.qualifications.map((q) => ({
@@ -179,10 +188,7 @@ export function normalisePassportDraft(draft: PassportDraft): PassportDraft {
       : { ...DEFAULT_FIELDS },
     publishMode: draft.activatedAs ?? 'public',
     hiddenItems: [],
-    currentStep: step(draft.currentStep),
-    visited: keep(draft.visited),
-    skipped: keep(draft.skipped),
-  };
+  });
 }
 
 export function ensurePassportDraft(state: DemoState): DemoState {
@@ -588,28 +594,35 @@ export function addDraftSkill(state: DemoState, raw: string): { nextState: DemoS
   return { nextState: syncSkills(withDraft(state, (d) => ({ ...d, skills: [...d.skills, skill] }))) };
 }
 
+/** Removes a skill that is not tied to a record. Records and qualifications keep their own skills. */
 export function removeDraftSkill(state: DemoState, skill: string): DemoState {
-  const next = withDraft(state, (d) => ({
-    ...d,
-    skills: d.skills.filter((s) => !sameSkill(s, skill)),
-    qualifications: d.qualifications.map((q) => ({ ...q, skills: (q.skills ?? []).filter((s) => !sameSkill(s, skill)) })),
-  }));
-  // Removing a skill also removes its association with the owner's records and qualifications.
-  return syncSkills({
-    ...next,
-    workRecords: next.workRecords.map((r) =>
-      r.ownerId !== CREATION_OWNER
-        ? r
-        : {
-            ...r,
-            versions: r.versions.map((v) =>
-              v.versionId === r.activeVersionId
-                ? { ...v, skills: v.skills.filter((s) => !sameSkill(s, skill)) }
-                : v
-            ),
-          }
-    ),
-  });
+  return syncSkills(withDraft(state, (d) => ({ ...d, skills: d.skills.filter((s) => !sameSkill(s, skill)) })));
+}
+
+/** Moves a standalone skill from an earlier draft onto one record or qualification. */
+export function associateStandaloneSkill(
+  state: DemoState,
+  skill: string,
+  kind: 'work_record' | 'qualification',
+  id: string
+): DemoState {
+  const draft = ensurePassportDraft(state).passportDraft as PassportDraft;
+  if (!hasSkill(draft.skills, skill)) return state;
+  const exists =
+    kind === 'work_record'
+      ? state.workRecords.some((r) => r.id === id && r.ownerId === CREATION_OWNER)
+      : draft.qualifications.some((q) => q.id === id);
+  if (!exists) return state;
+  const linked =
+    kind === 'work_record'
+      ? setRecordSkillLink(state, id, skill, true)
+      : withDraft(state, (d) => ({
+          ...d,
+          qualifications: d.qualifications.map((q) =>
+            q.id === id ? { ...q, skills: uniqueSkills([...(q.skills ?? []), skill]) } : q
+          ),
+        }));
+  return removeDraftSkill(linked, skill);
 }
 
 function syncSkills(state: DemoState): DemoState {

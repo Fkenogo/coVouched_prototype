@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import { OrganisationPicker } from './OrganisationPicker';
 import { SkillCombobox } from './SkillCombobox';
+import { MonthYearPicker } from './DatePickers';
 import {
   ORG_OPTIONAL_TYPES,
   Country,
@@ -226,34 +227,31 @@ export const WorkRecordFormModal: React.FC<WorkRecordFormModalProps> = ({
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label className="block text-sm">
-              <span className="font-medium text-[#101820]">{t('form.startDate')}</span>
-              <input
-                type="text"
-                placeholder="2024-03"
+            <div data-field="startDate" tabIndex={-1}>
+              <MonthYearPicker
+                id="wr-startDate"
+                lang={lang}
+                label={t('form.startDate')}
                 value={startDate}
-                data-field="startDate"
-                aria-invalid={errField === 'startDate'}
-                onChange={(e) => setStartDate(e.target.value)}
-                className={`mt-1 min-h-[44px] w-full rounded border ${errCls('startDate')} px-3 py-2 text-sm tabular-nums text-[#101820]`}
+                maxYear={new Date().getFullYear()}
+                error={errField === 'startDate'}
+                onChange={setStartDate}
               />
               {fieldErr('startDate')}
-            </label>
-
-            <label className="block text-sm">
-              <span className="font-medium text-[#101820]">{t('form.endDate')}</span>
-              <input
-                type="text"
-                placeholder="2025-11"
-                disabled={isOngoing}
+            </div>
+            <div data-field="endDate" tabIndex={-1}>
+              <MonthYearPicker
+                id="wr-endDate"
+                lang={lang}
+                label={t('form.endDate')}
                 value={isOngoing ? '' : endDate}
-                data-field="endDate"
-                aria-invalid={errField === 'endDate'}
-                onChange={(e) => setEndDate(e.target.value)}
-                className={`mt-1 min-h-[44px] w-full rounded border ${errCls('endDate')} px-3 py-2 text-sm tabular-nums text-[#101820] disabled:bg-[#F1F4F6]`}
+                disabled={isOngoing}
+                maxYear={new Date().getFullYear()}
+                error={errField === 'endDate'}
+                onChange={setEndDate}
               />
               {fieldErr('endDate')}
-            </label>
+            </div>
           </div>
 
           <label className="inline-flex min-h-[44px] items-center gap-2 text-sm text-[#101820]">
