@@ -21,8 +21,8 @@ The team-only scope is recorded as D14 in DR-001 and a scope section in EV-001: 
 
 ## Candidate
 - **Starting SHA:** `e0decce2f794aa489b2900a6fd59ce4adf302f34`
-- **Reviewed code SHA:** `79057319c294caa1e31ca6c6c9d29c1ebf294554` (the commit adding this document changes documentation only)
-- **Preview:** http://127.0.0.1:4191 (local, on the implementer's machine), bundle `assets/index-pg4ZZgq4.js`
+- **Reviewed code SHA:** `a72dd80ff5f4d3154989629b869bb7b92594b3a1` (later commits change documentation only)
+- **Preview:** http://127.0.0.1:4191 (local, on the implementer's machine), bundle `assets/index-CJOCruFs.js`
 
 ## Delivered
 - One **Create evaluation** step (assignment and TOR with documents and intake), upload or manual entry.
@@ -35,14 +35,14 @@ The team-only scope is recorded as D14 in DR-001 and a scope section in EV-001: 
 Main files: `src/domain/teamTor.ts`, `teamSamples.ts`, `teamEvaluation.ts` (new), `evaluation.ts`, `evaluationTypes.ts`, `institutionalFixtures.ts`, `src/views/TeamEvaluationWorkspace.tsx` (new), `InstitutionalEvaluationWorkspace.tsx`, `ProcurementWorkspaceView.tsx`, `RequestsView.tsx`, `src/domain/__tests__/teamEvaluation.test.ts` (new).
 
 ## Test results
-On `79057319`:
+On `a72dd80f`:
 
 | Check | Result |
 | --- | --- |
 | `npm run lint` (`tsc --noEmit`) | clean |
 | `npx tsx --test src/domain/__tests__/*.test.ts` | 188 / 188 |
 | `npm run build` | OK |
-| Browser smoke: weighted-sample button, create, approve, add, evaluate, matrix (recruitment) | ran, no console errors |
+| Browser smoke (recruitment): create, approve, add, evaluate, matrix, run on `79057319`, one commit earlier | ran, no console errors |
 
 ## Browser coverage
 Full A–J walkthrough was done on `aae9c9ef`, **before the review fixes**; it was not repeated on the final commit. Screenshots in `screenshots/ev-001-team/` are from that build, so some results may now read more cautiously.
@@ -60,7 +60,7 @@ Full A–J walkthrough was done on `aae9c9ef`, **before the review fixes**; it w
 No screen-reader, real-device, Safari or Firefox testing.
 
 ## Independent review
-R2 review by a separate agent with no edit rights, in five rounds; the defects it confirmed were fixed. Verdict on `79057319`: **no blocker or high defect; accept with the open issues below.** It did not check the browser UI, DOCX/PDF extraction, submitted-bid withdrawal or new submission versions. An automated commit security scan of earlier commits was also addressed.
+R2 review by a separate agent with no edit rights, in six rounds; the defects it confirmed were fixed. Verdict on `a72dd80f`: **no blocker or high defect; accept with the open issues below.** It did not check the browser UI, DOCX/PDF extraction, submitted-bid withdrawal or new submission versions. Findings from the automated commit security scan were also addressed.
 
 ## Open issues
 1. **Medium:** non-degree "Master" titles (for example "Scrum Master certification", "Master Electrician") read as Master's level, and "Driving licence" as bachelor level. One could meet a degree requirement if its title also matches the subject.
@@ -70,7 +70,8 @@ R2 review by a separate agent with no edit rights, in five rounds; the defects i
 5. **Low:** French broad phrases such as "gestion de projet" are ordinary keywords and do not go to review.
 6. **Low:** requirements approved before these fixes need amending and approving again to get degree level and review flags.
 7. TOR text stays in its source language; extraction is line-based and expects structured text; matching is by keyword, not semantic.
-8. A record added after a share was granted is not visible to procurement until shared again.
+8. An assignment assessed only through the team screens cannot be moved to approval from the earlier full-bid screens.
+9. A record added after a share was granted is not visible to procurement until shared again.
 
 ## Founder walkthrough
 All data is fictional. Open the preview and choose **Reset demo data**.
