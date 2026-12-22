@@ -1621,15 +1621,15 @@ function matchEvidence(
 
   if (criterion.category === 'qualification') {
     const supplied = evidence.documents.filter((d) => d.docType === 'certificate' || d.docType === 'cv');
+    const levelOf = (d: EvidenceDocument) => degreeLevel(d.docType === 'cv' ? `${d.title} ${d.noteEn ?? ''}` : d.title);
+    // A known lower level is excluded; an unrecognised level is left to the reviewer.
     const relevantDocs = supplied.filter(
-      (d) =>
-        isAboutCriterion(d, criterion) &&
-        (!criterion.minimumDegreeLevel || (degreeLevel(d.docType === 'cv' ? `${d.title} ${d.noteEn ?? ''}` : d.title) ?? 0) >= criterion.minimumDegreeLevel)
+      (d) => isAboutCriterion(d, criterion) && !((levelOf(d) ?? Infinity) < (criterion.minimumDegreeLevel ?? 0))
     );
     const docs = relevantDocs.filter((d) => !(d as { inProgress?: boolean }).inProgress);
     if (!docs.length) {
       if (relevantDocs.length) pushGap('The matching qualification is not completed.', 'La qualification correspondante n’est pas achevée.');
-      else if (supplied.length) pushGap('The qualifications supplied could not be matched to the required field. A reviewer should check them.', 'Les qualifications fournies n’ont pas pu être rattachées au domaine requis. Un évaluateur doit les vérifier.');
+      else if (supplied.length) pushGap('The qualifications supplied could not be matched to the required field and level. A reviewer should check them.', 'Les qualifications fournies n’ont pas pu être rattachées au domaine et au niveau requis. Un évaluateur doit les vérifier.');
       else pushGap('Qualification certificate or CV not supplied.', 'Diplôme ou CV non fourni.');
       return {
         suggestedStatus: 'not_evidenced',
@@ -1642,6 +1642,17 @@ function matchEvidence(
       };
     }
     const evidenceRefs = refs.filter((r) => docs.some((d) => r.refId === d.id));
+    if (criterion.minimumDegreeLevel && docs.every((d) => levelOf(d) === undefined)) {
+      return {
+        suggestedStatus: 'pending_verification',
+        confidence: 'self_declared',
+        evidenceRefs,
+        rationaleEn: 'The qualification is on subject, but its level could not be read from the title.',
+        rationaleFr: 'La qualification correspond au domaine, mais son niveau n’est pas lisible dans l’intitulé.',
+        gapsEn: ['A reviewer must confirm the degree level.'],
+        gapsFr: ['Un évaluateur doit confirmer le niveau du diplôme.'],
+      };
+    }
     if (docs.some((d) => d.verificationStatus === 'independently_confirmed')) {
       return {
         suggestedStatus: 'met',

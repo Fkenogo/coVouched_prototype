@@ -20,11 +20,12 @@ const STOPWORDS = new Set(
     'degree degrees bachelor bachelors master masters phd doctorate university diploma qualification qualifications professional registration registered register practice practitioner ' +
     'body board member membership work working proven demonstrated mandatory required must desirable preferred advantage asset similar equivalent level higher comparable ' +
     'lead leading leadership management managing delivery delivering including such as is are be held hold holds valid current general overall total specific ' +
-    'not project projects management programme program programmes service services development support ' +
-    'one two three four five six seven eight nine ten un deux trois quatre cinq sept huit neuf dix ' +
+    'not one two three four five six seven eight nine ten eleven twelve fifteen twenty un deux trois quatre cinq sept huit neuf dix ' +
     'de des du le la les un une et ou en dans sur au aux pour avec moins ans an année années mois expérience pertinente pertinent domaine diplôme licence maîtrise universitaire inscription professionnelle ordre ' +
     'obligatoire requis requise souhaitable atout supérieur équivalent niveau').split(' ')
 );
+
+const BROAD_WORD = /^(project|programme?|service|development|support)/;
 
 export function criterionKeywords(text: string): string[] {
   const words = text
@@ -34,7 +35,8 @@ export function criterionKeywords(text: string): string[] {
     .filter((w) => w.length > 2 && !STOPWORDS.has(w))
     // Light suffix trim so "communications" matches "communication", "engineering" matches "engineer".
     .map((w) => (w.length > 6 ? w.replace(/(ings?|ations|s)$/, (s) => (s.startsWith('ation') ? 'ation' : '')) : w));
-  return Array.from(new Set(words)).slice(0, 5);
+  // Broad words narrow another subject ("child development") but are not a subject on their own.
+  return words.some((w) => !BROAD_WORD.test(w)) ? Array.from(new Set(words)).slice(0, 5) : [];
 }
 
 /** Two thirds of the terms must appear (1 of 1, 2 of 2 or 3, 3 of 4, 4 of 5), so one shared word is not relevance. */
@@ -50,10 +52,11 @@ export function needsReview(kind: TeamCriterionKind, text: string, keywords: str
   return !keywords.length && (kind !== 'experience' || !months || BROAD_SUBJECT.test(text));
 }
 
+// Short abbreviations are case-sensitive so ordinary words are not read as degrees.
 const DEGREES: [RegExp, number][] = [
-  [/\b(bachelor|bsc|b\.sc|undergraduate|licence)/i, 1],
-  [/\b(master|msc|m\.sc|mba|postgraduate|maîtrise)/i, 2],
-  [/\b(phd|ph\.d|doctorate|doctoral|doctorat)/i, 3],
+  [/\b([Bb]achelor|BSc|B\.Sc|BA\b|B\.A\.|BEng|B\.Eng|BBA\b|LLB\b|[Uu]ndergraduate|[Ll]icence)/, 1],
+  [/\b([Mm]aster(?!ing)|MSc|M\.Sc|MA\b|M\.A\.|MBA\b|MPH\b|MEng|M\.Eng|LLM\b|[Pp]ostgraduate|[Mm]aîtrise)/, 2],
+  [/\b(PhD|Ph\.D|[Dd]octorate|[Dd]octoral|[Dd]octorat|[Dd]octor of)/, 3],
 ];
 
 /** The lowest degree level the text names, or the level a title states. */
@@ -61,10 +64,10 @@ export function degreeLevel(text: string): number | undefined {
   return DEGREES.find(([pattern]) => pattern.test(text))?.[1];
 }
 
-const NUMBER_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, un: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, sept: 7, huit: 8, neuf: 9, dix: 10 };
+const NUMBER_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, un: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, sept: 7, huit: 8, neuf: 9, dix: 10 };
 
 export function parseMonths(text: string): number | null {
-  const m = text.match(/\b(\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|un|deux|trois|quatre|cinq|sept|huit|neuf|dix)\s*\+?\s*(?:\(\w+\)\s*)?(years?|ans|années?|months?|mois)\b/i);
+  const m = text.match(/\b(\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|un|deux|trois|quatre|cinq|sept|huit|neuf|dix)\s*\+?\s*(?:\(\w+\)\s*)?(years?|ans|années?|months?|mois)\b/i);
   if (!m) return null;
   const n = NUMBER_WORDS[m[1].toLowerCase()] ?? Number(m[1]);
   if (!n) return null;

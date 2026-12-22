@@ -20,6 +20,8 @@ import {
   getEvaluationState,
   getTeamMatrix,
   parseTeamRequirements,
+  criterionKeywords,
+  degreeLevel,
   removeTeamMember,
   recordInstitutionalAssessment,
   getInstitutionalEvidenceReview,
@@ -326,4 +328,10 @@ test('earlier screens cannot read team evidence or take decisions from a conflic
   const criterion = findAssignment(state, id)!.rubricVersions.at(-1)!.criteria[0].id;
   const res = recordInstitutionalAssessment(state, 'daniel', { assignmentId: id, subjectId: 'aline', criterionId: criterion, status: 'met', rationale: 'x' });
   assert.ok(['reviewer_conflict', 'reviewer_recused'].includes(res.error!), res.error);
+});
+
+test('degree abbreviations are recognised and broad words still narrow a subject', () => {
+  assert.deepEqual(['BA Communications', 'MA Communications', 'MPH', 'Doctor of Philosophy', 'Mastering Excel', 'Banking certificate'].map(degreeLevel), [1, 2, 2, 3, undefined, undefined]);
+  assert.equal(criterionKeywords('Experience in child development').length, 2);
+  assert.deepEqual(criterionKeywords('Experience in project management'), []);
 });
