@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { presentLabel } from '../i18n/passportRefine';
 import { Download, ExternalLink, Link2, ShieldOff } from 'lucide-react';
 import {
   DemoState,
@@ -76,7 +77,7 @@ export const SharePrivacyView: React.FC<SharePrivacyViewProps> = ({
         .map((r) => ({
           role: r.activeVersion.roleTitle,
           organisation: r.activeVersion.organisationName,
-          dates: `${r.activeVersion.startDate} - ${r.activeVersion.isOngoing ? 'ongoing' : r.activeVersion.endDate}`,
+          dates: `${r.activeVersion.startDate} - ${r.activeVersion.isOngoing ? presentLabel(lang) : r.activeVersion.endDate}`,
           evidence: r.evidence.primaryCategory,
         })),
     };

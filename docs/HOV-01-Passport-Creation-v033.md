@@ -1,3 +1,56 @@
+# HOV-01 — Ongoing Work and Date Precision Correction (EX-001, v0.3.3)
+
+Synthetic prototype only. **Not merged, not deployed. Next owner: Technical Lead.** Founder acceptance is not claimed. Earlier handovers follow as history.
+
+## START-01 receipt
+- Recorded before editing (2026-12-22): HEAD and `origin/feat/passport-creation-v033` = `bff06fdc190b54b5e58da142b20aa47acc0b5e7f`; `origin/main` = merge base = `fa8ba041d208e36e70809a8cc43f9eb45fd1fbf8`; one worktree; PR #8 the only open PR. No baseline change to reconcile.
+- Unrelated local items, left uncommitted: `dev-dist/sw.js`, `package-lock.json`, `.claude/`.
+
+## Candidate
+PR #8, branch `feat/passport-creation-v033`. Ending SHA and preview build are quoted in the PR comment.
+
+## Ongoing work
+One shared control (`EndDateField` in `src/components/DatePickers.tsx`) in the record form (add and edit), CV review, invitation claim, partner batch wizard, partner draft editor and organisation record offer.
+- It sits before the end date. When ticked, the end inputs are replaced by a note that the work continues.
+- Summaries show "Present" / "Aujourd’hui".
+- A typed end date returns if the box is unticked before leaving the form. No ongoing record, draft or offer stores one.
+- Completed work needs an end year. Claim, partner staging, invitation sending and offers did not check this before; they do now.
+
+## Date precision and duration
+- `YYYY` and `YYYY-MM` are stored as typed. No month is invented.
+- A total counts only months that are certain, once each. A year-only start adds nothing. A known start with a year-only end adds the start month.
+- When anything is left out, the total reads "At least N months of work", or "Total not calculated" when nothing is certain, with the reason beside it.
+- Months after the reference date (2026-12-19 in the demo) are not counted.
+- Shown on Discover, passport details, My Passport, partner views, institutional candidate summaries, procurement criteria and experience-criterion rationales.
+
+## Decisions for the Technical Lead
+Evaluation rules are unchanged, apart from no longer counting future months.
+1. A year-only record still adds nothing to a threshold, so a candidate can show `partly_met` or `not_evidenced` only because months are missing. The rationale now says so. Should such cases go to manual review instead?
+2. The institutional "minimum relevant months" filter still compares the certain months, so it can hide a candidate whose total is incomplete, with no notice. Should it keep them and flag them?
+
+## Privacy regression
+The visibility gates in `passportPublic.ts` and `institutional.ts` are unchanged. New tests show a private record changes neither the public total nor its precision, and the browser journey shows a record made private leaves the public total. Earlier privacy tests and journeys pass.
+
+## Verification
+- `npm run lint` clean; 154/154 domain tests; `npm run build` succeeds.
+- Browser, EN and FR, desktop and mobile: ongoing and year-only journey 104/104; other forms (offer, partner wizard and draft, claim, CV review) 52/52; acceptance 34/34 in each; skill picker 48/48; invitation claim 16/16; sign-in, CV import, Connections and workspaces 40/40.
+- Institutional organisation claim and partner drafting: passed (EN desktop).
+- The old-draft check in the acceptance journey still writes a previous-format draft to storage to test migration.
+- Screenshots: `screenshots/ongoing-and-dates/`.
+
+## Changed
+`src/components/`: `DatePickers`, `ExperienceTotal` (new), `WorkRecordFormModal`, `PassportOnboarding`. `src/domain/`: `evidence`, `evaluation`, `evaluationTypes`, `projections`, `institutional`, `institutionalTypes`, `transitions`, `__tests__/workDates.test.ts` (new). `src/i18n/`: `passportRefine`, `passportCreation`. `src/public/PublicSections`. `src/views/`: CV import, claim, partner, organisation, My Passport, public passport, Discover, share, requests, evidence drawer, institutional and procurement workspaces.
+
+## Known limitations
+- A year-only range such as 2019–2021 adds no months, although some of that time was certainly worked.
+- A start date in the future can still be entered; it is not counted.
+- Data lives in the browser only.
+
+## Review and acceptance
+Implementation verification only. No independent review of this revision has run; it touches institutional evaluation wording and summaries. Technical Lead review and Founder acceptance are pending.
+
+---
+
 # HOV-01 — Final Work Passport Refinement and Skills Taxonomy Reuse (EX-001, v0.3.3)
 
 Synthetic prototype only. **Not merged, not deployed. Stops for Technical Lead review.** Founder acceptance is not claimed. Earlier handovers follow as history.

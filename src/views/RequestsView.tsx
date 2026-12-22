@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { presentLabel } from '../i18n/passportRefine';
 import { CheckCircle2, Clock, HelpCircle, ShieldAlert, XCircle } from 'lucide-react';
 import {
   DemoState,
@@ -136,7 +137,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
                   {scoped.scopedContent.dates && (
                     <p>
                       <strong>Dates:</strong>{' '}
-                      <span className="tabular-nums">{scoped.scopedContent.dates}</span>
+                      <span className="tabular-nums">{scoped.scopedContent.dates.replace(/ongoing$/, presentLabel(lang))}</span>
                     </p>
                   )}
                   {scoped.scopedContent.description && (

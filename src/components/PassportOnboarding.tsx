@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { presentLabel } from '../i18n/passportRefine';
 import { CheckCircle2, Eye, EyeOff, Lock, ShieldCheck } from 'lucide-react';
 import {
   Language,
@@ -227,7 +228,7 @@ export const ActivationPreviewModal: React.FC<{
                     <p className="text-xs text-[#52616B]">
                       {engagementLabel(version.engagementType)} · {version.organisationName} ·{' '}
                       {formatMonthYear(version.startDate, lang)} –{' '}
-                      {version.isOngoing ? L(lang, 'Ongoing', 'En cours') : formatMonthYear(version.endDate, lang)}
+                      {version.isOngoing ? presentLabel(lang) : formatMonthYear(version.endDate, lang)}
                     </p>
                     <p className="text-xs text-[#52616B]">{L(lang, 'Self-declared', 'Déclaré par la personne')}</p>
                   </div>

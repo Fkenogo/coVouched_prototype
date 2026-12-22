@@ -1,4 +1,4 @@
-import { MonthYearPicker } from '../components/DatePickers';
+import { MonthYearPicker, EndDateField } from '../components/DatePickers';
 import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
@@ -280,14 +280,14 @@ export const ClaimPartnerInviteView: React.FC<ClaimPartnerInviteViewProps> = ({
                       onChange={(v) =>
                           updateReviewedField(rec.tempId, { startDate: v })}
                     />
-                    <MonthYearPicker
+                    <EndDateField
                       id={`claim-endDate-${rec.tempId}`}
                       lang={lang}
                       label={t('form.endDate')}
-                      value={rec.endDate ?? ''}
+                      endDate={rec.endDate ?? ''}
+                      isOngoing={rec.isOngoing}
                       maxYear={new Date().getFullYear()}
-                      onChange={(v) =>
-                          updateReviewedField(rec.tempId, { endDate: v })}
+                      onChange={(next) => updateReviewedField(rec.tempId, next)}
                     />
                   </div>
                 </div>

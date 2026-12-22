@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { ExperienceTotal } from '../components/ExperienceTotal';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -2373,7 +2374,7 @@ export const InstitutionalEvaluationWorkspace: React.FC<{
                                     {L(lang, 'Mandatory met:', 'Obligatoires :')} {cand.mandatoryMet}/{cand.mandatoryTotal}
                                   </span>
                                   <span className="rounded border border-[#D9E0E3] bg-white px-1.5 py-0.5">
-                                    {L(lang, 'Relevant:', 'Pertinent :')} {cand.relevantMonths} {L(lang, 'months', 'mois')}
+                                    {L(lang, 'Relevant:', 'Pertinent :')} <ExperienceTotal months={cand.relevantMonths} incomplete={cand.relevantMonthsIncomplete} lang={lang} />
                                   </span>
                                   <span className="rounded border border-[#D9E0E3] bg-white px-1.5 py-0.5">
                                     {L(lang, 'Availability:', 'Disponibilité :')} {cand.availability.replace(/_/g, ' ')}

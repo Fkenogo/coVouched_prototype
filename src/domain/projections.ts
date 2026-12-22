@@ -13,7 +13,7 @@ import { recordTrust, CONFIRMED_STATUSES, TrustStatus } from './trustStatus';
 import { sameSkill, uniqueSkills } from './skills';
 import { isPlatformAccountActive } from './operator';
 import { isOperatorPersona, isPartnerAccessSuspended } from './operatorExtended';
-import { getActiveVersion, resolveEffectiveEvidence, calculateUniqueElapsedMonths } from './evidence';
+import { getActiveVersion, resolveEffectiveEvidence, calculateExperience } from './evidence';
 import {
   Attestation,
   AvailabilityStatus,
@@ -103,6 +103,8 @@ export interface PublicPassportSummary {
   hasPublicClaims: boolean;
   publicRecordCount: number;
   uniqueMonths: number;
+  /** Some dates give only a year, so uniqueMonths is a lower bound. */
+  monthsIncomplete: boolean;
   /** Latest visible work and first visible qualification, for the Discover card. */
   work?: { roleTitle: string; organisationName: string };
   qualification?: { title: string; institutionName: string };
@@ -138,6 +140,8 @@ export interface PublicPassportDetail {
   telephone?: string;
   birth?: { date: string } | { age: number };
   uniqueMonths: number;
+  /** Some dates give only a year, so uniqueMonths is a lower bound. */
+  monthsIncomplete: boolean;
   records: PublicWorkRecordView[];
   qualifications: PublicQualification[];
   languages: PublicLanguage[];
@@ -293,7 +297,7 @@ export function projectPublicSearch(
         !!person.bioEn ||
         publicLanguages(state, person.id).length > 0,
       publicRecordCount: publicRecords.length,
-      uniqueMonths: calculateUniqueElapsedMonths(publicRecords, state.currentReferenceDate),
+      ...experienceFields(publicRecords, state.currentReferenceDate),
       evidenceCategories: categories,
       matchReasons,
     });
@@ -347,7 +351,7 @@ export function projectPublicPassport(
     photo: publicPhoto(state, person.id),
     telephone: publicTelephone(state, person.id),
     birth: publicBirth(state, person.id),
-    uniqueMonths: calculateUniqueElapsedMonths(publicRecords, state.currentReferenceDate),
+    ...experienceFields(publicRecords, state.currentReferenceDate),
     qualifications: publicQualifications(state, person.id),
     languages: publicLanguages(state, person.id),
     records: publicRecords.map((r) => ({
@@ -371,6 +375,11 @@ export function projectPublicPassport(
   };
 }
 
+const experienceFields = (records: WorkRecord[], referenceDate: string) => {
+  const e = calculateExperience(records, referenceDate);
+  return { uniqueMonths: e.months, monthsIncomplete: e.incomplete };
+};
+
 export interface OwnerPassportProjection {
   person: Person;
   passport: Passport;
@@ -381,6 +390,8 @@ export interface OwnerPassportProjection {
   }[];
   credentials: DemoState['credentials'];
   uniqueMonths: number;
+  /** Some dates give only a year, so uniqueMonths is a lower bound. */
+  monthsIncomplete: boolean;
   endorsements: SkillEndorsement[];
   recommendations: Recommendation[];
 }
@@ -414,10 +425,7 @@ export function projectOwnerPassport(
     passport,
     records,
     credentials: state.credentials.filter((c) => c.ownerId === ownerId),
-    uniqueMonths: calculateUniqueElapsedMonths(
-      records.map((r) => r.record),
-      state.currentReferenceDate
-    ),
+    ...experienceFields(records.map((r) => r.record), state.currentReferenceDate),
     endorsements: state.endorsements.filter((e) => e.recipientPersonId === ownerId),
     recommendations: state.recommendations.filter((r) => r.recipientPersonId === ownerId),
   };

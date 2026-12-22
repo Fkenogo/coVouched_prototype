@@ -1005,7 +1005,8 @@ function buildCandidateSummary(
   const qualificationTitles = publicCredentials
     .filter((c) => !regPattern.test(c.title))
     .map((c) => c.title);
-  const months = calculateQualifyingMonths(publicRecords, state.currentReferenceDate).months;
+  const experience = calculateQualifyingMonths(publicRecords, state.currentReferenceDate);
+  const months = experience.months;
   const baseStatus = evidenceConfidenceOfRecords(state, publicRecords);
   const pendingRegistration = publicCredentials.some(
     (c) => regPattern.test(c.title) && (c.validity !== 'current' || c.authenticity !== 'issuer_signed')
@@ -1087,6 +1088,7 @@ function buildCandidateSummary(
     qualificationTitles,
     registrationTitles,
     relevantMonths: months,
+    relevantMonthsIncomplete: experience.incomplete,
     evidenceConfidence,
     verificationStatus,
     mandatoryMet,

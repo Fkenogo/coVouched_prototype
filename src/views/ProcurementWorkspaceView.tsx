@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { ExperienceTotal } from '../components/ExperienceTotal';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -1118,7 +1119,9 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
                         >
                           {criterion.sourceRef.section} {criterion.sourceRef.page}
                         </button>
-                        {elapsed !== undefined && ` · ${elapsed.months}m`}
+                        {elapsed !== undefined && (
+                          <> · <ExperienceTotal months={elapsed.months} incomplete={elapsed.incomplete} lang={lang} /></>
+                        )}
                       </span>
                     </div>
 

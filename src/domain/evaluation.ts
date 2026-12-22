@@ -1,5 +1,5 @@
 import type { DemoState, InstitutionWorkspaceType, PersonaId, WorkRecord, WorkRecordVersion } from './types';
-import { getActiveVersion, resolveEffectiveEvidence } from './evidence';
+import { getActiveVersion, hasImpreciseDates, resolveEffectiveEvidence } from './evidence';
 import { hasOperatorPermission, isOperatorPersona, isPartnerAccessSuspended } from './operatorExtended';
 import type {
   AssignmentRecord,
@@ -900,20 +900,23 @@ export function calculateQualifyingMonths(
   const refYm = referenceDate.slice(0, 7);
   const months = new Set<string>();
   const includedRecordIds: string[] = [];
+  let incomplete = false;
   const lowerKeywords = (filter?.keywords ?? []).map((k) => k.toLowerCase()).filter(Boolean);
   const lowerSector = (filter?.sectorKeywords ?? []).map((k) => k.toLowerCase()).filter(Boolean);
 
   for (const record of records) {
     const version = getActiveVersion(record);
-    if (version.startDate && !/^\d{4}-\d{2}$/.test(version.startDate)) continue;
     const haystack = `${version.roleTitle} ${version.organisationName} ${version.description} ${version.sector} ${version.skills.join(' ')}`.toLowerCase();
     if (lowerKeywords.length && !lowerKeywords.some((k) => haystack.includes(k))) continue;
     if (lowerSector.length && !lowerSector.some((k) => haystack.includes(k))) continue;
-    const endYm = version.isOngoing
+    if (hasImpreciseDates(version, referenceDate)) incomplete = true;
+    if (version.startDate && !/^\d{4}-\d{2}$/.test(version.startDate)) continue;
+    let endYm = version.isOngoing
       ? refYm
       : version.endDate && /^\d{4}-\d{2}$/.test(version.endDate)
         ? version.endDate
         : version.startDate;
+    if (endYm > refYm) endYm = refYm;
     const [sy, sm] = version.startDate.split('-').map(Number);
     const [ey, em] = endYm.split('-').map(Number);
     if (sy > ey || (sy === ey && sm > em)) continue;
@@ -934,6 +937,7 @@ export function calculateQualifyingMonths(
 
   return {
     months: months.size,
+    incomplete,
     includedRecordIds,
     overlappingMonthsCountedOnce: true,
     assumptionsEn: [
@@ -1642,14 +1646,17 @@ export function suggestEvidenceMatch(
   if (criterion.category === 'general_experience') {
     const calc = calculateQualifyingMonths(evidence.records, refDate);
     const threshold = criterion.minimumThresholdMonths ?? 0;
+    // Disclosure only: the threshold rule and suggested status are unchanged.
+    const partialEn = calc.incomplete ? ' Some records give only the year, so this total is incomplete; confirm the months before relying on it.' : '';
+    const partialFr = calc.incomplete ? ' Certains éléments n’indiquent que l’année : le total est incomplet ; confirmez les mois avant de vous y fier.' : '';
     if (calc.months === 0) {
       pushGap('No qualifying employment periods were found.', 'Aucune période d’emploi admissible trouvée.');
       return {
         suggestedStatus: 'not_evidenced',
         confidence: 'none',
         evidenceRefs: refs,
-        rationaleEn: 'No qualifying date range is available to calculate experience.',
-        rationaleFr: 'Aucune période admissible n’est disponible pour calculer l’expérience.',
+        rationaleEn: `No qualifying date range is available to calculate experience.${partialEn}`,
+        rationaleFr: `Aucune période admissible n’est disponible pour calculer l’expérience.${partialFr}`,
         gapsEn,
         gapsFr,
         qualifyingMonths: 0,
@@ -1664,12 +1671,12 @@ export function suggestEvidenceMatch(
       suggestedStatus: meets ? 'met' : 'partly_met',
       confidence: hasConfirmed ? 'independently_confirmed' : 'self_declared',
       evidenceRefs: refs.filter((r) => r.type === 'work_passport_record'),
-      rationaleEn: meets
+      rationaleEn: (meets
         ? `Qualifying experience is ${calc.months} months (threshold ${threshold} months); overlapping months counted once.`
-        : `Qualifying experience is ${calc.months} months, below the ${threshold}-month threshold; overlapping months counted once.`,
-      rationaleFr: meets
+        : `Qualifying experience is ${calc.months} months, below the ${threshold}-month threshold; overlapping months counted once.`) + partialEn,
+      rationaleFr: (meets
         ? `L’expérience admissible est de ${calc.months} mois (seuil ${threshold} mois) ; les mois qui se chevauchent ne comptent qu’une fois.`
-        : `L’expérience admissible est de ${calc.months} mois, sous le seuil de ${threshold} mois ; les mois qui se chevauchent ne comptent qu’une fois.`,
+        : `L’expérience admissible est de ${calc.months} mois, sous le seuil de ${threshold} mois ; les mois qui se chevauchent ne comptent qu’une fois.`) + partialFr,
       gapsEn,
       gapsFr,
       qualifyingMonths: calc.months,

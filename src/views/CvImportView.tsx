@@ -1,4 +1,4 @@
-import { MonthYearPicker } from '../components/DatePickers';
+import { MonthYearPicker, EndDateField } from '../components/DatePickers';
 import React, { useState } from 'react';
 import { OrganisationPicker } from '../components/OrganisationPicker';
 import { AlertCircle, CheckCircle2, FileText, RefreshCw, Trash2 } from 'lucide-react';
@@ -293,14 +293,14 @@ export const CvImportView: React.FC<CvImportViewProps> = ({
                       maxYear={new Date().getFullYear()}
                       onChange={(v) => updateDraft(idx, { startDate: v })}
                     />
-                    <MonthYearPicker
+                    <EndDateField
                       id={`cv-endDate-${idx}`}
                       lang={lang}
                       label={t('form.endDate') + (draft.uncertainFields.includes('endDate') ? ' *' : '')}
-                      value={draft.isOngoing ? '' : draft.endDate ?? ''}
-                      disabled={draft.isOngoing}
+                      endDate={draft.endDate ?? ''}
+                      isOngoing={draft.isOngoing}
                       maxYear={new Date().getFullYear()}
-                      onChange={(v) => updateDraft(idx, { endDate: v })}
+                      onChange={(next) => updateDraft(idx, next)}
                     />
                     <label className="text-xs">
                       <span className="font-medium text-[#101820]">{t('form.country')}</span>

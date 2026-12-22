@@ -881,6 +881,8 @@ export interface EvidenceChange {
 
 export interface QualifyingMonthsResult {
   months: number;
+  /** Some matching records give only a year, so months is a lower bound. Thresholds are unchanged. */
+  incomplete: boolean;
   includedRecordIds: string[];
   overlappingMonthsCountedOnce: true;
   assumptionsEn: string[];

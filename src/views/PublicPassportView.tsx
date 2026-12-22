@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ExperienceTotal } from '../components/ExperienceTotal';
 import { ArrowLeft, Lock, Mail, MapPin, ShieldCheck } from 'lucide-react';
 import {
   DemoState,
@@ -11,7 +12,7 @@ import {
 } from '../domain';
 import { formatLocation } from '../components/PublicSummary';
 import { ReviewLine, TrustChip } from '../components/TrustChip';
-import { formatPartialDate, REFINE_COPY } from '../i18n/passportRefine';
+import { formatPartialDate, REFINE_COPY, presentLabel, experienceText } from '../i18n/passportRefine';
 import { PassportRelationshipPanel } from '../components/PassportRelationshipPanel';
 import { AttestationBreakdown, EvidenceBadge } from '../components/EvidenceBadge';
 import { formatFullDate, formatMonthYear } from '../i18n/dictionary';
@@ -203,7 +204,7 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
         <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-[#D9E0E3] pt-3 text-xs text-[#52616B]">
           <ShieldCheck className="h-4 w-4 text-[#487838]" aria-hidden="true" />
           <span className="tabular-nums font-medium text-[#101820]">
-            {projection.uniqueMonths} {t('discover.elapsedUnit')}
+            <ExperienceTotal months={projection.uniqueMonths} incomplete={projection.monthsIncomplete} lang={lang} />
           </span>
           <span aria-hidden="true">·</span>
           <span>{t('discover.overlapNote')}</span>
@@ -245,7 +246,7 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
                 <span aria-hidden="true">·</span>
                 <span className="tabular-nums">
                   {formatMonthYear(v.startDate, lang)} —{' '}
-                  {v.isOngoing ? (lang === 'fr' ? 'En cours' : 'Ongoing') : formatMonthYear(v.endDate, lang)}
+                  {v.isOngoing ? presentLabel(lang) : formatMonthYear(v.endDate, lang)}
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>{formatLocation(v.location, v.country)}</span>

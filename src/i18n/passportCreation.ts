@@ -352,7 +352,7 @@ const fr: typeof en = {
     draftBadge: 'Brouillon privé',
     fromCv: 'Importé depuis un CV',
     manual: 'Ajouté manuellement',
-    ongoing: 'En cours',
+    ongoing: 'Aujourd’hui',
     independent: 'Travail indépendant',
     edit: 'Modifier',
     remove: 'Supprimer',

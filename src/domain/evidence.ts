@@ -131,25 +131,38 @@ export function getActiveVersion(record: WorkRecord): WorkRecordVersion {
   );
 }
 
+const EXACT_MONTH = /^\d{4}-\d{2}$/;
+
+/** True when a record's duration cannot be counted in full because a month is missing. A future year adds nothing either way. */
+export function hasImpreciseDates(v: WorkRecordVersion, referenceDate: string): boolean {
+  if (!v.startDate || v.startDate.slice(0, 4) > referenceDate.slice(0, 4)) return false;
+  return !EXACT_MONTH.test(v.startDate) || (!v.isOngoing && !EXACT_MONTH.test(v.endDate ?? ''));
+}
+
 /**
  * Computes distinct calendar months across records without inflating elapsed time
  * when two engagements overlap (e.g. a full-time role and a concurrent project).
+ * No month is invented: when `incomplete` is true the count is a lower bound.
  */
-export function calculateUniqueElapsedMonths(
+export function calculateExperience(
   records: WorkRecord[],
   referenceDate: string
-): number {
+): { months: number; incomplete: boolean } {
   const refYm = referenceDate.slice(0, 7);
   const coveredMonths = new Set<string>();
+  let incomplete = false;
 
   for (const record of records) {
     const v = getActiveVersion(record);
-    if (!v.startDate || !/^\d{4}-\d{2}$/.test(v.startDate)) continue;
-    const endYm = v.isOngoing
+    if (hasImpreciseDates(v, referenceDate)) incomplete = true;
+    if (!v.startDate || !EXACT_MONTH.test(v.startDate)) continue;
+    let endYm = v.isOngoing
       ? refYm
-      : v.endDate && /^\d{4}-\d{2}$/.test(v.endDate)
+      : v.endDate && EXACT_MONTH.test(v.endDate)
         ? v.endDate
         : v.startDate;
+    // Months that have not happened yet are not elapsed work.
+    if (endYm > refYm) endYm = refYm;
 
     const [sy, sm] = v.startDate.split('-').map(Number);
     const [ey, em] = endYm.split('-').map(Number);
@@ -169,5 +182,9 @@ export function calculateUniqueElapsedMonths(
     }
   }
 
-  return coveredMonths.size;
+  return { months: coveredMonths.size, incomplete };
+}
+
+export function calculateUniqueElapsedMonths(records: WorkRecord[], referenceDate: string): number {
+  return calculateExperience(records, referenceDate).months;
 }

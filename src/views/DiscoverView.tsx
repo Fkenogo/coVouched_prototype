@@ -14,7 +14,7 @@ import {
   getActiveVersion,
   uniqueSkills,
 } from '../domain';
-import { REFINE_COPY } from '../i18n/passportRefine';
+import { REFINE_COPY, experienceText } from '../i18n/passportRefine';
 import { formatLocation, formatMatchReason, TrustSummaryLine } from '../components/PublicSummary';
 
 interface DiscoverViewProps {
@@ -274,7 +274,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
             const tags = uniqueSkills([...item.skills.slice(0, 4), ...(sector ? [sector] : [])]);
             const facts = [
               item.publicRecordCount > 0 ? k.records(item.publicRecordCount) : '',
-              item.uniqueMonths > 0 ? k.months(item.uniqueMonths) : '',
+              item.uniqueMonths > 0 || item.monthsIncomplete ? experienceText(item.uniqueMonths, item.monthsIncomplete, lang).total : '',
             ].filter(Boolean);
             return (
               <article key={item.passportId} data-testid="discover-card" className="flex h-full flex-col rounded-lg border border-[#D9E0E3] bg-white p-4">

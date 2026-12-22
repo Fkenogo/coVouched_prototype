@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { presentLabel } from '../i18n/passportRefine';
 import { ArrowLeft, FileText, Lock, ShieldAlert, X } from 'lucide-react';
 import {
   AssignmentRecord,
@@ -167,7 +168,7 @@ export const EvidenceDetailDrawer: React.FC<EvidenceDetailDrawerProps> = ({
                   <p className="text-[11px] text-[#52616B]">{item.scope}</p>
                   {item.fields.startDate && (
                     <p className="tabular-nums text-[#52616B]">
-                      {item.fields.startDate} – {item.fields.isOngoing ? L(lang, 'Present', 'Présent') : item.fields.endDate ?? '—'}
+                      {item.fields.startDate} – {item.fields.isOngoing ? presentLabel(lang) : item.fields.endDate ?? '—'}
                     </p>
                   )}
                   {item.fields.validity && (
@@ -200,7 +201,7 @@ export const EvidenceDetailDrawer: React.FC<EvidenceDetailDrawerProps> = ({
                 <div key={rec.recordId} className="rounded border border-[#D9E0E3] bg-white p-3 space-y-1">
                   <strong className="text-[#101820]">{v.roleTitle} — {v.organisationName}</strong>
                   <p className="tabular-nums text-[11px] text-[#52616B]">
-                    {v.startDate} – {v.isOngoing ? L(lang, 'Present', 'Présent') : v.endDate ?? '—'} · v{v.versionNumber}
+                    {v.startDate} – {v.isOngoing ? presentLabel(lang) : v.endDate ?? '—'} · v{v.versionNumber}
                   </p>
                   <p className="text-[#52616B]">{v.description}</p>
                 </div>
@@ -262,7 +263,7 @@ export const EvidenceDetailDrawer: React.FC<EvidenceDetailDrawerProps> = ({
                   <p className="text-[11px] text-[#52616B]">{item.scope}</p>
                   {item.fields.startDate && (
                     <p className="tabular-nums text-[#52616B]">
-                      {item.fields.startDate} – {item.fields.isOngoing ? L(lang, 'Present', 'Présent') : item.fields.endDate ?? '—'}
+                      {item.fields.startDate} – {item.fields.isOngoing ? presentLabel(lang) : item.fields.endDate ?? '—'}
                     </p>
                   )}
                   {item.fields.validity && (

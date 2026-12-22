@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { ExperienceTotal } from '../components/ExperienceTotal';
+import { presentLabel, experienceText } from '../i18n/passportRefine';
 import {
   CheckCircle2,
   Edit3,
@@ -183,7 +185,7 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
               </span>
               <span aria-hidden="true">·</span>
               <span className="tabular-nums">
-                {projection.uniqueMonths} {t('discover.elapsedUnit')}
+                <ExperienceTotal months={projection.uniqueMonths} incomplete={projection.monthsIncomplete} lang={lang} />
               </span>
             </div>
           </div>
@@ -244,7 +246,7 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
                   {offer.roleTitle} — {offer.orgName}
                 </p>
                 <p className="text-xs text-[#52616B]">
-                  {formatMonthYear(offer.startDate, lang)} — {formatMonthYear(offer.endDate, lang)} ·{' '}
+                  {formatMonthYear(offer.startDate, lang)} — {offer.isOngoing ? presentLabel(lang) : formatMonthYear(offer.endDate, lang)} ·{' '}
                   {offer.location}
                 </p>
               </div>
@@ -327,9 +329,7 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
                 <span className="tabular-nums">
                   {formatMonthYear(activeVersion.startDate, lang)} —{' '}
                   {activeVersion.isOngoing
-                    ? lang === 'fr'
-                      ? 'En cours'
-                      : 'Ongoing'
+                    ? presentLabel(lang)
                     : formatMonthYear(activeVersion.endDate, lang)}
                 </span>
                 <span aria-hidden="true">·</span>

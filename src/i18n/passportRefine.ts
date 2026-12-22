@@ -153,3 +153,18 @@ export function formatPartialDate(value: string, lang: Language): string {
     timeZone: 'UTC',
   });
 }
+
+/** Wording for an experience total. An incomplete total is a lower bound and says why. */
+export function experienceText(months: number, incomplete: boolean, lang: Language): { total: string; note?: string } {
+  const counted = REFINE_COPY[lang].card.months(months);
+  if (!incomplete) return { total: counted };
+  const fr = lang === 'fr';
+  return {
+    total: months > 0 ? `${fr ? 'Au moins' : 'At least'} ${counted}` : fr ? 'Total non calculé' : 'Total not calculated',
+    note: fr
+      ? 'Certaines dates n’indiquent que l’année : le total est incomplet.'
+      : 'Some dates give only the year, so this total is incomplete.',
+  };
+}
+
+export const presentLabel = (lang: Language): string => (lang === 'fr' ? 'Aujourd’hui' : 'Present');

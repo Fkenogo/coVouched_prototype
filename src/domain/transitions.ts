@@ -55,6 +55,13 @@ export function validateWorkRecordInput(input: WorkRecordInput): string | null {
   if (!input.organisationName.trim() && !ORG_OPTIONAL_TYPES.includes(input.engagementType)) {
     return 'validation.orgRequired';
   }
+  const dateError = workDateError(input);
+  if (dateError) return dateError;
+  if (!input.description.trim()) return 'validation.descriptionRequired';
+  return null;
+}
+
+export function workDateError(input: { startDate: string; endDate?: string; isOngoing: boolean }): string | null {
   // YYYY-MM, or YYYY when the month is unknown. A month is never invented.
   const partial = /^\d{4}(-(0[1-9]|1[0-2]))?$/;
   if (!input.startDate || !partial.test(input.startDate)) {
@@ -70,9 +77,14 @@ export function validateWorkRecordInput(input: WorkRecordInput): string | null {
       return 'validation.dateOrderInvalid';
     }
   }
-  if (!input.description.trim()) return 'validation.descriptionRequired';
   return null;
 }
+
+const firstDateError = (records: { startDate: string; endDate?: string; isOngoing: boolean }[]) =>
+  records.map(workDateError).find(Boolean) ?? null;
+
+const dropOngoingEnd = <T extends { endDate?: string; isOngoing: boolean }>(rec: T): T =>
+  rec.isOngoing ? { ...rec, endDate: undefined } : rec;
 
 export function addWorkRecord(
   state: DemoState,
@@ -548,6 +560,8 @@ export function issueOrgRecordOffer(
   ) {
     return { nextState: state, errorKey: 'error.orgUnauthorized' };
   }
+  const offerDateError = workDateError(params);
+  if (offerDateError) return { nextState: state, errorKey: offerDateError };
 
   return {
     nextState: {
@@ -901,6 +915,9 @@ export function stageSyntheticPartnerBatch(
     },
   ];
 
+  const stagedDateError = firstDateError(extractedRecords);
+  if (stagedDateError) return { nextState: state, errorKey: stagedDateError };
+
   const newDraft: PartnerDraftItem = {
     id: draftId,
     batchId,
@@ -917,7 +934,7 @@ export function stageSyntheticPartnerBatch(
     invitationToken: `invite-${Math.random().toString(36).slice(2, 8)}`,
     invitationStatus: 'not_sent',
     retentionExpiresAt: '2027-02-15',
-    extractedRecords,
+    extractedRecords: extractedRecords.map(dropOngoingEnd),
   };
 
   return {
@@ -956,7 +973,7 @@ export function updatePartnerDraftRecord(
         ? {
             ...d,
             extractedRecords: d.extractedRecords.map((rec) =>
-              rec.tempId === tempId ? { ...rec, ...patch } : rec
+              rec.tempId === tempId ? dropOngoingEnd({ ...rec, ...patch }) : rec
             ),
           }
         : d
@@ -999,6 +1016,8 @@ export function sendPartnerInvitation(
   if (!draft || draft.deletedAt) {
     return { nextState: state, errorKey: 'error.draftUnavailable' };
   }
+  const draftDateError = firstDateError(draft.extractedRecords);
+  if (draftDateError) return { nextState: state, errorKey: draftDateError };
   if (isPartnerAccessSuspended(state, draft.partnerOrgId)) {
     return { nextState: state, errorKey: 'partner.denied' };
   }
@@ -1088,6 +1107,8 @@ export function completePartnerCandidateClaim(
   }
 
   const { draft } = check;
+  const claimDateError = firstDateError(reviewedRecords);
+  if (claimDateError) return { nextState: state, errorKey: claimDateError };
   let nextState: DemoState = {
     ...state,
     partnerDrafts: state.partnerDrafts.map((d) =>

@@ -82,6 +82,7 @@ export interface InstitutionalCandidateSummary {
   qualificationTitles: string[];
   registrationTitles: string[];
   relevantMonths: number;
+  relevantMonthsIncomplete: boolean;
   evidenceConfidence: EvidenceConfidence | 'none';
   verificationStatus: 'confirmed' | 'document_supplied' | 'pending_verification' | 'self_declared' | 'none';
   mandatoryMet: number;

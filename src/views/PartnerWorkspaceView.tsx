@@ -1,5 +1,6 @@
-import { REFINE_COPY } from '../i18n/passportRefine';
-import { MonthYearPicker } from '../components/DatePickers';
+import { REFINE_COPY, presentLabel, experienceText } from '../i18n/passportRefine';
+import { ExperienceTotal } from '../components/ExperienceTotal';
+import { MonthYearPicker, EndDateField } from '../components/DatePickers';
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -872,7 +873,7 @@ export const PartnerWorkspaceView: React.FC<PartnerWorkspaceViewProps> = ({
                   <div className="flex flex-wrap items-center gap-2 border-t border-[#D9E0E3] pt-3 text-xs text-[#52616B]">
                     <ShieldCheck className="h-4 w-4 text-[#487838]" aria-hidden="true" />
                     <span className="tabular-nums font-medium text-[#101820]">
-                      {openedPassportDetail.uniqueMonths} {t('discover.elapsedUnit')}
+                      <ExperienceTotal months={openedPassportDetail.uniqueMonths} incomplete={openedPassportDetail.monthsIncomplete} lang={lang} />
                     </span>
                     <span aria-hidden="true">·</span>
                     <span>{t('discover.overlapNote')}</span>
@@ -912,9 +913,7 @@ export const PartnerWorkspaceView: React.FC<PartnerWorkspaceViewProps> = ({
                           <span className="tabular-nums">
                             {formatMonthYear(v.startDate, lang)} —{' '}
                             {v.isOngoing
-                              ? lang === 'fr'
-                                ? 'En cours'
-                                : 'Ongoing'
+                              ? presentLabel(lang)
                               : formatMonthYear(v.endDate, lang)}
                           </span>
                           <span aria-hidden="true">·</span>
@@ -1240,7 +1239,7 @@ export const PartnerWorkspaceView: React.FC<PartnerWorkspaceViewProps> = ({
                                 formatLocation(item.city, item.country),
                                 lang === 'fr' ? item.sectorFr : item.sectorEn,
                                 item.publicRecordCount ? REFINE_COPY[lang].card.records(item.publicRecordCount) : '',
-                                item.uniqueMonths ? REFINE_COPY[lang].card.months(item.uniqueMonths) : '',
+                                item.uniqueMonths || item.monthsIncomplete ? experienceText(item.uniqueMonths, item.monthsIncomplete, lang).total : '',
                               ].filter(Boolean).join(' · ')}
                             </span>
                           </div>
@@ -1377,7 +1376,7 @@ export const PartnerWorkspaceView: React.FC<PartnerWorkspaceViewProps> = ({
                                 .join(' · ')}{' '}
                               ·{' '}
                               <span className="tabular-nums">
-                                {detail.uniqueMonths} {t('discover.elapsedUnit')}
+                                <ExperienceTotal months={detail.uniqueMonths} incomplete={detail.monthsIncomplete} lang={lang} />
                               </span>
                             </p>
                           ) : (
@@ -1852,14 +1851,14 @@ export const PartnerWorkspaceView: React.FC<PartnerWorkspaceViewProps> = ({
                         onChange={(v) =>
                             setWizardRecord((r) => ({ ...r, startDate: v }))}
                       />
-                      <MonthYearPicker
+                      <EndDateField
                         id="partner-endDate"
                         lang={lang}
                         label={t('form.endDate')}
-                        value={wizardRecord.endDate ?? ''}
+                        endDate={wizardRecord.endDate ?? ''}
+                        isOngoing={wizardRecord.isOngoing}
                         maxYear={new Date().getFullYear()}
-                        onChange={(v) =>
-                            setWizardRecord((r) => ({ ...r, endDate: v }))}
+                        onChange={(next) => setWizardRecord((r) => ({ ...r, ...next }))}
                       />
                     </div>
                     <label className="block text-xs">
@@ -1921,7 +1920,7 @@ export const PartnerWorkspaceView: React.FC<PartnerWorkspaceViewProps> = ({
                     <p>
                       <strong>{lang === 'fr' ? 'Rôle extrait :' : 'Extracted role:'}</strong>{' '}
                       {wizardRecord.roleTitle} — {wizardRecord.organisationName} (
-                      {wizardRecord.startDate}–{wizardRecord.endDate ?? 'Ongoing'})
+                      {wizardRecord.startDate}–{wizardRecord.endDate ?? presentLabel(lang)})
                     </p>
                     <p>
                       <strong>{lang === 'fr' ? 'Doublon :' : 'Duplicate check:'}</strong>{' '}
@@ -2094,7 +2093,7 @@ export const PartnerWorkspaceView: React.FC<PartnerWorkspaceViewProps> = ({
                               <p className="text-[#101820]">
                                 {activeDraft.extractedRecords[0].roleTitle} ·{' '}
                                 {activeDraft.extractedRecords[0].startDate}–
-                                {activeDraft.extractedRecords[0].endDate ?? 'Ongoing'}
+                                {activeDraft.extractedRecords[0].endDate ?? presentLabel(lang)}
                               </p>
                             )}
                           </div>
@@ -2109,7 +2108,7 @@ export const PartnerWorkspaceView: React.FC<PartnerWorkspaceViewProps> = ({
                                 <p className="text-[#101820]">
                                   {duplicateCounterpart.extractedRecords[0].roleTitle} ·{' '}
                                   {duplicateCounterpart.extractedRecords[0].startDate}–
-                                  {duplicateCounterpart.extractedRecords[0].endDate ?? 'Ongoing'}
+                                  {duplicateCounterpart.extractedRecords[0].endDate ?? presentLabel(lang)}
                                 </p>
                               )}
                             </div>
@@ -2203,16 +2202,14 @@ export const PartnerWorkspaceView: React.FC<PartnerWorkspaceViewProps> = ({
                                 <option value="project">{t('engagement.project')}</option>
                               </select>
                             </label>
-                            <MonthYearPicker
+                            <EndDateField
                               id={`partner-endDate-${rec.tempId}`}
                               lang={lang}
                               label={t('form.endDate')}
-                              value={rec.endDate ?? ''}
+                              endDate={rec.endDate ?? ''}
+                              isOngoing={rec.isOngoing}
                               maxYear={new Date().getFullYear()}
-                              onChange={(v) =>
-                                  onUpdateDraftRecord(activeDraft.id, rec.tempId, {
-                                    endDate: v,
-                                  })}
+                              onChange={(next) => onUpdateDraftRecord(activeDraft.id, rec.tempId, next)}
                             />
                           </div>
 

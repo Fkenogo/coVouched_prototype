@@ -104,3 +104,45 @@ export const MonthYearPicker: React.FC<{
     </fieldset>
   );
 };
+
+/**
+ * Ongoing control followed by the end date, for every work-record form.
+ * While ongoing the record carries no end date; the typed one is kept here so unticking restores it.
+ */
+export const EndDateField: React.FC<{
+  id: string;
+  lang: Language;
+  label: string;
+  endDate: string;
+  isOngoing: boolean;
+  maxYear: number;
+  error?: boolean;
+  onChange: (next: { isOngoing: boolean; endDate: string | undefined }) => void;
+}> = ({ id, lang, label, endDate, isOngoing, maxYear, error, onChange }) => {
+  const kept = React.useRef(endDate);
+  const fr = lang === 'fr';
+  return (
+    <div>
+      <label className="flex min-h-[44px] items-center gap-2 text-sm font-medium text-[#101820]">
+        <input
+          type="checkbox"
+          data-testid={`${id}-ongoing`}
+          checked={isOngoing}
+          onChange={(e) => {
+            if (e.target.checked) kept.current = endDate;
+            onChange({ isOngoing: e.target.checked, endDate: e.target.checked ? undefined : kept.current });
+          }}
+          className="h-4 w-4 accent-[#176480]"
+        />
+        <span>{fr ? 'Engagement en cours' : 'Ongoing engagement'}</span>
+      </label>
+      {isOngoing ? (
+        <p data-testid={`${id}-continues`} className="rounded border border-[#C5DEC0] bg-[#EEF5EC] px-3 py-2 text-xs font-medium text-[#35642B]">
+          {fr ? 'Ce travail se poursuit. Il sera affiché « Aujourd’hui ».' : 'This work is continuing. It will show as “Present”.'}
+        </p>
+      ) : (
+        <MonthYearPicker id={id} lang={lang} label={label} value={endDate} maxYear={maxYear} error={error} onChange={(v) => onChange({ isOngoing: false, endDate: v })} />
+      )}
+    </div>
+  );
+};

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import { OrganisationPicker } from './OrganisationPicker';
 import { SkillCombobox } from './SkillCombobox';
-import { MonthYearPicker } from './DatePickers';
+import { MonthYearPicker, EndDateField } from './DatePickers';
 import {
   ORG_OPTIONAL_TYPES,
   Country,
@@ -240,29 +240,22 @@ export const WorkRecordFormModal: React.FC<WorkRecordFormModalProps> = ({
               {fieldErr('startDate')}
             </div>
             <div data-field="endDate" tabIndex={-1}>
-              <MonthYearPicker
+              <EndDateField
                 id="wr-endDate"
                 lang={lang}
                 label={t('form.endDate')}
-                value={isOngoing ? '' : endDate}
-                disabled={isOngoing}
+                endDate={endDate}
+                isOngoing={isOngoing}
                 maxYear={new Date().getFullYear()}
                 error={errField === 'endDate'}
-                onChange={setEndDate}
+                onChange={(next) => {
+                  setIsOngoing(next.isOngoing);
+                  setEndDate(next.endDate ?? '');
+                }}
               />
               {fieldErr('endDate')}
             </div>
           </div>
-
-          <label className="inline-flex min-h-[44px] items-center gap-2 text-sm text-[#101820]">
-            <input
-              type="checkbox"
-              checked={isOngoing}
-              onChange={(e) => setIsOngoing(e.target.checked)}
-              className="h-4 w-4 accent-[#176480]"
-            />
-            <span>{t('form.ongoing')}</span>
-          </label>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="block text-sm">
