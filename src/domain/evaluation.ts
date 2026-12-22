@@ -1914,6 +1914,9 @@ export function recordAssessment(
   const member = getPanelMember(assignment, actor);
   if (member && member.status === 'recused') return { nextState: state, error: 'reviewer_recused' };
   if (member?.conflictDeclaration?.hasConflict) return { nextState: state, error: 'conflict_declared' };
+  if (member && member.status !== 'replaced' && !member.conflictDeclaration && assignment.teamAudit?.length) {
+    return { nextState: state, error: 'conflict_declaration_required' };
+  }
 
   if (input.isConsensus) {
     if (!member || member.panelRole !== 'chair' || member.status !== 'assigned') {
@@ -1984,6 +1987,7 @@ export function getAssessmentsFor(
       a.subjectId === subjectId &&
       a.criterionId === criterionId &&
       a.reviewerId === reviewerId &&
+      !a.memberKey &&
       (rubricVersionId === undefined || a.rubricVersionId === rubricVersionId)
   );
 }

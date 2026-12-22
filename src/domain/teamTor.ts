@@ -58,7 +58,8 @@ const UNCLEAR_LEVEL = /\b(advanced|higher|terminal|second|graduate) (university 
 
 /** A criterion with no specific subject needs a reviewer, unless it is plainly "N years of experience". */
 export function needsReview(kind: TeamCriterionKind, text: string, keywords: string[], months: number | null): boolean {
-  if (kind === 'qualification' && UNCLEAR_LEVEL.test(text)) return true;
+  // A degree of no readable level cannot be told apart from a short course.
+  if (kind === 'qualification' && (UNCLEAR_LEVEL.test(text) || (/\b(degree|diploma|dipl[ôo]me|university|universitaire)/i.test(text) && !degreeLevel(text)))) return true;
   if (keywords.length) return false;
   if (kind !== 'experience' || !months) return true;
   return text.toLowerCase().split(/[^a-zà-ÿ]+/).some((w) => w && !PLAIN_EXPERIENCE.has(w));

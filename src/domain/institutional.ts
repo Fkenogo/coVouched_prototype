@@ -704,7 +704,7 @@ export function openInstitutionalApproval(
     return { nextState: state, error: 'invalid_transition' };
   }
   const assessmentCount = getEvaluationState(state).assessments.filter(
-    (a) => a.assignmentId === assignmentId && a.rubricVersionId === rubric.id
+    (a) => !a.memberKey && a.assignmentId === assignmentId && a.rubricVersionId === rubric.id
   ).length;
   if (assessmentCount === 0) {
     return { nextState: state, error: 'assessment_required' };

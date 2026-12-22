@@ -366,6 +366,8 @@ test('a confirmed certificate with no degree level cannot confirm an unconfirmed
 
 test('unclear levels, unlisted subjects and upper-case degrees fail closed', () => {
   assert.equal(needsReview('qualification', 'Advanced degree in economics', ['economic'], null), true);
+  assert.equal(needsReview('qualification', 'Degree in communications', ['communication'], null), true);
+  assert.equal(needsReview('qualification', 'Bachelor degree in communications', ['communication'], null), false);
   assert.equal(needsReview('experience', '5 years of leadership experience', [], 60), true);
   assert.equal(needsReview('experience', 'At least 5 years of professional experience', [], 60), false);
   assert.deepEqual(["MASTER'S DEGREE", 'BACHELOR', 'Masterclass certificate'].map(degreeLevel), [2, 1, undefined]);
