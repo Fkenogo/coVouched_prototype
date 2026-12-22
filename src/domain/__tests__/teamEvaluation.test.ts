@@ -20,6 +20,7 @@ import {
   getEvaluationState,
   getTeamMatrix,
   parseTeamRequirements,
+  needsReview,
   criterionKeywords,
   degreeLevel,
   removeTeamMember,
@@ -334,4 +335,38 @@ test('degree abbreviations are recognised and broad words still narrow a subject
   assert.deepEqual(['BA Communications', 'MA Communications', 'MPH', 'Doctor of Philosophy', 'Mastering Excel', 'Banking certificate'].map(degreeLevel), [1, 2, 2, 3, undefined, undefined]);
   assert.equal(criterionKeywords('Experience in child development').length, 2);
   assert.deepEqual(criterionKeywords('Experience in project management'), []);
+});
+
+test('a confirmed certificate with no degree level cannot confirm an unconfirmed degree', () => {
+  let { state, id, comms: role } = (() => {
+    const s = createInitialDemoState();
+    const created = createTeamEvaluation(s, 'buyer', { orgId: 'org-glpa', workspaceType: 'procurement', reference: 'T-3', title: 'x' });
+    const id = (created.data as { assignmentId: string }).assignmentId;
+    let state = ok(addManualDocumentText(created.nextState, 'buyer', id, { name: 'a.txt', category: 'tor', text: comms("- Mandatory: Master's degree in communications") }));
+    state = ok(draftTeamRequirements(state, 'buyer', id, [findAssignment(state, id)!.sourceDocuments!.at(-1)!.id]));
+    state = ok(approveTeamRequirements(state, 'buyer', id, { complianceOnly: false }));
+    return { state, id, comms: roleIds(state, id)[0] };
+  })();
+  const base = state.credentials.find((c) => c.id === 'cred-aline-degree')!;
+  state = {
+    ...state,
+    credentials: [
+      ...state.credentials.filter((c) => c.id !== base.id),
+      { ...base, id: 'c-ma', title: 'MA Communications', authenticity: 'self_uploaded' },
+      { ...base, id: 'c-short', title: 'Communications short course certificate' },
+    ],
+  };
+  state = ok(addTeamMember(grant(state, id, 'aline'), 'buyer', id, role, 'aline'));
+  state = ok(evaluateTeamMember(state, 'buyer', id, teamMembers(state, findAssignment(state, id)!)[0].key));
+  const cell = rows(state, id)[0].rows[0].cells[0];
+  assert.notEqual(cell.status, 'met');
+  assert.deepEqual(cell.evidence.map((e) => e.refId), ['c-ma']);
+  assert.equal(criterionKeywords('Experience in programming').length, 1);
+});
+
+test('unclear levels, unlisted subjects and upper-case degrees fail closed', () => {
+  assert.equal(needsReview('qualification', 'Advanced degree in economics', ['economic'], null), true);
+  assert.equal(needsReview('experience', '5 years of leadership experience', [], 60), true);
+  assert.equal(needsReview('experience', 'At least 5 years of professional experience', [], 60), false);
+  assert.deepEqual(["MASTER'S DEGREE", 'BACHELOR', 'Masterclass certificate'].map(degreeLevel), [2, 1, undefined]);
 });

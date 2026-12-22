@@ -3,7 +3,7 @@ import { authorisedCredentials, type AuthorisedCredential } from './qualificatio
 import { isListedPublicly } from './passportPublic';
 import type { DemoState, InstitutionWorkspaceType, PersonaId, WorkRecord, WorkRecordVersion } from './types';
 import { getActiveVersion, hasImpreciseDates, resolveEffectiveEvidence } from './evidence';
-import { degreeLevel } from './teamTor';
+import { BROAD_WORD, degreeLevel } from './teamTor';
 import { hasOperatorPermission, isOperatorPersona, isPartnerAccessSuspended } from './operatorExtended';
 import type {
   AssignmentRecord,
@@ -131,7 +131,8 @@ export function getPanelMember(
   assignment: AssignmentRecord,
   personId: PersonaId
 ) {
-  return assignment.panel.find((m) => m.personId === personId);
+  const entries = assignment.panel.filter((m) => m.personId === personId);
+  return entries.find((m) => m.status !== 'replaced') ?? entries[0];
 }
 
 export function getAssignedPanelMember(
@@ -1134,8 +1135,10 @@ function isAboutCriterion(doc: EvidenceDocument, criterion: RubricCriterion): bo
 function hasKeywordMatch(text: string, keywords?: string[], minimum = 1): boolean {
   if (!keywords?.length) return true;
   const haystack = text.toLowerCase();
-  const found = keywords.filter((k) => haystack.includes(k.toLowerCase())).length;
-  return found >= Math.min(minimum, keywords.length);
+  const found = keywords.filter((k) => haystack.includes(k.toLowerCase()));
+  // Where several terms are required, broad ones alone ("development support") are not relevance.
+  if (minimum > 1 && keywords.some((k) => !BROAD_WORD.test(k)) && !found.some((k) => !BROAD_WORD.test(k))) return false;
+  return found.length >= Math.min(minimum, keywords.length);
 }
 
 export function getCurrentSubmissions(
@@ -1641,8 +1644,10 @@ function matchEvidence(
         gapsFr,
       };
     }
-    const evidenceRefs = refs.filter((r) => docs.some((d) => r.refId === d.id));
-    if (criterion.minimumDegreeLevel && docs.every((d) => levelOf(d) === undefined)) {
+    // Where a level is required, only documents that state one may carry the result or its confirmation.
+    const graded = criterion.minimumDegreeLevel ? docs.filter((d) => levelOf(d) !== undefined) : docs;
+    const evidenceRefs = refs.filter((r) => (graded.length ? graded : docs).some((d) => r.refId === d.id));
+    if (!graded.length) {
       return {
         suggestedStatus: 'pending_verification',
         confidence: 'self_declared',
@@ -1653,7 +1658,7 @@ function matchEvidence(
         gapsFr: ['Un évaluateur doit confirmer le niveau du diplôme.'],
       };
     }
-    if (docs.some((d) => d.verificationStatus === 'independently_confirmed')) {
+    if (graded.some((d) => d.verificationStatus === 'independently_confirmed')) {
       return {
         suggestedStatus: 'met',
         confidence: 'independently_confirmed',
@@ -1664,7 +1669,7 @@ function matchEvidence(
         gapsFr: [],
       };
     }
-    if (docs.some((d) => d.verificationStatus === 'document_supplied')) {
+    if (graded.some((d) => d.verificationStatus === 'document_supplied')) {
       return {
         suggestedStatus: 'partly_met',
         confidence: 'document_supplied',
@@ -1996,6 +2001,7 @@ export function resolveAssessment(
       a.submissionId === submissionId &&
       a.subjectId === subjectId &&
       a.criterionId === criterionId &&
+      !a.memberKey &&
       (rubricVersionId === undefined || a.rubricVersionId === rubricVersionId)
   );
   if (!all.length) return undefined;
@@ -2059,6 +2065,8 @@ export function recordInstitutionalAssessment(
   const reviewer = getPanelMember(assignment, actor);
   if (reviewer && reviewer.status !== 'replaced') {
     if (reviewer.status === 'recused') return { nextState: state, error: 'reviewer_recused' };
+    // Team evaluations require a declaration on every route; earlier seeded journeys keep their behaviour.
+    if (!reviewer.conflictDeclaration && assignment.teamAudit?.length) return { nextState: state, error: 'conflict_declaration_required' };
     if (reviewer.conflictDeclaration?.hasConflict) return { nextState: state, error: 'reviewer_conflict' };
   }
   const entry = (assignment.shortlist ?? []).find(

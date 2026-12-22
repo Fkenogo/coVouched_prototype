@@ -25,7 +25,7 @@ const STOPWORDS = new Set(
     'obligatoire requis requise souhaitable atout supérieur équivalent niveau').split(' ')
 );
 
-const BROAD_WORD = /^(project|programme?|service|development|support)/;
+export const BROAD_WORD = /^(projects?|programmes?|program|services?|development|support)$/;
 
 export function criterionKeywords(text: string): string[] {
   const words = text
@@ -36,7 +36,9 @@ export function criterionKeywords(text: string): string[] {
     // Light suffix trim so "communications" matches "communication", "engineering" matches "engineer".
     .map((w) => (w.length > 6 ? w.replace(/(ings?|ations|s)$/, (s) => (s.startsWith('ation') ? 'ation' : '')) : w));
   // Broad words narrow another subject ("child development") but are not a subject on their own.
-  return words.some((w) => !BROAD_WORD.test(w)) ? Array.from(new Set(words)).slice(0, 5) : [];
+  // Specific words first, so the five-word limit never drops them in favour of broad ones.
+  const unique = Array.from(new Set(words)).sort((a, b) => Number(BROAD_WORD.test(a)) - Number(BROAD_WORD.test(b)));
+  return unique.some((w) => !BROAD_WORD.test(w)) ? unique.slice(0, 5) : [];
 }
 
 /** Two thirds of the terms must appear (1 of 1, 2 of 2 or 3, 3 of 4, 4 of 5), so one shared word is not relevance. */
@@ -44,24 +46,34 @@ export function keywordMinimum(keywords: string[]): number {
   return Math.max(1, Math.ceil((keywords.length * 2) / 3));
 }
 
-/** Words that name a subject too broad to match on by themselves. */
-const BROAD_SUBJECT = /\b(project|management|programme|program|service|development|support|relevant|related|similar|pertinent|projet|gestion)/i;
+/** Everything that may appear in a plain "N years of professional experience" requirement. */
+const PLAIN_EXPERIENCE = new Set(
+  ('a an at least minimum min of in with or more plus over than the year years month months experience professional work working overall total general proven demonstrated mandatory required must have ' +
+    'one two three four five six seven eight nine ten eleven twelve fifteen twenty ' +
+    'au moins avec de d en une un deux trois quatre cinq sept huit neuf dix ans an année années mois expérience professionnelle générale totale obligatoire requise').split(' ')
+);
+
+/** A level word that names no degree we can compare. */
+const UNCLEAR_LEVEL = /\b(advanced|higher|terminal|second|graduate) (university )?(degree|diploma)|dipl[ôo]me (sup[ée]rieur|avanc[ée])|bac ?\+/i;
 
 /** A criterion with no specific subject needs a reviewer, unless it is plainly "N years of experience". */
 export function needsReview(kind: TeamCriterionKind, text: string, keywords: string[], months: number | null): boolean {
-  return !keywords.length && (kind !== 'experience' || !months || BROAD_SUBJECT.test(text));
+  if (kind === 'qualification' && UNCLEAR_LEVEL.test(text)) return true;
+  if (keywords.length) return false;
+  if (kind !== 'experience' || !months) return true;
+  return text.toLowerCase().split(/[^a-zà-ÿ]+/).some((w) => w && !PLAIN_EXPERIENCE.has(w));
 }
 
 // Short abbreviations are case-sensitive so ordinary words are not read as degrees.
-const DEGREES: [RegExp, number][] = [
-  [/\b([Bb]achelor|BSc|B\.Sc|BA\b|B\.A\.|BEng|B\.Eng|BBA\b|LLB\b|[Uu]ndergraduate|[Ll]icence)/, 1],
-  [/\b([Mm]aster(?!ing)|MSc|M\.Sc|MA\b|M\.A\.|MBA\b|MPH\b|MEng|M\.Eng|LLM\b|[Pp]ostgraduate|[Mm]aîtrise)/, 2],
-  [/\b(PhD|Ph\.D|[Dd]octorate|[Dd]octoral|[Dd]octorat|[Dd]octor of)/, 3],
+const DEGREES: [RegExp[], number][] = [
+  [[/\b(bachelor|bsc\b|b\.sc|beng\b|b\.eng|undergraduate|licence\b)/i, /\b(BA|B\.A\.|BBA|LLB)(?![a-z])/], 1],
+  [[/\b(master(?:[’']?s)?\b|msc\b|m\.sc|mba\b|mph\b|meng\b|m\.eng|llm\b|postgraduate|ma[îi]trise\b)/i, /\b(MA|M\.A\.)(?![a-z])/], 2],
+  [[/\b(phd\b|ph\.d|doctorate|doctoral|doctorat|doctor of)/i], 3],
 ];
 
 /** The lowest degree level the text names, or the level a title states. */
 export function degreeLevel(text: string): number | undefined {
-  return DEGREES.find(([pattern]) => pattern.test(text))?.[1];
+  return DEGREES.find(([patterns]) => patterns.some((p) => p.test(text)))?.[1];
 }
 
 const NUMBER_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, un: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, sept: 7, huit: 8, neuf: 9, dix: 10 };
