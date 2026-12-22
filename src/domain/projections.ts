@@ -2,11 +2,15 @@ import { searchOrganisations } from './personalWorkspace';
 import {
   PublicLanguage,
   PublicQualification,
-  publicBio,
+  publicBirth,
   publicLanguages,
+  publicPerson,
+  publicPhoto,
   publicQualifications,
-  publicSkills,
+  publicTelephone,
 } from './passportPublic';
+import { recordTrust, CONFIRMED_STATUSES, TrustStatus } from './trustStatus';
+import { sameSkill, uniqueSkills } from './skills';
 import { isPlatformAccountActive } from './operator';
 import { isOperatorPersona, isPartnerAccessSuspended } from './operatorExtended';
 import { getActiveVersion, resolveEffectiveEvidence, calculateUniqueElapsedMonths } from './evidence';
@@ -93,6 +97,10 @@ export interface PublicPassportSummary {
   sectorFr: string;
   availability: AvailabilityStatus;
   skills: string[];
+  photo?: string;
+  /** Counted over visible records and qualifications only. */
+  trust: { confirmed: number; selfDeclared: number };
+  hasPublicClaims: boolean;
   publicRecordCount: number;
   uniqueMonths: number;
   evidenceCategories: EffectiveEvidenceCategory[];
@@ -103,6 +111,7 @@ export interface PublicWorkRecordView {
   recordId: string;
   activeVersion: WorkRecordVersion;
   evidence: EffectiveRecordEvidence;
+  trust: TrustStatus;
   versionCount: number;
 }
 
@@ -121,6 +130,10 @@ export interface PublicPassportDetail {
   bioFr: string;
   availability: AvailabilityStatus;
   skills: string[];
+  photo?: string;
+  /** Present only when the owner explicitly made it public. */
+  telephone?: string;
+  birth?: { date: string } | { age: number };
   uniqueMonths: number;
   records: PublicWorkRecordView[];
   qualifications: PublicQualification[];
@@ -157,10 +170,11 @@ export function projectPublicSearch(
       continue;
     }
 
-    const person = state.people[passport.ownerId];
+    const person = publicPerson(state, state.people[passport.ownerId]);
     const publicRecords = state.workRecords.filter(
       (r) => r.ownerId === person.id && r.visibility === 'public'
     );
+    const qualifications = publicQualifications(state, person.id);
 
     if (filters.country !== 'all' && person.country !== filters.country) {
       continue;
@@ -175,14 +189,13 @@ export function projectPublicSearch(
     if (filters.availability !== 'all' && person.availability !== filters.availability) {
       continue;
     }
-    const shownSkills = publicSkills(state, person);
-    if (
-      filters.skill !== 'all' &&
-      !shownSkills.some((s) => s.toLowerCase() === filters.skill.toLowerCase()) &&
-      !publicRecords.some((r) =>
-        getActiveVersion(r).skills.some((s) => s.toLowerCase() === filters.skill.toLowerCase())
-      )
-    ) {
+    const shownSkills = person.skills;
+    const searchableSkills = uniqueSkills([
+      ...shownSkills,
+      ...publicRecords.flatMap((r) => getActiveVersion(r).skills),
+      ...qualifications.flatMap((x) => x.skills),
+    ]);
+    if (filters.skill !== 'all' && !searchableSkills.some((s) => sameSkill(s, filters.skill))) {
       continue;
     }
 
@@ -212,7 +225,7 @@ export function projectPublicSearch(
       ) {
         matchReasons.push(`location:${person.city}, ${person.country}`);
       }
-      for (const s of shownSkills) {
+      for (const s of searchableSkills) {
         if (s.toLowerCase().includes(q)) {
           matchReasons.push(`skill:${s}`);
           break;
@@ -229,6 +242,12 @@ export function projectPublicSearch(
           break;
         }
       }
+      for (const x of qualifications) {
+        if (`${x.title} ${x.institutionName} ${x.field}`.toLowerCase().includes(q)) {
+          matchReasons.push(`qualification:${x.title}`);
+          break;
+        }
+      }
       if (matchReasons.length === 0) {
         continue;
       }
@@ -236,8 +255,12 @@ export function projectPublicSearch(
       if (filters.country !== 'all') matchReasons.push(`location:${person.country}`);
       if (filters.skill !== 'all') matchReasons.push(`skill:${filters.skill}`);
       if (filters.evidenceSource !== 'all') matchReasons.push(`evidence:${filters.evidenceSource}`);
-      if (matchReasons.length === 0) matchReasons.push(`public_passport`);
     }
+    const statuses = [
+      ...publicRecords.map((r) => recordTrust(state, r.id)),
+      ...qualifications.map((x) => x.trust),
+    ];
+    const confirmed = statuses.filter((s) => CONFIRMED_STATUSES.includes(s)).length;
 
     results.push({
       passportId: passport.id,
@@ -251,6 +274,14 @@ export function projectPublicSearch(
       sectorFr: person.sectorFr,
       availability: person.availability,
       skills: shownSkills,
+      photo: publicPhoto(state, person.id),
+      trust: { confirmed, selfDeclared: statuses.length - confirmed },
+      hasPublicClaims:
+        statuses.length > 0 ||
+        shownSkills.length > 0 ||
+        !!person.headlineEn ||
+        !!person.bioEn ||
+        publicLanguages(state, person.id).length > 0,
       publicRecordCount: publicRecords.length,
       uniqueMonths: calculateUniqueElapsedMonths(publicRecords, state.currentReferenceDate),
       evidenceCategories: categories,
@@ -282,7 +313,7 @@ export function projectPublicPassport(
     return { authorized: false, reasonCode: 'private_passport' };
   }
 
-  const person = state.people[passport.ownerId];
+  const person = publicPerson(state, state.people[passport.ownerId]);
   const publicRecords = state.workRecords.filter(
     (r) => r.ownerId === person.id && r.visibility === 'public'
   );
@@ -299,10 +330,13 @@ export function projectPublicPassport(
     city: person.city,
     sectorEn: person.sectorEn,
     sectorFr: person.sectorFr,
-    bioEn: publicBio(state, person).bioEn,
-    bioFr: publicBio(state, person).bioFr,
+    bioEn: person.bioEn,
+    bioFr: person.bioFr,
     availability: person.availability,
-    skills: publicSkills(state, person),
+    skills: person.skills,
+    photo: publicPhoto(state, person.id),
+    telephone: publicTelephone(state, person.id),
+    birth: publicBirth(state, person.id),
     uniqueMonths: calculateUniqueElapsedMonths(publicRecords, state.currentReferenceDate),
     qualifications: publicQualifications(state, person.id),
     languages: publicLanguages(state, person.id),
@@ -315,6 +349,7 @@ export function projectPublicPassport(
         state.organisations,
         state.currentReferenceDate
       ),
+      trust: recordTrust(state, r.id),
       versionCount: r.versions.length,
     })),
     endorsements: state.endorsements.filter(
@@ -626,7 +661,7 @@ export function projectShareRecipient(
     return { authorized: false, reasonCode: 'share_expired' };
   }
 
-  const owner = state.people[grant.ownerId];
+  const owner = publicPerson(state, state.people[grant.ownerId]);
   const selectedRecords = state.workRecords
     .filter((r) => r.ownerId === grant.ownerId && grant.recordIds.includes(r.id))
     .map((r) => ({
@@ -638,6 +673,7 @@ export function projectShareRecipient(
         state.organisations,
         state.currentReferenceDate
       ),
+      trust: recordTrust(state, r.id),
       versionCount: r.versions.length,
     }));
 
@@ -687,7 +723,7 @@ export function projectForYouSuggestions(
     if (passport.status !== 'active' || passport.visibility !== 'public') continue;
     if (passport.ownerId === viewerId) continue;
 
-    const candidate = state.people[passport.ownerId];
+    const candidate = publicPerson(state, state.people[passport.ownerId]);
     const candidatePublicRecords = state.workRecords.filter(
       (r) => r.ownerId === candidate.id && r.visibility === 'public'
     );

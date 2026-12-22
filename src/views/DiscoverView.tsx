@@ -8,9 +8,12 @@ import {
   Language,
   PublicSearchFilters,
   projectPublicSearch,
+  publicQualifications,
   publicSkills,
+  getActiveVersion,
+  uniqueSkills,
 } from '../domain';
-import { EvidenceBadge } from '../components/EvidenceBadge';
+import { formatLocation, formatMatchReason, TrustSummaryLine } from '../components/PublicSummary';
 
 interface DiscoverViewProps {
   state: DemoState;
@@ -47,12 +50,16 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
       const person = state.people[p.ownerId];
       sectors.add(lang === 'fr' ? person.sectorFr : person.sectorEn);
       for (const s of publicSkills(state, person)) skills.add(s);
+      for (const r of state.workRecords) {
+        if (r.ownerId === p.ownerId && r.visibility === 'public') getActiveVersion(r).skills.forEach((s) => skills.add(s));
+      }
+      for (const q of publicQualifications(state, p.ownerId)) q.skills.forEach((s) => skills.add(s));
     }
     return {
       sectors: Array.from(sectors),
-      skills: Array.from(skills),
+      skills: uniqueSkills(Array.from(skills)),
     };
-  }, [state.passports, state.people, lang]);
+  }, [state, lang]);
 
   const results = useMemo(
     () => projectPublicSearch(state, query, filters),
@@ -263,11 +270,14 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
             >
               <div className="space-y-2.5">
                 <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="flex min-w-0 items-start gap-3">
+                    {item.photo && <img src={item.photo} alt="" data-testid="discover-photo" className="h-12 w-12 shrink-0 rounded-full" />}
                   <div>
                     <h2 className="text-base font-semibold text-[#101820]">{item.fullName}</h2>
                     <p className="text-sm text-[#52616B]">
                       {lang === 'fr' ? item.headlineFr : item.headlineEn}
                     </p>
+                  </div>
                   </div>
                   <span className="text-xs font-medium text-[#176480]">
                     {t(`availability.${item.availability}`)}
@@ -276,10 +286,12 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
 
                 {/* Unboxed metadata with · separators */}
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#52616B]">
-                  <span>
-                    {item.city}, {item.country}
-                  </span>
-                  <span aria-hidden="true">·</span>
+                  {formatLocation(item.city, item.country) && (
+                    <>
+                      <span>{formatLocation(item.city, item.country)}</span>
+                      <span aria-hidden="true">·</span>
+                    </>
+                  )}
                   <span>{lang === 'fr' ? item.sectorFr : item.sectorEn}</span>
                   <span aria-hidden="true">·</span>
                   <span className="tabular-nums">
@@ -291,16 +303,14 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                   </span>
                 </div>
 
-                <div className="flex flex-wrap gap-1.5">
-                  {item.evidenceCategories.map((cat) => (
-                    <EvidenceBadge key={cat} category={cat} t={t} />
-                  ))}
-                </div>
+                <TrustSummaryLine lang={lang} trust={item.trust} hasPublicClaims={item.hasPublicClaims} />
 
-                <p className="text-xs text-[#52616B]">
-                  <span className="font-medium text-[#101820]">{t('discover.whyMatched')}:</span>{' '}
-                  {item.matchReasons.join(' · ')}
-                </p>
+                {item.matchReasons.length > 0 && (
+                  <p className="text-xs text-[#52616B]">
+                    <span className="font-medium text-[#101820]">{t('discover.whyMatched')}:</span>{' '}
+                    {item.matchReasons.map((m) => formatMatchReason(m, lang)).join(' · ')}
+                  </p>
+                )}
 
                 <p className="text-xs text-[#52616B]">{item.skills.slice(0, 4).join(' · ')}</p>
               </div>

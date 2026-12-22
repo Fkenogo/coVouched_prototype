@@ -1,14 +1,17 @@
 import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import { OrganisationPicker } from './OrganisationPicker';
+import { SkillCombobox } from './SkillCombobox';
 import {
   ORG_OPTIONAL_TYPES,
   Country,
   EngagementType,
   Language,
   Organisation,
+  SkillSuggestion,
   VisibilityLevel,
   WorkRecordInput,
+  uniqueSkills,
   validateWorkRecordInput,
 } from '../domain';
 
@@ -20,6 +23,8 @@ interface WorkRecordFormModalProps {
   lang?: Language;
   /** Passport creation decides visibility at the final step, so the field is hidden there. */
   hideVisibility?: boolean;
+  /** Suggestions from the owner's own information. Never pass another person's private data. */
+  skillSuggestions?: SkillSuggestion[];
   /** Returns true when the input repeats an existing record. Shown beside the title field. */
   checkDuplicate?: (input: WorkRecordInput) => boolean;
   onSubmit: (input: WorkRecordInput) => void;
@@ -59,6 +64,7 @@ export const WorkRecordFormModal: React.FC<WorkRecordFormModalProps> = ({
   lang = 'en',
   hideVisibility,
   checkDuplicate,
+  skillSuggestions,
   onSubmit,
   onClose,
   t,
@@ -80,7 +86,7 @@ export const WorkRecordFormModal: React.FC<WorkRecordFormModalProps> = ({
   const [country, setCountry] = useState<Country>(initialValue?.country ?? 'Burundi');
   const [sector, setSector] = useState(initialValue?.sector ?? '');
   const [description, setDescription] = useState(initialValue?.description ?? '');
-  const [skillsText, setSkillsText] = useState((initialValue?.skills ?? []).join(', '));
+  const [skills, setSkills] = useState<string[]>(initialValue?.skills ?? []);
   const [visibility, setVisibility] = useState<VisibilityLevel>(
     initialValue?.visibility ?? 'private'
   );
@@ -113,10 +119,7 @@ export const WorkRecordFormModal: React.FC<WorkRecordFormModalProps> = ({
       country,
       sector,
       description,
-      skills: skillsText
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean),
+      skills,
       visibility,
       materialChangeNote,
     };
@@ -303,15 +306,15 @@ export const WorkRecordFormModal: React.FC<WorkRecordFormModalProps> = ({
             {fieldErr('description')}
           </label>
 
-          <label className="block text-sm">
-            <span className="font-medium text-[#101820]">{t('form.skills')}</span>
-            <input
-              type="text"
-              value={skillsText}
-              onChange={(e) => setSkillsText(e.target.value)}
-              className="mt-1 min-h-[44px] w-full rounded border border-[#D9E0E3] bg-white px-3 py-2 text-sm text-[#101820]"
-            />
-          </label>
+          <SkillCombobox
+            id="wr-skills"
+            lang={lang}
+            label={t('form.skills')}
+            selected={skills}
+            onAdd={(sk) => setSkills((list) => uniqueSkills([...list, sk]))}
+            onRemove={(sk) => setSkills((list) => list.filter((x) => x !== sk))}
+            suggestions={skillSuggestions}
+          />
 
           {isEditing && (
             <label className="block text-sm">

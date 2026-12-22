@@ -1,16 +1,18 @@
-import { DemoState, DraftLanguage, DraftQualification, Person, PersonaId } from './types';
+import { photoSrc } from './photoFixtures';
+import { qualificationTrust, QualificationTrust } from './trustStatus';
+import { Country, DemoState, DraftLanguage, DraftQualification, PassportField, Person, PersonaId } from './types';
 
 /**
  * Visibility gating for information collected in the guided Work Passport creation journey.
- * Pure, dependency-free helpers so projections can use them without import cycles.
+ * Every projection shown to someone other than the owner must read through these helpers.
  *
  * Rules:
- * - Telephone, date of birth, account email and evidence are NEVER part of any public view.
- * - The summary, the skills list, each qualification and each language are public only when the
- *   owner chose so at activation. A person without a creation draft (seeded demo personas) is
- *   unaffected.
+ * - Account email, evidence files, certificate URLs and evidence names are NEVER part of any view.
+ * - Each field, qualification and language is shown only when the owner left it public. Telephone and
+ *   date of birth are private unless explicitly made public.
+ * - A person without a creation draft (seeded demo personas) is unaffected.
  */
-export interface PublicQualification {
+export interface PublicQualification extends QualificationTrust {
   id: string;
   kind: DraftQualification['kind'];
   institutionName: string;
@@ -19,6 +21,7 @@ export interface PublicQualification {
   startDate: string;
   endDate: string;
   status: DraftQualification['status'];
+  skills: string[];
 }
 
 export interface PublicLanguage {
@@ -31,16 +34,60 @@ export function draftOwnedBy(state: DemoState, ownerId: Exclude<PersonaId, 'visi
   return state.passportDraft && state.passportDraft.ownerId === ownerId ? state.passportDraft : undefined;
 }
 
-export function publicBio(state: DemoState, person: Person): { bioEn: string; bioFr: string } {
-  const draft = draftOwnedBy(state, person.id);
-  if (draft && draft.summaryVisibility !== 'public') return { bioEn: '', bioFr: '' };
-  return { bioEn: person.bioEn, bioFr: person.bioFr };
+export function isFieldPublic(state: DemoState, ownerId: Exclude<PersonaId, 'visitor'>, field: PassportField): boolean {
+  const draft = draftOwnedBy(state, ownerId);
+  if (!draft) return field !== 'telephone' && field !== 'dob';
+  return draft.fields[field] === 'public';
 }
 
-export function publicSkills(state: DemoState, person: Person): string[] {
-  const draft = draftOwnedBy(state, person.id);
-  if (draft && draft.skillsVisibility !== 'public') return [];
-  return person.skills;
+/** The person as others may see them: hidden fields are emptied, never merely styled away. */
+export function publicPerson(state: DemoState, person: Person): Person {
+  const show = (f: PassportField) => isFieldPublic(state, person.id, f);
+  return {
+    ...person,
+    headlineEn: show('headline') ? person.headlineEn : '',
+    headlineFr: show('headline') ? person.headlineFr : '',
+    city: show('location') ? person.city : '',
+    country: show('location') ? person.country : ('' as Country),
+    bioEn: show('summary') ? person.bioEn : '',
+    bioFr: show('summary') ? person.bioFr : '',
+    skills: show('skills') ? person.skills : [],
+    privateEmail: '',
+    privatePhone: '',
+  };
+}
+
+export const publicSkills = (state: DemoState, person: Person): string[] => publicPerson(state, person).skills;
+
+export function publicPhoto(state: DemoState, ownerId: Exclude<PersonaId, 'visitor'>): string | undefined {
+  const draft = draftOwnedBy(state, ownerId);
+  return draft && draft.fields.photo === 'public' ? photoSrc(draft.profile.photoId) : undefined;
+}
+
+export function publicTelephone(state: DemoState, ownerId: Exclude<PersonaId, 'visitor'>): string | undefined {
+  const draft = draftOwnedBy(state, ownerId);
+  if (!draft || draft.fields.telephone !== 'public') return undefined;
+  const tel = draft.profile.telephone.trim();
+  // A half-typed edit after publication is never published.
+  const digits = tel.replace(/\D/g, '').length;
+  return /^\+?[\d\s().-]+$/.test(tel) && digits >= 7 && digits <= 15 ? tel : undefined;
+}
+
+export function ageOn(dateOfBirth: string, referenceDate: string): number {
+  const [y, m, d] = dateOfBirth.split('-').map(Number);
+  const [ry, rm, rd] = referenceDate.split('-').map(Number);
+  return ry - y - (rm < m || (rm === m && rd < d) ? 1 : 0);
+}
+
+export function publicBirth(
+  state: DemoState,
+  ownerId: Exclude<PersonaId, 'visitor'>
+): { date: string } | { age: number } | undefined {
+  const draft = draftOwnedBy(state, ownerId);
+  if (!draft || draft.fields.dob !== 'public') return undefined;
+  const dob = draft.profile.dateOfBirth;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dob)) return undefined;
+  return draft.profile.dobDisplay === 'age' ? { age: ageOn(dob, state.currentReferenceDate) } : { date: dob };
 }
 
 export function publicQualifications(
@@ -60,6 +107,8 @@ export function publicQualifications(
       startDate: q.startDate,
       endDate: q.endDate,
       status: q.status,
+      skills: q.skills ?? [],
+      ...qualificationTrust(state, q.id),
     }));
 }
 

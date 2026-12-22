@@ -25,6 +25,9 @@ import { EvidenceBadge } from '../components/EvidenceBadge';
 import { OrganisationDirectoryView } from './OrganisationDirectoryView';
 import { formatFullDate, formatMonthYear } from '../i18n/dictionary';
 
+import { SkillCombobox } from '../components/SkillCombobox';
+import { uniqueSkills } from '../domain/skills';
+
 interface OrganisationWorkspaceViewProps {
   state: DemoState;
   lang: Language;
@@ -90,9 +93,10 @@ export const OrganisationWorkspaceView: React.FC<OrganisationWorkspaceViewProps>
   const [offerDescription, setOfferDescription] = useState(
     'Led regional stakeholder briefing series and bilingual campaign evaluation.'
   );
-  const [offerSkills, setOfferSkills] = useState(
-    'Stakeholder Communications, Bilingual Editorial (FR/EN)'
-  );
+  const [offerSkills, setOfferSkills] = useState<string[]>([
+    'Stakeholder Communications',
+    'Bilingual Editorial (FR/EN)',
+  ]);
   const [showOfferPreview, setShowOfferPreview] = useState(false);
   const [offerFeedback, setOfferFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
 
@@ -224,10 +228,7 @@ export const OrganisationWorkspaceView: React.FC<OrganisationWorkspaceViewProps>
       country: projection.organisation.country,
       sector: 'Communications & Advisory',
       description: offerDescription,
-      skills: offerSkills
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean),
+      skills: offerSkills,
     });
     if (err) {
       setOfferFeedback({ ok: false, msg: t(err) });
@@ -784,15 +785,14 @@ export const OrganisationWorkspaceView: React.FC<OrganisationWorkspaceViewProps>
               />
             </label>
 
-            <label className="block text-xs">
-              <span className="font-medium text-[#101820]">{t('form.skills')}</span>
-              <input
-                type="text"
-                value={offerSkills}
-                onChange={(e) => setOfferSkills(e.target.value)}
-                className="mt-1 min-h-[40px] w-full rounded border border-[#D9E0E3] px-2.5 text-xs"
-              />
-            </label>
+            <SkillCombobox
+              id="offer-skills"
+              lang={lang}
+              label={t('form.skills')}
+              selected={offerSkills}
+              onAdd={(sk) => setOfferSkills((list) => uniqueSkills([...list, sk]))}
+              onRemove={(sk) => setOfferSkills((list) => list.filter((x) => x !== sk))}
+            />
 
             <div className="flex flex-wrap gap-2">
               <button

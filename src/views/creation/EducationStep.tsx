@@ -8,13 +8,22 @@ import {
   QualificationInput,
   QualificationKind,
   QualificationStatus,
+  CREATION_OWNER,
   addQualification,
   ensurePassportDraft,
+  ownerSkillSuggestions,
+  qualificationTrust,
+  uniqueSkills,
   removeQualification,
   updateQualification,
 } from '../../domain';
 import { OrganisationPicker } from '../../components/OrganisationPicker';
-import { Card, Chip, Field, StepProps, btnGhost, btnPrimary, btnSecondary, formatMonth, inputCls } from './shared';
+import { MonthYearPicker } from '../../components/DatePickers';
+import { EvidenceBlock } from '../../components/EvidenceBlock';
+import { SkillCombobox } from '../../components/SkillCombobox';
+import { ReviewLine, TrustChip } from '../../components/TrustChip';
+import { formatPartialDate, REFINE_COPY } from '../../i18n/passportRefine';
+import { Card, ErrorText, Field, StepProps, btnGhost, btnPrimary, btnSecondary, inputCls } from './shared';
 
 const blank = (): QualificationInput => ({
   kind: 'degree',
@@ -25,6 +34,7 @@ const blank = (): QualificationInput => ({
   startDate: '',
   endDate: '',
   status: 'completed',
+  skills: [],
 });
 
 export const EducationStep: React.FC<StepProps> = ({ state, lang, c, apply }) => {
@@ -48,6 +58,7 @@ export const EducationStep: React.FC<StepProps> = ({ state, lang, c, apply }) =>
         startDate: q.startDate,
         endDate: q.endDate,
         status: q.status,
+        skills: q.skills ?? [],
       });
       setEditing(q.id);
     } else {
@@ -58,7 +69,8 @@ export const EducationStep: React.FC<StepProps> = ({ state, lang, c, apply }) =>
 
   const save = (ev: React.FormEvent) => {
     ev.preventDefault();
-    const res = editing === 'new' ? addQualification(state, form) : updateQualification(state, editing as string, form);
+    const input = form.status === 'in_progress' ? { ...form, endDate: '' } : form;
+    const res = editing === 'new' ? addQualification(state, input) : updateQualification(state, editing as string, input);
     if (res.errors) {
       setErrors(res.errors);
       const first = Object.keys(res.errors)[0];
@@ -97,15 +109,17 @@ export const EducationStep: React.FC<StepProps> = ({ state, lang, c, apply }) =>
                       {q.institutionName}
                       {q.field ? ` · ${q.field}` : ''}
                     </p>
-                    <p className="text-xs tabular-nums text-[#52616B]">
+                    <p className="text-xs tabular-nums text-[#52616B]" data-testid="qualification-dates">
                       {e.kinds[q.kind]} · {e.statuses[q.status]}
                       {q.startDate || q.endDate
-                        ? ` · ${q.startDate ? formatMonth(q.startDate, lang) : '…'} – ${q.endDate ? formatMonth(q.endDate, lang) : e.present}`
+                        ? ` · ${q.startDate ? formatPartialDate(q.startDate, lang) : '…'} – ${q.endDate ? formatPartialDate(q.endDate, lang) : e.present}`
                         : ''}
                     </p>
+                    {(q.skills ?? []).length > 0 && <p className="mt-1 text-xs text-[#3A4953]">{q.skills.join(' · ')}</p>}
                   </div>
-                  <Chip tone="neutral">{e.selfDeclared}</Chip>
+                  <TrustChip lang={lang} status={qualificationTrust(state, q.id).trust} />
                 </div>
+                <EvidenceBlock state={state} lang={lang} apply={apply} linkedType="qualification" linkedId={q.id} />
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <button type="button" onClick={() => open(q)} className={btnGhost}>
                     <PencilLine className="h-4 w-4" aria-hidden="true" />
@@ -220,29 +234,47 @@ export const EducationStep: React.FC<StepProps> = ({ state, lang, c, apply }) =>
               />
             </Field>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <Field id="q-startDate" label={e.start} error={er('startDate')}>
-                <input
+              <div>
+                <MonthYearPicker
                   id="q-startDate"
-                  placeholder="2016-09"
-                  inputMode="numeric"
+                  lang={lang}
+                  label={e.start}
                   value={form.startDate}
-                  aria-invalid={!!er('startDate')}
-                  onChange={(ev) => set('startDate', ev.target.value)}
-                  className={`${inputCls(!!er('startDate'))} tabular-nums`}
+                  maxYear={Number(state.currentReferenceDate.slice(0, 4))}
+                  error={!!er('startDate')}
+                  onChange={(v) => set('startDate', v)}
                 />
-              </Field>
-              <Field id="q-endDate" label={e.end} error={er('endDate')}>
-                <input
-                  id="q-endDate"
-                  placeholder="2020-07"
-                  inputMode="numeric"
-                  value={form.endDate}
-                  aria-invalid={!!er('endDate')}
-                  onChange={(ev) => set('endDate', ev.target.value)}
-                  className={`${inputCls(!!er('endDate'))} tabular-nums`}
-                />
-              </Field>
+                <ErrorText id="q-startDate-error" message={er('startDate')} />
+              </div>
+              <div>
+                {form.status === 'in_progress' ? (
+                  <p className="text-sm font-medium text-[#101820]" data-testid="q-ongoing">
+                    {e.end}
+                    <span className="mt-1 block font-normal text-[#52616B]">{REFINE_COPY[lang].date.ongoing}</span>
+                  </p>
+                ) : (
+                  <MonthYearPicker
+                    id="q-endDate"
+                    lang={lang}
+                    label={e.end}
+                    value={form.endDate}
+                    maxYear={Number(state.currentReferenceDate.slice(0, 4))}
+                    error={!!er('endDate')}
+                    onChange={(v) => set('endDate', v)}
+                  />
+                )}
+                <ErrorText id="q-endDate-error" message={er('endDate')} />
+              </div>
             </div>
+            <SkillCombobox
+              id="q-skills"
+              lang={lang}
+              label={REFINE_COPY[lang].skills.qualification}
+              selected={form.skills ?? []}
+              onAdd={(sk) => setForm((f) => ({ ...f, skills: uniqueSkills([...(f.skills ?? []), sk]) }))}
+              onRemove={(sk) => setForm((f) => ({ ...f, skills: (f.skills ?? []).filter((x) => x !== sk) }))}
+              suggestions={ownerSkillSuggestions(state, CREATION_OWNER, lang, form.skills ?? [], 6)}
+            />
             <div className="flex flex-wrap gap-2">
               <button type="submit" className={btnPrimary} data-testid="save-qualification">
                 {editing === 'new' ? e.save : e.saveChanges}

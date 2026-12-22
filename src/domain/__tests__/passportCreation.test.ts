@@ -1,39 +1,56 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { connectionOverview } from '../personalWorkspace';
 import {
-  activateCreatedPassport,
   addDraftSkill,
   addDraftWorkRecord,
   addEvidence,
   addLanguage,
   addQualification,
+  certificateReviewOrganisations,
+  certificatesSharedWith,
   createInitialDemoState,
+  endsBeforeStart,
   ensurePassportDraft,
   importCvRecords,
-  previewVisibility,
+  inviteVerifier,
+  itemVisibilityChoice,
+  normalisePassportDraft,
+  ownerSkillSuggestions,
   projectOwnerPassport,
   projectPublicPassport,
   projectPublicSearch,
-  qualificationStanding,
+  publishCreatedPassport,
+  qualificationTrust,
+  recordCertificateReview,
+  recordTrust,
   registerDemoAccount,
   removeDraftSkill,
   removeDraftWorkRecord,
+  removeEvidence,
   removeQualification,
   removeLanguage,
-  reviewCreation,
+  replaceEvidence,
+  requestCertificateReview,
+  respondToVerificationInvitation,
   saveCreationDraft,
+  searchSkills,
   setCreationStep,
+  setFieldVisibility,
+  setItemVisibility,
+  setPassportVisibilityChoice,
+  setProfilePhoto,
   setRecordSkillLink,
   startWorkPassport,
-  suggestedSkillsFromRecords,
   updateDraftProfile,
   updateDraftWorkRecord,
   updateLanguage,
+  updateQualification,
   validateEvidence,
   validateProfile,
   validateQualification,
-  workRecordStanding,
-  EMPTY_ACTIVATION_CHOICE,
+  withdrawCertificateReview,
+  CREATION_STEPS,
   type DemoState,
   type QualificationInput,
   type WorkRecordInput,
@@ -172,7 +189,7 @@ test('qualifications are self-declared, private by default, deduplicated and rem
   s = r1.nextState;
   assert.equal(s.passportDraft!.qualifications.length, 1);
   assert.equal(s.passportDraft!.qualifications[0].visibility, 'private');
-  assert.equal(qualificationStanding(s, s.passportDraft!.qualifications[0].id), 'self_declared');
+  assert.equal(qualificationTrust(s, s.passportDraft!.qualifications[0].id).trust, 'self_declared');
   const dup = addQualification(s, qual({ institutionName: 'university of burundi' }));
   assert.equal(dup.errors?.title, 'duplicate');
   assert.equal(dup.nextState.passportDraft!.qualifications.length, 1);
@@ -211,7 +228,7 @@ test('adding an organisation grants no authority or verification', () => {
   assert.equal(org.claimStatus, 'unclaimed');
   assert.deepEqual(org.representatives, []);
   const rec = s.workRecords.find((r) => r.ownerId === OWNER)!;
-  assert.equal(workRecordStanding(s, rec.id), 'self_declared');
+  assert.equal(recordTrust(s, rec.id), 'self_declared');
 });
 
 /* ------------------------------------------------------------------ Duplicates and import */
@@ -287,11 +304,13 @@ test('multiple languages with self-described proficiency; edit, remove, no dupli
 test('skills: add, de-duplicate, link to records, suggest from records, remove unlinks', () => {
   let s = registrant();
   s = addDraftWorkRecord(s, ownerId(), work({ skills: ['Coordination', 'Reporting'] })).nextState;
-  assert.deepEqual(suggestedSkillsFromRecords(s).sort(), ['Coordination', 'Reporting']);
+  const offered = () => ownerSkillSuggestions(s, 'jeanne', 'en', s.passportDraft!.skills, 20).map((x) => x.label);
+  assert.ok(offered().includes('Coordination') && offered().includes('Reporting'));
+  assert.equal(s.passportDraft!.skills.length, 0, 'suggesting never adds');
   s = addDraftSkill(s, 'Coordination').nextState;
   assert.equal(addDraftSkill(s, ' coordination ').error, 'skillDuplicate');
   assert.equal(addDraftSkill(s, '').error, 'skillRequired');
-  assert.deepEqual(suggestedSkillsFromRecords(s), ['Reporting']);
+  assert.ok(!offered().includes('Coordination') && offered().includes('Reporting'));
   s = addDraftSkill(s, 'Data collection').nextState;
   const id = s.workRecords.find((r) => r.ownerId === OWNER)!.id;
   s = setRecordSkillLink(s, id, 'Data collection', true);
@@ -313,7 +332,8 @@ test('evidence is tied to a specific record, private by default and does not con
   const bad = validateEvidence(s, { kind: 'certificate', name: 'Degree', fileLabel: f, linkedType: 'work_record', linkedId: '' });
   assert.equal(bad.linkedId, 'evidenceLinkRequired');
   assert.equal(validateEvidence(s, { kind: 'certificate', name: 'x', fileLabel: f, linkedType: 'work_record', linkedId: 'nope' }).linkedId, 'evidenceLinkMissing');
-  assert.equal(validateEvidence(s, { kind: 'certificate', name: 'x', linkedType: 'qualification', linkedId: qId }).fileLabel, 'fileRequired');
+  assert.equal(validateEvidence(s, { kind: 'certificate', name: 'x', linkedType: 'qualification', linkedId: qId }).fileLabel, 'fileOrUrlRequired');
+  assert.deepEqual(validateEvidence(s, { kind: 'certificate', name: 'x', url: 'https://example.org/c', linkedType: 'qualification', linkedId: qId }), {});
   assert.equal(validateEvidence(s, { kind: 'portfolio_link', name: 'x', url: 'javascript:alert(1)', linkedType: 'work_record', linkedId: recId }).url, 'urlInvalid');
   assert.equal(validateEvidence(s, { kind: 'portfolio_link', name: 'x', linkedType: 'work_record', linkedId: recId }).url, 'urlRequired');
   assert.equal(validateEvidence(s, { kind: 'certificate', name: '', fileLabel: f, linkedType: 'qualification', linkedId: qId }).name, 'evidenceNameRequired');
@@ -325,12 +345,10 @@ test('evidence is tied to a specific record, private by default and does not con
   assert.equal(ev.find((e) => e.kind === 'certificate')!.linkedId, qId);
   assert.equal(ev.find((e) => e.kind === 'portfolio_link')!.linkedId, recId);
   // linked, but still not confirmed
-  assert.equal(workRecordStanding(s, recId), 'evidence_attached');
-  assert.equal(qualificationStanding(s, qId), 'evidence_attached');
+  assert.equal(recordTrust(s, recId), 'evidence_attached');
+  assert.equal(qualificationTrust(s, qId).trust, 'certificate_provided');
   assert.equal(s.attestations.filter((a) => a.recordId === recId).length, 0);
   assert.equal(addEvidence(s, { kind: 'portfolio_link', name: 'field report', url: 'https://example.org/report', linkedType: 'work_record', linkedId: recId }).errors?.name, 'evidenceDuplicate');
-  const rev = reviewCreation(s);
-  assert.deepEqual(rev.standings, { selfDeclared: 0, evidenceAttached: 2, confirmed: 0 });
 });
 
 /* ------------------------------------------------------------------ Activation and projections */
@@ -348,95 +366,270 @@ function full(): DemoState {
   return s;
 }
 
-test('activation needs an explicit choice and a complete profile', () => {
-  const s = full();
-  const none = activateCreatedPassport(s, EMPTY_ACTIVATION_CHOICE);
-  assert.deepEqual(none, { ok: false, error: 'choice_required' });
-  const incomplete = activateCreatedPassport(registrant(), { ...EMPTY_ACTIVATION_CHOICE, mode: 'private' });
-  assert.deepEqual(incomplete, { ok: false, error: 'profile_incomplete' });
-  assert.equal(s.passports.find((p) => p.ownerId === OWNER)!.status, 'unclaimed_draft', 'nothing activated by default');
+const publish = (s: DemoState): DemoState => {
+  const res = publishCreatedPassport(s);
+  assert.ok(res.ok);
+  return (res as Extract<typeof res, { ok: true }>).nextState;
+};
+const passportOf = (s: DemoState) => s.passports.find((p) => p.ownerId === OWNER)!;
+const viewAs = (s: DemoState, viewer: 'aline' | 'visitor' = 'aline') => {
+  const v = projectPublicPassport(s, passportOf(s).id, viewer);
+  assert.ok(v.authorized);
+  return v as Extract<typeof v, { authorized: true }>;
+};
+const hit = (s: DemoState, query = 'Test Registrant') => projectPublicSearch(s, query, ALL).find((x) => x.ownerId === OWNER);
+const recordId = (s: DemoState, title: string) => s.workRecords.find((r) => r.ownerId === OWNER && r.versions[0].roleTitle === title)!.id;
+
+test('the journey has five steps and no standalone evidence step', () => {
+  assert.deepEqual(CREATION_STEPS, ['profile', 'experience', 'education', 'skills', 'review']);
 });
 
-test('private activation: active, nothing public, hidden from discovery and from other people', () => {
+test('nothing is public before publishing; publishing needs a complete profile and happens once', () => {
   const s = full();
-  const res = activateCreatedPassport(s, { ...EMPTY_ACTIVATION_CHOICE, mode: 'private', publicRecordIds: s.workRecords.filter((r) => r.ownerId === OWNER).map((r) => r.id), showSkills: true });
-  assert.ok(res.ok);
-  if (!res.ok) return;
-  const n = res.nextState;
-  const p = n.passports.find((x) => x.ownerId === OWNER)!;
-  assert.equal(p.status, 'active');
-  assert.equal(p.visibility, 'private');
-  assert.ok(n.workRecords.filter((r) => r.ownerId === OWNER).every((r) => r.visibility === 'private'), 'public ids ignored in private mode');
-  assert.equal(n.passportDraft!.skillsVisibility, 'private');
-  assert.equal(projectPublicSearch(n, 'coordinator', ALL).some((x) => x.ownerId === OWNER), false);
-  const other = projectPublicPassport(n, p.id, 'aline');
-  assert.equal(other.authorized, false);
-  const visitor = projectPublicPassport(n, p.id, 'visitor');
-  assert.equal(visitor.authorized, false);
-  assert.equal(projectOwnerPassport(n, OWNER).records.length, 2, 'owner still sees everything');
+  assert.equal(passportOf(s).status, 'unclaimed_draft');
+  assert.equal(hit(s), undefined);
+  assert.deepEqual(publishCreatedPassport(registrant()), { ok: false, error: 'profile_incomplete' });
+  const n = publish(s);
+  assert.deepEqual(publishCreatedPassport(n), { ok: false, error: 'already_active' });
 });
 
-test('public activation shows only selected information; private data never leaks', () => {
-  const s = full();
-  const recs = s.workRecords.filter((r) => r.ownerId === OWNER);
-  const pubRec = recs.find((r) => r.versions[0].roleTitle === 'Field coordinator')!;
-  const q = s.passportDraft!.qualifications[0];
-  const fr = s.passportDraft!.languages.find((l) => l.name === 'French')!;
-  const res = activateCreatedPassport(s, {
-    mode: 'public',
-    publicRecordIds: [pubRec.id],
-    publicQualificationIds: [q.id],
-    publicLanguageIds: [fr.id],
-    showSummary: false,
-    showSkills: true,
-  });
-  assert.ok(res.ok);
-  if (!res.ok) return;
-  const n = res.nextState;
-  const pp = n.passports.find((x) => x.ownerId === OWNER)!;
-  assert.equal(pp.visibility, 'public');
-  const view = projectPublicPassport(n, pp.id, 'aline');
-  assert.equal(view.authorized, true);
-  if (!view.authorized) return;
-  assert.deepEqual(view.records.map((r) => r.recordId), [pubRec.id]);
-  assert.deepEqual(view.qualifications.map((x) => x.id), [q.id]);
-  assert.deepEqual(view.languages.map((l) => l.name), ['French']);
-  assert.deepEqual(view.skills, ['Programme coordination']);
-  assert.equal(view.bioEn, '', 'summary stays private unless chosen');
-  const json = JSON.stringify(view);
-  for (const secret of ['+257 79 111 222', '1992-04-12', 'test.registrant@example.org', 'Secret reference letter', 'sample-reference-letter', 'Independent evaluator', 'Kirundi']) {
-    assert.ok(!json.includes(secret), `public view must not contain ${secret}`);
+test('publishing with the defaults shows records but never phone, date of birth, email or evidence', () => {
+  const s = publish(full());
+  const view = viewAs(s);
+  assert.equal(view.records.length, 2);
+  assert.equal(view.qualifications.length, 1);
+  assert.equal(view.languages.length, 2);
+  assert.equal(view.headlineEn, 'Community health coordinator');
+  assert.equal(view.telephone, undefined);
+  assert.equal(view.birth, undefined);
+  for (const json of [JSON.stringify(view), JSON.stringify(hit(s))]) {
+    for (const secret of ['+257 79 111 222', '1992-04-12', 'test.registrant@example.org', 'Secret reference letter', 'sample-reference-letter']) {
+      assert.ok(!json.includes(secret), `must not contain ${secret}`);
+    }
   }
-  const hits = projectPublicSearch(n, 'coordinator', ALL).find((x) => x.ownerId === OWNER);
-  assert.ok(hits, 'discoverable once public');
-  assert.equal(hits!.publicRecordCount, 1);
-  assert.ok(!JSON.stringify(hits).includes('+257 79 111 222'));
-  // other searches by the private record never match
-  assert.equal(projectPublicSearch(n, 'Independent evaluator', ALL).some((x) => x.ownerId === OWNER), false);
-  // the summary appears only when chosen
-  const withSummary = activateCreatedPassport(s, { mode: 'public', publicRecordIds: [], publicQualificationIds: [], publicLanguageIds: [], showSummary: true, showSkills: false });
-  assert.ok(withSummary.ok);
-  if (!withSummary.ok) return;
-  const v2 = projectPublicPassport(withSummary.nextState, pp.id, 'aline');
-  assert.ok(v2.authorized && v2.bioEn === 'I coordinate community programmes.' && v2.skills.length === 0 && v2.records.length === 0);
 });
 
-test('preview of visibility reflects the choice before activation', () => {
-  const s = full();
-  const recId = s.workRecords.find((r) => r.ownerId === OWNER)!.id;
-  assert.equal(previewVisibility(s, { ...EMPTY_ACTIVATION_CHOICE, mode: 'private', publicRecordIds: [recId] }).records.length, 0);
-  const p = previewVisibility(s, { ...EMPTY_ACTIVATION_CHOICE, mode: 'public', publicRecordIds: [recId], showSummary: true });
-  assert.equal(p.records.length, 1);
-  assert.equal(p.anyoneCanFind, true);
-  assert.equal(p.showSummary, true);
+test('private activation: active, hidden from Discover and from other people, owner sees everything', () => {
+  const n = publish(setPassportVisibilityChoice(full(), 'private'));
+  assert.equal(passportOf(n).status, 'active');
+  assert.equal(passportOf(n).visibility, 'private');
+  assert.equal(hit(n), undefined);
+  assert.equal(projectPublicPassport(n, passportOf(n).id, 'aline').authorized, false);
+  assert.equal(projectPublicPassport(n, passportOf(n).id, 'visitor').authorized, false);
+  assert.equal(projectOwnerPassport(n, OWNER).records.length, 2);
 });
 
-test('activating twice is refused and does not reset choices', () => {
-  const s = full();
-  const first = activateCreatedPassport(s, { ...EMPTY_ACTIVATION_CHOICE, mode: 'private' });
-  assert.ok(first.ok);
-  if (!first.ok) return;
-  assert.deepEqual(activateCreatedPassport(first.nextState, { ...EMPTY_ACTIVATION_CHOICE, mode: 'public' }), { ok: false, error: 'already_active' });
+test('choices made during review are applied at publish, field by field and record by record', () => {
+  let s = full();
+  const hidden = recordId(s, 'Independent evaluator');
+  s = setItemVisibility(s, 'work_record', hidden, 'private');
+  assert.equal(itemVisibilityChoice(s, 'work_record', hidden), 'private');
+  assert.ok(s.workRecords.every((r) => r.ownerId !== OWNER || r.visibility === 'private'), 'drafts stay private until publish');
+  s = setItemVisibility(s, 'language', s.passportDraft!.languages[1].id, 'private');
+  s = setFieldVisibility(s, 'summary', 'private');
+  const view = viewAs(publish(s));
+  assert.deepEqual(view.records.map((r) => r.activeVersion.roleTitle), ['Field coordinator']);
+  assert.deepEqual(view.languages.map((l) => l.name), ['French']);
+  assert.equal(view.bioEn, '');
+});
+
+test('visibility changes after publication reach Discover, the public passport and search filters at once', () => {
+  let s = publish(full());
+  assert.ok(hit(s, 'Bujumbura'));
+  assert.ok(hit(s, 'Programme coordination'));
+  s = setFieldVisibility(s, 'location', 'private');
+  s = setFieldVisibility(s, 'skills', 'private');
+  s = setFieldVisibility(s, 'headline', 'private');
+  assert.equal(hit(s)!.city, '');
+  assert.equal(hit(s)!.headlineEn, '');
+  assert.equal(projectPublicSearch(s, '', { ...ALL, country: 'Burundi' }).some((x) => x.ownerId === OWNER), false);
+  assert.equal(hit(s, 'Programme coordination'), undefined);
+  s = setFieldVisibility(s, 'telephone', 'public');
+  s = setFieldVisibility(s, 'dob', 'public');
+  assert.equal(viewAs(s).telephone, '+257 79 111 222');
+  assert.deepEqual(viewAs(s).birth, { date: '1992-04-12' });
+  s = updateDraftProfile(s, { dobDisplay: 'age' });
+  assert.deepEqual(viewAs(s).birth, { age: 34 });
+  assert.ok(!JSON.stringify(viewAs(s)).includes('1992-04-12'));
+  s = setFieldVisibility(s, 'telephone', 'private');
+  assert.equal(viewAs(s).telephone, undefined);
+  s = setItemVisibility(s, 'qualification', s.passportDraft!.qualifications[0].id, 'private');
+  assert.equal(viewAs(s).qualifications.length, 0);
+  s = setPassportVisibilityChoice(s, 'private');
+  assert.equal(hit(s), undefined);
+});
+
+test('profile picture: fixture only, replace, remove, and its own visibility', () => {
+  let s = publish(setProfilePhoto(full(), 'fixture-blue'));
+  const first = viewAs(s).photo;
+  assert.ok(first?.startsWith('data:image/svg+xml'));
+  s = setProfilePhoto(s, 'fixture-green');
+  assert.notEqual(viewAs(s).photo, first);
+  assert.equal(setProfilePhoto(s, 'https://example.org/me.png'), s);
+  s = setFieldVisibility(s, 'photo', 'private');
+  assert.equal(viewAs(s).photo, undefined);
+  assert.equal(hit(s)!.photo, undefined);
+  s = setProfilePhoto(setFieldVisibility(s, 'photo', 'public'), '');
+  assert.equal(viewAs(s).photo, undefined);
+});
+
+/* ------------------------------------------------------------------ Date precision */
+
+test('date of birth: incomplete, impossible and leap-year dates', () => {
+  const base = profile(registrant()).passportDraft!.profile;
+  const check = (dateOfBirth: string) => validateProfile({ ...base, dateOfBirth }, '2026-12-01').dateOfBirth;
+  assert.equal(check('1992--'), 'dobIncomplete');
+  assert.equal(check('1992-02-'), 'dobIncomplete');
+  assert.equal(check('1992-02-29'), undefined);
+  assert.equal(check('1993-02-29'), 'dobInvalid');
+});
+
+test('qualification dates: an unknown month is stored as unknown, never as January; ongoing has no end', () => {
+  let s = addQualification(registrant(), qual({ startDate: '2016', endDate: '2020' })).nextState;
+  let q = s.passportDraft!.qualifications[0];
+  assert.deepEqual([q.startDate, q.endDate, q.startMonthUnknown, q.endMonthUnknown], ['2016', '2020', true, true]);
+  s = updateQualification(s, q.id, qual({ startDate: '2016-09', endDate: '2020', status: 'in_progress' })).nextState;
+  q = s.passportDraft!.qualifications[0];
+  assert.deepEqual([q.startDate, q.endDate, q.startMonthUnknown, q.endMonthUnknown], ['2016-09', '', false, false]);
+  assert.equal(validateQualification(qual({ startDate: '2020-09', endDate: '2020' })).endDate, undefined, 'same year, month unknown');
+  assert.equal(validateQualification(qual({ startDate: '2021', endDate: '2020-12' })).endDate, 'dateOrder');
+  assert.equal(validateQualification(qual({ startDate: '-09' })).startDate, 'monthInvalid');
+  assert.equal(endsBeforeStart('2020', '2020-01'), false);
+});
+
+/* ------------------------------------------------------------------ Certificates and evidence access */
+
+const FILE = 'sample-certificate.pdf (fictional)';
+function withCertificate() {
+  let s = addQualification(profile(registrant()), qual()).nextState;
+  const qId = s.passportDraft!.qualifications[0].id;
+  s = addEvidence(s, { kind: 'certificate', name: 'Confidential BSc scan', fileLabel: FILE, url: 'https://example.org/private-cert', linkedType: 'qualification', linkedId: qId }).nextState;
+  return { s, qId, evId: s.passportDraft!.evidence[0].id };
+}
+
+test('a file or URL alone is Certificate provided; only an authorised issuer confirmation verifies it', () => {
+  const base = withCertificate();
+  let s = base.s;
+  const trust = () => qualificationTrust(s, base.qId).trust;
+  assert.equal(trust(), 'certificate_provided');
+  const org = certificateReviewOrganisations(s).find((o) => o.id === 'org-horizon')!;
+  assert.ok(org);
+  assert.equal(certificatesSharedWith(s, 'hr').length, 0, 'nothing is shared until the owner shares it');
+  s = requestCertificateReview(s, base.evId, org.id).nextState;
+  const reviewId = s.passportDraft!.certificateReviews[0].id;
+  for (const viewer of ['aline', 'mariam', 'visitor', OWNER] as const) {
+    assert.equal(certificatesSharedWith(s, viewer).length, 0, `${viewer} has no access`);
+    assert.equal(recordCertificateReview(s, viewer, reviewId, { method: 'issuer_confirmation', outcome: 'confirmed', scope: 'x' }).error, 'not_authorised');
+  }
+  assert.equal(certificatesSharedWith(s, 'hr').length, 1);
+  assert.equal(recordCertificateReview(s, 'hr', reviewId, { method: 'issuer_confirmation', outcome: 'confirmed', scope: ' ' }).error, 'scope_required');
+
+  const looked = recordCertificateReview(s, 'hr', reviewId, { method: 'document_review', outcome: 'confirmed', scope: 'Title and year' }).nextState;
+  assert.equal(qualificationTrust(looked, base.qId).trust, 'certificate_provided', 'looking at a document does not verify it');
+  assert.equal(qualificationTrust(looked, base.qId).review?.method, 'document_review');
+
+  s = recordCertificateReview(s, 'hr', reviewId, { method: 'issuer_confirmation', outcome: 'confirmed', scope: 'Title and year' }).nextState;
+  const result = qualificationTrust(s, base.qId);
+  assert.equal(result.trust, 'certificate_verified');
+  assert.equal(result.review?.reviewedAt, s.currentReferenceDate);
+  assert.equal(result.review?.scope, 'Title and year');
+  assert.ok(s.passportDraft!.certificateReviews[0].reviewerName);
+
+  const replaced = replaceEvidence(s, base.evId, { kind: 'certificate', name: 'Another scan', fileLabel: FILE, linkedType: 'qualification', linkedId: base.qId }).nextState;
+  assert.equal(qualificationTrust(replaced, base.qId).trust, 'certificate_provided', 'a new document needs a new review');
+  assert.equal(qualificationTrust(removeEvidence(s, base.evId), base.qId).trust, 'self_declared');
+  const edited = updateQualification(s, base.qId, qual({ title: 'MSc Public Health' })).nextState;
+  assert.equal(qualificationTrust(edited, base.qId).trust, 'certificate_provided', 'a changed claim needs a new review');
+});
+
+test('a negative outcome or a withdrawn share never verifies, and evidence never appears in any public view', () => {
+  const base = withCertificate();
+  let s = requestCertificateReview(base.s, base.evId, 'org-horizon').nextState;
+  const reviewId = s.passportDraft!.certificateReviews[0].id;
+  const no = recordCertificateReview(s, 'hr', reviewId, { method: 'issuer_confirmation', outcome: 'not_confirmed', scope: 'Title' }).nextState;
+  assert.equal(qualificationTrust(no, base.qId).trust, 'certificate_provided');
+  assert.equal(certificatesSharedWith(withdrawCertificateReview(s, reviewId), 'hr').length, 0);
+  const published = publish(s);
+  const json = JSON.stringify([viewAs(published), viewAs(published, 'visitor'), hit(published)]);
+  for (const secret of ['Confidential BSc scan', 'private-cert', FILE]) assert.ok(!json.includes(secret), secret);
+});
+
+/* ------------------------------------------------------------------ Skills */
+
+test('skill search works in both languages without duplicates, and contextual suggestions are owner-only', () => {
+  const en = searchSkills('project man', 'en');
+  assert.ok(en.length > 0);
+  assert.equal(new Set(en.map((x) => x.toLowerCase())).size, en.length);
+  assert.ok(searchSkills('gestion', 'fr').length > 0);
+  assert.equal(searchSkills('', 'en').length, 0);
+  assert.equal(searchSkills('project man', 'en', en).some((x) => en.includes(x)), false);
+  let s = addDraftWorkRecord(registrant(), OWNER, work({ skills: ['Private craft'] })).nextState;
+  s = addQualification(s, qual({ skills: ['Epidemiology basics'] })).nextState;
+  const mine = ownerSkillSuggestions(s, OWNER, 'en');
+  assert.equal(mine.find((x) => x.label === 'Private craft')?.source, 'Field coordinator');
+  assert.equal(mine.find((x) => x.label === 'Epidemiology basics')?.source, 'BSc Public Health');
+  assert.deepEqual(ownerSkillSuggestions(s, 'aline', 'en').filter((x) => x.label === 'Private craft'), []);
+  assert.equal(s.passportDraft!.skills.length, 0, 'never added automatically');
+  assert.ok(!searchSkills('Private craft', 'en').includes('Private craft'), 'private text never enters the shared list');
+});
+
+/* ------------------------------------------------------------------ Mixed statuses */
+
+test('cards summarise visible records only: self-declared, mixed, and empty', () => {
+  let s = publish(full());
+  assert.deepEqual(hit(s)!.trust, { confirmed: 0, selfDeclared: 3 });
+  const rec = recordId(s, 'Field coordinator');
+  s = inviteVerifier(s, {
+    recordId: rec,
+    invitedById: OWNER,
+    intendedVerifierId: 'mariam',
+    sourceType: 'peer',
+    relationshipLabel: 'Colleague',
+    scopeFields: ['roleTitle', 'dates'],
+    expiresAt: '2027-02-01',
+  });
+  const inv = s.invitations.find((i) => i.recordId === rec)!;
+  s = respondToVerificationInvitation(s, inv.id, 'mariam', 'confirmed').nextState;
+  assert.equal(recordTrust(s, rec), 'peer_confirmed');
+  assert.deepEqual(hit(s)!.trust, { confirmed: 1, selfDeclared: 2 });
+  assert.equal(viewAs(s).records.find((r) => r.recordId === rec)!.trust, 'peer_confirmed');
+  const hiddenConfirmed = setItemVisibility(s, 'work_record', rec, 'private');
+  assert.deepEqual(hit(hiddenConfirmed)!.trust, { confirmed: 0, selfDeclared: 2 });
+  let none = s;
+  for (const r of none.workRecords.filter((x) => x.ownerId === OWNER)) none = setItemVisibility(none, 'work_record', r.id, 'private');
+  none = setItemVisibility(none, 'qualification', none.passportDraft!.qualifications[0].id, 'private');
+  assert.equal(hit(none)!.hasPublicClaims, true, 'a visible headline is still a self-declared claim');
+  for (const f of ['headline', 'summary', 'skills'] as const) none = setFieldVisibility(none, f, 'private');
+  for (const l of none.passportDraft!.languages) none = setItemVisibility(none, 'language', l.id, 'private');
+  assert.equal(hit(none)!.hasPublicClaims, false);
+  assert.deepEqual(hit(none)!.trust, { confirmed: 0, selfDeclared: 0 });
+  assert.equal(hit(none)!.publicRecordCount, 0);
+  assert.ok(!hit(s)!.matchReasons.includes('public_passport'));
+});
+
+/* ------------------------------------------------------------------ Older saved drafts */
+
+test('a saved draft from the six-step journey keeps its data, evidence links and choices', () => {
+  const current = full().passportDraft!;
+  const { fields, publishMode, hiddenItems, certificateReviews, ...rest } = current;
+  const old = {
+    ...rest,
+    currentStep: 'evidence',
+    visited: ['profile', 'evidence'],
+    skipped: ['evidence'],
+    summaryVisibility: 'private',
+    skillsVisibility: 'private',
+  } as unknown as typeof current;
+  const up = normalisePassportDraft(old);
+  assert.equal(up.currentStep, 'review');
+  assert.deepEqual(up.visited, ['profile']);
+  assert.deepEqual(up.skipped, []);
+  assert.deepEqual(up.evidence, current.evidence);
+  assert.equal(up.fields.telephone, 'private');
+  assert.equal(up.fields.dob, 'private');
+  const activated = normalisePassportDraft({ ...old, activatedAs: 'public' } as typeof current);
+  assert.equal(activated.fields.summary, 'private', 'what was already published stays as chosen');
+  assert.equal(activated.fields.skills, 'private');
 });
 
 test('seeded personas are unaffected by the gating (no creation draft)', () => {
@@ -449,4 +642,20 @@ test('seeded personas are unaffected by the gating (no creation draft)', () => {
     assert.deepEqual(view.qualifications, []);
     assert.deepEqual(view.languages, []);
   }
+});
+
+test('connection lists respect a hidden headline', () => {
+  let s = publish(full());
+  s = {
+    ...s,
+    relationships: [
+      { id: 'rel-x', fromPersonId: 'grace', toPersonId: OWNER, type: 'professional', status: 'accepted', sharedContext: 'Fictional', createdAt: '2026-12-01' },
+      ...s.relationships,
+    ],
+  } as DemoState;
+  const entry = () => connectionOverview(s, 'grace').connected.find((c) => c.personId === OWNER)!;
+  assert.notEqual(entry().headlineEn, '');
+  s = setFieldVisibility(s, 'headline', 'private');
+  assert.equal(entry().headlineEn, '');
+  assert.equal(entry().headlineFr, '');
 });

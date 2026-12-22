@@ -41,7 +41,7 @@ import type {
   SubmissionMatrixSummary,
 } from './institutionalTypes';
 import { isPlatformAccountActive } from './operator';
-import { publicSkills } from './passportPublic';
+import { publicPerson } from './passportPublic';
 import { isOperatorPersona, isPartnerAccessSuspended } from './operatorExtended';
 import type { EvaluationResult } from './evaluation';
 import {
@@ -756,8 +756,8 @@ function buildClientSafeShortlistRows(
       roleTitleFr: role.titleFr,
       candidateName: person.fullName,
       status: entry.status === 'selected' ? 'selected' : 'shortlisted',
-      publicHeadlineEn: person.headlineEn,
-      publicHeadlineFr: person.headlineFr,
+      publicHeadlineEn: publicPerson(state, person).headlineEn,
+      publicHeadlineFr: publicPerson(state, person).headlineFr,
       mandatoryGaps,
       evidenceGaps,
       pendingVerifications,
@@ -986,9 +986,10 @@ function buildCandidateSummary(
   personId: Exclude<PersonaId, 'visitor'>,
   entry?: AssignmentShortlistEntry
 ): InstitutionalCandidateSummary | null {
-  const person = state.people[personId];
+  const source = state.people[personId];
   const passport = state.passports.find((p) => p.ownerId === personId);
-  if (!person || !passport) return null;
+  if (!source || !passport) return null;
+  const person = publicPerson(state, source);
   const publicRecords = state.workRecords.filter(
     (r) => r.ownerId === personId && r.visibility === 'public'
   );
@@ -1062,7 +1063,7 @@ function buildCandidateSummary(
   }
 
   const matchReasons: string[] = [];
-  matchReasons.push(`location:${person.city}, ${person.country}`);
+  if (person.city) matchReasons.push(`location:${person.city}, ${person.country}`);
   if (role) matchReasons.push(`role:${role.titleEn}`);
   if (mandatoryTotal > 0) matchReasons.push(`mandatory_met:${mandatoryMet}/${mandatoryTotal}`);
   if (months > 0) matchReasons.push(`relevant_months:${months}`);
@@ -1080,7 +1081,7 @@ function buildCandidateSummary(
     sectorEn: person.sectorEn,
     sectorFr: person.sectorFr,
     availability: person.availability,
-    headlineSkills: publicSkills(state, person),
+    headlineSkills: person.skills,
     qualificationTitles,
     registrationTitles,
     relevantMonths: months,

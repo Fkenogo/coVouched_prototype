@@ -13,7 +13,6 @@ import {
   validateProfile,
 } from '../../domain';
 import { EducationStep } from './EducationStep';
-import { EvidenceStep } from './EvidenceStep';
 import { ExperienceStep } from './ExperienceStep';
 import { ProfileStep } from './ProfileStep';
 import { ReviewStep } from './ReviewStep';
@@ -54,7 +53,6 @@ export const PassportCreationView: React.FC<Props> = ({ state, lang, t, apply, o
     if (s === 'experience') return state.workRecords.some((r) => r.ownerId === CREATION_OWNER);
     if (s === 'education') return draft.qualifications.length > 0;
     if (s === 'skills') return draft.skills.length > 0 || draft.languages.length > 0;
-    if (s === 'evidence') return draft.evidence.length > 0;
     return false;
   };
 
@@ -131,7 +129,7 @@ export const PassportCreationView: React.FC<Props> = ({ state, lang, t, apply, o
           >
             <div className="h-full bg-[#176480] transition-all" style={{ width: `${((index + 1) / CREATION_STEPS.length) * 100}%` }} />
           </div>
-          <ol className="mt-3 grid grid-cols-6 gap-1 sm:gap-2">
+          <ol className="mt-3 grid grid-cols-5 gap-1 sm:gap-2">
             {CREATION_STEPS.map((s, i) => {
               const st = stepState(s);
               const enabled = canVisit(s);
@@ -184,7 +182,6 @@ export const PassportCreationView: React.FC<Props> = ({ state, lang, t, apply, o
       {step === 'experience' && <ExperienceStep {...base} notify={notify} />}
       {step === 'education' && <EducationStep {...base} />}
       {step === 'skills' && <SkillsStep {...base} />}
-      {step === 'evidence' && <EvidenceStep {...base} />}
       {step === 'review' && <ReviewStep {...base} goTo={go} onActivated={onActivated} />}
 
       {showErrors && step === 'profile' && !profileOk && (

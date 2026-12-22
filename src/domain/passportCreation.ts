@@ -2,10 +2,18 @@ import { getActiveVersion, resolveEffectiveEvidence } from './evidence';
 import { findOrganisationByName, normaliseOrgName } from './personalWorkspace';
 import { removeWorkRecord } from './onboarding';
 import { addWorkRecord, editWorkRecord, WorkRecordInput } from './transitions';
+import { hasInstitutionalPermission } from './institutional';
+import { hasSkill, sameSkill, uniqueSkills } from './skills';
+import { PHOTO_FIXTURES } from './photoFixtures';
+import { recordTrust, qualificationTrust, CONFIRMED_STATUSES } from './trustStatus';
 import {
+  CertificateReview,
   Country,
   CreationStep,
   DemoState,
+  ItemKind,
+  PassportField,
+  VisibilityLevel,
   DraftEvidence,
   DraftLanguage,
   DraftProfile,
@@ -32,7 +40,6 @@ export const CREATION_STEPS: CreationStep[] = [
   'experience',
   'education',
   'skills',
-  'evidence',
   'review',
 ];
 export const CREATION_COUNTRIES: Country[] = ['Uganda', 'Kenya', 'Rwanda', 'Burundi'];
@@ -63,7 +70,19 @@ export const SAMPLE_EVIDENCE_FILES: { id: string; label: string; kind: Exclude<E
   { id: 'sample-cert', label: 'sample-certificate.pdf (fictional)', kind: 'certificate' },
   { id: 'sample-ref', label: 'sample-reference-letter.pdf (fictional)', kind: 'reference_letter' },
   { id: 'sample-completion', label: 'sample-project-completion.pdf (fictional)', kind: 'completion_document' },
+  { id: 'sample-diploma', label: 'sample-diploma-scan.pdf (fictional)', kind: 'certificate' },
 ];
+
+/** Recommended defaults. Telephone and date of birth start private. */
+export const DEFAULT_FIELDS: Record<PassportField, VisibilityLevel> = {
+  headline: 'public',
+  location: 'public',
+  summary: 'public',
+  photo: 'public',
+  skills: 'public',
+  telephone: 'private',
+  dob: 'private',
+};
 
 export type FieldErrors = Record<string, string>;
 
@@ -79,7 +98,14 @@ const norm = (s: string) =>
     .toLowerCase()
     .replace(/\s+/g, ' ');
 
-const isMonth = (v: string) => /^\d{4}-(0[1-9]|1[0-2])$/.test(v);
+/** YYYY-MM, or YYYY when the month is unknown. A month is never invented. */
+const isPartialDate = (v: string) => /^\d{4}(-(0[1-9]|1[0-2]))?$/.test(v);
+
+/** True when `end` is certainly before `start`. An unknown month never counts against the owner. */
+export function endsBeforeStart(start: string, end: string): boolean {
+  const n = Math.min(start.length, end.length);
+  return end.slice(0, n) < start.slice(0, n);
+}
 
 function isRealDate(v: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
@@ -102,13 +128,17 @@ export function initialPassportDraft(state: DemoState): PassportDraft {
       preferredLanguage: state.language,
       telephone: '',
       dateOfBirth: '',
+      dobDisplay: 'full',
+      photoId: '',
     },
     skills: registered ? [] : [...person.skills],
     qualifications: [],
     languages: [],
     evidence: [],
-    summaryVisibility: 'private',
-    skillsVisibility: 'private',
+    certificateReviews: [],
+    fields: { ...DEFAULT_FIELDS },
+    publishMode: 'public',
+    hiddenItems: [],
     currentStep: 'profile',
     visited: ['profile'],
     skipped: [],
@@ -116,8 +146,50 @@ export function initialPassportDraft(state: DemoState): PassportDraft {
   };
 }
 
+/** Upgrades a saved v0.3.3 draft (six steps, activation-time choices) without losing anything. */
+export function normalisePassportDraft(draft: PassportDraft): PassportDraft {
+  if (draft.fields) return draft;
+  const old = draft as PassportDraft & {
+    summaryVisibility?: VisibilityLevel;
+    skillsVisibility?: VisibilityLevel;
+  };
+  const { summaryVisibility, skillsVisibility, ...rest } = old;
+  const step = (x: string): CreationStep => (x === 'evidence' ? 'review' : (x as CreationStep));
+  const keep = (list: string[]) => list.filter((x) => x !== 'evidence') as CreationStep[];
+  const published = !!draft.activatedAs;
+  return {
+    ...rest,
+    profile: { ...draft.profile, dobDisplay: 'full', photoId: '' },
+    qualifications: draft.qualifications.map((q) => ({
+      ...q,
+      startMonthUnknown: false,
+      endMonthUnknown: false,
+      skills: q.skills ?? [],
+    })),
+    certificateReviews: [],
+    // What was already activated stays exactly as chosen. Unactivated drafts get the defaults.
+    fields: published
+      ? {
+          ...DEFAULT_FIELDS,
+          summary: summaryVisibility ?? 'private',
+          skills: skillsVisibility ?? 'private',
+          headline: 'public',
+          location: 'public',
+        }
+      : { ...DEFAULT_FIELDS },
+    publishMode: draft.activatedAs ?? 'public',
+    hiddenItems: [],
+    currentStep: step(draft.currentStep),
+    visited: keep(draft.visited),
+    skipped: keep(draft.skipped),
+  };
+}
+
 export function ensurePassportDraft(state: DemoState): DemoState {
-  if (state.passportDraft && state.passportDraft.ownerId === CREATION_OWNER) return state;
+  if (state.passportDraft && state.passportDraft.ownerId === CREATION_OWNER) {
+    const next = normalisePassportDraft(state.passportDraft);
+    return next === state.passportDraft ? state : { ...state, passportDraft: next };
+  }
   return { ...state, passportDraft: initialPassportDraft(state) };
 }
 
@@ -167,7 +239,8 @@ export function validateProfile(profile: DraftProfile, referenceDate: string): F
   }
   const dob = profile.dateOfBirth.trim();
   if (dob) {
-    if (!isRealDate(dob)) e.dateOfBirth = 'dobInvalid';
+    if (dob.split('-').length === 3 && dob.split('-').some((part) => !part)) e.dateOfBirth = 'dobIncomplete';
+    else if (!isRealDate(dob)) e.dateOfBirth = 'dobInvalid';
     else if (dob > referenceDate) e.dateOfBirth = 'dobFuture';
     else {
       const ref = new Date(`${referenceDate}T00:00:00Z`);
@@ -375,6 +448,7 @@ export interface QualificationInput {
   startDate: string;
   endDate: string;
   status: QualificationStatus;
+  skills?: string[];
 }
 
 export function validateQualification(input: QualificationInput): FieldErrors {
@@ -383,13 +457,24 @@ export function validateQualification(input: QualificationInput): FieldErrors {
   if (!input.institutionName.trim()) e.institutionName = 'institutionRequired';
   if (!input.title.trim()) e.title = 'qualificationRequired';
   if ((input.kind === 'degree' || input.kind === 'diploma') && !input.field.trim()) e.field = 'fieldRequired';
-  if (input.startDate && !isMonth(input.startDate)) e.startDate = 'monthInvalid';
-  if (input.endDate && !isMonth(input.endDate)) e.endDate = 'monthInvalid';
+  if (input.startDate && !isPartialDate(input.startDate)) e.startDate = 'monthInvalid';
+  if (input.endDate && !isPartialDate(input.endDate)) e.endDate = 'monthInvalid';
   if (!e.endDate && input.status === 'completed' && !input.endDate) e.endDate = 'completionRequired';
-  if (!e.startDate && !e.endDate && input.startDate && input.endDate && input.endDate < input.startDate) {
+  if (!e.startDate && !e.endDate && input.startDate && input.endDate && endsBeforeStart(input.startDate, input.endDate)) {
     e.endDate = 'dateOrder';
   }
   return e;
+}
+
+/** Stored form of the input. Ongoing studies carry no completion date. */
+function qualificationDates(input: QualificationInput) {
+  const endDate = input.status === 'in_progress' ? '' : input.endDate;
+  return {
+    startDate: input.startDate,
+    endDate,
+    startMonthUnknown: input.startDate.length === 4,
+    endMonthUnknown: endDate.length === 4,
+  };
 }
 
 function qualificationKey(q: Pick<QualificationInput, 'kind' | 'institutionName' | 'title'>) {
@@ -422,9 +507,9 @@ export function addQualification(
     institutionName: input.institutionName.trim(),
     title: input.title.trim(),
     field: input.field.trim(),
-    startDate: input.startDate,
-    endDate: input.endDate,
+    ...qualificationDates(input),
     status: input.status,
+    skills: uniqueSkills(input.skills ?? []),
     visibility: 'private',
   };
   return {
@@ -457,24 +542,28 @@ export function updateQualification(
     (draft.profile.country || 'Burundi') as Country,
     draft.profile.city
   );
+  const before = draft.qualifications.find((q) => q.id === id);
+  if (!before) return { nextState: state };
+  const after: DraftQualification = {
+    ...before,
+    kind: input.kind,
+    institutionId: orgId,
+    institutionName: input.institutionName.trim(),
+    title: input.title.trim(),
+    field: input.field.trim(),
+    ...qualificationDates(input),
+    status: input.status,
+    skills: uniqueSkills(input.skills ?? before.skills ?? []),
+  };
+  // A review covered the earlier claim. A material change needs a fresh one.
+  const material = (['kind', 'institutionName', 'title', 'field', 'startDate', 'endDate', 'status'] as const).some(
+    (k) => before[k] !== after[k]
+  );
   return {
     nextState: withDraft({ ...base, organisations }, (d) => ({
       ...d,
-      qualifications: d.qualifications.map((q) =>
-        q.id === id
-          ? {
-              ...q,
-              kind: input.kind,
-              institutionId: orgId,
-              institutionName: input.institutionName.trim(),
-              title: input.title.trim(),
-              field: input.field.trim(),
-              startDate: input.startDate,
-              endDate: input.endDate,
-              status: input.status,
-            }
-          : q
-      ),
+      qualifications: d.qualifications.map((q) => (q.id === id ? after : q)),
+      certificateReviews: material ? withdrawReviews(d.certificateReviews, (r) => r.qualificationId === id) : d.certificateReviews,
     })),
   };
 }
@@ -484,6 +573,7 @@ export function removeQualification(state: DemoState, id: string): DemoState {
     ...d,
     qualifications: d.qualifications.filter((q) => q.id !== id),
     evidence: d.evidence.filter((e) => !(e.linkedType === 'qualification' && e.linkedId === id)),
+    certificateReviews: d.certificateReviews.filter((r) => r.qualificationId !== id),
   }));
 }
 
@@ -494,13 +584,17 @@ export function addDraftSkill(state: DemoState, raw: string): { nextState: DemoS
   if (!skill) return { nextState: state, error: 'skillRequired' };
   if (skill.length > 60) return { nextState: state, error: 'skillLong' };
   const draft = ensurePassportDraft(state).passportDraft as PassportDraft;
-  if (draft.skills.some((s) => norm(s) === norm(skill))) return { nextState: state, error: 'skillDuplicate' };
+  if (hasSkill(draft.skills, skill)) return { nextState: state, error: 'skillDuplicate' };
   return { nextState: syncSkills(withDraft(state, (d) => ({ ...d, skills: [...d.skills, skill] }))) };
 }
 
 export function removeDraftSkill(state: DemoState, skill: string): DemoState {
-  const next = withDraft(state, (d) => ({ ...d, skills: d.skills.filter((s) => norm(s) !== norm(skill)) }));
-  // Removing a skill also removes its association with the owner's work records.
+  const next = withDraft(state, (d) => ({
+    ...d,
+    skills: d.skills.filter((s) => !sameSkill(s, skill)),
+    qualifications: d.qualifications.map((q) => ({ ...q, skills: (q.skills ?? []).filter((s) => !sameSkill(s, skill)) })),
+  }));
+  // Removing a skill also removes its association with the owner's records and qualifications.
   return syncSkills({
     ...next,
     workRecords: next.workRecords.map((r) =>
@@ -510,7 +604,7 @@ export function removeDraftSkill(state: DemoState, skill: string): DemoState {
             ...r,
             versions: r.versions.map((v) =>
               v.versionId === r.activeVersionId
-                ? { ...v, skills: v.skills.filter((s) => norm(s) !== norm(skill)) }
+                ? { ...v, skills: v.skills.filter((s) => !sameSkill(s, skill)) }
                 : v
             ),
           }
@@ -524,20 +618,6 @@ function syncSkills(state: DemoState): DemoState {
     ...state,
     people: { ...state.people, [CREATION_OWNER]: { ...state.people[CREATION_OWNER], skills: draft.skills } },
   };
-}
-
-/** Skills used in the owner's records that are not yet on the passport skills list. */
-export function suggestedSkillsFromRecords(state: DemoState): string[] {
-  const draft = ensurePassportDraft(state).passportDraft as PassportDraft;
-  const have = new Set(draft.skills.map(norm));
-  const out: string[] = [];
-  for (const r of state.workRecords) {
-    if (r.ownerId !== CREATION_OWNER) continue;
-    for (const s of getActiveVersion(r).skills) {
-      if (!have.has(norm(s)) && !out.some((o) => norm(o) === norm(s))) out.push(s);
-    }
-  }
-  return out;
 }
 
 /** Associates a profile skill with one work record (or removes the association). */
@@ -555,9 +635,9 @@ export function setRecordSkillLink(
         ...r,
         versions: r.versions.map((v) => {
           if (v.versionId !== r.activeVersionId) return v;
-          const has = v.skills.some((s) => norm(s) === norm(skill));
+          const has = hasSkill(v.skills, skill);
           if (linked && !has) return { ...v, skills: [...v.skills, skill] };
-          if (!linked && has) return { ...v, skills: v.skills.filter((s) => norm(s) !== norm(skill)) };
+          if (!linked && has) return { ...v, skills: v.skills.filter((s) => !sameSkill(s, skill)) };
           return v;
         }),
       };
@@ -620,7 +700,7 @@ export function removeLanguage(state: DemoState, id: string): DemoState {
   return withDraft(state, (d) => ({ ...d, languages: d.languages.filter((l) => l.id !== id) }));
 }
 
-/* ------------------------------------------------------------------ Step 5: evidence */
+/* ------------------------------------------------------------------ Record evidence */
 
 export interface EvidenceInput {
   kind: EvidenceKind;
@@ -631,7 +711,10 @@ export interface EvidenceInput {
   linkedId: string;
 }
 
-export function validateEvidence(state: DemoState, input: EvidenceInput): FieldErrors {
+const isUrl = (v: string) => /^https?:\/\/[^\s.]+\.[^\s]+$/i.test(v);
+
+/** `replaceId` names the item being replaced, so it does not count as its own duplicate. */
+export function validateEvidence(state: DemoState, input: EvidenceInput, replaceId?: string): FieldErrors {
   const e: FieldErrors = {};
   const draft = ensurePassportDraft(state).passportDraft as PassportDraft;
   if (!EVIDENCE_KINDS.includes(input.kind)) e.kind = 'kindRequired';
@@ -644,9 +727,12 @@ export function validateEvidence(state: DemoState, input: EvidenceInput): FieldE
         : draft.qualifications.some((q) => q.id === input.linkedId);
     if (!exists) e.linkedId = 'evidenceLinkMissing';
   }
+  const url = input.url?.trim() ?? '';
+  if (url && !isUrl(url)) e.url = 'urlInvalid';
   if (input.kind === 'portfolio_link') {
-    if (!input.url?.trim()) e.url = 'urlRequired';
-    else if (!/^https?:\/\/[^\s.]+\.[^\s]+$/i.test(input.url.trim())) e.url = 'urlInvalid';
+    if (!url) e.url = 'urlRequired';
+  } else if (input.kind === 'certificate') {
+    if (!input.fileLabel && !url) e.fileLabel = 'fileOrUrlRequired';
   } else if (!input.fileLabel) {
     e.fileLabel = 'fileRequired';
   }
@@ -654,6 +740,7 @@ export function validateEvidence(state: DemoState, input: EvidenceInput): FieldE
     !Object.keys(e).length &&
     draft.evidence.some(
       (x) =>
+        x.id !== replaceId &&
         x.kind === input.kind &&
         x.linkedType === input.linkedType &&
         x.linkedId === input.linkedId &&
@@ -665,29 +752,62 @@ export function validateEvidence(state: DemoState, input: EvidenceInput): FieldE
   return e;
 }
 
-export function addEvidence(
-  state: DemoState,
-  input: EvidenceInput
-): { nextState: DemoState; errors?: FieldErrors } {
-  const errors = validateEvidence(state, input);
-  if (Object.keys(errors).length) return { nextState: state, errors };
-  const item: DraftEvidence = {
-    id: makeId('ev'),
+function evidenceItem(state: DemoState, input: EvidenceInput, id: string): DraftEvidence {
+  return {
+    id,
     kind: input.kind,
     name: input.name.trim(),
-    fileLabel: input.kind === 'portfolio_link' ? undefined : input.fileLabel,
-    url: input.kind === 'portfolio_link' ? input.url?.trim() : undefined,
+    fileLabel: input.kind === 'portfolio_link' ? undefined : input.fileLabel || undefined,
+    url: input.kind === 'portfolio_link' || input.kind === 'certificate' ? input.url?.trim() || undefined : undefined,
     linkedType: input.linkedType,
     linkedId: input.linkedId,
     visibility: 'private',
     simulated: true,
     addedAt: state.currentReferenceDate,
   };
+}
+
+export function addEvidence(
+  state: DemoState,
+  input: EvidenceInput
+): { nextState: DemoState; errors?: FieldErrors } {
+  const errors = validateEvidence(state, input);
+  if (Object.keys(errors).length) return { nextState: state, errors };
+  const item = evidenceItem(state, input, makeId('ev'));
   return { nextState: withDraft(state, (d) => ({ ...d, evidence: [...d.evidence, item] })) };
 }
 
+/** Replacing a file or URL withdraws any review of the earlier one. */
+export function replaceEvidence(
+  state: DemoState,
+  id: string,
+  input: EvidenceInput
+): { nextState: DemoState; errors?: FieldErrors } {
+  const errors = validateEvidence(state, input, id);
+  if (Object.keys(errors).length) return { nextState: state, errors };
+  const item = evidenceItem(state, input, id);
+  return {
+    nextState: withDraft(state, (d) => {
+      const before = d.evidence.find((e) => e.id === id);
+      const sameDocument =
+        before && before.kind === item.kind && before.fileLabel === item.fileLabel && before.url === item.url;
+      return {
+        ...d,
+        evidence: d.evidence.map((e) => (e.id === id ? item : e)),
+        certificateReviews: sameDocument
+          ? d.certificateReviews
+          : withdrawReviews(d.certificateReviews, (r) => r.evidenceId === id),
+      };
+    }),
+  };
+}
+
 export function removeEvidence(state: DemoState, id: string): DemoState {
-  return withDraft(state, (d) => ({ ...d, evidence: d.evidence.filter((e) => e.id !== id) }));
+  return withDraft(state, (d) => ({
+    ...d,
+    evidence: d.evidence.filter((e) => e.id !== id),
+    certificateReviews: withdrawReviews(d.certificateReviews, (r) => r.evidenceId === id),
+  }));
 }
 
 export function evidenceFor(
@@ -700,41 +820,186 @@ export function evidenceFor(
   );
 }
 
-/* ------------------------------------------------------------------ Standing and review */
+/* ------------------------------------------------------------------ Authorised certificate review (simulated) */
 
-/** self_declared: the owner's own statement. evidence_attached: private evidence is linked, still
- *  not confirmed. confirmed: at least one valid confirmation from someone else. */
-export type RecordStanding = 'self_declared' | 'evidence_attached' | 'confirmed';
-
-export function workRecordStanding(state: DemoState, recordId: string): RecordStanding {
-  const record = state.workRecords.find((r) => r.id === recordId);
-  if (!record) return 'self_declared';
-  const ev = resolveEffectiveEvidence(record, state.attestations, state.organisations, state.currentReferenceDate);
-  if (ev.activeConfirmedCount > 0) return 'confirmed';
-  return evidenceFor(state, 'work_record', recordId).length > 0 ? 'evidence_attached' : 'self_declared';
+function withdrawReviews(list: CertificateReview[], match: (r: CertificateReview) => boolean): CertificateReview[] {
+  return list.map((r) => (match(r) && r.status !== 'withdrawn' ? { ...r, status: 'withdrawn' as const } : r));
 }
 
-/** Qualifications have no confirmation path yet in this prototype, so they are never "confirmed". */
-export function qualificationStanding(state: DemoState, id: string): RecordStanding {
-  return evidenceFor(state, 'qualification', id).length > 0 ? 'evidence_attached' : 'self_declared';
+/** Organisations that currently have someone authorised to review qualifications. */
+export function certificateReviewOrganisations(state: DemoState): Organisation[] {
+  const people = Object.keys(state.people) as Exclude<PersonaId, 'visitor'>[];
+  return state.organisations.filter((o) =>
+    people.some((p) => p !== CREATION_OWNER && hasInstitutionalPermission(state, p, o.id, 'academic.review'))
+  );
 }
+
+/** The owner shares ONE certificate item with ONE authorised organisation. */
+export function requestCertificateReview(
+  state: DemoState,
+  evidenceId: string,
+  orgId: string
+): { nextState: DemoState; error?: 'not_found' | 'not_certificate' | 'not_authorised' | 'already_requested' } {
+  const draft = ensurePassportDraft(state).passportDraft as PassportDraft;
+  const item = draft.evidence.find((e) => e.id === evidenceId);
+  if (!item || item.linkedType !== 'qualification') return { nextState: state, error: 'not_found' };
+  if (item.kind !== 'certificate') return { nextState: state, error: 'not_certificate' };
+  if (!certificateReviewOrganisations(state).some((o) => o.id === orgId)) {
+    return { nextState: state, error: 'not_authorised' };
+  }
+  if (draft.certificateReviews.some((r) => r.evidenceId === evidenceId && r.orgId === orgId && r.status === 'pending')) {
+    return { nextState: state, error: 'already_requested' };
+  }
+  const review: CertificateReview = {
+    id: makeId('rev'),
+    evidenceId,
+    qualificationId: item.linkedId,
+    orgId,
+    requestedAt: state.currentReferenceDate,
+    status: 'pending',
+  };
+  return { nextState: withDraft(state, (d) => ({ ...d, certificateReviews: [...d.certificateReviews, review] })) };
+}
+
+/** The owner can stop sharing at any time. A completed outcome from that share stops counting. */
+export function withdrawCertificateReview(state: DemoState, reviewId: string): DemoState {
+  return withDraft(state, (d) => ({ ...d, certificateReviews: withdrawReviews(d.certificateReviews, (r) => r.id === reviewId) }));
+}
+
+export interface SharedCertificate {
+  review: CertificateReview;
+  ownerName: string;
+  orgName: string;
+  evidence: DraftEvidence;
+  qualification: Pick<DraftQualification, 'title' | 'institutionName' | 'field' | 'startDate' | 'endDate'>;
+}
+
+/** Only the items explicitly shared with an organisation the viewer may review for. */
+export function certificatesSharedWith(state: DemoState, viewerId: PersonaId): SharedCertificate[] {
+  const draft = state.passportDraft;
+  if (!draft?.certificateReviews || viewerId === draft.ownerId) return [];
+  const out: SharedCertificate[] = [];
+  for (const review of draft.certificateReviews) {
+    if (review.status === 'withdrawn') continue;
+    if (!hasInstitutionalPermission(state, viewerId, review.orgId, 'academic.review')) continue;
+    const evidence = draft.evidence.find((e) => e.id === review.evidenceId);
+    const q = draft.qualifications.find((x) => x.id === review.qualificationId);
+    if (!evidence || !q) continue;
+    out.push({
+      review,
+      ownerName: state.people[draft.ownerId].fullName,
+      orgName: state.organisations.find((o) => o.id === review.orgId)?.name ?? '',
+      evidence,
+      qualification: {
+        title: q.title,
+        institutionName: q.institutionName,
+        field: q.field,
+        startDate: q.startDate,
+        endDate: q.endDate,
+      },
+    });
+  }
+  return out;
+}
+
+export function recordCertificateReview(
+  state: DemoState,
+  viewerId: PersonaId,
+  reviewId: string,
+  result: { method: 'document_review' | 'issuer_confirmation'; outcome: 'confirmed' | 'not_confirmed'; scope: string }
+): { nextState: DemoState; error?: 'not_authorised' | 'not_pending' | 'scope_required' } {
+  const shared = certificatesSharedWith(state, viewerId).find((s) => s.review.id === reviewId);
+  if (!shared || viewerId === 'visitor') return { nextState: state, error: 'not_authorised' };
+  if (shared.review.status !== 'pending') return { nextState: state, error: 'not_pending' };
+  if (!result.scope.trim()) return { nextState: state, error: 'scope_required' };
+  return {
+    nextState: withDraft(state, (d) => ({
+      ...d,
+      certificateReviews: d.certificateReviews.map((r) =>
+        r.id !== reviewId
+          ? r
+          : {
+              ...r,
+              status: 'completed' as const,
+              reviewerId: viewerId,
+              reviewerName: state.people[viewerId].fullName,
+              reviewedAt: state.currentReferenceDate,
+              method: result.method,
+              outcome: result.outcome,
+              scope: result.scope.trim(),
+            }
+      ),
+    })),
+  };
+}
+
+/* ------------------------------------------------------------------ Visibility */
+
+const activePassport = (state: DemoState) =>
+  state.passports.find((p) => p.ownerId === CREATION_OWNER && p.status === 'active');
+
+export function setFieldVisibility(state: DemoState, field: PassportField, value: VisibilityLevel): DemoState {
+  return withDraft(state, (d) => ({ ...d, fields: { ...d.fields, [field]: value } }));
+}
+
+/** Before publication this is the choice to apply; afterwards it is what the passport currently is. */
+export function passportVisibilityChoice(state: DemoState): VisibilityLevel {
+  return activePassport(state)?.visibility ?? (ensurePassportDraft(state).passportDraft as PassportDraft).publishMode;
+}
+
+export function setPassportVisibilityChoice(state: DemoState, value: VisibilityLevel): DemoState {
+  if (!activePassport(state)) return withDraft(state, (d) => ({ ...d, publishMode: value }));
+  return {
+    ...state,
+    passports: state.passports.map((p) => (p.ownerId === CREATION_OWNER ? { ...p, visibility: value } : p)),
+  };
+}
+
+export function itemVisibilityChoice(state: DemoState, kind: ItemKind, id: string): VisibilityLevel {
+  const draft = ensurePassportDraft(state).passportDraft as PassportDraft;
+  if (!activePassport(state)) return draft.hiddenItems.includes(id) ? 'private' : 'public';
+  const item =
+    kind === 'work_record'
+      ? state.workRecords.find((r) => r.id === id)
+      : kind === 'qualification'
+        ? draft.qualifications.find((q) => q.id === id)
+        : draft.languages.find((l) => l.id === id);
+  return item?.visibility ?? 'private';
+}
+
+export function setItemVisibility(state: DemoState, kind: ItemKind, id: string, value: VisibilityLevel): DemoState {
+  // Drafts stay private until the owner publishes, so only the intention is stored before that.
+  if (!activePassport(state)) {
+    return withDraft(state, (d) => ({
+      ...d,
+      hiddenItems: value === 'private' ? [...new Set([...d.hiddenItems, id])] : d.hiddenItems.filter((x) => x !== id),
+    }));
+  }
+  const set = <T extends { id: string }>(list: T[]) => list.map((x) => (x.id === id ? { ...x, visibility: value } : x));
+  if (kind === 'work_record') return { ...state, workRecords: set(state.workRecords) };
+  return withDraft(state, (d) =>
+    kind === 'qualification' ? { ...d, qualifications: set(d.qualifications) } : { ...d, languages: set(d.languages) }
+  );
+}
+
+export function setProfilePhoto(state: DemoState, photoId: string): DemoState {
+  if (photoId && !PHOTO_FIXTURES.some((p) => p.id === photoId)) return state;
+  return updateDraftProfile(state, { photoId });
+}
+
+/* ------------------------------------------------------------------ Review and publish */
 
 export interface CreationReview {
   profileErrors: FieldErrors;
   profileComplete: boolean;
   records: WorkRecord[];
   counts: { work: number; qualifications: number; skills: number; languages: number; evidence: number };
-  standings: { selfDeclared: number; evidenceAttached: number; confirmed: number };
 }
 
 export function reviewCreation(state: DemoState): CreationReview {
   const draft = ensurePassportDraft(state).passportDraft as PassportDraft;
   const records = state.workRecords.filter((r) => r.ownerId === CREATION_OWNER);
   const profileErrors = validateProfile(draft.profile, state.currentReferenceDate);
-  const stands = [
-    ...records.map((r) => workRecordStanding(state, r.id)),
-    ...draft.qualifications.map((q) => qualificationStanding(state, q.id)),
-  ];
   return {
     profileErrors,
     profileComplete: Object.keys(profileErrors).length === 0,
@@ -746,40 +1011,25 @@ export function reviewCreation(state: DemoState): CreationReview {
       languages: draft.languages.length,
       evidence: draft.evidence.length,
     },
-    standings: {
-      selfDeclared: stands.filter((s) => s === 'self_declared').length,
-      evidenceAttached: stands.filter((s) => s === 'evidence_attached').length,
-      confirmed: stands.filter((s) => s === 'confirmed').length,
-    },
   };
 }
 
-/* ------------------------------------------------------------------ Step 6: activation */
-
-export interface ActivationChoice {
-  /** No default. Activation is refused until the owner picks one explicitly. */
-  mode?: 'private' | 'public';
-  publicRecordIds: string[];
-  publicQualificationIds: string[];
-  publicLanguageIds: string[];
-  showSummary: boolean;
-  showSkills: boolean;
+/** Counts for a set of visible records only, so private records are never implied. */
+export function trustSummary(state: DemoState, recordIds: string[], qualificationIds: string[]) {
+  const statuses = [
+    ...recordIds.map((id) => recordTrust(state, id)),
+    ...qualificationIds.map((id) => qualificationTrust(state, id).trust),
+  ];
+  const confirmed = statuses.filter((s) => CONFIRMED_STATUSES.includes(s)).length;
+  return { confirmed, selfDeclared: statuses.length - confirmed };
 }
 
-export const EMPTY_ACTIVATION_CHOICE: ActivationChoice = {
-  publicRecordIds: [],
-  publicQualificationIds: [],
-  publicLanguageIds: [],
-  showSummary: false,
-  showSkills: false,
-};
+export type PublishResult =
+  | { ok: true; nextState: DemoState; mode: VisibilityLevel }
+  | { ok: false; error: 'profile_incomplete' | 'already_active' };
 
-export type ActivationResult =
-  | { ok: true; nextState: DemoState }
-  | { ok: false; error: 'choice_required' | 'profile_incomplete' | 'already_active' };
-
-export function activateCreatedPassport(state: DemoState, choice: ActivationChoice): ActivationResult {
-  if (!choice.mode) return { ok: false, error: 'choice_required' };
+/** The single Publish action: applies the choices made inline during review. */
+export function publishCreatedPassport(state: DemoState): PublishResult {
   const base = ensurePassportDraft(state);
   const draft = base.passportDraft as PassportDraft;
   const passport = base.passports.find((p) => p.ownerId === draft.ownerId);
@@ -787,55 +1037,29 @@ export function activateCreatedPassport(state: DemoState, choice: ActivationChoi
   if (Object.keys(validateProfile(draft.profile, base.currentReferenceDate)).length) {
     return { ok: false, error: 'profile_incomplete' };
   }
-  const pub = choice.mode === 'public';
-  const vis = (isPublic: boolean) => (pub && isPublic ? ('public' as const) : ('private' as const));
+  const mode = draft.publishMode;
+  const vis = (id: string): VisibilityLevel => (draft.hiddenItems.includes(id) ? 'private' : 'public');
   return {
     ok: true,
+    mode,
     nextState: {
       ...base,
       passports: base.passports.map((p) =>
         p.ownerId === draft.ownerId
-          ? {
-              ...p,
-              status: 'active',
-              visibility: pub ? 'public' : 'private',
-              activatedAt: p.activatedAt ?? base.currentReferenceDate,
-            }
+          ? { ...p, status: 'active', visibility: mode, activatedAt: p.activatedAt ?? base.currentReferenceDate }
           : p
       ),
       workRecords: base.workRecords.map((r) =>
-        r.ownerId === draft.ownerId ? { ...r, visibility: vis(choice.publicRecordIds.includes(r.id)) } : r
+        r.ownerId === draft.ownerId ? { ...r, visibility: vis(r.id) } : r
       ),
       passportDraft: {
         ...draft,
-        qualifications: draft.qualifications.map((q) => ({
-          ...q,
-          visibility: vis(choice.publicQualificationIds.includes(q.id)),
-        })),
-        languages: draft.languages.map((l) => ({
-          ...l,
-          visibility: vis(choice.publicLanguageIds.includes(l.id)),
-        })),
-        summaryVisibility: vis(choice.showSummary),
-        skillsVisibility: vis(choice.showSkills),
-        activatedAs: choice.mode,
+        qualifications: draft.qualifications.map((q) => ({ ...q, visibility: vis(q.id) })),
+        languages: draft.languages.map((l) => ({ ...l, visibility: vis(l.id) })),
+        activatedAs: mode,
         currentStep: 'review',
         savedAt: base.currentReferenceDate,
       },
     },
-  };
-}
-
-/** What a stranger would see, computed from the choice. Used to explain before activation. */
-export function previewVisibility(state: DemoState, choice: ActivationChoice) {
-  const draft = ensurePassportDraft(state).passportDraft as PassportDraft;
-  const pub = choice.mode === 'public';
-  return {
-    anyoneCanFind: pub,
-    records: pub ? state.workRecords.filter((r) => r.ownerId === draft.ownerId && choice.publicRecordIds.includes(r.id)) : [],
-    qualifications: pub ? draft.qualifications.filter((q) => choice.publicQualificationIds.includes(q.id)) : [],
-    languages: pub ? draft.languages.filter((l) => choice.publicLanguageIds.includes(l.id)) : [],
-    showSummary: pub && choice.showSummary && !!draft.profile.summary.trim(),
-    showSkills: pub && choice.showSkills && draft.skills.length > 0,
   };
 }

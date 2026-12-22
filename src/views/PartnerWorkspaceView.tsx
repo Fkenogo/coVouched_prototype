@@ -49,6 +49,9 @@ import {
 } from './InstitutionalEvaluationWorkspace';
 import { formatFullDate, formatMonthYear } from '../i18n/dictionary';
 
+import { formatLocation, formatMatchReason, TrustSummaryLine } from '../components/PublicSummary';
+import { ReviewLine, TrustChip } from '../components/TrustChip';
+
 interface PartnerWorkspaceViewProps {
   state: DemoState;
   lang: Language;
@@ -790,7 +793,7 @@ export const PartnerWorkspaceView: React.FC<PartnerWorkspaceViewProps> = ({
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#52616B]">
                         <span className="inline-flex items-center gap-1">
                           <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
-                          {openedPassportDetail.city}, {openedPassportDetail.country}
+                          {formatLocation(openedPassportDetail.city, openedPassportDetail.country)}
                         </span>
                         <span aria-hidden="true">·</span>
                         <span>
@@ -891,11 +894,12 @@ export const PartnerWorkspaceView: React.FC<PartnerWorkspaceViewProps> = ({
                             <h3 className="text-base font-semibold text-[#101820]">{v.roleTitle}</h3>
                             <p className="text-sm font-medium text-[#176480]">{v.organisationName}</p>
                           </div>
-                          <EvidenceBadge
-                            category={item.evidence.primaryCategory}
-                            needsReconfirm={item.evidence.needsRenewedConfirmation}
-                            t={t}
-                          />
+                          <span className="flex flex-wrap items-center gap-1.5">
+                            <TrustChip lang={lang} status={item.trust} />
+                            {item.evidence.needsRenewedConfirmation && (
+                              <EvidenceBadge category={item.evidence.primaryCategory} needsReconfirm t={t} />
+                            )}
+                          </span>
                         </div>
 
                         <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#52616B]">
@@ -911,7 +915,7 @@ export const PartnerWorkspaceView: React.FC<PartnerWorkspaceViewProps> = ({
                           </span>
                           <span aria-hidden="true">·</span>
                           <span>
-                            {v.location}, {v.country}
+                            {formatLocation(v.location, v.country)}
                           </span>
                           {item.versionCount > 1 && (
                             <>
@@ -931,6 +935,26 @@ export const PartnerWorkspaceView: React.FC<PartnerWorkspaceViewProps> = ({
                     );
                   })}
                 </section>
+
+                {openedPassportDetail.qualifications.length > 0 && (
+                  <section className="rounded-lg border border-[#D9E0E3] bg-white p-4" data-testid="partner-qualifications">
+                    <h2 className="text-base font-semibold text-[#101820]">
+                      {lang === 'fr' ? 'Formation et qualifications' : 'Education and qualifications'}
+                    </h2>
+                    <ul className="mt-2 space-y-2">
+                      {openedPassportDetail.qualifications.map((q) => (
+                        <li key={q.id} className="text-sm text-[#101820]">
+                          <span className="font-semibold">{q.title}</span>
+                          <span className="text-[#52616B]"> · {q.institutionName}</span>
+                          <span className="mt-1 block">
+                            <TrustChip lang={lang} status={q.trust} />
+                          </span>
+                          <ReviewLine lang={lang} review={q.review} />
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
 
                 <section className="rounded-lg border border-[#D9E0E3] bg-white p-4">
                   <h2 className="text-base font-semibold text-[#101820]">{t('passport.skills')}</h2>
@@ -1208,7 +1232,7 @@ export const PartnerWorkspaceView: React.FC<PartnerWorkspaceViewProps> = ({
 
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#52616B]">
                             <span>
-                              {item.city}, {item.country}
+                              {formatLocation(item.city, item.country)}
                             </span>
                             <span aria-hidden="true">·</span>
                             <span>{lang === 'fr' ? item.sectorFr : item.sectorEn}</span>
@@ -1223,16 +1247,14 @@ export const PartnerWorkspaceView: React.FC<PartnerWorkspaceViewProps> = ({
                           </div>
 
                           <div className="flex flex-wrap gap-1.5">
-                            {item.evidenceCategories.map((cat) => (
-                              <EvidenceBadge key={cat} category={cat} t={t} />
-                            ))}
+                            <TrustSummaryLine lang={lang} trust={item.trust} hasPublicClaims={item.hasPublicClaims} />
                           </div>
 
                           <p className="text-xs text-[#52616B]">
                             <span className="font-medium text-[#101820]">
                               {t('discover.whyMatched')}:
                             </span>{' '}
-                            {item.matchReasons.join(' · ')}
+                            {item.matchReasons.map((m) => formatMatchReason(m, lang)).join(' · ')}
                           </p>
                         </div>
 
@@ -1351,8 +1373,10 @@ export const PartnerWorkspaceView: React.FC<PartnerWorkspaceViewProps> = ({
                           </h2>
                           {detail ? (
                             <p className="text-xs text-[#52616B]">
-                              {lang === 'fr' ? detail.headlineFr : detail.headlineEn} · {detail.city},{' '}
-                              {detail.country} ·{' '}
+                              {[lang === 'fr' ? detail.headlineFr : detail.headlineEn, formatLocation(detail.city, detail.country)]
+                                .filter(Boolean)
+                                .join(' · ')}{' '}
+                              ·{' '}
                               <span className="tabular-nums">
                                 {detail.uniqueMonths} {t('discover.elapsedUnit')}
                               </span>
@@ -1536,8 +1560,9 @@ export const PartnerWorkspaceView: React.FC<PartnerWorkspaceViewProps> = ({
                   <option value="">—</option>
                   {allPublicPassports.map((p) => (
                     <option key={p.passportId} value={p.ownerId}>
-                      {p.fullName} — {lang === 'fr' ? p.headlineFr : p.headlineEn} ({p.city},{' '}
-                      {p.country})
+                      {[p.fullName, lang === 'fr' ? p.headlineFr : p.headlineEn, formatLocation(p.city, p.country)]
+                        .filter(Boolean)
+                        .join(' — ')}
                     </option>
                   ))}
                 </select>

@@ -1,3 +1,44 @@
+# HOV-01 — Passport Creation and Visibility Refinement (EX-001, v0.3.3)
+
+Synthetic prototype only. **Not merged, not deployed. Stops at Founder preview.** Supersedes the six-step handover below, kept as history.
+
+## Candidate
+- PR #8, branch `feat/passport-creation-v033`. Merge base and `origin/main`: `fa8ba041d208e36e70809a8cc43f9eb45fd1fbf8`.
+- Starting SHA: `d0154474d444b1e317e0b8ec8b2d497e21a50073`. Ending SHA and preview build: quoted in the PR comment (a document cannot contain its own commit id).
+- Untouched local items, not committed: `dev-dist/sw.js`, `package-lock.json`, `.claude/`.
+
+## What changed
+1. **Profile:** year/month/day date of birth with leap-year and future-date checks; optional fictional picture (preview, replace, remove); Public/Private for picture, telephone and date of birth (the last two default Private, with consequences explained; age-only display available). Account email is always private.
+2. **Education:** month/year pickers, explicit "Month unknown" (stored as year only), ordering checks, ongoing study.
+3. **Evidence:** attached to the exact work record or qualification; always private. The separate evidence step is gone; old drafts move to Review.
+4. **Certificate status:** a file or URL only gives *Certificate provided*. *Certificate verified* needs a simulated review by an authorised reviewer who confirmed with the issuer, on an item the owner shared. Reviewer, date, scope and outcome are recorded.
+5. **Skills:** one shared typeahead (passport, work records, qualifications, endorsements, offers) with custom skills and source-labelled suggestions that are never added automatically. Taxonomy: `docs/SKILL-TAXONOMY-NOTICE.md`.
+6. **Five sections,** inline visibility in Review, one publish action, and field-by-field changes afterwards in My Passport.
+7. **Discover and views:** trust summaries count visible records only; internal match labels removed; hidden fields are emptied in Discover, public passport, filters, partner views and Connections.
+
+## Author testing
+- `npx tsx --test src/domain/__tests__/*.test.ts`: 132 pass, 0 fail (122 before).
+- `npm run lint` (`tsc --noEmit`) clean; `npm run build` OK.
+- Playwright against the production build, EN and FR, 1280 and 390 wide: 220 of 220 checks pass, 0 console errors, no horizontal overflow at each captured screen. Covers acceptance demos A to O, with K, L, M, O checked through stored state and another persona's view.
+- Screenshots: `screenshots/passport-refinement/` (`screenshots/passport-creation/` shows the earlier six-step version).
+- The journey script is a session scratch file and is not in the repository. Sign-in, CV import, directory, Connections, institutional and partner journeys were **not** re-run in the browser this time; they rely on the domain tests.
+
+## Limitations
+- Simulation only: no real file upload, no real issuer check; pictures are fixtures.
+- Field-by-field management is for the registrant's own passport; seeded personas keep record-level controls only.
+- Work-record dates are still typed (the pickers cover date of birth and education).
+- The name has no separate control: it follows the passport's Public/Private setting.
+- When the passport is kept private, the publish button reads "Activate Work Passport privately".
+- Skill list is a 73-concept ESCO subset.
+- Institutional discovery does not include draft qualifications (unchanged behaviour).
+- Discover still shows pre-existing wording such as "Not specified" (sector) and "1 public records".
+- Licence assessment has not had legal review.
+
+## Review status
+Author-verified only. Technical Lead review of the exact final revision is pending.
+
+---
+
 # HOV-01 — Individual Work Passport Creation (v0.3.3)
 
 Synthetic prototype refinement only. Not merged, not deployed. Stops at Founder preview.

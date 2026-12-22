@@ -56,6 +56,7 @@ import {
   signInDemoAccount,
   startWorkPassport,
   ensurePassportDraft,
+  removeDraftWorkRecord,
   removeWorkRecord,
   resetRegistrantSlot,
   setPersonHeadline,
@@ -101,6 +102,7 @@ import { WelcomeView } from './views/WelcomeView';
 import { PassportCreationView } from './views/creation/PassportCreationView';
 import { ResumeCreationCard } from './views/creation/ResumeCreationCard';
 import { RequestsView } from './views/RequestsView';
+import { CertificateReviewQueue } from './components/CertificateReviewQueue';
 import { ConnectionsView } from './views/ConnectionsView';
 import { SharePrivacyView } from './views/SharePrivacyView';
 import { OrganisationDirectoryView } from './views/OrganisationDirectoryView';
@@ -787,6 +789,13 @@ export default function App() {
         />
       )}
 
+      {/* Certificate reviews explicitly shared with an organisation this person may review for */}
+      {(workspaceMode === 'organisation' || workspaceMode === 'academic') && (
+        <div className="mb-4 empty:hidden">
+          <CertificateReviewQueue state={state} lang={state.language} apply={(fn) => setState(fn)} />
+        </div>
+      )}
+
       {workspaceMode === 'organisation' &&
         activeContext?.workspaceType === 'organisation' &&
         activeContext.orgId === 'org-kigali-advisory' &&
@@ -1174,6 +1183,7 @@ export default function App() {
           lang={state.language}
           t={t}
           onSelectPersona={handlePersonaChange}
+          apply={(fn) => setState(fn)}
           onAddRecord={(input) => {
             if (state.activePersona === 'visitor') return;
             const ownerId = state.activePersona;
@@ -1183,7 +1193,10 @@ export default function App() {
             setState((prev) => editWorkRecord(prev, recordId, input).nextState)
           }
           onRemoveRecord={(recordId) => {
-            const res = removeWorkRecord(state, recordId);
+            const res =
+              state.passportDraft?.ownerId === state.activePersona
+                ? removeDraftWorkRecord(state, recordId)
+                : removeWorkRecord(state, recordId);
             if (res.error) {
               showToast(
                 state.language === 'fr'
@@ -1279,6 +1292,7 @@ export default function App() {
           state={state}
           lang={state.language}
           t={t}
+          apply={(fn) => setState(fn)}
           onRespondInvitation={(invitationId, decision, note) => {
             setState((prev) => {
               const res = respondToVerificationInvitation(

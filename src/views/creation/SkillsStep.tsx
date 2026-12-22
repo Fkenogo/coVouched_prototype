@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { PencilLine, Plus, Trash2, X } from 'lucide-react';
+import { PencilLine, Trash2 } from 'lucide-react';
 import {
   CREATION_OWNER,
   FieldErrors,
@@ -9,20 +9,19 @@ import {
   addLanguage,
   ensurePassportDraft,
   getActiveVersion,
+  hasSkill,
+  ownerSkillSuggestions,
   removeDraftSkill,
   removeLanguage,
   setRecordSkillLink,
-  suggestedSkillsFromRecords,
   updateLanguage,
 } from '../../domain';
-import { Card, ErrorText, Field, StepProps, btnGhost, btnPrimary, btnSecondary, inputCls } from './shared';
+import { SkillCombobox } from '../../components/SkillCombobox';
+import { Card, Field, StepProps, btnGhost, btnPrimary, inputCls } from './shared';
 
-const norm = (s: string) => s.trim().toLowerCase();
-
-export const SkillsStep: React.FC<StepProps> = ({ state, c, apply }) => {
+export const SkillsStep: React.FC<StepProps> = ({ state, lang, c, apply }) => {
   const e = c.skills;
   const draft = ensurePassportDraft(state).passportDraft!;
-  const [skill, setSkill] = useState('');
   const [skillErr, setSkillErr] = useState<string | undefined>();
   const [langName, setLangName] = useState('');
   const [langLevel, setLangLevel] = useState<LanguageProficiency | ''>('');
@@ -30,18 +29,11 @@ export const SkillsStep: React.FC<StepProps> = ({ state, c, apply }) => {
   const [langErr, setLangErr] = useState<FieldErrors>({});
 
   const records = state.workRecords.filter((r) => r.ownerId === CREATION_OWNER);
-  const suggestions = suggestedSkillsFromRecords(state);
 
-  const submitSkill = (ev: React.FormEvent) => {
-    ev.preventDefault();
-    const res = addDraftSkill(state, skill);
-    if (res.error) {
-      setSkillErr(res.error);
-      return;
-    }
-    apply(() => res.nextState);
-    setSkill('');
-    setSkillErr(undefined);
+  const addSkill = (label: string) => {
+    const res = addDraftSkill(state, label);
+    setSkillErr(res.error);
+    if (!res.error) apply(() => res.nextState);
   };
 
   const submitLang = (ev: React.FormEvent) => {
@@ -65,75 +57,20 @@ export const SkillsStep: React.FC<StepProps> = ({ state, c, apply }) => {
           <h3 className="text-base font-semibold text-[#101820]">{e.skillsTitle}</h3>
           <p className="mt-1 text-sm text-[#52616B]">{e.skillsIntro}</p>
         </div>
-        <form onSubmit={submitSkill} noValidate className="flex flex-col gap-2 sm:flex-row sm:items-start">
-          <div className="flex-1">
-            <label htmlFor="sk-input" className="sr-only">
-              {e.skillsTitle}
-            </label>
-            <input
-              id="sk-input"
-              value={skill}
-              placeholder={e.skillPh}
-              aria-invalid={!!skillErr}
-              onChange={(ev) => {
-                setSkill(ev.target.value);
-                setSkillErr(undefined);
-              }}
-              className={`${inputCls(!!skillErr)} !mt-0`}
-            />
-            <ErrorText id="sk-error" message={skillErr ? c.errors[skillErr] : undefined} />
-          </div>
-          <button type="submit" className={btnSecondary} data-testid="add-skill">
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            {e.skillAdd}
-          </button>
-        </form>
-
-        {draft.skills.length === 0 ? (
-          <p className="text-sm text-[#52616B]">{e.skillEmpty}</p>
-        ) : (
-          <ul className="flex flex-wrap gap-2" data-testid="skill-list">
-            {draft.skills.map((s) => (
-              <li key={s} className="inline-flex items-center gap-1 rounded-full border border-[#BCD8E5] bg-[#EEF6FA] py-1 pl-3 pr-1 text-sm text-[#125066]">
-                {s}
-                <button
-                  type="button"
-                  aria-label={e.skillRemove(s)}
-                  onClick={() => apply((st) => removeDraftSkill(st, s))}
-                  className="flex h-8 w-8 items-center justify-center rounded-full hover:bg-white"
-                >
-                  <X className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        {suggestions.length > 0 && (
-          <div className="rounded-xl border border-[#D9E0E3] bg-[#F8F8F8] p-3">
-            <p className="text-sm font-semibold text-[#101820]">{e.suggestTitle}</p>
-            <p className="text-xs text-[#52616B]">{e.suggestBody}</p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {suggestions.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => apply((st) => addDraftSkill(st, s).nextState)}
-                  className="min-h-[36px] rounded-full border border-[#D9E0E3] bg-white px-3 text-sm text-[#101820] hover:border-[#176480]"
-                >
-                  + {s}
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => apply((st) => suggestions.reduce((acc, s) => addDraftSkill(acc, s).nextState, st))}
-                className="min-h-[36px] px-2 text-sm font-medium text-[#176480] underline"
-              >
-                {e.suggestAdd}
-              </button>
-            </div>
-          </div>
-        )}
+        <SkillCombobox
+          id="sk-input"
+          lang={lang}
+          label={e.skillsTitle}
+          selected={draft.skills}
+          onAdd={addSkill}
+          onRemove={(sk) => {
+            setSkillErr(undefined);
+            apply((st) => removeDraftSkill(st, sk));
+          }}
+          suggestions={ownerSkillSuggestions(state, CREATION_OWNER, lang, draft.skills)}
+          error={skillErr ? c.errors[skillErr] : undefined}
+        />
+        {draft.skills.length === 0 && <p className="text-sm text-[#52616B]">{e.skillEmpty}</p>}
       </Card>
 
       <Card className="space-y-3">
@@ -155,7 +92,7 @@ export const SkillsStep: React.FC<StepProps> = ({ state, c, apply }) => {
                   <fieldset className="mt-2 flex flex-wrap gap-2">
                     <legend className="sr-only">{v.roleTitle}</legend>
                     {draft.skills.map((s) => {
-                      const on = v.skills.some((x) => norm(x) === norm(s));
+                      const on = hasSkill(v.skills, s);
                       return (
                         <label
                           key={s}

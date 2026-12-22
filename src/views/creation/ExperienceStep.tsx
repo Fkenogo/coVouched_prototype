@@ -8,11 +8,15 @@ import {
   findDuplicateWorkRecord,
   getActiveVersion,
   importCvRecords,
+  ownerSkillSuggestions,
+  recordTrust,
   removeDraftWorkRecord,
   updateDraftWorkRecord,
 } from '../../domain';
 import { WorkRecordFormModal } from '../../components/WorkRecordFormModal';
 import { CvImportView } from '../CvImportView';
+import { EvidenceBlock } from '../../components/EvidenceBlock';
+import { TrustChip } from '../../components/TrustChip';
 import { Card, Chip, StepProps, btnGhost, btnPrimary, btnSecondary, formatMonth } from './shared';
 
 export const ExperienceStep: React.FC<StepProps & { notify: (msg: string) => void }> = ({
@@ -141,6 +145,7 @@ export const ExperienceStep: React.FC<StepProps & { notify: (msg: string) => voi
                         {e.draftBadge}
                       </Chip>
                       <Chip tone="blue">{r.sourceOrigin === 'cv_import' ? e.fromCv : e.manual}</Chip>
+                      <TrustChip lang={lang} status={recordTrust(state, r.id)} />
                     </div>
                   </div>
                   {v.skills.length > 0 && (
@@ -152,6 +157,7 @@ export const ExperienceStep: React.FC<StepProps & { notify: (msg: string) => voi
                       ))}
                     </p>
                   )}
+                  <EvidenceBlock state={state} lang={lang} apply={apply} linkedType="work_record" linkedId={r.id} />
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     <button type="button" onClick={() => setForm(r)} className={btnGhost}>
                       <PencilLine className="h-4 w-4" aria-hidden="true" />
@@ -201,6 +207,7 @@ export const ExperienceStep: React.FC<StepProps & { notify: (msg: string) => voi
           organisations={state.organisations}
           lang={lang}
           t={t}
+          skillSuggestions={ownerSkillSuggestions(state, CREATION_OWNER, lang)}
           checkDuplicate={(input) =>
             !!findDuplicateWorkRecord(state, CREATION_OWNER, input, form === 'new' ? undefined : form.id)
           }

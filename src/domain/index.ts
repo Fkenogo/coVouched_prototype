@@ -16,3 +16,7 @@ export * from './onboarding';
 export * from './personalWorkspace';
 export * from './passportPublic';
 export * from './passportCreation';
+export * from './skillTaxonomyData';
+export * from './skills';
+export * from './photoFixtures';
+export * from './trustStatus';

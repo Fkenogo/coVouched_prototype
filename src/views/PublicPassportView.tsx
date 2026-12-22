@@ -7,7 +7,11 @@ import {
   RelationshipType,
   VisibilityLevel,
   projectPublicPassport,
+  uniqueSkills,
 } from '../domain';
+import { formatLocation } from '../components/PublicSummary';
+import { ReviewLine, TrustChip } from '../components/TrustChip';
+import { formatPartialDate, REFINE_COPY } from '../i18n/passportRefine';
 import { PassportRelationshipPanel } from '../components/PassportRelationshipPanel';
 import { AttestationBreakdown, EvidenceBadge } from '../components/EvidenceBadge';
 import { formatFullDate, formatMonthYear } from '../i18n/dictionary';
@@ -96,6 +100,15 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
     setSentFeedback(true);
   };
 
+  const r = REFINE_COPY[lang];
+  const location = formatLocation(projection.city, projection.country);
+  // Only skills already shown to this viewer, so endorsing never reveals anything private.
+  const shownSkills = uniqueSkills([
+    ...projection.skills,
+    ...projection.records.flatMap((x) => x.activeVersion.skills),
+    ...projection.qualifications.flatMap((x) => x.skills),
+  ]);
+
   return (
     <div className="space-y-5">
       <button
@@ -119,6 +132,10 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
       {/* Identity & Overview */}
       <section className="rounded-lg border border-[#D9E0E3] bg-white p-4 md:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex min-w-0 items-start gap-3">
+            {projection.photo && (
+              <img src={projection.photo} alt={r.photo.alt(projection.fullName)} data-testid="public-photo" className="h-16 w-16 shrink-0 rounded-full md:h-20 md:w-20" />
+            )}
           <div className="space-y-1.5">
             <h1 className="text-xl font-semibold text-[#101820] md:text-2xl">
               {projection.fullName}
@@ -127,17 +144,40 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
               {lang === 'fr' ? projection.headlineFr : projection.headlineEn}
             </p>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#52616B]">
-              <span className="inline-flex items-center gap-1">
-                <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
-                {projection.city}, {projection.country}
-              </span>
-              <span aria-hidden="true">·</span>
+              {location && (
+                <>
+                  <span className="inline-flex items-center gap-1">
+                    <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                    {location}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                </>
+              )}
               <span>{lang === 'fr' ? projection.sectorFr : projection.sectorEn}</span>
               <span aria-hidden="true">·</span>
               <span className="font-medium text-[#176480]">
                 {t(`availability.${projection.availability}`)}
               </span>
             </div>
+            {(projection.telephone || projection.birth) && (
+              <dl className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#52616B]">
+                {projection.telephone && (
+                  <div data-testid="public-telephone">
+                    <dt className="inline font-medium">{r.discover.contact}: </dt>
+                    <dd className="inline tabular-nums">{projection.telephone}</dd>
+                  </div>
+                )}
+                {projection.birth && (
+                  <div data-testid="public-birth">
+                    <dt className="inline font-medium">{'age' in projection.birth ? '' : `${r.discover.birth}: `}</dt>
+                    <dd className="inline">
+                      {'age' in projection.birth ? r.discover.age(projection.birth.age) : formatPartialDate(projection.birth.date, lang)}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+            )}
+          </div>
           </div>
 
           {state.activePersona !== projection.ownerId && (
@@ -171,6 +211,11 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
       {/* Work History & Attributed Evidence */}
       <section className="space-y-3">
         <h2 className="text-base font-semibold text-[#101820]">{t('passport.workHistory')}</h2>
+        {projection.records.length === 0 && projection.qualifications.length === 0 && (
+          <p className="rounded-lg border border-[#D9E0E3] bg-white p-4 text-sm text-[#52616B]" data-testid="no-public-claims">
+            {r.discover.noClaims}
+          </p>
+        )}
         {projection.records.map((item) => {
           const v = item.activeVersion;
           return (
@@ -183,11 +228,12 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
                   <h3 className="text-base font-semibold text-[#101820]">{v.roleTitle}</h3>
                   <p className="text-sm font-medium text-[#176480]">{v.organisationName}</p>
                 </div>
-                <EvidenceBadge
-                  category={item.evidence.primaryCategory}
-                  needsReconfirm={item.evidence.needsRenewedConfirmation}
-                  t={t}
-                />
+                <span className="flex flex-wrap items-center gap-1.5">
+                  <TrustChip lang={lang} status={item.trust} />
+                  {item.evidence.needsRenewedConfirmation && (
+                    <EvidenceBadge category={item.evidence.primaryCategory} needsReconfirm t={t} />
+                  )}
+                </span>
               </div>
 
               <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#52616B]">
@@ -198,9 +244,7 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
                   {v.isOngoing ? (lang === 'fr' ? 'En cours' : 'Ongoing') : formatMonthYear(v.endDate, lang)}
                 </span>
                 <span aria-hidden="true">·</span>
-                <span>
-                  {v.location}, {v.country}
-                </span>
+                <span>{formatLocation(v.location, v.country)}</span>
                 {item.versionCount > 1 && (
                   <>
                     <span aria-hidden="true">·</span>
@@ -234,9 +278,17 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
                       {q.institutionName}
                       {q.field ? ` · ${q.field}` : ''}
                     </span>
-                    <span className="block text-xs text-[#52616B]">
-                      {lang === 'fr' ? 'Déclaré par la personne, non confirmé' : 'Self-declared, not confirmed'}
+                    {(q.startDate || q.endDate) && (
+                      <span className="block text-xs tabular-nums text-[#52616B]" data-testid="public-qualification-dates">
+                        {q.startDate ? formatPartialDate(q.startDate, lang) : '…'} –{' '}
+                        {q.endDate ? formatPartialDate(q.endDate, lang) : r.date.ongoing}
+                      </span>
+                    )}
+                    {q.skills.length > 0 && <span className="block text-xs text-[#3A4953]">{q.skills.join(' · ')}</span>}
+                    <span className="mt-1 block">
+                      <TrustChip lang={lang} status={q.trust} />
                     </span>
+                    <ReviewLine lang={lang} review={q.review} />
                   </li>
                 ))}
               </ul>
@@ -307,7 +359,7 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
         state={state}
         lang={lang}
         ownerId={projection.ownerId}
-        ownerSkills={projection.skills}
+        ownerSkills={shownSkills}
         onRequest={onRequestRelationship}
         onRespond={onRespondRelationship}
         onEndorseOrRecommend={onEndorseOrRecommend}

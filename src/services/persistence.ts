@@ -4,6 +4,7 @@ import {
   DemoState,
   PROTOTYPE_VERSION,
   createInitialDemoState,
+  normalisePassportDraft,
 } from '../domain';
 
 export function loadDemoState(): DemoState {
@@ -33,6 +34,7 @@ export function loadDemoState(): DemoState {
     return {
       ...seed,
       ...parsed,
+      passportDraft: parsed.passportDraft ? normalisePassportDraft(parsed.passportDraft) : undefined,
       people: parsed.people ? { ...seed.people, ...parsed.people } : seed.people,
       partnerShortlists: parsed.partnerShortlists ?? seed.partnerShortlists,
       organisations: (parsed.organisations ?? seed.organisations).map((org) => {

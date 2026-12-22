@@ -451,7 +451,10 @@ export type QualificationKind = 'degree' | 'diploma' | 'certificate' | 'short_co
 export type QualificationStatus = 'completed' | 'in_progress' | 'incomplete';
 export type LanguageProficiency = 'basic' | 'conversational' | 'professional' | 'fluent' | 'native';
 export type EvidenceKind = 'certificate' | 'reference_letter' | 'completion_document' | 'portfolio_link';
-export type CreationStep = 'profile' | 'experience' | 'education' | 'skills' | 'evidence' | 'review';
+export type CreationStep = 'profile' | 'experience' | 'education' | 'skills' | 'review';
+/** Passport fields whose visibility the owner controls one by one. Account email is never eligible. */
+export type PassportField = 'headline' | 'location' | 'summary' | 'photo' | 'telephone' | 'dob' | 'skills';
+export type ItemKind = 'work_record' | 'qualification' | 'language';
 
 export interface DraftProfile {
   headline: string;
@@ -460,10 +463,14 @@ export interface DraftProfile {
   /** Short professional summary. Appears on the passport only if the owner chooses so at activation. */
   summary: string;
   preferredLanguage: Language;
-  /** PRIVATE. Never part of any projection. */
+  /** Private unless the owner chooses otherwise. */
   telephone: string;
-  /** PRIVATE (YYYY-MM-DD). Never part of any projection. */
+  /** YYYY-MM-DD; empty parts while the picker is incomplete. Private unless the owner chooses otherwise. */
   dateOfBirth: string;
+  /** When the date of birth is public: show the full date or only the age. */
+  dobDisplay: 'full' | 'age';
+  /** Id of a fictional picture fixture, or ''. No file is ever uploaded or read. */
+  photoId: string;
 }
 
 export interface DraftQualification {
@@ -473,8 +480,11 @@ export interface DraftQualification {
   institutionName: string;
   title: string;
   field: string;
-  startDate: string; // YYYY-MM, optional
-  endDate: string; // YYYY-MM, optional unless completed
+  startDate: string; // YYYY-MM, or YYYY when the month is unknown; optional
+  endDate: string; // same format; required when completed
+  startMonthUnknown: boolean;
+  endMonthUnknown: boolean;
+  skills: string[];
   status: QualificationStatus;
   /** Always self-declared until appropriately confirmed. */
   visibility: VisibilityLevel;
@@ -502,6 +512,23 @@ export interface DraftEvidence {
   addedAt: string;
 }
 
+export interface CertificateReview {
+  id: string;
+  evidenceId: string;
+  qualificationId: string;
+  /** The one organisation this evidence item was explicitly shared with. */
+  orgId: string;
+  requestedAt: string;
+  status: 'pending' | 'completed' | 'withdrawn';
+  reviewerId?: Exclude<PersonaId, 'visitor'>;
+  reviewerName?: string;
+  reviewedAt?: string;
+  /** Looking at a document is not the same as confirming it with the issuer. */
+  method?: 'document_review' | 'issuer_confirmation';
+  scope?: string;
+  outcome?: 'confirmed' | 'not_confirmed';
+}
+
 export interface PassportDraft {
   ownerId: Exclude<PersonaId, 'visitor'>;
   profile: DraftProfile;
@@ -509,8 +536,13 @@ export interface PassportDraft {
   qualifications: DraftQualification[];
   languages: DraftLanguage[];
   evidence: DraftEvidence[];
-  summaryVisibility: VisibilityLevel;
-  skillsVisibility: VisibilityLevel;
+  certificateReviews: CertificateReview[];
+  /** Visibility per field. Has effect only while the passport is active and public. */
+  fields: Record<PassportField, VisibilityLevel>;
+  /** Before publication: the passport-level choice applied on publish. */
+  publishMode: VisibilityLevel;
+  /** Before publication: records, qualifications and languages the owner turned off. */
+  hiddenItems: string[];
   currentStep: CreationStep;
   visited: CreationStep[];
   skipped: CreationStep[];

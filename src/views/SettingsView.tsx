@@ -16,6 +16,8 @@ interface SettingsViewProps {
   t: (k: string) => string;
 }
 
+import { TaxonomyNotice } from '../components/TaxonomyNotice';
+
 export const SettingsView: React.FC<SettingsViewProps> = ({
   language,
   fontPreset,
@@ -124,6 +126,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </button>
         </div>
       </section>
+      <TaxonomyNotice language={language} className="text-xs text-[#52616B]" />
     </div>
   );
 };

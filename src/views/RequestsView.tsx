@@ -9,11 +9,13 @@ import {
 } from '../domain';
 import { formatFullDate } from '../i18n/dictionary';
 import { labelRequestStatus } from './evaluationLabels';
+import { CertificateReviewQueue } from '../components/CertificateReviewQueue';
 
 interface RequestsViewProps {
   state: DemoState;
   lang: Language;
   t: (k: string) => string;
+  apply: (fn: (s: DemoState) => DemoState) => void;
   onRespondInvitation: (
     invitationId: string,
     decision: 'confirmed' | 'declined' | 'clarification_requested',
@@ -33,6 +35,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
   state,
   lang,
   t,
+  apply,
   onRespondInvitation,
   onExpireOrRevokeAttestation,
   onRespondEnquiry,
@@ -67,6 +70,8 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
   return (
     <div className="space-y-6">
       <h1 className="text-xl font-semibold text-[#101820]">{t('requests.title')}</h1>
+
+      <CertificateReviewQueue state={state} lang={lang} apply={apply} />
 
       {/* Scoped Verification Invitations Received */}
       <section className="rounded-lg border border-[#D9E0E3] bg-white p-4 space-y-3">

@@ -19,8 +19,11 @@ import {
   WorkRecord,
   WorkRecordInput,
   getActiveVersion,
+  ownerSkillSuggestions,
   projectOwnerPassport,
 } from '../domain';
+import { EvidenceBlock } from '../components/EvidenceBlock';
+import { PassportManagePanel } from './creation/PassportManagePanel';
 import { AttestationBreakdown, EvidenceBadge } from '../components/EvidenceBadge';
 import { WorkRecordFormModal } from '../components/WorkRecordFormModal';
 import { formatFullDate, formatMonthYear } from '../i18n/dictionary';
@@ -36,6 +39,7 @@ interface MyPassportViewProps {
   lang: Language;
   t: (k: string) => string;
   onSelectPersona: (id: Exclude<PersonaId, 'visitor'>) => void;
+  apply: (fn: (s: DemoState) => DemoState) => void;
   onAddRecord: (input: WorkRecordInput) => void;
   onEditRecord: (recordId: string, input: WorkRecordInput) => void;
   onRemoveRecord: (recordId: string) => void;
@@ -59,6 +63,7 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
   lang,
   t,
   onSelectPersona,
+  apply,
   onAddRecord,
   onEditRecord,
   onRemoveRecord,
@@ -119,6 +124,10 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
   const pendingOffers = state.orgIssuedOffers.filter(
     (o) => o.recipientPersonId === state.activePersona && o.status === 'pending_acceptance'
   );
+
+  // Details collected in the guided creation journey can be managed only by their owner.
+  const ownsDraft = state.passportDraft?.ownerId === state.activePersona;
+  const skillSuggestions = ownerSkillSuggestions(state, state.activePersona, lang);
 
   const toggleScopeField = (
     field: 'roleTitle' | 'organisationName' | 'dates' | 'description' | 'skills'
@@ -244,6 +253,10 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
         </section>
       )}
 
+      {ownsDraft && projection.passport.status === 'active' && (
+        <PassportManagePanel state={state} lang={lang} t={t} apply={apply} />
+      )}
+
       <TrustExplainer lang={lang} />
 
       {/* Work Records List */}
@@ -320,6 +333,9 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
               </p>
 
               <AttestationBreakdown evidence={evidence} lang={lang} t={t} />
+              {ownsDraft && (
+                <EvidenceBlock state={state} lang={lang} apply={apply} linkedType="work_record" linkedId={record.id} />
+              )}
               <InvitationStatusList
                 lang={lang}
                 invitations={state.invitations.filter((i) => i.recordId === record.id)}
@@ -457,6 +473,7 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
           lang={lang}
           title={t('myPassport.addRecord')}
           organisations={state.organisations}
+          skillSuggestions={skillSuggestions}
           initialValue={{ country: projection.person.country, sector: projection.person.sectorEn }}
           onSubmit={(input) => {
             onAddRecord(input);
@@ -473,6 +490,7 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
           title={t('myPassport.editRecord')}
           isEditing
           organisations={state.organisations}
+          skillSuggestions={skillSuggestions}
           initialValue={{
             ...getActiveVersion(editingRecord),
             visibility: editingRecord.visibility,
