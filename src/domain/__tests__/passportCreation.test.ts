@@ -740,3 +740,12 @@ test('Discover omits placeholders and private highlights, and summarises visible
   assert.equal(card.publicRecordCount, 0);
   assert.deepEqual(card.trust, { confirmed: 0, selfDeclared: 0 });
 });
+
+test('making a passport private withdraws it from institutional summaries already shortlisted', () => {
+  const s = publish(full());
+  assert.ok(publicSkills(s, s.people[OWNER]).length > 0);
+  const hidden = setPassportVisibilityChoice(s, 'private');
+  const after = { ...hidden, passports: hidden.passports.map((p) => (p.ownerId === OWNER ? { ...p, visibility: 'private' as const } : p)) };
+  assert.deepEqual(publicSkills(after, after.people[OWNER]), []);
+  assert.equal(hit(after), undefined);
+});

@@ -20,6 +20,7 @@ import {
   WorkRecordInput,
   getActiveVersion,
   ownerSkillSuggestions,
+  hasPersonalPassport,
   projectOwnerPassport,
 } from '../domain';
 import { EvidenceBlock } from '../components/EvidenceBlock';
@@ -116,6 +117,21 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
             Aline Ndayizeye (Burundi)
           </button>
         </div>
+      </div>
+    );
+  }
+
+  if (!hasPersonalPassport(state, state.activePersona)) {
+    return (
+      <div data-testid="no-personal-passport" className="rounded-lg border border-[#D9E0E3] bg-white p-5 md:p-6 space-y-2">
+        <h1 className="text-lg font-semibold text-[#101820]">
+          {lang === 'fr' ? 'Aucun passeport professionnel personnel' : 'No personal Work Passport'}
+        </h1>
+        <p className="text-sm text-[#52616B]">
+          {lang === 'fr'
+            ? 'Aucun passeport personnel n’a été créé pour ce profil. Vos autres espaces de travail restent accessibles depuis le menu du compte.'
+            : 'No personal passport has been created for this profile. Your other workspaces are still available from the account menu.'}
+        </p>
       </div>
     );
   }

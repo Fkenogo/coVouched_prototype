@@ -41,7 +41,7 @@ import type {
   SubmissionMatrixSummary,
 } from './institutionalTypes';
 import { isPlatformAccountActive } from './operator';
-import { publicPerson } from './passportPublic';
+import { isListedPublicly, publicPerson } from './passportPublic';
 import { isOperatorPersona, isPartnerAccessSuspended } from './operatorExtended';
 import type { EvaluationResult } from './evaluation';
 import {
@@ -990,11 +990,13 @@ function buildCandidateSummary(
   const passport = state.passports.find((p) => p.ownerId === personId);
   if (!source || !passport) return null;
   const person = publicPerson(state, source);
+  // A candidate who stays on a shortlist after going private keeps their name there, nothing more from their records.
+  const listed = isListedPublicly(state, personId);
   const publicRecords = state.workRecords.filter(
-    (r) => r.ownerId === personId && r.visibility === 'public'
+    (r) => listed && r.ownerId === personId && r.visibility === 'public'
   );
   const publicCredentials = state.credentials.filter(
-    (c) => c.ownerId === personId && c.visibility === 'public'
+    (c) => listed && c.ownerId === personId && c.visibility === 'public'
   );
   const regPattern = registrationPattern();
   const registrationTitles = publicCredentials

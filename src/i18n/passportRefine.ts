@@ -48,6 +48,7 @@ const en = {
     neverAuto: 'Suggestions are only added when you select them.',
     qualification: 'Skills from this qualification (optional)',
     endorseSuggestions: 'Skills shown on this passport',
+    related: 'Related skills',
   },
   publish: {
     button: 'Publish Work Passport', buttonPrivate: 'Activate Work Passport privately',
@@ -117,6 +118,7 @@ const fr: RefineCopy = {
     neverAuto: 'Une suggestion n’est ajoutée que si vous la sélectionnez.',
     qualification: 'Compétences liées à cette qualification (facultatif)',
     endorseSuggestions: 'Compétences affichées sur ce passeport',
+    related: 'Compétences proches',
   },
   publish: {
     button: 'Publier le passeport professionnel', buttonPrivate: 'Activer le passeport en privé',

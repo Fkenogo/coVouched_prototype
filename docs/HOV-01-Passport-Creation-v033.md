@@ -1,3 +1,48 @@
+# HOV-01 — Final Work Passport Refinement and Skills Taxonomy Reuse (EX-001, v0.3.3)
+
+Synthetic prototype only. **Not merged, not deployed. Stops for Technical Lead review.** Founder acceptance is not claimed. Earlier handovers follow as history.
+
+## START-01 receipt
+- Checked before editing: HEAD and `origin/feat/passport-creation-v033` = `0fb6238b843f3dccafa33ccef950bcd1578dc539`; `origin/main` = merge base = `fa8ba041d208e36e70809a8cc43f9eb45fd1fbf8`; one worktree; PR #8 the only open PR.
+- Unrelated local items, left uncommitted: `dev-dist/sw.js`, `package-lock.json`, `.claude/`.
+- The receipt was verified before editing and written down here at handover.
+
+## Candidate
+PR #8, branch `feat/passport-creation-v033`. Ending SHA and preview build are quoted in the PR comment.
+
+## What changed
+1. **Skills:** Tanova names, aliases, categories and related links are added to the ESCO suggestions. Source, licence, exclusions and changes: `docs/SKILL-TAXONOMY-NOTICE.md`.
+2. **Related skills** are offered under the picker and added only on selection.
+3. **No-passport personas** (`hr`, `buyer`, `buyer-evaluator`, `buyer-approver`, `bidder`) now see a plain empty state in My Passport. No passport is created for them.
+4. **Label:** the skills field no longer says "comma-separated".
+
+## Privacy checks
+Skill and record consumers reviewed: Discover cards and filters, public passport, Connections, endorsement suggestions, share links, partner views, institutional discovery, shortlist and evaluation evidence. Two gaps found and fixed:
+- A passport that is private or unpublished still exposed its standalone skills through `publicPerson`. It now exposes no skills.
+- A shortlisted candidate who went private still had public-marked records, credentials, months and skills in the institutional summary. Those now require a published, public passport. Name, headline, location, sector and availability still follow their field settings.
+
+Records shared under an explicit grant are unchanged.
+
+**For focused review:** `src/domain/passportPublic.ts`, `src/domain/institutional.ts`.
+
+## Verification
+- `npm run lint` clean; 144/144 domain tests; `npm run build` succeeds.
+- Browser, EN and FR, desktop and mobile: acceptance journeys 34/34 in each; skill picker 48/48; invitation claim through partner and candidate screens 16/16; sign-in, CV import, organisation reuse, Connections and every workspace section 40/40.
+- Institutional organisation claim and partner drafting: passed (EN desktop).
+- No local storage edits in the invitation claim. The old-draft check in the acceptance journey still writes a draft in the previous format to storage to test migration.
+- Screenshots: `screenshots/passport-taxonomy/`.
+
+## Known limitations
+- Tanova has no French labels and is mostly technology.
+- "Related skills" come only from the Tanova links.
+- Skill text already saved on a previously captured evaluation snapshot is not rewritten when visibility changes.
+- Data lives in the browser only. The bundle is one file of about 1.56 MB.
+
+## Outstanding review
+Technical Lead review of the exact revision, including the two privacy changes. No independent review of this revision has run.
+
+---
+
 # HOV-01 — Final Passport Creation and Discover Refinement (EX-001, v0.3.3)
 
 Synthetic prototype only. **Not merged, not deployed. Stops at Founder walkthrough.** The sections below this one are earlier handovers, kept as history.

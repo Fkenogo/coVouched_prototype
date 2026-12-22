@@ -1,6 +1,6 @@
 import React, { useId, useState } from 'react';
 import { Plus, X } from 'lucide-react';
-import { hasSkill, Language, normaliseSkill, searchSkills, SkillSuggestion } from '../domain';
+import { hasSkill, isEnglishOnlySkill, Language, normaliseSkill, relatedSkills, searchSkills, SkillSuggestion } from '../domain';
 import { REFINE_COPY } from '../i18n/passportRefine';
 
 /**
@@ -35,6 +35,12 @@ export const SkillCombobox: React.FC<{
     !!trimmed && trimmed.length <= 60 && !hasSkill(exclude, trimmed) && !matches.some((m) => normaliseSkill(m) === normaliseSkill(trimmed));
   const options = [...matches.map((m) => ({ value: m, text: m })), ...(canCustom ? [{ value: trimmed, text: c.custom(trimmed) }] : [])];
   const chips = suggestions.filter((s) => !hasSkill(selected, s.label));
+  const related = single ? [] : relatedSkills(selected, lang).filter((r) => !chips.some((s) => hasSkill([s.label], r)));
+  /** French screens mark library labels that only exist in English; the saved label is unchanged. */
+  const englishTag = (label: string) =>
+    lang === 'fr' && isEnglishOnlySkill(label) ? (
+      <span className="ml-1.5 text-xs font-normal text-[#52616B]" data-testid="english-label">(en anglais)</span>
+    ) : null;
 
   const pick = (value: string) => {
     onAdd(value);
@@ -116,7 +122,10 @@ export const SkillCombobox: React.FC<{
                 onMouseEnter={() => setActive(i)}
                 className={`flex min-h-[44px] cursor-pointer items-center px-3 py-2 ${i === active ? 'bg-[#EEF6FA] text-[#125066]' : 'text-[#101820]'}`}
               >
-                {o.text}
+                <span>
+                  {o.text}
+                  {o.text === o.value && englishTag(o.value)}
+                </span>
               </li>
             ))}
         </ul>
@@ -146,6 +155,28 @@ export const SkillCombobox: React.FC<{
                 <span>
                   {s.label}
                   {s.source && <span className="font-normal text-[#52616B]"> · {c.from(s.source)}</span>}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {related.length > 0 && (
+        <div className="mt-2" data-testid={`${id}-related`}>
+          <p className="text-xs text-[#52616B]">{c.related}</p>
+          <div className="mt-1 flex flex-wrap gap-1.5">
+            {related.map((r) => (
+              <button
+                key={r}
+                type="button"
+                data-testid="skill-related"
+                onClick={() => pick(r)}
+                className="inline-flex min-h-[40px] items-center gap-1 rounded-full border border-dashed border-[#D9E0E3] px-3 text-left text-xs font-medium text-[#3A4953] hover:bg-[#EEF6FA]"
+              >
+                <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  {r}
+                  {englishTag(r)}
                 </span>
               </button>
             ))}

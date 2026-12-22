@@ -385,6 +385,11 @@ export interface OwnerPassportProjection {
   recommendations: Recommendation[];
 }
 
+/** False for people who only act for an institution; they are never given a passport implicitly. */
+export const hasPersonalPassport = (state: DemoState, ownerId: Exclude<PersonaId, 'visitor'>): boolean =>
+  state.passports.some((p) => p.ownerId === ownerId);
+
+/** Only call when hasPersonalPassport(state, ownerId) is true. */
 export function projectOwnerPassport(
   state: DemoState,
   ownerId: Exclude<PersonaId, 'visitor'>

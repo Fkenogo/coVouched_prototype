@@ -45,10 +45,12 @@ export function isFieldPublic(state: DemoState, ownerId: Exclude<PersonaId, 'vis
 /** Registration stores placeholders such as "Not specified"; those are never shown to anyone. */
 export const providedText = (v: string) => (/^(not specified|unspecified( sector)?|non précisée?|non spécifiée?)?$/i.test(v.trim()) ? '' : v);
 
+/** Published and public: the condition for showing any record or skill to people without a grant. */
+export const isListedPublicly = (state: DemoState, ownerId: Exclude<PersonaId, 'visitor'>): boolean =>
+  state.passports.some((p) => p.ownerId === ownerId && p.status === 'active' && p.visibility === 'public');
+
 /** Skills carried by records and qualifications that are visible on a published, public passport. */
 function recordSkills(state: DemoState, ownerId: Exclude<PersonaId, 'visitor'>): string[] {
-  const listed = state.passports.some((p) => p.ownerId === ownerId && p.status === 'active' && p.visibility === 'public');
-  if (!listed) return [];
   return [
     ...state.workRecords
       .filter((r) => r.ownerId === ownerId && r.visibility === 'public')
@@ -68,7 +70,9 @@ export function publicPerson(state: DemoState, person: Person): Person {
     country: show('location') ? person.country : ('' as Country),
     bioEn: show('summary') ? person.bioEn : '',
     bioFr: show('summary') ? person.bioFr : '',
-    skills: uniqueSkills([...recordSkills(state, person.id), ...(show('skills') ? person.skills : [])]),
+    skills: isListedPublicly(state, person.id)
+      ? uniqueSkills([...recordSkills(state, person.id), ...(show('skills') ? person.skills : [])])
+      : [],
     sectorEn: providedText(person.sectorEn),
     sectorFr: providedText(person.sectorFr),
     privateEmail: '',

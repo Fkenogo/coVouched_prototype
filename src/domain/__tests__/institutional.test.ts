@@ -246,6 +246,17 @@ test('Journey A — Organisation HR uses the shared five-step workflow to evalua
   assert.equal(unmetFilter.authorized, true);
   if (unmetFilter.authorized) assert.equal(unmetFilter.candidates.length, 0);
 
+  // A shortlisted candidate who goes private contributes no records, months or skills to the summary.
+  const hidden = { ...state, passports: state.passports.map((p) => (p.ownerId === 'aline' ? { ...p, visibility: 'private' as const } : p)) };
+  const hiddenList = filterInstitutionalShortlist(hidden, 'hr', assignmentId);
+  assert.ok(hiddenList.authorized);
+  if (hiddenList.authorized) {
+    const c = hiddenList.candidates.find((x) => x.personId === 'aline')!;
+    assert.deepEqual(c.headlineSkills, []);
+    assert.equal(c.relevantMonths, 0);
+    assert.equal(c.isCurrentlyDiscoverable, false);
+  }
+
   // Readiness for own HR assignment is private to Cedar Bridge, and respects permissions.
   const readiness = getInstitutionalReadiness(state, 'hr', assignmentId);
   assert.equal(readiness.authorized, true);
