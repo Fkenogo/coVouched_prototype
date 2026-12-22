@@ -20,6 +20,9 @@ import {
   getEvaluationState,
   getTeamMatrix,
   parseTeamRequirements,
+  removeTeamMember,
+  recordInstitutionalAssessment,
+  getInstitutionalEvidenceReview,
   recordTeamDecision,
   requestPassportAccess,
   respondToCandidateShare,
@@ -259,4 +262,68 @@ test('the same flow works for employer, recruitment and consulting workspaces', 
     assert.equal(rows(state, id, actual.actor)[0].rows[0].cells[0].status, 'met');
     assert.equal(getTeamMatrix(state, 'buyer', id).authorized, false);
   }
+});
+
+const comms = (lines: string) => `Role: Communications Lead\nRequirements:\nQualifications:\n${lines}`;
+
+test('lower degrees and subject-less requirements are never met automatically', () => {
+  let state = createInitialDemoState();
+  const created = createTeamEvaluation(state, 'buyer', { orgId: 'org-glpa', workspaceType: 'procurement', reference: 'T-2', title: 'x' });
+  const id = (created.data as { assignmentId: string }).assignmentId;
+  const text = comms("- Mandatory: Master's degree in public health\n- Mandatory: PhD in communications\n- Mandatory: Degree in a relevant field\nExperience:\n- Mandatory: Experience in management\n- Mandatory: At least 1 year of experience in project management");
+  state = ok(addManualDocumentText(created.nextState, 'buyer', id, { name: 'a.txt', category: 'tor', text }));
+  state = ok(draftTeamRequirements(state, 'buyer', id, [findAssignment(state, id)!.sourceDocuments!.at(-1)!.id]));
+  state = ok(approveTeamRequirements(state, 'buyer', id, { complianceOnly: false }));
+  state = ok(addTeamMember(grant(state, id, 'aline'), 'buyer', id, roleIds(state, id)[0], 'aline'));
+  const key = teamMembers(state, findAssignment(state, id)!)[0].key;
+  state = ok(evaluateTeamMember(state, 'buyer', id, key));
+  const statuses = rows(state, id)[0].rows[0].cells.map((c) => c.status);
+  assert.equal(statuses.length, 5);
+  assert.ok(!statuses.includes('met'), statuses.join());
+});
+
+test('parser reads "not required", "5+ years" and number words', () => {
+  const parsed = parseTeamRequirements(comms('- Professional registration is not required\nExperience:\n- 5+ years experience in logistics\n- Three years experience in logistics'), 'a.txt');
+  const [reg, plus, word] = parsed.roles[0].criteria;
+  assert.equal(reg.mandatory, false);
+  assert.deepEqual([plus.months, word.months, word.kind, word.mandatory], [60, 36, 'experience', null]);
+  assert.deepEqual(word.keywords, ['logistic']);
+});
+
+test('impossible weights and months block approval', () => {
+  let { state, id } = setup('weighted');
+  const draft = structuredClone(findAssignment(state, id)!.teamDraft!);
+  [150, 40, -90].forEach((w, i) => (draft.roles[0].criteria[i].weightPercent = w));
+  state = ok(saveTeamDraft(state, 'buyer', id, draft));
+  assert.match(approveTeamRequirements(state, 'buyer', id, { complianceOnly: false }).error!, /weight_out_of_range/);
+});
+
+test('a re-added member starts with no carried decision', () => {
+  let { state, id, comms: role, aline } = withTeam();
+  state = ok(evaluateTeamMember(state, 'buyer', id, aline.key));
+  const criterion = rows(state, id)[0].rows[0].cells[0].criterion.id;
+  state = ok(recordTeamDecision(state, 'buyer', id, aline.key, criterion, { status: 'not_met', rationale: 'old' }));
+  state = ok(removeTeamMember(state, 'buyer', id, aline.key));
+  state = ok(addTeamMember(state, 'buyer', id, role, 'aline'));
+  const again = teamMembers(state, findAssignment(state, id)!).find((m) => m.personId === 'aline')!;
+  state = ok(evaluateTeamMember(state, 'buyer', id, again.key));
+  const cell = rows(state, id)[0].rows[0].cells[0];
+  assert.equal(cell.decided, false);
+  assert.equal(cell.history.length, 1);
+});
+
+test('earlier screens cannot read team evidence or take decisions from a conflicted reviewer', () => {
+  const who = { actor: 'daniel' as PersonaId, orgId: 'org-northfield', workspaceType: 'recruitment' as InstitutionWorkspaceType };
+  let { state, id } = approved('no-weights', who);
+  state = ok(addTeamMember(state, 'daniel', id, roleIds(state, id)[0], 'aline'));
+  const key = teamMembers(state, findAssignment(state, id)!)[0].key;
+  state = ok(evaluateTeamMember(state, 'daniel', id, key));
+  assert.equal(findAssignment(state, id)!.shortlist![0].snapshot.items.length, 0);
+  const review = getInstitutionalEvidenceReview(state, 'daniel', id, { personId: 'aline' });
+  assert.ok(!JSON.stringify(review).includes('Regional Project Communications Specialist'));
+  state = ok(assignPanelMember(state, 'daniel', id, 'daniel', 'chair'));
+  state = ok(declareConflict(state, 'daniel', id, true, 'x'));
+  const criterion = findAssignment(state, id)!.rubricVersions.at(-1)!.criteria[0].id;
+  const res = recordInstitutionalAssessment(state, 'daniel', { assignmentId: id, subjectId: 'aline', criterionId: criterion, status: 'met', rationale: 'x' });
+  assert.ok(['reviewer_conflict', 'reviewer_recused'].includes(res.error!), res.error);
 });

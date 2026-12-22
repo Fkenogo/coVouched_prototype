@@ -3,6 +3,7 @@ import { authorisedCredentials, type AuthorisedCredential } from './qualificatio
 import { isListedPublicly } from './passportPublic';
 import type { DemoState, InstitutionWorkspaceType, PersonaId, WorkRecord, WorkRecordVersion } from './types';
 import { getActiveVersion, hasImpreciseDates, resolveEffectiveEvidence } from './evidence';
+import { degreeLevel } from './teamTor';
 import { hasOperatorPermission, isOperatorPersona, isPartnerAccessSuspended } from './operatorExtended';
 import type {
   AssignmentRecord,
@@ -1528,6 +1529,24 @@ export function suggestEvidenceMatch(
   nominee: Nominee,
   criterion: RubricCriterion
 ): EvidenceMatchSuggestion {
+  const suggestion = matchEvidence(state, submission, nominee, criterion);
+  if (!criterion.requiresReview || suggestion.suggestedStatus !== 'met') return suggestion;
+  return {
+    ...suggestion,
+    suggestedStatus: 'pending_verification',
+    rationaleEn: 'The requirement names no specific subject, so relevance cannot be matched automatically.',
+    rationaleFr: 'L’exigence ne précise aucun domaine : la pertinence ne peut pas être établie automatiquement.',
+    gapsEn: [...suggestion.gapsEn, 'A reviewer must judge whether this evidence is relevant.'],
+    gapsFr: [...suggestion.gapsFr, 'Un évaluateur doit juger de la pertinence de ces preuves.'],
+  };
+}
+
+function matchEvidence(
+  state: DemoState,
+  submission: BidSubmission,
+  nominee: Nominee,
+  criterion: RubricCriterion
+): EvidenceMatchSuggestion {
   const isSubmittedSnapshot = submission.isAuthorisedSnapshot === true;
   let records: WorkRecord[];
   let documents: EvidenceDocument[];
@@ -1602,7 +1621,11 @@ export function suggestEvidenceMatch(
 
   if (criterion.category === 'qualification') {
     const supplied = evidence.documents.filter((d) => d.docType === 'certificate' || d.docType === 'cv');
-    const relevantDocs = supplied.filter((d) => isAboutCriterion(d, criterion));
+    const relevantDocs = supplied.filter(
+      (d) =>
+        isAboutCriterion(d, criterion) &&
+        (!criterion.minimumDegreeLevel || (degreeLevel(d.docType === 'cv' ? `${d.title} ${d.noteEn ?? ''}` : d.title) ?? 0) >= criterion.minimumDegreeLevel)
+    );
     const docs = relevantDocs.filter((d) => !(d as { inProgress?: boolean }).inProgress);
     if (!docs.length) {
       if (relevantDocs.length) pushGap('The matching qualification is not completed.', 'La qualification correspondante n’est pas achevée.');
@@ -2021,6 +2044,11 @@ export function recordInstitutionalAssessment(
   if (!role) return { nextState: state, error: 'assignment_not_authorized' };
   if (!hasInstitutionalPermissionRaw(state, actor, assignment.buyerOrgId, 'assessment.record')) {
     return { nextState: state, error: 'assessment_permission_required' };
+  }
+  const reviewer = getPanelMember(assignment, actor);
+  if (reviewer && reviewer.status !== 'replaced') {
+    if (reviewer.status === 'recused') return { nextState: state, error: 'reviewer_recused' };
+    if (reviewer.conflictDeclaration?.hasConflict) return { nextState: state, error: 'reviewer_conflict' };
   }
   const entry = (assignment.shortlist ?? []).find(
     (e) => e.personId === input.subjectId && e.status !== 'withdrawn'

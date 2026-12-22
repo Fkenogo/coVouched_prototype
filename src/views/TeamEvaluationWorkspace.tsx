@@ -82,6 +82,8 @@ const MESSAGES: Record<string, [string, string]> = {
   no_scoring_rule: ['No scoring rule exists, so no score can be entered.', 'Aucune règle de notation : aucune note ne peut être saisie.'],
   evaluate_first: ['Evaluate this person first.', 'Évaluez d’abord cette personne.'],
   criterion_weights_not_100: ['Criterion weights must total 100 for each role, or approve as compliance-only.', 'Les pondérations des critères doivent totaliser 100 par rôle, sinon approuvez en conformité seule.'],
+  months_invalid: ['Minimum months must be above zero, or blank.', 'Le nombre de mois doit être supérieur à zéro, ou vide.'],
+  weight_out_of_range: ['Weights must be between 0 and 100.', 'Les pondérations doivent être comprises entre 0 et 100.'],
   role_weight_missing: ['A role has no weight. Enter the supplied weight, or approve as compliance-only.', 'Un rôle n’a pas de pondération. Saisissez celle fournie, ou approuvez en conformité seule.'],
   mandatory_unconfirmed: ['Confirm whether each requirement is mandatory or desirable.', 'Confirmez pour chaque exigence si elle est obligatoire ou souhaitable.'],
   criteria_required: ['Every role needs at least one requirement.', 'Chaque rôle doit avoir au moins une exigence.'],

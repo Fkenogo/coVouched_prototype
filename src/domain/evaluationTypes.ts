@@ -299,6 +299,10 @@ export interface RubricCriterion {
   relevanceKeywords?: string[];
   /** How many relevanceKeywords a record or title must contain. Default 1. */
   keywordMinimum?: number;
+  /** 1 bachelor, 2 master, 3 doctorate. A lower degree does not satisfy it. */
+  minimumDegreeLevel?: number;
+  /** The text names no specific subject, so matching alone never returns "met". */
+  requiresReview?: boolean;
   extractedSuggestion?: boolean;
 }
 
@@ -537,6 +541,8 @@ export interface CriterionAssessment {
   authorityNote?: string;
   /** The team evaluation run this decision was made on. */
   evaluationVersion?: number;
+  /** The team member entry the decision belongs to. */
+  memberKey?: string;
 }
 
 export interface EvidenceMatchSuggestion {

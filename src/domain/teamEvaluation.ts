@@ -22,7 +22,7 @@ import {
 } from './evaluation';
 import { createInstitutionalAssignment } from './institutional';
 import { isListedPublicly } from './passportPublic';
-import { keywordMinimum, parseTeamRequirements } from './teamTor';
+import { degreeLevel, keywordMinimum, needsReview, parseTeamRequirements } from './teamTor';
 import type {
   AssignmentRecord,
   AssignmentShortlistEntry,
@@ -183,6 +183,11 @@ export function teamDraftIssues(draft: TeamRequirementDraft, complianceOnly: boo
     if (!role.criteria.length) issues.push(`criteria_required:${role.title}`);
     if (role.criteria.some((c) => !c.text.trim())) issues.push(`criterion_text_required:${role.title}`);
     if (role.criteria.some((c) => c.mandatory === null)) issues.push(`mandatory_unconfirmed:${role.title}`);
+    if (role.criteria.some((c) => c.months !== null && !(c.months > 0))) issues.push(`months_invalid:${role.title}`);
+    const outOfRange = (w: number | null) => w !== null && !(w >= 0 && w <= 100);
+    if (!complianceOnly && ((role.weightPoints !== null && !(role.weightPoints >= 0)) || role.criteria.some((c) => outOfRange(c.weightPercent)))) {
+      issues.push(`weight_out_of_range:${role.title}`);
+    }
   }
   if (!complianceOnly && hasAnyWeight(draft)) {
     for (const role of draft.roles) {
@@ -220,6 +225,8 @@ function toRubricCriterion(role: TeamDraftRole, c: TeamDraftCriterion, weighted:
     sourceRef: { section: c.source.section, page: c.source.line ? `line ${c.source.line}` : undefined, quote: c.source.quote },
     relevanceKeywords: keywords,
     keywordMinimum: c.keywords.length ? keywordMinimum(c.keywords) : 1,
+    minimumDegreeLevel: c.kind === 'qualification' ? degreeLevel(c.text) : undefined,
+    requiresReview: needsReview(c.kind, c.text, c.keywords, c.months),
   };
 }
 
@@ -546,9 +553,6 @@ export function evaluateTeamMember(state: DemoState, actor: PersonaId, assignmen
   const next: AssignmentRecord = {
     ...assignment,
     teamEvaluations: [...(assignment.teamEvaluations ?? []), run],
-    shortlist: (assignment.shortlist ?? []).map((e) =>
-      e.id === key ? { ...e, snapshot, snapshotHistory: e.snapshot.items.length ? [...e.snapshotHistory, e.snapshot] : e.snapshotHistory } : e
-    ),
   };
   return { nextState: putAssignment(state, next, actor, previous.length ? 'reassessed' : 'evaluated', `${member.name} v${run.version}${run.reason ? `: ${run.reason}` : ''}`), data: { version: run.version } };
 }
@@ -608,6 +612,7 @@ export function recordTeamDecision(
     overrideOfAssessmentId: prior?.id,
     overrideReason: prior ? input.rationale.trim() : undefined,
     evaluationVersion: run.version,
+    memberKey: key,
   };
   const withDecision = { ...state, evaluation: { ...evaluation, assessments: [...evaluation.assessments, assessment] } };
   return { nextState: putAssignment(withDecision, assignment, actor, prior ? 'decision_corrected' : 'decision_recorded', `${member.name}: ${criterion.titleEn} = ${input.status}`) };
@@ -718,7 +723,9 @@ export function getTeamMatrix(
               const result = run?.results.find((r) => r.criterionId === criterion.id);
               const history = member.hasPassport ? decisionsFor(state, member, criterion.id) : [];
               // A decision counts only for the evaluation run it was made on.
-              const decision = run && history.filter((d) => d.evaluationVersion === run.version || d.evaluationVersion === undefined).at(-1);
+              // Only a decision made for this member entry, run and requirements version counts.
+              const decision =
+                run && history.filter((d) => d.memberKey === member.key && d.evaluationVersion === run.version && d.rubricVersionId === approved!.id).at(-1);
               const refs = result?.evidenceRefs ?? [];
               return {
                 criterion,

@@ -20,6 +20,8 @@ const STOPWORDS = new Set(
     'degree degrees bachelor bachelors master masters phd doctorate university diploma qualification qualifications professional registration registered register practice practitioner ' +
     'body board member membership work working proven demonstrated mandatory required must desirable preferred advantage asset similar equivalent level higher comparable ' +
     'lead leading leadership management managing delivery delivering including such as is are be held hold holds valid current general overall total specific ' +
+    'not project projects management programme program programmes service services development support ' +
+    'one two three four five six seven eight nine ten un deux trois quatre cinq sept huit neuf dix ' +
     'de des du le la les un une et ou en dans sur au aux pour avec moins ans an année années mois expérience pertinente pertinent domaine diplôme licence maîtrise universitaire inscription professionnelle ordre ' +
     'obligatoire requis requise souhaitable atout supérieur équivalent niveau').split(' ')
 );
@@ -40,17 +42,38 @@ export function keywordMinimum(keywords: string[]): number {
   return Math.max(1, Math.ceil((keywords.length * 2) / 3));
 }
 
+/** Words that name a subject too broad to match on by themselves. */
+const BROAD_SUBJECT = /\b(project|management|programme|program|service|development|support|relevant|related|similar|pertinent|projet|gestion)/i;
+
+/** A criterion with no specific subject needs a reviewer, unless it is plainly "N years of experience". */
+export function needsReview(kind: TeamCriterionKind, text: string, keywords: string[], months: number | null): boolean {
+  return !keywords.length && (kind !== 'experience' || !months || BROAD_SUBJECT.test(text));
+}
+
+const DEGREES: [RegExp, number][] = [
+  [/\b(bachelor|bsc|b\.sc|undergraduate|licence)/i, 1],
+  [/\b(master|msc|m\.sc|mba|postgraduate|maîtrise)/i, 2],
+  [/\b(phd|ph\.d|doctorate|doctoral|doctorat)/i, 3],
+];
+
+/** The lowest degree level the text names, or the level a title states. */
+export function degreeLevel(text: string): number | undefined {
+  return DEGREES.find(([pattern]) => pattern.test(text))?.[1];
+}
+
+const NUMBER_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, un: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, sept: 7, huit: 8, neuf: 9, dix: 10 };
+
 export function parseMonths(text: string): number | null {
-  const m = text.match(/(\d{1,3})\s*(?:\(\w+\)\s*)?(years?|ans|années?|months?|mois)\b/i);
+  const m = text.match(/\b(\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|un|deux|trois|quatre|cinq|sept|huit|neuf|dix)\s*\+?\s*(?:\(\w+\)\s*)?(years?|ans|années?|months?|mois)\b/i);
   if (!m) return null;
-  const n = Number(m[1]);
+  const n = NUMBER_WORDS[m[1].toLowerCase()] ?? Number(m[1]);
   if (!n) return null;
   return /^(y|a)/i.test(m[2]) ? n * 12 : n;
 }
 
 export function parseMandatory(text: string): boolean | null {
   if (/\b(desirable|preferred|advantage|an asset|souhaitable|atout)\b/i.test(text)) return false;
-  if (/\b(not mandatory|non obligatoire)\b/i.test(text)) return false;
+  if (/\b(not (strictly )?(mandatory|required)|non (obligatoire|requise?)|pas (obligatoire|requise?))\b/i.test(text)) return false;
   if (/\b(mandatory|must|required|obligatoire|requise?|doit)\b/i.test(text)) return true;
   return null;
 }
