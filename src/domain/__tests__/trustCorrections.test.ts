@@ -170,6 +170,13 @@ test('the earlier report approval is held, and a draft lapses when what it was b
   const newer = { ...old, id: `${BID}-next`, versionNumber: old.versionNumber + 1, previousSubmissionId: old.id };
   assert.equal(plain.error({ ...plain.ready, evaluation: { ...e, submissions: [...e.submissions, newer] } }), 'report_outdated');
 
+  // A certificate that has lost the confirmation it had when captured.
+  const found = getEvaluationState(plain.ready).submissions.filter((x) => x.assignmentId === assignmentId).flatMap((x) => x.snapshot.items.map((i) => ({ x, i }))).find(({ i }) => i.evidenceType === 'credential' && i.verificationSource !== 'independently_confirmed');
+  assert.ok(found, 'a submitted certificate to work with');
+  const raised = getEvaluationState(plain.ready);
+  const downgraded = { ...plain.ready, evaluation: { ...raised, submissions: raised.submissions.map((x) => (x.id !== found.x.id ? x : { ...x, snapshot: { ...x.snapshot, items: x.snapshot.items.map((i) => (i.key === found.i.key ? { ...i, verificationSource: 'independently_confirmed' as const } : i)) } })) } };
+  assert.ok(detectEvidenceChanges(downgraded, found.x.id).some((c) => c.key === found.i.key && c.holdsApproval));
+
   // One person in two positions; then removal, replacement and remove-then-add.
   const two = drafted([entry('r1', 'd1'), entry('r2', 'd1')]);
   assert.equal(two.error(two.ready), undefined);

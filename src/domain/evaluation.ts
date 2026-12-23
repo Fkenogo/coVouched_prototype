@@ -3100,6 +3100,8 @@ export function submitBidExercise(
   };
 }
 
+const verificationRank: EvidenceConfidence[] = ['self_declared', 'document_supplied', 'independently_confirmed'];
+
 function detectChangesInSnapshot(
   state: DemoState,
   snapshot: EvidenceSnapshot,
@@ -3178,6 +3180,7 @@ function detectChangesInSnapshot(
       if (!credential) {
         withdrawn(item);
       } else if (
+        verificationRank.indexOf(credential.verificationSource) < verificationRank.indexOf(item.verificationSource) ||
         credential.validity !== item.fields.validity ||
         credential.title !== item.fields.title ||
         credential.expiryDate !== item.fields.expiryDate
@@ -3250,7 +3253,6 @@ export function withPermittedContribution(
 
 /** A submitted snapshot as it may be relied on today: what was sent, less what has since lapsed. */
 export function submittedItemsAsNow(state: DemoState, assignmentId: string, nominee: Nominee, items: EvidenceSnapshotItem[]): EvidenceSnapshotItem[] {
-  const rank: EvidenceConfidence[] = ['self_declared', 'document_supplied', 'independently_confirmed'];
   const credentials = items.map((item) => {
     if (item.evidenceType !== 'credential') return item;
     // Looked up in both credential stores, whatever its visibility; in neither means it is gone.
@@ -3260,7 +3262,7 @@ export function submittedItemsAsNow(state: DemoState, assignmentId: string, nomi
     const validity = now?.validity ?? 'revoked';
     const current = now?.verificationSource ?? 'self_declared';
     // Standing can only fall from what was submitted.
-    const verificationSource = rank.indexOf(current) < rank.indexOf(item.verificationSource) ? current : item.verificationSource;
+    const verificationSource = verificationRank.indexOf(current) < verificationRank.indexOf(item.verificationSource) ? current : item.verificationSource;
     return validity === item.fields.validity && verificationSource === item.verificationSource
       ? item
       : { ...item, verificationSource, fields: { ...item.fields, validity } };
