@@ -1277,6 +1277,15 @@ const SettingsStep: React.FC<StepProps> = ({ state, lang, actor, assignment, run
             </div>
           </div>
         )}
+        {mine && !conflicted && !active.some((p) => p.personId !== actor && !p.conflictDeclaration?.hasConflict && (p.panelRole === 'chair' || p.panelRole === 'approver')) && assignment.ownerPersonId === actor && (
+          <p role="note" className="rounded border border-[#FEDF89] bg-[#FFFAEB] p-2 text-xs text-[#93370D]">
+            {L(
+              lang,
+              'No one else can appoint a replacement for you. Add another chair or approver now: if you declare a conflict or recuse first, this evaluation cannot continue.',
+              'Personne d’autre ne peut désigner votre remplaçant. Ajoutez dès maintenant un autre président ou approbateur : si vous déclarez un conflit ou vous récusez avant, cette évaluation ne pourra pas continuer.'
+            )}
+          </p>
+        )}
         {seats.length > 0 && (
           <div className="space-y-2 border-t border-[#D9E0E3] pt-3">
             <h3 className="text-sm font-semibold">{L(lang, 'Recuse or reassign', 'Récuser ou réattribuer')}</h3>
