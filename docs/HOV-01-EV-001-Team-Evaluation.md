@@ -21,9 +21,9 @@ Observed 2026-12-23, before editing. It is recorded here; it was not shown separ
 
 ## Candidate
 - **Starting SHA:** `24972515501543d3df47383b740dd9f8526b2efd`
-- **Reviewed code SHA:** `2363ffb47d48f4fa81fd847c5f505aef1ae56758`
+- **Reviewed code SHA:** `b339f9b06298d7a0a6e0678075d7e4c43154d2cc`
 - **Documentation SHA:** the commit that adds this text (documentation and screenshots only, not reviewed)
-- **Preview build:** local, `http://127.0.0.1:4191`, built from the reviewed code, bundle `assets/index-DfOyYpB7.js`
+- **Preview build:** local, `http://127.0.0.1:4191`, built from the reviewed code, bundle `assets/index-DPG8cita.js`
 
 ## Delivered
 | Scope | Result |
@@ -38,30 +38,32 @@ Observed 2026-12-23, before editing. It is recorded here; it was not shown separ
 
 ## Decisions for the Technical Lead and Founder
 1. **Standing permission is opt-in.** Real holders would have to turn it on. The fictional Olivier and Esther have it on so the walkthrough works.
-2. **One answer per evaluation.** A holder's latest answer covers every position in that evaluation. So declining a request for a second position also ends an earlier grant, and the Decline button does not say so.
+2. **One answer per evaluation.** A holder's latest answer covers every position in that evaluation. So declining a request for a second position also ends an earlier grant, and choosing different evidence for it replaces the first selection for both. The Requests screen does not tell the holder this.
 3. Non-procurement workspaces still read listed public passports without a request, except after a decline or withdrawal.
 4. The mockup's Eligibility and Flags columns were not added; the agreed table layout is kept.
 5. A position with several candidates adds no points.
 
 ## Test results
-On `2363ffb`: `tsc --noEmit` clean, domain tests 228 / 228, `npm run build` OK.
+On `b339f9b`: `tsc --noEmit` clean, domain tests 230 / 230, `npm run build` OK.
 
 ## Browser coverage
 One Chromium browser (the Claude desktop preview), driven by script. No console errors where read.
 
-**On the final build:** grant of a private request with selected evidence, automatic evaluation, withdrawal, the four narrowing filters (English), and an older saved state gaining the example.
+**On the reviewed build (`b339f9b`):** seeded matrix cards and rows (English).
+
+**On `2363ffb`, one commit earlier:** grant of a private request with selected evidence, automatic evaluation, withdrawal, the four narrowing filters (English), and an older saved state gaining the example.
 
 **On earlier builds in this change only:** private request from the buyer screen, standing permission switched off, conflicted chair blocked from export and team changes, French desktop matrix, French matrix at 375 px.
 
 **Not covered in the browser:** French private-request and holder screens, the English mobile layout, the content of CSV and report downloads (domain tests only), two reviewers in conflict at once, screen readers, real devices, Safari, Firefox.
 
-Screenshots in `screenshots/ev-001-buyer/`: 01-04 were taken on earlier builds in this change, 05 on the final build.
+Screenshots in `screenshots/ev-001-buyer/`: 01-04 were taken on earlier builds in this change, 05 on `2363ffb`.
 
 ## Independent review
-R2 by a separate agent with no edit rights. At `ba29156` it found two blocking consent defects and two lesser ones; all were fixed. Verdict at `2363ffb`: **nothing blocks.** It did not run lint, the build or the browser. Automated commit security checks also raised findings, addressed in `ba29156` and `2363ffb`.
+R2 by a separate agent with no edit rights. At `ba29156` it found two blocking consent defects and two lesser ones; all were fixed. It passed `2363ffb`, and after one more disclosure fix passed `b339f9b`: **nothing blocks.** It did not run lint, the build or the browser. Automated commit security checks also raised findings, addressed in `ba29156`, `2363ffb` and `b339f9b`.
 
 ## Remaining risks
-1. After a holder grants one position, a second still-pending request for the same address no longer shows as "awaiting access" (low).
+1. A holder's answer on a second position replaces the first for both (see decision 2; low, errs toward privacy).
 2. A flagged duration shows a rationale saying the requirement names no specific subject, even when it does (low).
 3. Spelled-out numbers such as "thirteen" are not recognised (low).
 4. The walkthrough is not added where Olivier's or Esther's passport is inactive and no permission choice is saved; no screen does this today.
