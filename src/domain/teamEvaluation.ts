@@ -853,6 +853,9 @@ export type MatrixSubmission = Pick<BidSubmission, 'id' | 'submissionRef' | 'ver
 
 export const WITHHELD = 'Withheld: evidence no longer available · Masqué : preuve indisponible';
 
+/** Stored reasons are shown as written; the withheld notice is shown in one language. */
+export const reasonText = (text: string, lang: 'en' | 'fr') => (text === WITHHELD ? WITHHELD.split(' · ')[lang === 'fr' ? 1 : 0] : text);
+
 interface Withdrawn {
   /** Whole items no longer readable. */
   refs: Set<string>;

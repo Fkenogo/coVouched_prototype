@@ -4,6 +4,7 @@ import {
   fieldLabel,
   formatYears,
   getCandidateDashboard,
+  reasonText,
   mandatoryText,
   reviewerBlock,
   roleLabel,
@@ -240,7 +241,7 @@ export const CandidateEvidenceDashboard: React.FC<Props> = (props) => {
       {row.changes.length > 0 && (
         <p role="status" className="rounded border border-[#FEDF89] bg-[#FFFAEB] p-2 text-xs text-[#93370D]">
           {row.changes.includes('access_lost')
-            ? L(lang, 'Permission was withdrawn. Earlier results are kept; the evidence can no longer be opened.', 'L’autorisation a été retirée. Les résultats antérieurs sont conservés ; les preuves ne peuvent plus être ouvertes.')
+            ? L(lang, 'Permission was withdrawn. Earlier results stay on record but no longer count; the evidence can no longer be opened.', 'L’autorisation a été retirée. Les résultats antérieurs restent consignés mais ne comptent plus ; les preuves ne peuvent plus être ouvertes.')
             : L(lang, 'Records changed since this snapshot. Evaluate again before relying on it.', 'Des éléments ont changé depuis cet instantané. Réévaluez avant de vous y fier.')}
         </p>
       )}
@@ -330,7 +331,7 @@ export const CandidateEvidenceDashboard: React.FC<Props> = (props) => {
           decisions.map(({ d, title }) => (
             <p key={d.id} className="text-xs">
               {d.updatedAt} · {who(d.reviewerId)} · {title} · {labelAssessmentStatus(lang, d.status)}
-              {d.score !== null && ` · ${d.score}`} — {d.rationale}
+              {d.score !== null && ` · ${d.score}`} — {reasonText(d.rationale, lang)}
             </p>
           ))
         )}

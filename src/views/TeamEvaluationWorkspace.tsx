@@ -46,6 +46,7 @@ import {
   getActiveRubric,
   getInstitutionMemberships,
   getTeamMatrix,
+  reasonText,
   hasAnyWeight,
   listTeamEvaluations,
   recordTeamDecision,
@@ -1022,7 +1023,7 @@ const MatrixCell: React.FC<StepProps & { row: TeamMatrixRow; cell: TeamCell; wei
               {cell.history.map((d) => (
                 <p key={d.id}>
                   {d.updatedAt} · {who(d.reviewerId)} · {labelAssessmentStatus(lang, d.status)}
-                  {d.score !== null && ` · ${d.score}`} — {d.rationale}
+                  {d.score !== null && ` · ${d.score}`} — {reasonText(d.rationale, lang)}
                 </p>
               ))}
             </div>
@@ -1617,7 +1618,7 @@ const ReportAuditStep: React.FC<StepProps> = (props) => {
         {decisions.map(({ d, label }) => (
           <p key={d.id} className="text-xs">
             {d.updatedAt} · {who(d.reviewerId)} · {label} · {labelAssessmentStatus(lang, d.status)}
-            {d.score !== null && ` · ${d.score}`} — {d.rationale}
+            {d.score !== null && ` · ${d.score}`} — {reasonText(d.rationale, lang)}
           </p>
         ))}
       </section>
