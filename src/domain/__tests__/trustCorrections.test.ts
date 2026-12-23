@@ -1,4 +1,5 @@
 import test from 'node:test';
+import type { AssignmentRecord } from '../evaluationTypes';
 import assert from 'node:assert/strict';
 import {
   addManualDocumentText,
@@ -137,48 +138,44 @@ test('suspending a membership removes representative authority; only that suspen
 });
 
 /** One shortlisted person, evaluated on a confirmed lead record, with a reviewer decision. */
-test('the earlier report approval is held while a submission rests on a revoked confirmation', () => {
+test('the earlier report approval is held, and a draft lapses when what it was built from changes', () => {
   const t = bid(true);
-  const evaluation = getEvaluationState(t.state);
   const assignmentId = 'asg-glpa-feasibility';
-  const ready: DemoState = {
-    ...t.state,
-    evaluation: {
-      ...evaluation,
-      assignments: evaluation.assignments.map((a) => (a.id === assignmentId ? { ...a, status: 'approval' as const, decisions: [{} as never] } : a)),
-      reports: [{ id: 'rep-gate', assignmentId, status: 'draft', versionNumber: 1, approvals: [], submissionVersions: [{ submissionId: BID }] } as never],
-    },
+  const patch = (s: DemoState, change: (a: AssignmentRecord) => AssignmentRecord): DemoState => {
+    const e = getEvaluationState(s);
+    return { ...s, evaluation: { ...e, assignments: e.assignments.map((a) => (a.id === assignmentId ? change(a) : a)) } };
   };
-  const error = (s: DemoState) => approveReport(s, 'buyer-approver', 'rep-gate').error;
-  assert.equal(error(ready), undefined);
-  const revoked = expireOrRevokeAttestation(ready, 'att-sup', 'revoke');
-  assert.equal(error(revoked), 'evidence_changed_reassessment_required');
+  const entry = (roleId: string, capturedAt: string, status = 'selected') =>
+    ({ id: `e-${roleId}`, personId: 'aline', roleId, status, snapshot: { capturedAt, items: [] }, snapshotHistory: [] }) as never;
+  const drafted = (shortlist: never[] = []) => {
+    const base = patch(t.state, (a) => ({ ...a, shortlist }));
+    const made = createReportDraft(base, 'buyer', assignmentId);
+    assert.ok(!made.error, made.error);
+    const id = getEvaluationState(made.nextState).reports.at(-1)!.id;
+    const ready = patch(made.nextState, (a) => ({ ...a, status: 'approval', decisions: [{} as never] }));
+    return { ready, error: (s: DemoState) => approveReport(s, 'buyer-approver', id).error };
+  };
+
+  const plain = drafted();
+  assert.equal(plain.error(plain.ready), undefined);
+  const revoked = expireOrRevokeAttestation(plain.ready, 'att-sup', 'revoke');
+  assert.equal(plain.error(revoked), 'evidence_changed_reassessment_required');
   // Hiding the record does not clear the hold.
   const recordId = getEvaluationState(revoked).submissions.find((s) => s.id === BID)!.snapshot.items.find((i) => i.key === t.key)!.refId;
   const hidden = { ...revoked, workRecords: revoked.workRecords.map((r) => (r.id === recordId ? { ...r, visibility: 'private' as const, sharedWithOrgIds: [] } : r)) };
-  const shares = getEvaluationState(hidden);
-  assert.equal(error({ ...hidden, evaluation: { ...shares, candidateShares: [] } }), 'evidence_changed_reassessment_required');
-  // A shortlisted person's draft lapses when their entry is removed or its snapshot replaced.
-  const listing = (history: unknown[], status: string, versionNumber: number) => {
-    const base = getEvaluationState(ready);
-    const entry = { id: 'e1', personId: 'aline', status, snapshot: { capturedAt: ready.currentReferenceDate, items: [] }, snapshotHistory: history };
-    return error({
-      ...ready,
-      evaluation: {
-        ...base,
-        assignments: base.assignments.map((a) => (a.id === assignmentId ? { ...a, shortlist: [entry as never] } : a)),
-        reports: base.reports.map((r) => ({ ...r, submissionVersions: [{ submissionId: `shortlist-${assignmentId}-aline`, versionNumber } as never] })),
-      },
-    });
-  };
-  assert.equal(listing([], 'selected', 1), undefined);
-  assert.equal(listing([{}], 'selected', 1), 'report_outdated');
-  assert.equal(listing([], 'withdrawn', 1), 'report_outdated');
-  // A draft built from a superseded version cannot be approved.
-  const now = getEvaluationState(revoked);
-  const old = now.submissions.find((s) => s.id === BID)!;
+  assert.equal(plain.error({ ...hidden, evaluation: { ...getEvaluationState(hidden), candidateShares: [] } }), 'evidence_changed_reassessment_required');
+  // A newer bid version.
+  const e = getEvaluationState(plain.ready);
+  const old = e.submissions.find((s) => s.id === BID)!;
   const newer = { ...old, id: `${BID}-next`, versionNumber: old.versionNumber + 1, previousSubmissionId: old.id };
-  assert.equal(error({ ...revoked, evaluation: { ...now, submissions: [...now.submissions, newer] } }), 'report_outdated');
+  assert.equal(plain.error({ ...plain.ready, evaluation: { ...e, submissions: [...e.submissions, newer] } }), 'report_outdated');
+
+  // One person in two positions; then removal, replacement and remove-then-add.
+  const two = drafted([entry('r1', 'd1'), entry('r2', 'd1')]);
+  assert.equal(two.error(two.ready), undefined);
+  for (const next of [[entry('r2', 'd1')], [entry('r1', 'd2'), entry('r2', 'd1')], [entry('r1', 'd1', 'withdrawn'), entry('r1', 'd2'), entry('r2', 'd1')]]) {
+    assert.equal(two.error(patch(two.ready, (a) => ({ ...a, shortlist: next }))), 'report_outdated');
+  }
 });
 
 const evaluated = () => {

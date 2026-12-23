@@ -753,6 +753,8 @@ export interface EvaluationReport {
   panelDecisions: ReportPanelDecision[];
   finalDecision?: FinalDecision;
   approvals: ReportApproval[];
+  /** The bids and shortlist snapshots the draft was built from. Approval needs them unchanged. */
+  basis?: string;
 }
 
 export interface BidExerciseNominee {
@@ -1052,7 +1054,7 @@ export interface EvidenceChange {
   recordId?: string;
   /** What is confirmed now, so a later change is told apart from one already reassessed. */
   scope?: string;
-  /** A lapsed confirmation, or a record that can no longer be read: the earlier report approval waits. */
+  /** A lapsed confirmation, a changed credential, or evidence that can no longer be read: report approval waits. */
   holdsApproval?: boolean;
 }
 

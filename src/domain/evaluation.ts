@@ -3108,7 +3108,7 @@ function detectChangesInSnapshot(
 ): EvidenceChange[] {
   const changes: EvidenceChange[] = [];
   const withdrawn = (item: EvidenceSnapshotItem) =>
-    changes.push({ key: item.key, label: item.label, oldSummary: item.scope, newSummary: 'No longer shared', recordId: item.refId, ...(item.evidenceType === 'work_passport_record' ? { holdsApproval: true } : {}) });
+    changes.push({ key: item.key, label: item.label, oldSummary: item.scope, newSummary: 'No longer shared', recordId: item.refId, holdsApproval: true });
   for (const item of snapshot.items) {
     const owner = item.ownerPersonId;
     const grant = owner ? getGrantedShare(state, assignmentId, owner, roleId) : undefined;
@@ -3187,6 +3187,7 @@ function detectChangesInSnapshot(
           label: item.label,
           oldSummary: `${item.fields.title}; validity ${item.fields.validity}`,
           newSummary: `${credential.title}; validity ${credential.validity}`,
+          holdsApproval: true,
         });
       }
     }
@@ -4020,8 +4021,7 @@ function buildReportContent(
         submissionId: `shortlist-${assignment.id}-${entry.personId}`,
         bidderNameEn: `${getPerson(state, entry.personId)?.fullName ?? entry.personId} (shortlist)`,
         bidderNameFr: `${getPerson(state, entry.personId)?.fullName ?? entry.personId} (liste restreinte)`,
-        // Which snapshot the rows were built from, so a draft shows when it has been replaced.
-        versionNumber: entry.snapshotHistory.length + 1,
+        versionNumber: 1,
         receivedAt: entry.addedAt,
       })),
     ],
@@ -4034,6 +4034,15 @@ function buildReportContent(
     panelDecisions,
   };
 }
+
+const reportBasis = (state: DemoState, assignment: AssignmentRecord) =>
+  JSON.stringify([
+    getCurrentSubmissions(getEvaluationState(state).submissions, assignment.id).map((s) => s.id).sort(),
+    (assignment.shortlist ?? [])
+      .filter((e) => e.status !== 'withdrawn')
+      .map((e) => JSON.stringify([e.personId, e.roleId, e.snapshot]))
+      .sort(),
+  ]);
 
 export function createReportDraft(
   state: DemoState,
@@ -4072,6 +4081,7 @@ export function createReportDraft(
     panelDecisions: content.panelDecisions,
     finalDecision: assignment.decisions[assignment.decisions.length - 1],
     approvals: [],
+    basis: reportBasis(state, assignment),
   };
   return {
     nextState: withEvaluation(state, { ...evaluation, reports: [...evaluation.reports, report] }),
@@ -4100,16 +4110,10 @@ export function approveReport(
   if (report.status !== 'draft') return { nextState: state, error: 'report_not_draft' };
   if (assignment.status !== 'approval') return { nextState: state, error: 'assignment_not_in_approval' };
   if (!assignment.decisions.length) return { nextState: state, error: 'final_decision_required' };
-  // The draft being approved must still describe current submissions, and nothing under it may have lapsed.
-  const current = new Set(getCurrentSubmissions(evaluation.submissions, assignment.id).map((s) => s.id));
-  const listed = report.submissionVersions.map((v) => v.submissionId).filter((id) => evaluation.submissions.some((s) => s.id === id));
-  const shortlisted = new Map(
-    (assignment.shortlist ?? []).filter((e) => e.status !== 'withdrawn').map((e) => [`shortlist-${assignment.id}-${e.personId}`, e.snapshotHistory.length + 1])
-  );
-  const replaced = report.submissionVersions.some((v) => v.submissionId.startsWith('shortlist-') && shortlisted.get(v.submissionId) !== v.versionNumber);
-  if (replaced || listed.some((id) => !current.has(id))) return { nextState: state, error: 'report_outdated' };
+  // The draft must still describe the current bids and shortlist, and nothing under them may have lapsed.
+  if (report.basis !== reportBasis(state, assignment)) return { nextState: state, error: 'report_outdated' };
   const held =
-    listed.some((id) => detectEvidenceChanges(state, id).some((c) => c.holdsApproval)) ||
+    getCurrentSubmissions(evaluation.submissions, assignment.id).some((x) => detectEvidenceChanges(state, x.id).some((c) => c.holdsApproval)) ||
     (assignment.shortlist ?? []).some((e) => e.status !== 'withdrawn' && detectShortlistEvidenceChanges(state, e).some((c) => c.holdsApproval));
   if (held) return { nextState: state, error: 'evidence_changed_reassessment_required' };
   const approvedAt = state.currentReferenceDate;
