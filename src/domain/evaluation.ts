@@ -3100,8 +3100,6 @@ export function submitBidExercise(
   };
 }
 
-const verificationRank: EvidenceConfidence[] = ['self_declared', 'document_supplied', 'independently_confirmed'];
-
 function detectChangesInSnapshot(
   state: DemoState,
   snapshot: EvidenceSnapshot,
@@ -3180,7 +3178,6 @@ function detectChangesInSnapshot(
       if (!credential) {
         withdrawn(item);
       } else if (
-        verificationRank.indexOf(credential.verificationSource) < verificationRank.indexOf(item.verificationSource) ||
         credential.validity !== item.fields.validity ||
         credential.title !== item.fields.title ||
         credential.expiryDate !== item.fields.expiryDate
@@ -3253,6 +3250,7 @@ export function withPermittedContribution(
 
 /** A submitted snapshot as it may be relied on today: what was sent, less what has since lapsed. */
 export function submittedItemsAsNow(state: DemoState, assignmentId: string, nominee: Nominee, items: EvidenceSnapshotItem[]): EvidenceSnapshotItem[] {
+  const rank: EvidenceConfidence[] = ['self_declared', 'document_supplied', 'independently_confirmed'];
   const credentials = items.map((item) => {
     if (item.evidenceType !== 'credential') return item;
     // Looked up in both credential stores, whatever its visibility; in neither means it is gone.
@@ -3262,7 +3260,7 @@ export function submittedItemsAsNow(state: DemoState, assignmentId: string, nomi
     const validity = now?.validity ?? 'revoked';
     const current = now?.verificationSource ?? 'self_declared';
     // Standing can only fall from what was submitted.
-    const verificationSource = verificationRank.indexOf(current) < verificationRank.indexOf(item.verificationSource) ? current : item.verificationSource;
+    const verificationSource = rank.indexOf(current) < rank.indexOf(item.verificationSource) ? current : item.verificationSource;
     return validity === item.fields.validity && verificationSource === item.verificationSource
       ? item
       : { ...item, verificationSource, fields: { ...item.fields, validity } };
@@ -4037,14 +4035,24 @@ function buildReportContent(
   };
 }
 
-const reportBasis = (state: DemoState, assignment: AssignmentRecord) =>
-  JSON.stringify([
-    getCurrentSubmissions(getEvaluationState(state).submissions, assignment.id).map((s) => s.id).sort(),
-    (assignment.shortlist ?? [])
-      .filter((e) => e.status !== 'withdrawn')
-      .map((e) => JSON.stringify([e.personId, e.roleId, e.snapshot]))
-      .sort(),
+function reportBasis(state: DemoState, assignment: AssignmentRecord) {
+  const submissions = getCurrentSubmissions(getEvaluationState(state).submissions, assignment.id);
+  const entries = (assignment.shortlist ?? []).filter((e) => e.status !== 'withdrawn');
+  // What each listed certificate is worth now, so a later downgrade retires the draft.
+  const certificates = [...submissions.map((s) => s.snapshot), ...entries.map((e) => e.snapshot)]
+    .flatMap((snapshot) => snapshot.items)
+    .filter((i) => i.evidenceType === 'credential' && i.ownerPersonId)
+    .map((i) => {
+      const now = authorisedCredentials(state, i.ownerPersonId as Exclude<PersonaId, 'visitor'>, [i.refId]).find((c) => c.id === i.refId);
+      return `${i.refId}:${now?.verificationSource}:${now?.validity}`;
+    })
+    .sort();
+  return JSON.stringify([
+    submissions.map((s) => s.id).sort(),
+    entries.map((e) => JSON.stringify([e.personId, e.roleId, e.snapshot])).sort(),
+    certificates,
   ]);
+}
 
 export function createReportDraft(
   state: DemoState,
