@@ -146,12 +146,23 @@ test('the earlier report approval is held while a submission rests on a revoked 
     evaluation: {
       ...evaluation,
       assignments: evaluation.assignments.map((a) => (a.id === assignmentId ? { ...a, status: 'approval' as const, decisions: [{} as never] } : a)),
-      reports: [{ id: 'rep-gate', assignmentId, status: 'draft', versionNumber: 1, approvals: [] } as never],
+      reports: [{ id: 'rep-gate', assignmentId, status: 'draft', versionNumber: 1, approvals: [], submissionVersions: [{ submissionId: BID }] } as never],
     },
   };
   const error = (s: DemoState) => approveReport(s, 'buyer-approver', 'rep-gate').error;
   assert.equal(error(ready), undefined);
-  assert.equal(error(expireOrRevokeAttestation(ready, 'att-sup', 'revoke')), 'evidence_changed_reassessment_required');
+  const revoked = expireOrRevokeAttestation(ready, 'att-sup', 'revoke');
+  assert.equal(error(revoked), 'evidence_changed_reassessment_required');
+  // Hiding the record does not clear the hold.
+  const recordId = getEvaluationState(revoked).submissions.find((s) => s.id === BID)!.snapshot.items.find((i) => i.key === t.key)!.refId;
+  const hidden = { ...revoked, workRecords: revoked.workRecords.map((r) => (r.id === recordId ? { ...r, visibility: 'private' as const, sharedWithOrgIds: [] } : r)) };
+  const shares = getEvaluationState(hidden);
+  assert.equal(error({ ...hidden, evaluation: { ...shares, candidateShares: [] } }), 'evidence_changed_reassessment_required');
+  // A draft built from a superseded version cannot be approved.
+  const now = getEvaluationState(revoked);
+  const old = now.submissions.find((s) => s.id === BID)!;
+  const newer = { ...old, id: `${BID}-next`, versionNumber: old.versionNumber + 1, previousSubmissionId: old.id };
+  assert.equal(error({ ...revoked, evaluation: { ...now, submissions: [...now.submissions, newer] } }), 'report_outdated');
 });
 
 const evaluated = () => {

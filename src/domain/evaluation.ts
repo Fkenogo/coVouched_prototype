@@ -3108,7 +3108,7 @@ function detectChangesInSnapshot(
 ): EvidenceChange[] {
   const changes: EvidenceChange[] = [];
   const withdrawn = (item: EvidenceSnapshotItem) =>
-    changes.push({ key: item.key, label: item.label, oldSummary: item.scope, newSummary: 'No longer shared', recordId: item.refId });
+    changes.push({ key: item.key, label: item.label, oldSummary: item.scope, newSummary: 'No longer shared', recordId: item.refId, ...(item.evidenceType === 'work_passport_record' ? { holdsApproval: true } : {}) });
   for (const item of snapshot.items) {
     const owner = item.ownerPersonId;
     const grant = owner ? getGrantedShare(state, assignmentId, owner, roleId) : undefined;
@@ -3124,7 +3124,7 @@ function detectChangesInSnapshot(
     if (item.evidenceType === 'work_passport_record') {
       const record = state.workRecords.find((r) => r.id === item.refId);
       if (!record) {
-        changes.push({ key: item.key, label: item.label, oldSummary: `v${item.versionId}`, newSummary: 'Record unavailable', recordId: item.refId });
+        changes.push({ key: item.key, label: item.label, oldSummary: `v${item.versionId}`, newSummary: 'Record unavailable', recordId: item.refId, holdsApproval: true });
         continue;
       }
       const version = getActiveVersion(record);
@@ -3169,7 +3169,7 @@ function detectChangesInSnapshot(
           newSummary,
           recordId: record.id,
           scope: JSON.stringify(now ?? null) + lost.join(),
-          ...(lost.length ? { lostConfirmation: true } : {}),
+          ...(lost.length ? { holdsApproval: true } : {}),
         });
       }
     }
@@ -4099,12 +4099,14 @@ export function approveReport(
   if (report.status !== 'draft') return { nextState: state, error: 'report_not_draft' };
   if (assignment.status !== 'approval') return { nextState: state, error: 'assignment_not_in_approval' };
   if (!assignment.decisions.length) return { nextState: state, error: 'final_decision_required' };
-  // Held while a bidder's latest submission rests on a confirmation that has since lapsed.
-  const own = evaluation.submissions.filter((s) => s.assignmentId === assignment.id);
-  const latest = own.filter((s) => !own.some((o) => o.bidderOrgId === s.bidderOrgId && o.versionNumber > s.versionNumber));
-  if (latest.some((s) => detectEvidenceChanges(state, s.id).some((c) => c.lostConfirmation))) {
-    return { nextState: state, error: 'evidence_changed_reassessment_required' };
-  }
+  // The draft being approved must still describe current submissions, and nothing under it may have lapsed.
+  const current = new Set(getCurrentSubmissions(evaluation.submissions, assignment.id).map((s) => s.id));
+  const listed = report.submissionVersions.map((v) => v.submissionId).filter((id) => evaluation.submissions.some((s) => s.id === id));
+  if (listed.some((id) => !current.has(id))) return { nextState: state, error: 'report_outdated' };
+  const held =
+    listed.some((id) => detectEvidenceChanges(state, id).some((c) => c.holdsApproval)) ||
+    (assignment.shortlist ?? []).some((e) => e.status !== 'withdrawn' && detectShortlistEvidenceChanges(state, e).some((c) => c.holdsApproval));
+  if (held) return { nextState: state, error: 'evidence_changed_reassessment_required' };
   const approvedAt = state.currentReferenceDate;
   const nextReports = evaluation.reports.map((r) => {
     if (r.id === reportId) {

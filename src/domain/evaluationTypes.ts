@@ -1052,8 +1052,8 @@ export interface EvidenceChange {
   recordId?: string;
   /** What is confirmed now, so a later change is told apart from one already reassessed. */
   scope?: string;
-  /** A confirmation behind the snapshot can no longer be relied on. */
-  lostConfirmation?: boolean;
+  /** A lapsed confirmation, or a record that can no longer be read: the earlier report approval waits. */
+  holdsApproval?: boolean;
 }
 
 export interface QualifyingMonthsResult {
