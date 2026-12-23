@@ -1024,9 +1024,11 @@ export function calculateQualifyingMonths(
 
 /** Answering moves a share to the end of the list, so list order is the order of the holder's answers. */
 export function latestAnsweredShare(state: DemoState, assignmentId: string, personId: PersonaId): CandidateShare | undefined {
-  return getEvaluationState(state)
-    .candidateShares.filter((s) => s.assignmentId === assignmentId && s.personId === personId && s.status !== 'requested')
-    .at(-1);
+  const answered = getEvaluationState(state).candidateShares.filter((s) => s.assignmentId === assignmentId && s.personId === personId && s.status !== 'requested');
+  // Declining a private request shares nothing; it does not take back a grant given by name, and
+  // letting it would show the institution whose address it was.
+  const namedGrant = answered.some((s) => !s.holderSelects && s.status === 'granted');
+  return answered.filter((s) => !(namedGrant && s.holderSelects && s.status === 'declined')).at(-1);
 }
 
 function getGrantedShare(state: DemoState, assignmentId: string, personId: PersonaId): CandidateShare | undefined {

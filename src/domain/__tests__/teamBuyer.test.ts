@@ -379,3 +379,22 @@ test('a second position stays awaiting after the first is granted', () => {
   assert.ok(m.authorized);
   assert.deepEqual(m.roles.map((r) => r.awaiting.length), [0, 1]);
 });
+
+test('declining a private request leaves a grant given by name untouched, in either order', () => {
+  for (const namedFirst of [true, false]) {
+    const t = setup(noPermission(createInitialDemoState()));
+    const relist = (x: DemoState, visibility: 'public' | 'private') => ({ ...x, passports: x.passports.map((p) => (p.ownerId === 'olivier' ? { ...p, visibility } : p)) });
+    const named = (x: DemoState) => {
+      const asked = ok(requestPassportAccess(x, 'buyer', t.id, 'olivier', t.role));
+      return ok(respondToTeamShare(asked, 'olivier', shareFor(asked, t.id, 'olivier').id, 'granted'));
+    };
+    const invite = (x: DemoState) => ok(invitePrivatePassport(relist(x, 'private'), 'buyer', t.id, t.role, emailOf(x, 'olivier')));
+    let s = namedFirst ? invite(named(t.state)) : relist(named(relist(invite(t.state), 'public')), 'private');
+    const invitation = getEvaluationState(s).candidateShares.find((x) => x.assignmentId === t.id && x.holderSelects)!.id;
+    const view = (x: DemoState) => [access(x, t.id, 'olivier'), rows(x, t.id).map((r) => r.changes)];
+    s = relist(s, 'public');
+    const before = view(s);
+    s = ok(respondToTeamShare(s, 'olivier', invitation, 'declined'));
+    assert.deepEqual(view(s), before, `named ${namedFirst ? 'first' : 'second'}`);
+  }
+});
