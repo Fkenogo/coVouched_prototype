@@ -12,6 +12,7 @@ import {
   evaluateTeamMember,
   expireOrRevokeAttestation,
   createReportDraft,
+  approveReport,
   projectEvaluationAssignment,
   issueOrgRecordOffer,
   exportTeamReport,
@@ -136,6 +137,23 @@ test('suspending a membership removes representative authority; only that suspen
 });
 
 /** One shortlisted person, evaluated on a confirmed lead record, with a reviewer decision. */
+test('the earlier report approval is held while a submission rests on a revoked confirmation', () => {
+  const t = bid(true);
+  const evaluation = getEvaluationState(t.state);
+  const assignmentId = 'asg-glpa-feasibility';
+  const ready: DemoState = {
+    ...t.state,
+    evaluation: {
+      ...evaluation,
+      assignments: evaluation.assignments.map((a) => (a.id === assignmentId ? { ...a, status: 'approval' as const, decisions: [{} as never] } : a)),
+      reports: [{ id: 'rep-gate', assignmentId, status: 'draft', versionNumber: 1, approvals: [] } as never],
+    },
+  };
+  const error = (s: DemoState) => approveReport(s, 'buyer-approver', 'rep-gate').error;
+  assert.equal(error(ready), undefined);
+  assert.equal(error(expireOrRevokeAttestation(ready, 'att-sup', 'revoke')), 'evidence_changed_reassessment_required');
+});
+
 const evaluated = () => {
   const t = invited('supervisor_client');
   let s = answer(t, 'client').nextState;

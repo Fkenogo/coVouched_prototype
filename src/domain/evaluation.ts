@@ -3169,6 +3169,7 @@ function detectChangesInSnapshot(
           newSummary,
           recordId: record.id,
           scope: JSON.stringify(now ?? null) + lost.join(),
+          ...(lost.length ? { lostConfirmation: true } : {}),
         });
       }
     }
@@ -4098,6 +4099,12 @@ export function approveReport(
   if (report.status !== 'draft') return { nextState: state, error: 'report_not_draft' };
   if (assignment.status !== 'approval') return { nextState: state, error: 'assignment_not_in_approval' };
   if (!assignment.decisions.length) return { nextState: state, error: 'final_decision_required' };
+  // Held while a bidder's latest submission rests on a confirmation that has since lapsed.
+  const own = evaluation.submissions.filter((s) => s.assignmentId === assignment.id);
+  const latest = own.filter((s) => !own.some((o) => o.bidderOrgId === s.bidderOrgId && o.versionNumber > s.versionNumber));
+  if (latest.some((s) => detectEvidenceChanges(state, s.id).some((c) => c.lostConfirmation))) {
+    return { nextState: state, error: 'evidence_changed_reassessment_required' };
+  }
   const approvedAt = state.currentReferenceDate;
   const nextReports = evaluation.reports.map((r) => {
     if (r.id === reportId) {
