@@ -3188,7 +3188,7 @@ export function withoutLapsedConfirmations(state: DemoState, items: EvidenceSnap
     );
     const fields = new Set(current.flatMap((a) => confirmedFieldsOf(a, state)));
     const roles = new Set(current.flatMap((a) => a.confirmedRoles ?? []));
-    const confirmedFields = item.fields.confirmedFields.filter((f) => fields.has(f));
+    const confirmedFields = item.fields.confirmedFields!.filter((f) => fields.has(f));
     const vouching = current.filter((a) => a.sourceType === 'organisation' || a.sourceType === 'supervisor_client');
     const datesVouched = Boolean(item.fields.datesVouched) && vouching.some((a) => confirmedFieldsOf(a, state).includes('dates'));
     return {
