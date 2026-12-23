@@ -208,14 +208,14 @@ test('a mandatory leadership requirement cannot be marked not applicable; other 
   assert.deepEqual(getCandidateDashboard(t.state, 'buyer', t.id, esther.member.key)!.askedRoles, []);
 });
 
-const leadEvaluation = (confirm?: ScopeField[]) => {
+const leadEvaluation = (confirm?: ScopeField[], sourceType: 'supervisor_client' | 'peer' = 'supervisor_client') => {
   let s: DemoState = createInitialDemoState();
   const known = new Set(s.workRecords.map((r) => r.id));
   s = addWorkRecord(s, 'aline', { ...input, description: 'communications work', contributionRole: 'lead', startDate: '2018-01' });
   const recordId = s.workRecords.find((r) => !known.has(r.id))!.id;
   if (confirm) {
     const before = s;
-    s = inviteVerifier(s, { recordId, invitedById: 'aline', intendedVerifierId: 'samuel', sourceType: 'supervisor_client', relationshipLabel: 'Client', scopeFields: ['dates', 'contributionRoles'], expiresAt: '2027-03-01' });
+    s = inviteVerifier(s, { recordId, invitedById: 'aline', intendedVerifierId: 'samuel', sourceType, relationshipLabel: 'Client', scopeFields: ['dates', 'contributionRoles'], expiresAt: '2027-03-01' });
     const invitation = s.invitations.find((i) => !before.invitations.some((x) => x.id === i.id))!.id;
     s = respondToVerificationInvitation(s, invitation, 'samuel', 'confirmed', undefined, { fields: confirm, roles: ['lead'] }).nextState;
   }
@@ -332,4 +332,10 @@ test('a revoked confirmation is taken out of a submitted snapshot without changi
   assert.deepEqual(after.fields.confirmedFields, []);
   assert.equal(after.verificationSource, 'self_declared');
   assert.equal(after.fields.roleTitle, 'As submitted');
+});
+
+test('a peer confirmation of role and dates does not count as independent', () => {
+  const peer = leadEvaluation(['dates', 'contributionRoles'], 'peer');
+  assert.notEqual(peer.cell.result?.suggestedStatus, 'met');
+  assert.equal(getCandidateDashboard(peer.state, 'buyer', peer.assignmentId, peer.key)!.experience[0].confirmed, 0);
 });

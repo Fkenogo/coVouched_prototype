@@ -1,7 +1,7 @@
 import { calculateMaxPossibleMonths } from './evidence';
 import { authorisedCredentials, type AuthorisedCredential } from './qualificationEvidence';
 import { isListedPublicly } from './passportPublic';
-import { confirmedFieldsOf, currentConfirmations, datesConfirmedOn, roleLabel, rolesOf, sourceOf, versionForViewer } from './contribution';
+import { confirmedFieldsOf, currentConfirmations, datesConfirmedOn, independentConfirmations, roleLabel, rolesOf, sourceOf, versionForViewer } from './contribution';
 import type { ContributionRole, DemoState, InstitutionWorkspaceType, PersonaId, WorkRecord, WorkRecordVersion } from './types';
 import { getActiveVersion, hasImpreciseDates, resolveEffectiveEvidence } from './evidence';
 import { BROAD_WORD, degreeLevel, formatYears } from './teamTor';
@@ -1717,8 +1717,8 @@ function matchEvidence(
   // Which contribution roles someone confirmed, per record.
   const confirmed = new Map<string, ContributionRole[]>(
     isSubmittedSnapshot
-      ? getSnapshotEvidenceForNominee(submission, nominee).snapshotRecords.map((i) => [i.refId, i.fields.confirmedRoles ?? []])
-      : records.map((r) => [r.id, currentConfirmations(state, r).flatMap((a) => a.confirmedRoles ?? [])])
+      ? getSnapshotEvidenceForNominee(submission, nominee).snapshotRecords.map((i) => [i.refId, i.fields.vouchedRoles ?? []])
+      : records.map((r) => [r.id, independentConfirmations(state, r).flatMap((a) => a.confirmedRoles ?? [])])
   );
   const confidenceOfRecord = (r: WorkRecord): EvidenceConfidence =>
     recordConfidenceById.get(r.id) ?? 'self_declared';
@@ -1857,8 +1857,8 @@ function matchEvidence(
     const dated = new Set(
       (isSubmittedSnapshot
         ? evidence.records.filter((r) => {
-            const fields = submission.snapshot.items.find((i) => i.refId === r.id)?.fields.confirmedFields;
-            return fields ? fields.includes('dates') : confidenceOfRecord(r) === 'independently_confirmed';
+            const vouched = submission.snapshot.items.find((i) => i.refId === r.id)?.fields.datesVouched;
+            return vouched ?? confidenceOfRecord(r) === 'independently_confirmed';
           })
         : evidence.records.filter((r) => datesConfirmedOn(state, r))
       ).map((r) => r.id)
@@ -2655,6 +2655,8 @@ function snapshotRecordFields(state: DemoState, record: WorkRecord, includeContr
     contributionDescription: version.contributionDescription,
     confirmedFields,
     confirmedRoles,
+    datesVouched: datesConfirmedOn(state, record),
+    vouchedRoles: confirmedRoles.filter((r) => independentConfirmations(state, record).some((a) => a.confirmedRoles?.includes(r))),
     sources: [...new Set(confirmations.map(sourceOf))],
   };
 }
@@ -3183,14 +3185,18 @@ export function withoutLapsedConfirmations(state: DemoState, items: EvidenceSnap
     const fields = new Set(current.flatMap((a) => confirmedFieldsOf(a, state)));
     const roles = new Set(current.flatMap((a) => a.confirmedRoles ?? []));
     const confirmedFields = item.fields.confirmedFields.filter((f) => fields.has(f));
+    const vouching = current.filter((a) => a.sourceType === 'organisation' || a.sourceType === 'supervisor_client');
+    const datesVouched = Boolean(item.fields.datesVouched) && vouching.some((a) => confirmedFieldsOf(a, state).includes('dates'));
     return {
       ...item,
       verificationSource:
-        item.verificationSource === 'independently_confirmed' && !confirmedFields.includes('dates') ? 'self_declared' : item.verificationSource,
+        item.verificationSource === 'independently_confirmed' && !datesVouched ? 'self_declared' : item.verificationSource,
       fields: {
         ...item.fields,
         confirmedFields,
         confirmedRoles: item.fields.confirmedRoles?.filter((r) => roles.has(r)),
+        datesVouched,
+        vouchedRoles: item.fields.vouchedRoles?.filter((r) => vouching.some((a) => a.confirmedRoles?.includes(r))),
         sources: item.fields.sources?.filter((s) => current.some((a) => sourceOf(a) === s)),
       },
     };

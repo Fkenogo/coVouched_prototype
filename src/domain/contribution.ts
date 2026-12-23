@@ -133,9 +133,16 @@ export function currentConfirmations(state: DemoState, record: WorkRecord): Atte
     .map((r) => r.attestation);
 }
 
-/** Dates count as confirmed only when a person, not a document, confirmed that field. */
+/**
+ * The confirmations that can carry a requirement: an organisation, supervisor or client. A peer's is
+ * shown with its source but does not count as independent.
+ */
+export function independentConfirmations(state: DemoState, record: WorkRecord): Attestation[] {
+  return currentConfirmations(state, record).filter((a) => a.sourceType === 'organisation' || a.sourceType === 'supervisor_client');
+}
+
 export function datesConfirmedOn(state: DemoState, record: WorkRecord): boolean {
-  return currentConfirmations(state, record).some((a) => sourceOf(a) !== 'document_supplied' && confirmedFieldsOf(a, state).includes('dates'));
+  return independentConfirmations(state, record).some((a) => confirmedFieldsOf(a, state).includes('dates'));
 }
 
 /** Fields whose change must go through re-verification: confirmed, or waiting for an answer. */

@@ -434,6 +434,9 @@ export interface EvidenceSnapshotField {
   /** Fields and roles confirmed by someone when the snapshot was taken. */
   confirmedFields?: ScopeField[];
   confirmedRoles?: ContributionRole[];
+  /** Confirmed by an organisation, supervisor or client; only these count towards requirements. */
+  datesVouched?: boolean;
+  vouchedRoles?: ContributionRole[];
   sources?: import('./contribution').EvidenceSourceKey[];
   skills?: string[];
   inProgress?: boolean;

@@ -94,7 +94,7 @@ function describe(item: EvidenceSnapshotItem): DashboardRecord {
 }
 
 const datesConfirmed = (item: EvidenceSnapshotItem) =>
-  item.fields.confirmedFields ? item.fields.confirmedFields.includes('dates') : item.verificationSource === 'independently_confirmed';
+  item.fields.datesVouched ?? item.verificationSource === 'independently_confirmed';
 
 function monthsOf(record: WorkRecord, refDate: string): Set<string> {
   const v = getActiveVersion(record);
@@ -130,7 +130,7 @@ function summarise(
       const kind: ExperiencePeriod['kind'] = countsTowardsRequirement(criterion, x.like) ? 'relevant' : acceptance && criterion.allowRelatedExperience ? 'accepted' : 'related';
       // A contribution requirement is confirmed by the role itself, not by the record around it.
       const confirmed = criterion.contributionRoles?.length
-        ? datesConfirmed(x.record.item) && x.record.roles.some((r) => r.confirmed && criterion.contributionRoles!.includes(r.role))
+        ? datesConfirmed(x.record.item) && (x.record.item.fields.vouchedRoles ?? []).some((r) => criterion.contributionRoles!.includes(r))
         : datesConfirmed(x.record.item);
       return { ...x, kind, confirmed, acceptance: kind === 'accepted' ? acceptance : undefined, months: monthsOf(x.like, refDate) };
     });
@@ -192,7 +192,7 @@ export function getCandidateDashboard(
     .map((i) => {
       const { personId, roleId } = row.member;
       if (!personId || contributionPermitted(state, assignmentId, personId, roleId, i.refId)) return describe(i);
-      const { contributionRoles: _r, confirmedRoles: _c, contributionDescription: _d, ...fields } = i.fields;
+      const { contributionRoles: _r, confirmedRoles: _c, vouchedRoles: _v, contributionDescription: _d, ...fields } = i.fields;
       const confirmedFields = fields.confirmedFields?.filter((f) => f !== 'contributionRoles' && f !== 'contributionDescription');
       return describe({ ...i, fields: { ...fields, confirmedFields } });
     });
