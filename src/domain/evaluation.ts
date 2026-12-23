@@ -1,7 +1,7 @@
 import { calculateMaxPossibleMonths } from './evidence';
 import { authorisedCredentials, type AuthorisedCredential } from './qualificationEvidence';
 import { isListedPublicly } from './passportPublic';
-import { confirmedFieldsOf, currentConfirmations, roleLabel, rolesOf, sourceOf, versionForViewer } from './contribution';
+import { confirmedFieldsOf, currentConfirmations, datesConfirmedOn, roleLabel, rolesOf, sourceOf, versionForViewer } from './contribution';
 import type { ContributionRole, DemoState, InstitutionWorkspaceType, PersonaId, WorkRecord, WorkRecordVersion } from './types';
 import { getActiveVersion, hasImpreciseDates, resolveEffectiveEvidence } from './evidence';
 import { BROAD_WORD, degreeLevel, formatYears } from './teamTor';
@@ -1063,17 +1063,16 @@ export function latestAnsweredShare(state: DemoState, assignmentId: string, pers
 function getGrantedShare(state: DemoState, assignmentId: string, personId: PersonaId, roleId?: string): CandidateShare | undefined {
   // A later decline or withdrawal ends an earlier grant; a newer unanswered request changes nothing.
   const answered = latestAnsweredShare(state, assignmentId, personId, roleId);
-  if (roleId) return answered?.status === 'granted' ? answered : undefined;
-  if (answered?.status === 'granted') return answered;
-  // With no position named: any position whose own latest answer is still a grant.
-  const roles = new Set(
-    getEvaluationState(state).candidateShares.filter((s) => s.assignmentId === assignmentId && s.personId === personId && s.roleId).map((s) => s.roleId!)
-  );
-  for (const id of roles) {
-    const own = latestAnsweredShare(state, assignmentId, personId, id);
-    if (own?.status === 'granted') return own;
-  }
-  return undefined;
+  // Without a position, a grant made for one position releases nothing.
+  return answered?.status === 'granted' && (roleId || !answered.roleId) ? answered : undefined;
+}
+
+/** Whether this record's contribution fields may be read now for this position. */
+export function contributionPermitted(state: DemoState, assignmentId: string, personId: Exclude<PersonaId, 'visitor'>, roleId: string, recordId: string): boolean {
+  const record = state.workRecords.find((r) => r.id === recordId && r.ownerId === personId);
+  if (!record) return false;
+  const grant = getGrantedShare(state, assignmentId, personId, roleId);
+  return (record.visibility === 'public' && isListedPublicly(state, personId)) || Boolean(grant?.includesContribution && grant.recordIds.includes(recordId));
 }
 
 export function getNomineeEvidence(
@@ -1096,8 +1095,12 @@ export function getNomineeEvidence(
     : [];
   const merged = new Map<string, WorkRecord>();
   for (const record of [...publicRecords, ...grantedRecords]) merged.set(record.id, record);
+  const permitted = Array.from(merged.values(), (record) => {
+    const version = versionForViewer(state, record, Boolean(grant?.includesContribution && grant.recordIds.includes(record.id)));
+    return { ...record, versions: record.versions.map((v) => (v.versionId === version.versionId ? version : v)) };
+  });
   return {
-    records: Array.from(merged.values()),
+    records: permitted,
     recordsBasis: grant ? 'assignment_share_grant_and_public' : 'public_permitted_purpose',
     documents,
   };
@@ -1117,7 +1120,7 @@ function evidenceConfidenceForRecord(
     effective.primaryCategory === 'organisation_confirmed' ||
     effective.primaryCategory === 'supervisor_confirmed'
   ) {
-    return 'independently_confirmed';
+    return datesConfirmedOn(state, record) ? 'independently_confirmed' : 'self_declared';
   }
   if (effective.primaryCategory === 'document_supported' || effective.primaryCategory === 'peer_confirmed') {
     return 'document_supplied';
@@ -1851,7 +1854,16 @@ function matchEvidence(
   // A months threshold is always calculated, over all records or only those matching the scope.
   const scoped = criterion.category === 'specific_experience' || criterion.category === 'sector_project';
   if (criterion.contributionRoles?.length) {
-    return matchContribution(state, criterion, evidence.records, refs, refDate, confirmed, gapsEn, gapsFr);
+    const dated = new Set(
+      (isSubmittedSnapshot
+        ? evidence.records.filter((r) => {
+            const fields = submission.snapshot.items.find((i) => i.refId === r.id)?.fields.confirmedFields;
+            return fields ? fields.includes('dates') : confidenceOfRecord(r) === 'independently_confirmed';
+          })
+        : evidence.records.filter((r) => datesConfirmedOn(state, r))
+      ).map((r) => r.id)
+    );
+    return matchContribution(state, criterion, evidence.records, refs, refDate, confirmed, dated, gapsEn, gapsFr);
   }
   if (criterion.engagementTypes?.length) {
     evidence.records = evidence.records.filter((r) => matchesEngagement(criterion, r));
@@ -2011,6 +2023,7 @@ function matchContribution(
   refs: EvidenceReference[],
   refDate: string,
   confirmedByRecord: Map<string, ContributionRole[]>,
+  datedRecords: Set<string>,
   gapsEn: string[],
   gapsFr: string[]
 ): EvidenceMatchSuggestion {
@@ -2020,7 +2033,7 @@ function matchContribution(
   const claimed = relevant.filter((r) => rolesOf(getActiveVersion(r)).some((role) => wanted.includes(role)));
   const confirmed = claimed.filter((r) => confirmedByRecord.get(r.id)?.some((role) => wanted.includes(role)));
   const threshold = criterion.minimumThresholdMonths ?? 0;
-  const confirmedMonths = calculateQualifyingMonths(confirmed, refDate).months;
+  const confirmedMonths = calculateQualifyingMonths(confirmed.filter((r) => datedRecords.has(r.id)), refDate).months;
   const claimedCalc = calculateQualifyingMonths(claimed, refDate);
   const met = confirmed.length > 0 && confirmedMonths >= threshold;
   const couldMeet = claimed.length > 0 && (claimedCalc.incomplete ? calculateMaxPossibleMonths(claimed, refDate) : claimedCalc.months) >= threshold;
@@ -2622,7 +2635,7 @@ export function listCandidateEvaluationRequests(state: DemoState, personId: Pers
 /** The permitted Passport fields of one record, with what has been confirmed about them. */
 function snapshotRecordFields(state: DemoState, record: WorkRecord, includeContribution?: boolean): EvidenceSnapshotItem['fields'] {
   const version = versionForViewer(state, record, includeContribution);
-  const confirmations = currentConfirmations(state, record);
+  const confirmations = currentConfirmations(state, record).filter((a) => sourceOf(a) !== 'document_supplied');
   const contributionShown = version.contributionRole !== undefined || version.contributionDescription !== undefined;
   const confirmedFields = [...new Set(confirmations.flatMap((a) => confirmedFieldsOf(a, state)))].filter(
     (f) => contributionShown || (f !== 'contributionRoles' && f !== 'contributionDescription')
@@ -3131,6 +3144,7 @@ function detectChangesInSnapshot(
           oldSummary,
           newSummary,
           recordId: record.id,
+          scope: JSON.stringify(now ?? null),
         });
       }
     }
@@ -3159,7 +3173,12 @@ export function detectEvidenceChanges(state: DemoState, submissionId: string): E
   const evaluation = getEvaluationState(state);
   const submission = evaluation.submissions.find((s) => s.id === submissionId);
   if (!submission) return [];
-  return detectChangesInSnapshot(state, submission.snapshot, submission.assignmentId);
+  return submission.nominees.flatMap((nominee) => {
+    const items = submission.snapshot.items.filter((i) => i.key.startsWith(`${nominee.id}:`));
+    return detectChangesInSnapshot(state, { ...submission.snapshot, items }, submission.assignmentId, nominee.roleId);
+  }).concat(
+    detectChangesInSnapshot(state, { ...submission.snapshot, items: submission.snapshot.items.filter((i) => !i.key.includes(':')) }, submission.assignmentId)
+  );
 }
 
 export function detectShortlistEvidenceChanges(

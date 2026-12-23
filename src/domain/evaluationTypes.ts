@@ -141,6 +141,8 @@ export interface TeamEvaluation {
   reason?: string;
   snapshot: EvidenceSnapshot;
   results: TeamCriterionResult[];
+  /** Changes since a submitted bid that this run was made in knowledge of. */
+  acknowledged?: string[];
 }
 
 /** A named proposed person with no Work Passport. Listed, never evaluated. */
@@ -902,9 +904,18 @@ export interface RelatedExperienceAcceptance {
   memberKey: string;
   criterionId: string;
   recordId: string;
+  versionId?: string;
   reason: string;
   byPersonId: PersonaId;
   at: string;
+}
+
+export interface ReportPerson {
+  personId: Exclude<PersonaId, 'visitor'>;
+  roleId: string;
+  nomineeId?: string;
+  rubricVersionId?: string;
+  refs: { refId: string; contribution: boolean }[];
 }
 
 export interface TeamReportRecord {
@@ -914,7 +925,9 @@ export interface TeamReportRecord {
   note: string;
   submissionId?: string;
   memberKeys: string[];
-  /** Results only. Shown once a person in the report has withdrawn permission. */
+  /** Whose evidence the detail used, so permission can be checked again on every read. */
+  people: ReportPerson[];
+  /** Results only. Shown once any of that evidence may no longer be read. */
   summary: string;
   detail: string;
 }
@@ -1032,6 +1045,8 @@ export interface EvidenceChange {
   oldSummary: string;
   newSummary: string;
   recordId?: string;
+  /** What is confirmed now, so a later change is told apart from one already reassessed. */
+  scope?: string;
 }
 
 export interface QualifyingMonthsResult {

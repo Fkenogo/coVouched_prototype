@@ -28,6 +28,7 @@ import { createInstitutionalAssignment } from './institutional';
 import { isListedPublicly } from './passportPublic';
 import { degreeLevel, keywordMinimum, needsReview, parseTeamRequirements, requiredContribution } from './teamTor';
 import type {
+  EvidenceChange,
   AssignmentRecord,
   AssignmentShortlistEntry,
   AwaitingPassportMember,
@@ -696,8 +697,10 @@ export function evaluateTeamMember(state: DemoState, actor: PersonaId, assignmen
   let results: TeamEvaluation['results'];
   if (member.submitted) {
     const { submission, nominee } = submittedNominee(state, member);
-    const own = (ownerPersonId?: string) => ownerPersonId === member.personId;
-    snapshot = { ...submission.snapshot, items: submission.snapshot.items.filter((i) => own(i.ownerPersonId)) };
+    const items = submission.snapshot.items.filter((i) =>
+      i.key.startsWith(`${nominee.id}:`) || (!i.key.includes(':') && i.ownerPersonId === member.personId)
+    );
+    snapshot = { ...submission.snapshot, items };
     results = criteria.map((c) => ({ criterionId: c.id, ...pick(suggestEvidenceMatch(state, submission, nominee, c)) }));
   } else {
     snapshot = captureInstitutionalSnapshot(state, assignmentId, member.personId!, rubric.id, member.roleId);
@@ -715,6 +718,7 @@ export function evaluateTeamMember(state: DemoState, actor: PersonaId, assignmen
     snapshot,
     results,
   };
+  if (member.submitted) run.acknowledged = detectEvidenceChanges(state, member.submissionId!).map(changeKey);
   const next: AssignmentRecord = {
     ...assignment,
     teamEvaluations: [...(assignment.teamEvaluations ?? []), run],
@@ -852,12 +856,15 @@ export interface TeamMatrix {
   roles: { role: RubricRole; rows: TeamMatrixRow[]; awaiting: string[] }[];
 }
 
+const changeKey = (c: EvidenceChange) => JSON.stringify([c.key, c.newSummary, c.scope ?? '']);
+
 /** What a fresh capture would contain now, compared with what was evaluated. */
 function evidenceChanges(state: DemoState, assignment: AssignmentRecord, member: TeamMember, run: TeamEvaluation): { changes: string[]; withheld: Set<string> } {
   if (member.submitted) {
     const changed = detectEvidenceChanges(state, member.submissionId).filter((c) => run.snapshot.items.some((i) => i.key === c.key));
     return {
-      changes: changed.map((c) => c.label),
+      // Re-evaluating acknowledges a change to a submitted bid; withdrawn evidence still needs attention.
+      changes: changed.filter((c) => c.newSummary === 'No longer shared' || !run.acknowledged?.includes(changeKey(c))).map((c) => c.label),
       withheld: new Set(changed.filter((c) => c.newSummary === 'No longer shared').map((c) => c.recordId ?? '')),
     };
   }
@@ -1196,8 +1203,9 @@ export function acceptRelatedExperience(
   const access = memberAccess(state, assignment, member);
   if (access !== 'submitted' && (access === 'no_passport' || !canRead(access))) return fail(state, 'passport_access_required');
   const run = evaluationsFor(assignment, key).filter((e) => e.rubricVersionId === assignment.activeRubricVersionId).at(-1);
-  if (!run?.snapshot.items.some((i) => i.refId === recordId && i.evidenceType === 'work_passport_record')) return fail(state, 'evaluate_first');
+  const item = run?.snapshot.items.find((i) => i.refId === recordId && i.evidenceType === 'work_passport_record');
+  if (!item) return fail(state, 'evaluate_first');
   const others = (assignment.relatedExperience ?? []).filter((r) => !(r.memberKey === key && r.criterionId === criterionId && r.recordId === recordId));
-  const relatedExperience = [...others, { memberKey: key, criterionId, recordId, reason: reason.trim(), byPersonId: actor, at: state.currentReferenceDate }];
+  const relatedExperience = [...others, { memberKey: key, criterionId, recordId, versionId: item.versionId, reason: reason.trim(), byPersonId: actor, at: state.currentReferenceDate }];
   return { nextState: putTeamAssignment(state, { ...assignment, relatedExperience }, actor, 'related_experience_accepted', `${member.name}: ${criterion.titleEn} — ${reason.trim()}`) };
 }

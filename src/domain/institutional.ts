@@ -437,7 +437,7 @@ export function addInstitutionalShortlistCandidate(
   ) {
     return { nextState: state, error: 'candidate_already_shortlisted' };
   }
-  const snapshot = captureInstitutionalSnapshot(state, assignment.id, personId, rubric.id);
+  const snapshot = captureInstitutionalSnapshot(state, assignment.id, personId, rubric.id, roleId);
   const hasSelected = existing.some(
     (e) => e.roleId === roleId && e.status === 'selected'
   );
@@ -610,7 +610,7 @@ export function reassessInstitutionalShortlistSnapshot(
   const entry = entries.find((e) => e.id === entryId && e.status !== 'withdrawn');
   if (!entry) return { nextState: state, error: 'shortlist_entry_not_found' };
   const changes = detectShortlistEvidenceChanges(state, entry);
-  const nextSnapshot = captureInstitutionalSnapshot(state, assignment.id, entry.personId, rubric.id);
+  const nextSnapshot = captureInstitutionalSnapshot(state, assignment.id, entry.personId, rubric.id, entry.roleId);
   const nextEntry: AssignmentShortlistEntry = {
     ...entry,
     snapshot: nextSnapshot,
@@ -1051,7 +1051,7 @@ function buildCandidateSummary(
     const criteria = rubric.criteria.filter((c) => c.roleId === role.id);
     mandatoryTotal = criteria.filter((c) => c.mandatory).length;
     const snapshot =
-      entry?.snapshot ?? captureInstitutionalSnapshot(state, assignment.id, personId, rubric.id);
+      entry?.snapshot ?? captureInstitutionalSnapshot(state, assignment.id, personId, rubric.id, role.id);
     const probeEntry: AssignmentShortlistEntry = entry ?? {
       id: `probe-${assignment.id}-${personId}`,
       assignmentId: assignment.id,

@@ -21,6 +21,12 @@ function withSeededAdministrators(saved: DemoState['institutional'], seed: DemoS
   return { ...saved, memberships: saved.memberships.map((m) => (admins.has(m.id) ? { ...m, permissions: [...m.permissions, ORG_ADMIN] } : m)) };
 }
 
+/** Saved copies of seeded confirmations take the field scope the seed now records. */
+function withSeededScope(saved: DemoState, seed: DemoState): DemoState {
+  const scope = new Map(seed.attestations.map((a) => [a.id, a.confirmedFields]));
+  return { ...saved, attestations: saved.attestations.map((a) => (a.confirmedFields || !scope.get(a.id) ? a : { ...a, confirmedFields: scope.get(a.id) })) };
+}
+
 export function loadDemoState(): DemoState {
   const seed = createInitialDemoState();
   try {
@@ -45,7 +51,7 @@ export function loadDemoState(): DemoState {
       };
     }
 
-    return withSeededTeamEvaluation(withDemoPassports({
+    return withSeededScope(withSeededTeamEvaluation(withDemoPassports({
       ...seed,
       ...parsed,
       passportDraft: parsed.passportDraft ? normalisePassportDraft(parsed.passportDraft) : undefined,
@@ -70,7 +76,7 @@ export function loadDemoState(): DemoState {
           }),
         };
       }),
-    }));
+    })), seed);
   } catch {
     return seed;
   }

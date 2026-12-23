@@ -114,20 +114,25 @@ export function confirmableFields(version: WorkRecordVersion, asked: ScopeField[
 
 /**
  * What an attestation confirmed. Earlier ones did not record it: the matching invitation says what
- * was asked, and without one only the core facts are taken as confirmed.
+ * was asked, and without one no field is taken as confirmed.
  */
 export function confirmedFieldsOf(att: Attestation, state: Pick<DemoState, 'invitations'>): ScopeField[] {
   if (att.confirmedFields) return att.confirmedFields;
   const inv = state.invitations.find(
     (i) => i.recordId === att.recordId && i.versionId === att.versionId && i.intendedVerifierId === att.issuerPersonId && i.status === 'confirmed'
   );
-  return inv ? inv.scopeFields.filter((f) => f !== 'contributionRoles' && f !== 'contributionDescription') : ['roleTitle', 'organisationName', 'dates'];
+  return inv ? inv.scopeFields.filter((f) => f !== 'contributionRoles' && f !== 'contributionDescription') : [];
 }
 
 export function currentConfirmations(state: DemoState, record: WorkRecord): Attestation[] {
   return resolveEffectiveEvidence(record, state.attestations, state.organisations, state.currentReferenceDate)
     .resolvedAttestations.filter((r) => r.isCurrentlyValid)
     .map((r) => r.attestation);
+}
+
+/** Dates count as confirmed only when a person, not a document, confirmed that field. */
+export function datesConfirmedOn(state: DemoState, record: WorkRecord): boolean {
+  return currentConfirmations(state, record).some((a) => sourceOf(a) !== 'document_supplied' && confirmedFieldsOf(a, state).includes('dates'));
 }
 
 /** Fields whose change must go through re-verification: confirmed, or waiting for an answer. */

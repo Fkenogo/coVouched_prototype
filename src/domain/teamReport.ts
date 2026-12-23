@@ -3,12 +3,12 @@
  * appendix, and approval by an authorised approver. An approved report is frozen and kept.
  */
 import type { DemoState, PersonaId } from './types';
-import type { AssignmentRecord, TeamReportRecord } from './evaluationTypes';
-import { conflictBlock, findAssignment, getPanelMember, type EvaluationResult } from './evaluation';
+import type { AssignmentRecord, ReportPerson, TeamReportRecord } from './evaluationTypes';
+import { captureInstitutionalSnapshot, conflictBlock, contributionPermitted, detectEvidenceChanges, findAssignment, getPanelMember, type EvaluationResult } from './evaluation';
 import { hasInstitutionalPermission } from './institutional';
 import { fieldLabel, roleLabel, sourceLabel } from './contribution';
 import { getCandidateDashboard } from './candidateDashboard';
-import { csv, exportTeamMatrix, getTeamMatrix, mdTable, memberAccess, putTeamAssignment, teamMembers, type TeamMatrix } from './teamEvaluation';
+import { csv, exportTeamMatrix, canRead, getTeamMatrix, mdTable, passportAccess, putTeamAssignment, teamMembers, type TeamMatrix } from './teamEvaluation';
 import { formatYears } from './teamTor';
 
 export interface OutstandingItem {
@@ -147,13 +147,28 @@ export function approveTeamEvaluation(state: DemoState, actor: PersonaId, assign
   const report = exportTeamReport(state, actor, assignmentId, 'markdown', submissionId);
   if (!report.ok) return { nextState: state, error: report.error };
   const assignment = findAssignment(state, assignmentId)!;
+  const matrix = getTeamMatrix(state, actor, assignmentId, submissionId);
+  if (!matrix.authorized) return { nextState: state, error: matrix.reason };
+  const people: ReportPerson[] = matrix.roles.flatMap((r) => r.rows).flatMap(({ member, evaluation }) => {
+    if (!member.personId || !evaluation) return [];
+    const data = getCandidateDashboard(state, actor, assignmentId, member.key, submissionId);
+    const withContribution = new Set(data?.records.filter((x) => x.roles.length || x.item.fields.contributionDescription).map((x) => x.item.refId));
+    return [{
+      personId: member.personId,
+      roleId: member.roleId,
+      nomineeId: member.submitted ? member.subjectId : undefined,
+      rubricVersionId: evaluation.rubricVersionId,
+      refs: evaluation.snapshot.items.map((i) => ({ refId: i.refId, contribution: withContribution.has(i.refId) })),
+    }];
+  });
   const record: TeamReportRecord = {
     version: (assignment.teamReports?.length ?? 0) + 1,
     approvedAt: state.currentReferenceDate,
     approvedBy: actor,
     note: note.trim(),
-    submissionId,
+    submissionId: submissionId ?? teamMembers(state, assignment, submissionId).find((m) => m.submitted)?.submissionId,
     memberKeys: teamMembers(state, assignment, submissionId).map((m) => m.key),
+    people,
     summary: report.content!.split('\n## Requirement detail')[0],
     detail: report.content!,
   };
@@ -162,21 +177,29 @@ export function approveTeamEvaluation(state: DemoState, actor: PersonaId, assign
   };
 }
 
+/** Whether every piece of this person's evidence in a report may still be read for that position. */
+function stillPermitted(state: DemoState, assignment: AssignmentRecord, submissionId: string | undefined, p: ReportPerson): boolean {
+  if (p.nomineeId) {
+    const gone = detectEvidenceChanges(state, submissionId!).filter(
+      (c) => c.key.startsWith(`${p.nomineeId}:`) && (c.newSummary === 'No longer shared' || c.newSummary === 'Record unavailable')
+    );
+    return !gone.some((c) => p.refs.some((r) => r.refId === c.recordId));
+  }
+  if (!canRead(passportAccess(state, assignment, p.personId, p.roleId))) return false;
+  const now = new Set(captureInstitutionalSnapshot(state, assignment.id, p.personId, p.rubricVersionId!, p.roleId).items.map((i) => i.refId));
+  return p.refs.every((r) => now.has(r.refId) && (!r.contribution || contributionPermitted(state, assignment.id, p.personId, p.roleId, r.refId)));
+}
+
 /**
  * An earlier approved report. Its results are kept as approved; its evidence detail is withheld
- * once any person in it has taken back permission.
+ * once any of its evidence may no longer be read.
  */
 export function readApprovedReport(state: DemoState, viewer: PersonaId, assignmentId: string, version: number) {
   const matrix = getTeamMatrix(state, viewer, assignmentId);
   if (!matrix.authorized) return null;
   const record = matrix.assignment.teamReports?.find((r) => r.version === version);
   if (!record) return null;
-  const members = teamMembers(state, matrix.assignment, record.submissionId);
-  const restricted = record.memberKeys.some((key) => {
-    const member = members.find((m) => m.key === key);
-    if (!member) return true;
-    const access = memberAccess(state, matrix.assignment, member);
-    return access !== 'submitted' && access !== 'no_passport' && !['public', 'allowed', 'granted'].includes(access);
-  });
+  if (!hasInstitutionalPermission(state, viewer, matrix.assignment.buyerOrgId, 'report.export') || conflictBlock(state, viewer, assignmentId)) return null;
+  const restricted = record.people.some((p) => !stillPermitted(state, matrix.assignment, record.submissionId, p));
   return { record, restricted, content: restricted ? record.summary : record.detail };
 }

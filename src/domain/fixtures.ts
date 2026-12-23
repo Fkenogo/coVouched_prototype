@@ -804,6 +804,7 @@ export function createInitialDemoState(): DemoState {
     attestations: [
       {
         id: 'att-aline-cedar-org',
+        confirmedFields: ['roleTitle', 'organisationName', 'dates'],
         recordId: 'wr-aline-cedar',
         versionId: 'wrv-aline-cedar-v1',
         sourceType: 'organisation',
@@ -818,6 +819,7 @@ export function createInitialDemoState(): DemoState {
       },
       {
         id: 'att-aline-workshop-expired',
+        confirmedFields: ['roleTitle', 'organisationName', 'dates'],
         recordId: 'wr-aline-expired-workshop',
         versionId: 'wrv-aline-workshop-v1',
         sourceType: 'supervisor_client',
@@ -831,6 +833,7 @@ export function createInitialDemoState(): DemoState {
       },
       {
         id: 'att-grace-lakeview-peer',
+        confirmedFields: ['description'],
         recordId: 'wr-grace-lakeview',
         versionId: 'wrv-grace-lakeview-v1',
         sourceType: 'peer',

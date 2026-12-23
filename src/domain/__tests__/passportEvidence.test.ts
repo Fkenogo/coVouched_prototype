@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   acceptRelatedExperience,
+  confirmedFieldsOf,
   addManualDocumentText,
   addWorkRecord,
   approvalBlock,
@@ -39,6 +40,7 @@ import {
   type DemoState,
   type EvaluationResult,
   type WorkRecordInput,
+  type ScopeField,
 } from '../index';
 
 const ok = (r: EvaluationResult): DemoState => {
@@ -204,9 +206,17 @@ test('a mandatory leadership requirement cannot be marked not applicable; other 
   assert.deepEqual(getCandidateDashboard(t.state, 'buyer', t.id, esther.member.key)!.askedRoles, []);
 });
 
-test('a contribution tag nobody confirmed cannot meet a mandatory contribution requirement', () => {
+const leadEvaluation = (confirm?: ScopeField[]) => {
   let s: DemoState = createInitialDemoState();
+  const known = new Set(s.workRecords.map((r) => r.id));
   s = addWorkRecord(s, 'aline', { ...input, description: 'communications work', contributionRole: 'lead', startDate: '2018-01' });
+  const recordId = s.workRecords.find((r) => !known.has(r.id))!.id;
+  if (confirm) {
+    const before = s;
+    s = inviteVerifier(s, { recordId, invitedById: 'aline', intendedVerifierId: 'samuel', sourceType: 'supervisor_client', relationshipLabel: 'Client', scopeFields: ['dates', 'contributionRoles'], expiresAt: '2027-03-01' });
+    const invitation = s.invitations.find((i) => !before.invitations.some((x) => x.id === i.id))!.id;
+    s = respondToVerificationInvitation(s, invitation, 'samuel', 'confirmed', undefined, { fields: confirm, roles: ['lead'] }).nextState;
+  }
   const created = createTeamEvaluation(s, 'buyer', { orgId: 'org-glpa', workspaceType: 'procurement', title: 'Lead test' });
   s = ok(created);
   const id = (created.data as { assignmentId: string }).assignmentId;
@@ -220,8 +230,27 @@ test('a contribution tag nobody confirmed cannot meet a mandatory contribution r
   s = ok(respondToTeamShare(s, 'aline', share.id, 'granted', { recordIds: [], credentialIds: [], includeContribution: true }));
   const m = getTeamMatrix(s, 'buyer', id);
   assert.ok(m.authorized);
-  const status = m.roles[0].rows[0].cells[0].status;
-  assert.notEqual(status, 'met');
+  s = ok(evaluateTeamMember(s, 'buyer', id, m.roles[0].rows[0].member.key, 'Checked again.'));
+  const after = getTeamMatrix(s, 'buyer', id);
+  assert.ok(after.authorized);
+  return { state: s, assignmentId: id, recordId, cell: after.roles[0].rows[0].cells[0], key: after.roles[0].rows[0].member.key };
+};
+
+test('a contribution tag nobody confirmed cannot meet a mandatory contribution requirement', () => {
+  assert.equal(leadEvaluation().cell.result?.suggestedStatus, 'pending_verification');
+});
+
+test('a confirmed role without confirmed dates does not confirm the duration', () => {
+  const roleOnly = leadEvaluation(['contributionRoles']);
+  assert.notEqual(roleOnly.cell.result?.suggestedStatus, 'met');
+  assert.equal(getCandidateDashboard(roleOnly.state, 'buyer', roleOnly.assignmentId, roleOnly.key)!.experience[0].confirmed, 0);
+  assert.equal(leadEvaluation(['dates', 'contributionRoles']).cell.result?.suggestedStatus, 'met');
+});
+
+test('a confirmation that records no scope and matches no invitation confirms no field', () => {
+  const state = createInitialDemoState();
+  const att = state.attestations.find((a) => a.id === 'att-aline-cedar-org')!;
+  assert.deepEqual(confirmedFieldsOf({ ...att, confirmedFields: undefined }, { invitations: [] }), []);
 });
 
 test('approval needs an approver with no conflict and complete decisions, and the report is preserved', () => {
@@ -244,6 +273,9 @@ test('approval needs an approver with no conflict and complete decisions, and th
   const after = readApprovedReport(withdrawn, 'buyer', t.id, 1)!;
   assert.equal(after.restricted, true);
   assert.doesNotMatch(after.content, /Candidate evidence and confirmation scope/);
+  const used = getCandidateDashboard(approved, 'buyer', t.id, t.olivier.member.key)!.records[0].item.refId;
+  const hidden = { ...approved, workRecords: approved.workRecords.map((r) => (r.id === used ? { ...r, visibility: 'private' as const } : r)) };
+  assert.equal(readApprovedReport(hidden, 'buyer', t.id, 1)!.restricted, true);
   const conflicted = declareConflict(s, 'buyer-approver', t.id, true, 'Related party.').nextState;
   assert.equal(approvalBlock(conflicted, 'buyer-approver', t.id), 'reviewer_conflict');
   assert.equal(exportTeamReport(conflicted, 'buyer-approver', t.id, 'csv').ok, false);

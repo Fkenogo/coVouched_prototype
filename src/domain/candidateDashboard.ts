@@ -6,7 +6,7 @@
 import type { DemoState, ContributionRole, ScopeField, PersonaId, WorkRecord } from './types';
 import type { EvidenceSnapshotItem, RubricCriterion, RubricRole, RelatedExperienceAcceptance } from './evaluationTypes';
 import { hasImpreciseDates, getActiveVersion } from './evidence';
-import { calculateQualifyingMonths, countsTowardsRequirement, snapshotItemToWorkRecordLike } from './evaluation';
+import { calculateQualifyingMonths, contributionPermitted, countsTowardsRequirement, snapshotItemToWorkRecordLike } from './evaluation';
 import { SCOPE_FIELDS } from './contribution';
 import { getTeamMatrix, type TeamCell, type TeamMatrixRow } from './teamEvaluation';
 
@@ -126,11 +126,11 @@ function summarise(
     .map((record) => ({ record, like: snapshotItemToWorkRecordLike(record.item) }))
     .filter((x): x is { record: DashboardRecord; like: WorkRecord } => x.like !== null)
     .map((x) => {
-      const acceptance = accepted.find((a) => a.recordId === x.record.item.refId);
+      const acceptance = accepted.find((a) => a.recordId === x.record.item.refId && a.versionId === x.record.item.versionId);
       const kind: ExperiencePeriod['kind'] = countsTowardsRequirement(criterion, x.like) ? 'relevant' : acceptance && criterion.allowRelatedExperience ? 'accepted' : 'related';
       // A contribution requirement is confirmed by the role itself, not by the record around it.
       const confirmed = criterion.contributionRoles?.length
-        ? x.record.roles.some((r) => r.confirmed && criterion.contributionRoles!.includes(r.role))
+        ? datesConfirmed(x.record.item) && x.record.roles.some((r) => r.confirmed && criterion.contributionRoles!.includes(r.role))
         : datesConfirmed(x.record.item);
       return { ...x, kind, confirmed, acceptance: kind === 'accepted' ? acceptance : undefined, months: monthsOf(x.like, refDate) };
     });
@@ -189,7 +189,13 @@ export function getCandidateDashboard(
   const row = found.rows.find((r) => r.member.key === memberKey)!;
   const records = (row.evaluation?.snapshot.items ?? [])
     .filter((i) => i.evidenceType === 'work_passport_record' && !row.withheldRefs.includes(i.refId))
-    .map(describe);
+    .map((i) => {
+      const { personId, roleId, submitted } = row.member;
+      if (submitted || !personId || contributionPermitted(state, assignmentId, personId, roleId, i.refId)) return describe(i);
+      const { contributionRoles: _r, confirmedRoles: _c, contributionDescription: _d, ...fields } = i.fields;
+      const confirmedFields = fields.confirmedFields?.filter((f) => f !== 'contributionRoles' && f !== 'contributionDescription');
+      return describe({ ...i, fields: { ...fields, confirmedFields } });
+    });
   const criteria = row.cells.map((c) => c.criterion);
   const weighted = matrix.rubric.scoringMode !== 'compliance_only';
   const accepted = (matrix.assignment.relatedExperience ?? []).filter((a) => a.memberKey === memberKey);
