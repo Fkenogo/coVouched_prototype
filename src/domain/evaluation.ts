@@ -1343,8 +1343,10 @@ export function captureInstitutionalSnapshot(
     return { capturedAt: state.currentReferenceDate, rubricVersionId, items: [] };
   }
   const grant = getGrantedShare(state, assignmentId, personId);
+  // Where the holder chose the evidence, their choice is the whole of it.
+  const chosenOnly = Boolean(grant?.holderSelects);
   const recordMap = new Map<string, WorkRecord>();
-  if (passport) {
+  if (passport && !chosenOnly) {
     for (const record of state.workRecords.filter(
       (r) => r.ownerId === personId && r.visibility === 'public'
     )) {
@@ -1383,7 +1385,8 @@ export function captureInstitutionalSnapshot(
       },
     });
   }
-  for (const credential of authorisedCredentials(state, personId, grant?.credentialIds)) {
+  const credentials = authorisedCredentials(state, personId, grant?.credentialIds).filter((c) => !chosenOnly || grant!.credentialIds?.includes(c.id));
+  for (const credential of credentials) {
     items.push(credentialSnapshotItem(state, personId, fullName, personId, credential));
   }
   return { capturedAt: state.currentReferenceDate, rubricVersionId, items };

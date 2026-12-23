@@ -252,3 +252,38 @@ test('the walkthrough’s private holder has private evidence to choose from', (
   assert.ok(s.workRecords.filter((r) => r.ownerId === 'mariam').every((r) => r.visibility === 'private'));
   assert.equal(findTeamCandidates(s, 'buyer', setup(s).id, 'Mariam').length, 0);
 });
+
+test('asking again never turns a refusal or withdrawal into access', () => {
+  const t = setup(noPermission(createInitialDemoState()));
+  let s = ok(requestPassportAccess(t.state, 'buyer', t.id, 'olivier', t.role));
+  s = ok(respondToTeamShare(s, 'olivier', shareFor(s, t.id, 'olivier').id, 'declined'));
+  s = ok(setEvaluationPermission(s, 'olivier', true));
+  s = ok(requestPassportAccess(s, 'buyer', t.id, 'olivier', t.role));
+  assert.equal(access(s, t.id, 'olivier'), 'requested');
+  assert.equal(nominateTeamMember(s, 'buyer', t.id, t.role, 'olivier').error, 'passport_access_required');
+  s = ok(respondToTeamShare(s, 'olivier', shareFor(s, t.id, 'olivier').id, 'granted'));
+  assert.equal(access(s, t.id, 'olivier'), 'granted');
+});
+
+test('what a holder selects is all that is read, even if the passport is later published', () => {
+  const t = setup(noPermission(createInitialDemoState()));
+  let s = hide(t.state, 'olivier', { visibility: 'private' });
+  s = ok(invitePrivatePassport(s, 'buyer', t.id, t.role, emailOf(s, 'olivier')));
+  s = { ...s, passports: s.passports.map((p) => (p.ownerId === 'olivier' ? { ...p, visibility: 'public' as const } : p)) };
+  s = ok(respondToTeamShare(s, 'olivier', shareFor(s, t.id, 'olivier').id, 'granted', { recordIds: ['wr-olivier-declared'], credentialIds: [] }));
+  const row = rows(s, t.id)[0];
+  assert.deepEqual(row.evaluation!.snapshot.items.map((i) => i.refId), ['wr-olivier-declared']);
+  assert.deepEqual(row.changes, []);
+});
+
+test('a private request cannot be used to find out whose address it is', () => {
+  const t = setup(noPermission(createInitialDemoState()));
+  // Listed passports are found by name; an address is never matched to them.
+  const listed = ok(invitePrivatePassport(t.state, 'buyer', t.id, t.role, emailOf(t.state, 'olivier')));
+  assert.equal(getEvaluationState(listed).candidateShares.filter((x) => x.assignmentId === t.id).length, 0);
+  // A passport published after the invitation does not show the pending private request.
+  let s = hide(t.state, 'olivier', { visibility: 'private' });
+  s = ok(invitePrivatePassport(s, 'buyer', t.id, t.role, emailOf(s, 'olivier')));
+  s = { ...s, passports: s.passports.map((p) => (p.ownerId === 'olivier' ? { ...p, visibility: 'public' as const } : p)) };
+  assert.equal(findTeamCandidates(s, 'buyer', t.id, 'Olivier')[0].access, 'none');
+});

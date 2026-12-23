@@ -340,10 +340,17 @@ export const evaluationPermission = (state: DemoState, personId: PersonaId) => (
  */
 export function passportAccess(state: DemoState, assignment: AssignmentRecord, personId: Person): PassportAccess {
   if (!state.passports.some((p) => p.ownerId === personId && p.status === 'active')) return 'unavailable';
-  const share = latestShare(state, assignment.id, personId);
-  if (share?.status === 'granted') return 'granted';
-  if (share?.status === 'declined') return 'declined';
-  if (share?.status === 'revoked') return 'withdrawn';
+  // A pending private invitation is never shown: it would tie an email address to a person.
+  const shares = getEvaluationState(state).candidateShares.filter(
+    (s) => s.assignmentId === assignment.id && s.personId === personId && !(s.holderSelects && s.status === 'requested')
+  );
+  const share = shares.at(-1);
+  // The holder's last answer stands until they give another; asking again changes nothing.
+  const answer = shares.filter((s) => s.status !== 'requested').at(-1)?.status;
+  if (answer === 'granted') return 'granted';
+  if (answer === 'declined' || answer === 'revoked') {
+    return share?.status === 'requested' ? 'requested' : answer === 'declined' ? 'declined' : 'withdrawn';
+  }
   const listed = isListedPublicly(state, personId);
   if (getAssignmentWorkspaceType(state, assignment) !== 'procurement') {
     if (listed) return 'public';
@@ -432,7 +439,8 @@ export function invitePrivatePassport(state: DemoState, actor: PersonaId, assign
   if (sent.some((i) => i.email === address && i.roleId === roleId)) return { nextState: state };
   const holder = Object.values(state.people).find((p) => p.privateEmail.toLowerCase() === address && p.id !== actor);
   let next = state;
-  if (holder && state.passports.some((p) => p.ownerId === holder.id && p.status === 'active') && latestShare(state, assignmentId, holder.id)?.status !== 'granted') {
+  // Only unlisted passports: a listed one is found by name, and matching it here would name its address.
+  if (holder && !isListedPublicly(state, holder.id) && state.passports.some((p) => p.ownerId === holder.id && p.status === 'active') && latestShare(state, assignmentId, holder.id)?.status !== 'granted') {
     next = withShare(state, { assignmentId, personId: holder.id, recordIds: [], credentialIds: [], roleId, requestedByPersonId: actor, holderSelects: true, ...purpose(assignment) });
   }
   const invited: AssignmentRecord = { ...assignment, privateInvitations: [...sent, { email: address, roleId, sentAt: state.currentReferenceDate }] };
