@@ -2,6 +2,7 @@ import { DemoState } from './types';
 import { createInitialEvaluationState, withSeededEvaluationWorkflows } from './evaluationFixtures';
 import { withSeededInstitutionalState } from './institutionalFixtures';
 import { DEMO_PEOPLE, withDemoPassports } from './demoPassports';
+import { withSeededTeamEvaluation } from './teamSeed';
 
 export const PROTOTYPE_VERSION = 'coVouched-EX-001-v0.3.0';
 export const DEMO_STORAGE_KEY = 'covouched_demo_state_v1';
@@ -1324,5 +1325,5 @@ export function createInitialDemoState(): DemoState {
       },
     ],
   };
-  return withDemoPassports(withSeededInstitutionalState(withSeededEvaluationWorkflows(baseState)));
+  return withSeededTeamEvaluation(withDemoPassports(withSeededInstitutionalState(withSeededEvaluationWorkflows(baseState))));
 }

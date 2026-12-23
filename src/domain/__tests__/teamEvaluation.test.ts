@@ -38,6 +38,9 @@ import {
   type PersonaId,
 } from '../index';
 
+/** These journeys start with nobody having given standing permission. */
+const unpermitted = (): DemoState => ({ ...createInitialDemoState(), evaluationPermissions: [] });
+
 const ok = (r: EvaluationResult): DemoState => {
   assert.equal(r.error, undefined);
   return r.nextState;
@@ -46,7 +49,7 @@ const ok = (r: EvaluationResult): DemoState => {
 const BUYER = { actor: 'buyer' as PersonaId, orgId: 'org-glpa', workspaceType: 'procurement' as InstitutionWorkspaceType };
 
 function setup(sample: 'no-weights' | 'weighted', who = BUYER) {
-  let state = createInitialDemoState();
+  let state = unpermitted();
   const created = createTeamEvaluation(state, who.actor, { orgId: who.orgId, workspaceType: who.workspaceType, title: 'Synthetic team' });
   state = ok(created);
   const id = (created.data as { assignmentId: string }).assignmentId;
@@ -240,7 +243,7 @@ test('conflicted reviewers and people outside the assignment cannot evaluate or 
 });
 
 test('submitted nominations are evaluated from the submission and cannot be changed', () => {
-  let state = createInitialDemoState();
+  let state = unpermitted();
   const id = 'asg-glpa-feasibility';
   assert.equal(addTeamMember(state, 'buyer', id, findAssignment(state, id)!.rubricVersions.at(-1)!.roles[1].id, 'aline').error, 'submitted_team_is_fixed');
   const member = teamMembers(state, findAssignment(state, id)!).find((m) => m.hasPassport)!;
@@ -256,7 +259,7 @@ test('the same flow works for employer, recruitment and consulting workspaces', 
     { actor: 'daniel' as PersonaId, orgId: 'org-northfield', workspaceType: 'recruitment' as InstitutionWorkspaceType },
     { actor: 'bidder' as PersonaId, orgId: 'org-kigali-advisory', workspaceType: 'organisation' as InstitutionWorkspaceType },
   ]) {
-    const orgId = createInitialDemoState().institutional!.memberships.find((m) => m.personId === who.actor)!.orgId;
+    const orgId = unpermitted().institutional!.memberships.find((m) => m.personId === who.actor)!.orgId;
     const actual = { ...who, orgId };
     let { state, id } = approved('no-weights', actual);
     state = ok(addTeamMember(state, actual.actor, id, roleIds(state, id)[0], 'aline'));
@@ -270,7 +273,7 @@ test('the same flow works for employer, recruitment and consulting workspaces', 
 const comms = (lines: string) => `Role: Communications Lead\nRequirements:\nQualifications:\n${lines}`;
 
 test('lower degrees and subject-less requirements are never met automatically', () => {
-  let state = createInitialDemoState();
+  let state = unpermitted();
   const created = createTeamEvaluation(state, 'buyer', { orgId: 'org-glpa', workspaceType: 'procurement', title: 'x' });
   const id = (created.data as { assignmentId: string }).assignmentId;
   const text = comms("- Mandatory: Master's degree in public health\n- Mandatory: PhD in communications\n- Mandatory: Degree in a relevant field\nExperience:\n- Mandatory: Experience in management\n- Mandatory: At least 1 year of experience in project management");
@@ -339,7 +342,7 @@ test('degree abbreviations are recognised and broad words still narrow a subject
 
 test('a confirmed certificate with no degree level cannot confirm an unconfirmed degree', () => {
   let { state, id, comms: role } = (() => {
-    const s = createInitialDemoState();
+    const s = unpermitted();
     const created = createTeamEvaluation(s, 'buyer', { orgId: 'org-glpa', workspaceType: 'procurement', title: 'x' });
     const id = (created.data as { assignmentId: string }).assignmentId;
     let state = ok(addManualDocumentText(created.nextState, 'buyer', id, { name: 'a.txt', category: 'tor', text: comms("- Mandatory: Master's degree in communications") }));

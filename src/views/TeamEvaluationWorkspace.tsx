@@ -5,7 +5,14 @@ import {
   DEMO_CANDIDATES,
   addAwaitingPassport,
   addManualDocumentText,
-  addTeamMember,
+  ambiguousDuration,
+  canRead,
+  invitePrivatePassport,
+  nominateTeamMember,
+  processPendingEvaluations,
+  rowMatchesFilter,
+  summariseTeamMatrix,
+  type MatrixFilter,
   amendTeamRequirements,
   approveTeamRequirements,
   assignPanelMember,
@@ -65,6 +72,7 @@ const STEPS = [
 type Step = (typeof STEPS)[number][0] | 'settings';
 
 const MESSAGES: Record<string, [string, string]> = {
+  email_required: ['Enter the person’s email address.', 'Saisissez l’adresse électronique de la personne.'],
   institutional_permission_required: ['Your role does not allow this action.', 'Votre rôle ne permet pas cette action.'],
   assignment_not_authorized: ['You have no role on this evaluation.', 'Vous n’avez aucun rôle sur cette évaluation.'],
   assignment_fields_required: ['Enter a name for the evaluation.', 'Saisissez un intitulé pour l’évaluation.'],
@@ -571,6 +579,7 @@ const RequirementsStep: React.FC<StepProps> = ({ state, lang, actor, assignment,
                     // Saved only when the text changes, so a displayed rounding never moves the threshold.
                     onBlur={(e) => e.target.value !== e.target.defaultValue && setCriterion(role, c.id, { months: yearsToMonths(e.target.value) })}
                   />
+                  {c.kind === 'experience' && ambiguousDuration(c.text) ? <span className="block text-[11px] text-[#93370D]">{L(lang, 'The wording gives more than one duration. The lowest is used; a reviewer must confirm.', 'Le texte donne plusieurs durées. La plus faible est retenue ; un évaluateur doit confirmer.')}</span> : null}
                   {c.kind === 'experience' && c.months ? <span className="block text-[11px] text-[#52616B]">= {formatYears(c.months, lang)}</span> : null}
                 </label>
                 <label>
@@ -676,6 +685,8 @@ const RequirementsStep: React.FC<StepProps> = ({ state, lang, actor, assignment,
 const accessLabel = (lang: Language, access: string): [string, string] => {
   const map: Record<string, [string, string, string]> = {
     public: ['Published passport', 'Passeport publié', 'bg-[#EEF6FA] text-[#176480]'],
+    allowed: ['Evaluation permitted by holder', 'Évaluation autorisée par la personne', 'bg-[#ECFDF3] text-[#067647]'],
+    unavailable: ['Passport not published', 'Passeport non publié', 'bg-[#FEF2F2] text-[#B42318]'],
     granted: ['Access granted', 'Accès accordé', 'bg-[#ECFDF3] text-[#067647]'],
     submitted: ['Submitted with the bid', 'Soumis avec l’offre', 'bg-[#EEF6FA] text-[#176480]'],
     requested: ['Awaiting the person’s permission', 'En attente de l’autorisation', 'bg-[#FFFAEB] text-[#93370D]'],
@@ -696,7 +707,7 @@ const Badge: React.FC<{ tone: string; children: React.ReactNode }> = ({ tone, ch
 const EvaluateControl: React.FC<StepProps & { row: TeamMatrixRow }> = ({ state, lang, actor, assignment, run, row }) => {
   const [reason, setReason] = useState('');
   if (row.access === 'no_passport') return <p className={muted}>{teamMessage(lang, 'work_passport_required')}</p>;
-  if (!['public', 'granted', 'submitted'].includes(row.access)) return <p className="text-xs text-[#B42318]">{teamMessage(lang, 'passport_access_required')}</p>;
+  if (row.access !== 'submitted' && !canRead(row.access)) return <p className="text-xs text-[#B42318]">{teamMessage(lang, 'passport_access_required')}</p>;
   const again = Boolean(row.evaluation || row.stale);
   return (
     <div className="flex flex-wrap items-end gap-2">
@@ -735,6 +746,7 @@ const TeamStep: React.FC<StepProps> = (props) => {
   const [roleId, setRoleId] = useState('');
   const [query, setQuery] = useState('');
   const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
   const matrix = getTeamMatrix(state, actor, assignment.id, submissionId);
   if (!matrix.authorized) return <p role="alert">{teamMessage(lang, matrix.reason)}</p>;
   const fixed = matrix.submissions.length > 0;
@@ -773,8 +785,8 @@ const TeamStep: React.FC<StepProps> = (props) => {
             <p className="mt-1 text-xs">
               {L(
                 lang,
-                '1. Choose a name to search. 2. Request access. 3. Switch to that person in the prototype controls and grant it under Requests. 4. Switch back and add them to a role. The person can withdraw sharing at any time.',
-                '1. Choisissez un nom à rechercher. 2. Demandez l’accès. 3. Dans les contrôles du prototype, passez à cette personne et accordez l’accès sous Demandes. 4. Revenez et ajoutez-la à un rôle. La personne peut retirer le partage à tout moment.'
+                '1. Choose a role and a name. 2. If they already permit evaluation, “Add to role” evaluates them at once. 3. Otherwise request access, switch to that person in the prototype controls and grant it under Requests; they are then added to the role and evaluated. They can withdraw at any time.',
+                '1. Choisissez un rôle et un nom. 2. Si la personne autorise déjà l’évaluation, « Ajouter au rôle » l’évalue aussitôt. 3. Sinon, demandez l’accès, passez à cette personne dans les contrôles du prototype et accordez-le sous Demandes ; elle est alors ajoutée au rôle et évaluée. Elle peut se retirer à tout moment.'
               )}
             </p>
             <div className="mt-2 flex flex-col gap-1">
@@ -789,7 +801,7 @@ const TeamStep: React.FC<StepProps> = (props) => {
           {results.length === 0 && query.trim().length >= 3 && <p className={muted}>{L(lang, 'No available Work Passport matches. Private passports are never listed.', 'Aucun Passeport de travail disponible. Les passeports privés ne sont jamais listés.')}</p>}
           {results.map((r) => {
             const [label, tone] = accessLabel(lang, r.access);
-            const readable = r.access === 'public' || r.access === 'granted';
+            const readable = canRead(r.access);
             return (
               <div key={r.personId} className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#D9E0E3] p-2">
                 <div>
@@ -798,17 +810,34 @@ const TeamStep: React.FC<StepProps> = (props) => {
                   <Badge tone={tone}>{label}</Badge>
                 </div>
                 {readable ? (
-                  <button type="button" className={primary} onClick={() => run(addTeamMember(state, actor, assignment.id, role!.id, r.personId), L(lang, 'Added to the proposed team.', 'Ajouté à l’équipe proposée.'))}>
+                  <button type="button" className={primary} onClick={() => run(nominateTeamMember(state, actor, assignment.id, role!.id, r.personId), L(lang, 'Added to the proposed team and evaluated.', 'Ajouté à l’équipe proposée et évalué.'))}>
                     {L(lang, 'Add to role', 'Ajouter au rôle')}
                   </button>
                 ) : (
-                  <button type="button" className={secondary} disabled={r.access === 'requested'} onClick={() => run(requestPassportAccess(state, actor, assignment.id, r.personId), L(lang, 'Access requested. The person decides in their Requests.', 'Accès demandé. La personne décide dans ses Demandes.'))}>
+                  <button type="button" className={secondary} disabled={r.access === 'requested'} onClick={() => run(requestPassportAccess(state, actor, assignment.id, r.personId, role!.id), L(lang, `Access requested for ${role!.titleEn}. The person decides in their Requests.`, `Accès demandé pour ${role!.titleEn}. La personne décide dans ses Demandes.`))}>
                     {r.access === 'requested' ? L(lang, 'Requested', 'Demandé') : L(lang, 'Request access', 'Demander l’accès')}
                   </button>
                 )}
               </div>
             );
           })}
+          <div className="space-y-1 border-t border-[#D9E0E3] pt-2">
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="min-w-[200px] flex-1">
+                <span className={muted}>{L(lang, 'Private passport: ask by the person’s email address', 'Passeport privé : demander par l’adresse électronique de la personne')}</span>
+                <input className={input} type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+              </label>
+              <button type="button" className={secondary} disabled={!email.trim()} onClick={() => run(invitePrivatePassport(state, actor, assignment.id, role!.id, email), L(lang, 'Request sent. If a Work Passport uses this address, its holder can respond.', 'Demande envoyée. Si un Passeport de travail utilise cette adresse, son titulaire peut répondre.')) && setEmail('')}>
+                {L(lang, 'Send private request', 'Envoyer une demande privée')}
+              </button>
+            </div>
+            <p className={muted}>{L(lang, 'You are not told whether a passport exists. Nothing is shown until the holder chooses what to share.', 'Il ne vous est pas indiqué si un passeport existe. Rien n’est affiché tant que la personne n’a pas choisi ce qu’elle partage.')}</p>
+            {(assignment.privateInvitations ?? []).map((i) => (
+              <p key={`${i.email}-${i.roleId}`} className="text-xs">
+                {i.email} · {matrix.roles.find((r) => r.role.id === i.roleId)?.role.titleEn} · {L(lang, 'sent', 'envoyée le')} {i.sentAt}
+              </p>
+            ))}
+          </div>
           <div className="flex flex-wrap items-end gap-2 border-t border-[#D9E0E3] pt-2">
             <label className="min-w-[200px] flex-1">
               <span className={muted}>{L(lang, 'Proposed person without a Work Passport (name only)', 'Personne proposée sans Passeport de travail (nom seul)')}</span>
@@ -1011,6 +1040,7 @@ const MatrixStep: React.FC<StepProps> = (props) => {
   const { state, lang, actor, assignment, run } = props;
   const [submissionId, setSubmissionId] = useState('');
   const [openKey, setOpenKey] = useState('');
+  const [filter, setFilter] = useState<MatrixFilter>('all');
   const detail = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (openKey) detail.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1022,6 +1052,44 @@ const MatrixStep: React.FC<StepProps> = (props) => {
   const block = reviewerBlock(state, actor, assignment.id);
   const open = matrix.roles.flatMap(({ role, rows }) => rows.map((row) => ({ role, row }))).find((x) => x.row.member.key === openKey);
   const cellClass = 'border border-[#D9E0E3] p-1.5 align-top';
+  const totals = summariseTeamMatrix(matrix);
+  const shown = matrix.roles
+    .map((r) => ({ ...r, vacant: !r.rows.length, rows: r.rows.filter((row) => rowMatchesFilter(row, filter)) }))
+    .filter((r) => (filter === 'all' ? true : filter === 'vacant' ? r.vacant : r.rows.length > 0));
+  const cards: [string, React.ReactNode, string][] = [
+    ...(weighted
+      ? ([[
+          L(lang, 'Weighted points', 'Points pondérés'),
+          totals.points === null ? '' : `${totals.points} / ${totals.availableWeight}`,
+          totals.points === null
+            ? L(lang, 'No position fully scored yet', 'Aucun poste entièrement noté')
+            : L(lang, `${totals.scoredPositions} of ${totals.positions} positions scored; unscored and vacant add nothing`, `${totals.scoredPositions} postes notés sur ${totals.positions} ; les postes non notés ou vacants n’ajoutent rien`),
+        ]] as [string, React.ReactNode, string][])
+      : []),
+    [
+      L(lang, 'Fully compliant', 'Entièrement conformes'),
+      `${totals.fullyCompliant} ${L(lang, 'of', 'sur')} ${totals.nominees}`,
+      totals.compliantUnreviewed
+        ? L(lang, `nominees meet every mandatory requirement; ${totals.compliantUnreviewed} not yet reviewed`, `candidats remplissent toutes les exigences ; ${totals.compliantUnreviewed} non revus`)
+        : L(lang, 'nominees meet every mandatory requirement', 'candidats remplissant toutes les exigences obligatoires'),
+    ],
+    [L(lang, 'Open mandatory gaps', 'Écarts obligatoires'), totals.openGaps, L(lang, `across ${totals.nomineesWithGaps} nominee(s)`, `pour ${totals.nomineesWithGaps} candidat(s)`)],
+    [L(lang, 'Pending verification', 'Vérifications en attente'), totals.pendingVerification, L(lang, 'nominee(s) waiting for a confirming party', 'candidat(s) en attente de confirmation')],
+    [
+      L(lang, 'Vacant positions', 'Postes vacants'),
+      `${totals.vacantPositions} ${L(lang, 'of', 'sur')} ${totals.positions}`,
+      weighted ? L(lang, `vacant weight ${totals.vacantWeight} of ${totals.availableWeight}`, `poids vacant ${totals.vacantWeight} sur ${totals.availableWeight}`) : L(lang, 'positions without a nominee', 'postes sans candidat'),
+    ],
+  ];
+  const next = !totals.nominees
+    ? L(lang, 'No one is proposed yet. Go to “3. Proposed team” and add a candidate to a role.', 'Personne n’est encore proposé. Allez à « 3. Équipe proposée » et ajoutez un candidat à un rôle.')
+    : totals.assessedNominees < totals.nominees
+      ? L(
+          lang,
+          `${totals.nominees - totals.assessedNominees} nominee(s) have no current assessment and are left out of the totals. Open the row to see why, then evaluate.`,
+          `${totals.nominees - totals.assessedNominees} candidat(s) sans évaluation à jour, exclus des totaux. Ouvrez la ligne pour voir pourquoi, puis évaluez.`
+        )
+      : '';
 
   const exportAs = (format: 'csv' | 'markdown') => {
     const res = exportTeamMatrix(state, actor, assignment.id, format, submissionId);
@@ -1053,6 +1121,33 @@ const MatrixStep: React.FC<StepProps> = (props) => {
       {block && !conflicted && <p role="status" className="rounded border border-[#FEDF89] bg-[#FFFAEB] p-3 text-xs text-[#93370D]">{teamMessage(lang, block)}</p>}
       <SubmissionPicker lang={lang} list={matrix.submissions} value={submissionId} onChange={(id) => { setSubmissionId(id); setOpenKey(''); }} />
 
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-5" data-testid="matrix-summary">
+        {cards.map(([title, value, note]) => (
+          <div key={title} className="rounded-lg border border-[#D9E0E3] bg-white p-3">
+            <p className="text-[11px] text-[#52616B]">{title}</p>
+            <p className="min-h-[28px] text-lg font-semibold text-[#101820]">{value}</p>
+            <p className="text-[11px] text-[#52616B]">{note}</p>
+          </div>
+        ))}
+      </div>
+      {totals.comparedPositions > 0 && <p className={muted}>{L(lang, 'A position with several candidates adds no points until only one remains: nothing is chosen for you.', 'Un poste avec plusieurs candidats n’ajoute aucun point tant qu’il en reste plus d’un : rien n’est choisi à votre place.')}</p>}
+      {next && <p role="status" className="rounded border border-[#FEDF89] bg-[#FFFAEB] p-3 text-xs text-[#93370D]">{next}</p>}
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label={L(lang, 'Filter the matrix', 'Filtrer la matrice')}>
+        {([
+          ['all', 'All', 'Tous'],
+          ['vacant', 'Vacant', 'Vacants'],
+          ['gaps', 'Has gaps', 'Avec écarts'],
+          ['pending', 'Pending verification', 'Vérification en attente'],
+          ['compliant', 'Fully compliant', 'Entièrement conformes'],
+        ] as const).map(([id, en, fr]) => (
+          <button key={id} type="button" className={filter === id ? primary : secondary} aria-pressed={filter === id} onClick={() => { setFilter(id); setOpenKey(''); }}>
+            {L(lang, en, fr)}
+          </button>
+        ))}
+      </div>
+      {filter !== 'all' && <p className={muted}>{L(lang, 'The filter changes only what is listed. Totals and exports cover the whole team.', 'Le filtre ne change que la liste. Les totaux et les exports couvrent toute l’équipe.')}</p>}
+      {shown.length === 0 && <p className={card}>{L(lang, 'Nothing matches this filter.', 'Aucun élément ne correspond à ce filtre.')}</p>}
+
       <div className="overflow-x-auto rounded-lg border border-[#D9E0E3] bg-white" data-testid="matrix-table" tabIndex={0} role="region" aria-label={L(lang, 'Evaluation matrix table', 'Tableau de la matrice d’évaluation')}>
         <table className="w-full min-w-[640px] border-collapse text-left text-xs">
           <thead className="bg-[#F2F4F5] text-[11px] text-[#52616B]">
@@ -1072,14 +1167,19 @@ const MatrixStep: React.FC<StepProps> = (props) => {
             </tr>
           </thead>
           <tbody>
-            {matrix.roles.map(({ role, rows }) => {
+            {shown.map(({ role, rows, awaiting }) => {
               const weight = weighted && role.weightPoints > 0 ? role.weightPoints : '';
               if (!rows.length) {
                 return (
                   <tr key={role.id}>
                     <th scope="row" className={`${cellClass} font-semibold`}>{role.titleEn}</th>
                     <td className={cellClass}>{weight}</td>
-                    <td className={cellClass}><Badge tone="bg-[#F2F4F5] text-[#52616B]">{L(lang, 'Vacant', 'Vacant')}</Badge></td>
+                    <td className={cellClass}>
+                      <Badge tone="bg-[#F2F4F5] text-[#52616B]">{L(lang, 'Vacant', 'Vacant')}</Badge>
+                      {awaiting.map((who) => (
+                        <span key={who} className="mt-1 block break-all text-[11px] text-[#93370D]">{L(lang, 'Awaiting access', 'Accès en attente')}: {who}</span>
+                      ))}
+                    </td>
                     <td className={cellClass} />
                     <td className={cellClass} />
                     <td className={cellClass} />
@@ -1268,7 +1368,10 @@ const SettingsStep: React.FC<StepProps> = ({ state, lang, actor, assignment, run
               <input className={input} value={note} onChange={(e) => setNote(e.target.value)} />
             </label>
             <div className="flex flex-wrap gap-2">
-              <button type="button" className={primary} disabled={Boolean(conflicted)} onClick={() => run(declareConflict(state, actor, assignment.id, false, note), L(lang, 'Declaration recorded.', 'Déclaration enregistrée.'))}>
+              <button type="button" className={primary} disabled={Boolean(conflicted)} onClick={() => {
+                const declared = declareConflict(state, actor, assignment.id, false, note);
+                run(declared.error ? declared : processPendingEvaluations(declared.nextState, actor, assignment.id), L(lang, 'Declaration recorded.', 'Déclaration enregistrée.'));
+              }}>
                 {L(lang, 'I have no conflict', 'Je n’ai aucun conflit')}
               </button>
               <button type="button" className={secondary} onClick={() => run(declareConflict(state, actor, assignment.id, true, note), L(lang, 'Conflict recorded.', 'Conflit enregistré.'))}>

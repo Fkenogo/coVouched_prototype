@@ -32,8 +32,7 @@ import {
   removeFromPartnerShortlist,
   requestRelationship,
   resolvePartnerDuplicate,
-  respondToCandidateShare,
-  revokeCandidateShare,
+  respondToTeamShare,
   respondToEnquiry,
   respondToEvidenceRequest,
   respondToOrgOffer,
@@ -1322,10 +1321,8 @@ export default function App() {
             );
             if (!res.error) setState(res.nextState);
           }}
-          onRespondCandidateShare={(shareId, decision) => {
-            const res = decision === 'revoked'
-              ? revokeCandidateShare(state, state.activePersona, shareId)
-              : respondToCandidateShare(state, state.activePersona, shareId, decision);
+          onRespondCandidateShare={(shareId, decision, selection) => {
+            const res = respondToTeamShare(state, state.activePersona, shareId, decision, selection);
             if (!res.error) setState(res.nextState);
           }}
         />

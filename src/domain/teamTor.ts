@@ -61,6 +61,7 @@ export function needsReview(kind: TeamCriterionKind, text: string, keywords: str
   // A degree of no readable level cannot be told apart from a short course.
   if (kind === 'qualification' && (UNCLEAR_LEVEL.test(text) || (LEVEL_WORD.test(text) && !degreeLevel(text)))) return true;
   // A duration that is written but cannot be read must not pass on subject alone, whatever the kind.
+  if (ambiguousDuration(text)) return true;
   if (!months && /\b(years?|yrs|ans?|années?|months?|mois)\b/i.test(text)) return true;
   if (keywords.length) return false;
   if (kind !== 'experience' || !months) return true;
@@ -115,14 +116,35 @@ const toNumber = (v: string) => NUMBER_WORDS[v.toLowerCase()] ?? Number(v.replac
 
 // "3-5 years" or "three to five years" asks for at least the first figure.
 // A bare hyphen joins a range only between digits: "twenty-five" is one number.
+const BETWEEN = new RegExp(String.raw`\b(?:between|entre)\s+${NUMBER}\s+(?:and|et)\s+${NUMBER}(?=\s*(?:years?|yrs|ans?\b|années?|months?|mois)\b)`, 'gi');
+// Alternatives: \"3/5 years\", \"3 or 5 years\".
+const EITHER = new RegExp(String.raw`\b${NUMBER}\s*(?:/|\s+(?:or|ou)\s+)\s*${NUMBER}(?=\s*\+?\s*(?:years?|yrs|ans?\b|années?|months?|mois)\b)`, 'gi');
 const RANGE = new RegExp(String.raw`\b(?:(\d{1,3})\s*-\s*\d{1,3}|${NUMBER}(?:\s*[–—]\s*|\s+(?:to|à)\s+)${NUMBER})(?=\s*\+?\s*(?:years?|yrs|ans?\b|années?|months?|mois)\b)`, 'gi');
 
-/** The minimum duration a requirement states, in whole months. */
+const lower = (_all: string, a: string, b: string) => String(Math.min(toNumber(a), toNumber(b)));
+
+/** Every duration the text states, in months, and whether it offered a choice or range. */
+function durations(text: string): { months: number[]; choice: boolean } {
+  const collapsed = text
+    .replace(BETWEEN, lower)
+    .replace(EITHER, lower)
+    .replace(RANGE, (_all, digits, first) => digits ?? first);
+  const months = Array.from(collapsed.matchAll(new RegExp(DURATION.source, 'gi')), (m) =>
+    Math.round((/^(y|a)/i.test(m[2]) ? toNumber(m[1]) * 12 : toNumber(m[1])) + (m[3] ? toNumber(m[3]) : 0))
+  ).filter(Boolean);
+  return { months, choice: collapsed !== text };
+}
+
+/** The minimum duration a requirement states, in whole months. With several, the lowest: never a stricter one. */
 export function parseMonths(text: string): number | null {
-  const m = text.replace(RANGE, (_all, digits, first) => digits ?? first).match(DURATION);
-  if (!m) return null;
-  const main = /^(y|a)/i.test(m[2]) ? toNumber(m[1]) * 12 : toNumber(m[1]);
-  return Math.round(main + (m[3] ? toNumber(m[3]) : 0)) || null;
+  const { months } = durations(text);
+  return months.length ? Math.min(...months) : null;
+}
+
+/** A range, alternative or several durations: a person has to say which applies. */
+export function ambiguousDuration(text: string): boolean {
+  const { months, choice } = durations(text);
+  return choice || months.length > 1;
 }
 
 /** Years as typed by a person, to whole months. Blank is null; anything else unreadable is NaN. */

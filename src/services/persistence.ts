@@ -6,6 +6,7 @@ import {
   createInitialDemoState,
   normalisePassportDraft,
   withDemoPassports,
+  withSeededTeamEvaluation,
 } from '../domain';
 
 export function loadDemoState(): DemoState {
@@ -32,10 +33,12 @@ export function loadDemoState(): DemoState {
       };
     }
 
-    return withDemoPassports({
+    return withSeededTeamEvaluation(withDemoPassports({
       ...seed,
       ...parsed,
       passportDraft: parsed.passportDraft ? normalisePassportDraft(parsed.passportDraft) : undefined,
+      // Without this, a saved state would take the fresh seed's permissions for its own.
+      evaluationPermissions: parsed.evaluationPermissions,
       people: parsed.people ? { ...seed.people, ...parsed.people } : seed.people,
       partnerShortlists: parsed.partnerShortlists ?? seed.partnerShortlists,
       organisations: (parsed.organisations ?? seed.organisations).map((org) => {
@@ -54,7 +57,7 @@ export function loadDemoState(): DemoState {
           }),
         };
       }),
-    });
+    }));
   } catch {
     return seed;
   }

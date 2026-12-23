@@ -5,7 +5,9 @@ import {
   DemoState,
   getActiveVersion,
   Language,
+  evaluationPermission,
   findAssignment,
+  setEvaluationPermission,
   listCandidateEvaluationRequests,
   projectInvitedVerifier,
   resolveEffectiveEvidence,
@@ -31,7 +33,7 @@ interface RequestsViewProps {
   ) => void;
   onRespondEnquiry: (enquiryId: string, status: 'accepted' | 'declined' | 'ignored') => void;
   onRespondEvidenceRequest?: (requestId: string, decision: 'responded' | 'declined', responseText: string) => void;
-  onRespondCandidateShare?: (shareId: string, decision: 'granted' | 'declined' | 'revoked') => void;
+  onRespondCandidateShare?: (shareId: string, decision: 'granted' | 'declined' | 'revoked', selection?: { recordIds: string[]; credentialIds: string[] }) => void;
 }
 
 export const RequestsView: React.FC<RequestsViewProps> = ({
@@ -47,6 +49,8 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
 }) => {
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [evResponses, setEvResponses] = useState<Record<string, string>>({});
+  // What the holder ticks when answering a private request; nothing is ticked for them.
+  const [chosen, setChosen] = useState<Record<string, string[]>>({});
 
   if (state.activePersona === 'visitor') {
     return (
@@ -75,6 +79,25 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
       <h1 className="text-xl font-semibold text-[#101820]">{t('requests.title')}</h1>
 
       <CertificateReviewQueue state={state} lang={lang} apply={apply} />
+
+      {state.passports.some((p) => p.ownerId === state.activePersona && p.status === 'active') && (
+        <section className="rounded-lg border border-[#D9E0E3] bg-white p-4 space-y-2" data-testid="evaluation-permission">
+          <h2 className="text-base font-semibold text-[#101820]">{lang === 'fr' ? 'Autorisation d’évaluation d’équipe' : 'Team evaluation permission'}</h2>
+          <p className="text-xs text-[#52616B]">
+            {lang === 'fr'
+              ? 'Si vous l’activez, une institution acheteuse peut évaluer vos éléments publics lorsque vous êtes proposé dans une équipe, sans vous redemander. Cela est distinct de la visibilité de votre passeport : les éléments privés ne sont jamais inclus, et un passeport privé reste soumis à votre accord à chaque fois.'
+              : 'When on, a procuring institution may evaluate your public records when you are proposed for a team, without asking you again. This is separate from your passport’s visibility: private records are never included, and a private passport always needs your agreement each time.'}
+          </p>
+          <label className="flex items-center gap-2 text-xs">
+            <input
+              type="checkbox"
+              checked={evaluationPermission(state, state.activePersona)?.status === 'active'}
+              onChange={(e) => apply((s) => setEvaluationPermission(s, s.activePersona, e.target.checked).nextState)}
+            />
+            {lang === 'fr' ? 'J’autorise l’évaluation de mes éléments publics' : 'I permit evaluation of my public records'}
+          </label>
+        </section>
+      )}
 
       {/* Scoped Verification Invitations Received */}
       <section className="rounded-lg border border-[#D9E0E3] bg-white p-4 space-y-3">
@@ -413,7 +436,25 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
                 <span className="font-medium text-[#176480]">{labelRequestStatus(lang, share.status)}</span>
               </div>
               <p className="text-[#101820]">{lang === 'fr' ? share.purposeFr : share.purposeEn}</p>
-              <p className="text-[11px] text-[#52616B]">
+              {share.holderSelects && share.status === 'requested' && (
+                <fieldset className="space-y-1">
+                  <legend className="text-[11px] text-[#52616B]">{lang === 'fr' ? 'Choisissez ce que vous partagez pour cette évaluation :' : 'Choose what to share for this evaluation:'}</legend>
+                  {[
+                    ...state.workRecords.filter((r) => r.ownerId === state.activePersona).map((r) => ({ id: r.id, label: getActiveVersion(r).roleTitle, visibility: r.visibility })),
+                    ...state.credentials.filter((c) => c.ownerId === state.activePersona).map((c) => ({ id: c.id, label: c.title, visibility: c.visibility })),
+                  ].map((item) => (
+                    <label key={item.id} className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={(chosen[share.id] ?? []).includes(item.id)}
+                        onChange={(e) => setChosen((prev) => ({ ...prev, [share.id]: e.target.checked ? [...(prev[share.id] ?? []), item.id] : (prev[share.id] ?? []).filter((x) => x !== item.id) }))}
+                      />
+                      {item.label} <span className="text-[#52616B]">({item.visibility === 'public' ? (lang === 'fr' ? 'public' : 'public') : lang === 'fr' ? 'privé' : 'private'})</span>
+                    </label>
+                  ))}
+                </fieldset>
+              )}
+              <p className={share.holderSelects && share.status === 'requested' ? 'hidden' : 'text-[11px] text-[#52616B]'}>
                 {lang === 'fr' ? 'Éléments demandés :' : 'Requested items:'}{' '}
                 {[
                   ...share.recordIds.map((id) => {
@@ -436,7 +477,13 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    onClick={() => onRespondCandidateShare(share.id, 'granted')}
+                    disabled={share.holderSelects && !(chosen[share.id] ?? []).length}
+                    onClick={() =>
+                      onRespondCandidateShare(share.id, 'granted', {
+                        recordIds: (chosen[share.id] ?? []).filter((id) => state.workRecords.some((r) => r.id === id)),
+                        credentialIds: (chosen[share.id] ?? []).filter((id) => state.credentials.some((c) => c.id === id)),
+                      })
+                    }
                     className="min-h-[36px] rounded bg-[#35642B] px-3 text-xs font-medium text-white"
                   >
                     {lang === 'fr' ? 'Autoriser ce partage ciblé' : 'Grant scoped share'}

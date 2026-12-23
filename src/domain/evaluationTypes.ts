@@ -570,6 +570,11 @@ export interface CandidateShare {
   respondedAt?: string;
   purposeEn: string;
   purposeFr: string;
+  /** The proposed position, processed once the holder grants access. */
+  roleId?: string;
+  requestedByPersonId?: PersonaId;
+  /** Sent by private invitation: the holder chooses what to share. */
+  holderSelects?: boolean;
 }
 
 export interface EvaluationEvidenceRequest {
@@ -875,6 +880,8 @@ export interface AssignmentRecord {
   reference: string;
   /** The institution's own reference, if it gave one. */
   externalReference?: string;
+  /** Private requests as the institution sees them: the address it typed, never who it belongs to. */
+  privateInvitations?: { email: string; roleId: string; sentAt: string }[];
   titleEn: string;
   titleFr: string;
   buyerOrgId: string;

@@ -1023,9 +1023,9 @@ export function calculateQualifyingMonths(
 }
 
 function getGrantedShare(state: DemoState, assignmentId: string, personId: PersonaId): CandidateShare | undefined {
-  return getEvaluationState(state).candidateShares.find(
-    (s) => s.assignmentId === assignmentId && s.personId === personId && s.status === 'granted'
-  );
+  // Only the latest answer counts: a later decline or withdrawal ends an earlier grant.
+  const latest = getEvaluationState(state).candidateShares.filter((s) => s.assignmentId === assignmentId && s.personId === personId).at(-1);
+  return latest?.status === 'granted' ? latest : undefined;
 }
 
 export function getNomineeEvidence(
@@ -1338,6 +1338,10 @@ export function captureInstitutionalSnapshot(
   const passport = state.passports.find(
     (p) => p.ownerId === personId && p.status === 'active' && p.visibility === 'public'
   );
+  // An unpublished passport gives nothing, whatever was granted before.
+  if (!state.passports.some((p) => p.ownerId === personId && p.status === 'active')) {
+    return { capturedAt: state.currentReferenceDate, rubricVersionId, items: [] };
+  }
   const grant = getGrantedShare(state, assignmentId, personId);
   const recordMap = new Map<string, WorkRecord>();
   if (passport) {
@@ -4189,7 +4193,8 @@ export function projectEvaluationAssignment(
     reports: evaluation.reports.filter((r) => r.assignmentId === assignmentId),
     reassessments: evaluation.reassessments.filter((r) => r.assignmentId === assignmentId),
     evidenceRequests: evaluation.evidenceRequests.filter((r) => r.assignmentId === assignmentId),
-    candidateShares: evaluation.candidateShares.filter((s) => s.assignmentId === assignmentId),
+    // An unanswered private request would reveal that the address belongs to a passport.
+    candidateShares: evaluation.candidateShares.filter((s) => s.assignmentId === assignmentId && (!s.holderSelects || s.status === 'granted')),
     buyerOrgName: state.organisations.find((o) => o.id === assignment.buyerOrgId)?.name ?? assignment.buyerOrgId,
   };
 }

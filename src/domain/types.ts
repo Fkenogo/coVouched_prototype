@@ -554,6 +554,8 @@ export interface PassportDraft {
 }
 
 export interface DemoState {
+  /** Holders who let a procuring institution evaluate their published records when proposed. */
+  evaluationPermissions?: EvaluationPermission[];
   /** Guided passport creation draft for the single registrant slot. */
   passportDraft?: PassportDraft;
   /** Simulated new-account registrant occupying the single demo registrant slot (persona `jeanne`). */
@@ -615,4 +617,11 @@ export interface EffectiveRecordEvidence {
   activeConfirmedCount: number;
   historicalCount: number;
   invalidatedOrExpiredCount: number;
+}
+
+/** Separate from public visibility: a published passport alone is not permission to evaluate. */
+export interface EvaluationPermission {
+  personId: Exclude<PersonaId, 'visitor'>;
+  status: 'active' | 'withdrawn';
+  updatedAt: string;
 }

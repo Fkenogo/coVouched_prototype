@@ -47,6 +47,9 @@ import {
   type PersonaId,
 } from '../index';
 
+/** These journeys start with nobody having given standing permission. */
+const unpermitted = (): DemoState => ({ ...createInitialDemoState(), evaluationPermissions: [] });
+
 const ok = (r: EvaluationResult): DemoState => {
   assert.equal(r.error, undefined);
   return r.nextState;
@@ -59,7 +62,7 @@ function create(state: DemoState, title = 'Synthetic team', externalReference?: 
 }
 
 /** One role with one requirement, approved. */
-function approvedWith(requirement: string, state = createInitialDemoState()) {
+function approvedWith(requirement: string, state = unpermitted()) {
   let { state: s, id } = create(state);
   s = ok(addManualDocumentText(s, 'buyer', id, { name: 't.txt', category: 'tor', text: `Role: Communications Lead\nQualifications:\n- Mandatory: ${requirement}` }));
   s = ok(draftTeamRequirements(s, 'buyer', id, [findAssignment(s, id)!.sourceDocuments!.at(-1)!.id]));
@@ -85,7 +88,7 @@ function evaluated(requirement: string, person: Exclude<PersonaId, 'visitor'>, s
 }
 
 test('the system assigns unique permanent references; names may repeat', () => {
-  const a = create(createInitialDemoState(), 'Same name', ' TOR/77 ');
+  const a = create(unpermitted(), 'Same name', ' TOR/77 ');
   const b = create(a.state, 'Same name', 'TOR/77');
   const refs = getEvaluationState(b.state).assignments.map((x) => x.reference);
   assert.equal(new Set(refs).size, refs.length);
@@ -142,7 +145,7 @@ test('job titles and licences are not academic degrees', () => {
   for (const [title, level] of degrees) assert.equal(degreeLevel(title), level, title);
 
   for (const title of ['Scrum Master certification in communications', 'Master Electrician (communications)', 'Driving licence communications']) {
-    const seed = createInitialDemoState();
+    const seed = unpermitted();
     seed.credentials = seed.credentials.map((c) => (c.id === 'cred-olivier-degree' ? { ...c, title } : c));
     const { row } = evaluated('Bachelor degree in communications', 'olivier', seed);
     assert.notEqual(row.cells[0].status, 'met', title);
@@ -214,7 +217,7 @@ test('a replacement appointed as approver can stand in when the chair is conflic
 });
 
 test('the matrix carries the standard columns, blanks missing numbers, and exports the same table', () => {
-  let { state, id } = create(createInitialDemoState(), 'Weighted', 'CLIENT-9');
+  let { state, id } = create(unpermitted(), 'Weighted', 'CLIENT-9');
   const tor = TEAM_SAMPLE_TORS[1];
   state = ok(addManualDocumentText(state, 'buyer', id, { name: tor.name, category: 'tor', text: tor.text }));
   state = ok(draftTeamRequirements(state, 'buyer', id, [findAssignment(state, id)!.sourceDocuments!.at(-1)!.id]));
@@ -265,7 +268,7 @@ test('demo passports are found, requested, granted and withdrawn through the nor
 });
 
 test('institutional search never exposes or matches skills the owner has hidden', () => {
-  const state = createInitialDemoState();
+  const state = unpermitted();
   const hidden = 'Zeta Hidden Skill';
   state.people = { ...state.people, jeanne: { ...state.people.jeanne, skills: [hidden] } };
   state.passports = state.passports.map((p) => (p.ownerId === 'jeanne' ? { ...p, status: 'active', visibility: 'public' } : p));

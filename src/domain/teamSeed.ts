@@ -1,0 +1,88 @@
+/**
+ * The seeded buyer walkthrough: one fictional team evaluation built with the same commands the
+ * screens use, so its results, permissions and history are real ones.
+ */
+import { assignPanelMember, declareConflict, findAssignment, getEvaluationState } from './evaluation';
+import {
+  addManualDocumentText,
+  approveTeamRequirements,
+  createTeamEvaluation,
+  draftTeamRequirements,
+  invitePrivatePassport,
+  nominateTeamMember,
+  recordTeamDecision,
+  requestPassportAccess,
+  respondToTeamShare,
+  setEvaluationPermission,
+  teamMembers,
+} from './index';
+import type { EvaluationResult } from './evaluation';
+import type { DemoState, PersonaId } from './types';
+
+export const SEEDED_TEAM_REFERENCE = 'DEMO-WALKTHROUGH';
+
+const role = (title: string, points: number, criteria: string) => `Role: ${title} (${points} points)\n${criteria}\n`;
+const TOR = [
+  'Synthetic Terms of Reference. Fictional assignment.',
+  role('Communications Lead', 30, 'Qualifications:\n- Mandatory: Bachelor degree in public health or communications (50%)\nExperience:\n- Mandatory: At least 5 years of experience in communications (50%)'),
+  role('Logistics Specialist', 25, 'Experience:\n- Mandatory: At least 5 years of experience in logistics (100%)'),
+  role('Community Engagement Specialist', 20, 'Experience:\n- Mandatory: At least 2 years of experience in communications (100%)'),
+  role('Data Protection Adviser', 15, 'Experience:\n- Mandatory: At least 3 years of experience in data protection (100%)'),
+  role('Information Design Specialist', 10, 'Qualifications:\n- Mandatory: Degree in information design (100%)'),
+].join('\n');
+
+export function withSeededTeamEvaluation(initial: DemoState): DemoState {
+  if (getEvaluationState(initial).assignments.some((a) => a.externalReference === SEEDED_TEAM_REFERENCE)) return initial;
+  let state = initial;
+  const failed: string[] = [];
+  const apply = (res: EvaluationResult) => {
+    if (res.error) failed.push(res.error);
+    else state = res.nextState;
+    return res;
+  };
+
+  const created = apply(
+    createTeamEvaluation(state, 'buyer', {
+      orgId: 'org-glpa',
+      workspaceType: 'procurement',
+      title: 'Walkthrough: public health communications team (fictional)',
+      externalReference: SEEDED_TEAM_REFERENCE,
+    })
+  );
+  if (failed.length) return initial;
+  const id = (created.data as { assignmentId: string }).assignmentId;
+  apply(addManualDocumentText(state, 'buyer', id, { name: 'TOR_walkthrough.txt', category: 'tor', text: TOR }));
+  apply(draftTeamRequirements(state, 'buyer', id, [findAssignment(state, id)!.sourceDocuments!.at(-1)!.id]));
+  apply(approveTeamRequirements(state, 'buyer', id, { complianceOnly: false }));
+  for (const [person, panelRole] of [['buyer', 'chair'], ['buyer-approver', 'approver']] as const) {
+    apply(assignPanelMember(state, 'buyer', id, person, panelRole));
+    apply(declareConflict(state, person, id, false, 'No interest in any fictional candidate (seeded walkthrough).'));
+  }
+  const roles = findAssignment(state, id)!.rubricVersions.at(-1)!.roles.map((r) => r.id);
+
+  // Saved states may already hold the holder's own choice; it is never overwritten.
+  for (const holder of ['olivier', 'esther'] as PersonaId[]) {
+    if (!(state.evaluationPermissions ?? []).some((p) => p.personId === holder)) apply(setEvaluationPermission(state, holder, true));
+  }
+  apply(nominateTeamMember(state, 'buyer', id, roles[0], 'olivier'));
+  apply(nominateTeamMember(state, 'buyer', id, roles[1], 'esther'));
+  // Aline has given no standing permission, so this one goes through a request and a grant.
+  apply(requestPassportAccess(state, 'buyer', id, 'aline', roles[2]));
+  const share = getEvaluationState(state).candidateShares.filter((s) => s.assignmentId === id && s.personId === 'aline').at(-1);
+  if (share) apply(respondToTeamShare(state, 'aline', share.id, 'granted'));
+  apply(invitePrivatePassport(state, 'buyer', id, roles[3], state.people.mariam.privateEmail));
+
+  const decide = (roleId: string, status: 'met' | 'pending_verification', rationale: string, score: number) => {
+    const assignment = findAssignment(state, id)!;
+    const member = teamMembers(state, assignment).find((m) => m.roleId === roleId);
+    if (!member) return failed.push('member_missing');
+    for (const c of assignment.rubricVersions.at(-1)!.criteria.filter((x) => x.roleId === roleId)) {
+      apply(recordTeamDecision(state, 'buyer', id, member.key, c.id, { status, rationale, score }));
+    }
+  };
+  decide(roles[0], 'met', 'Degree and dated experience checked against the confirmed record.', 85);
+  decide(roles[2], 'pending_verification', 'Relevant work is listed; waiting for the organisation to confirm the dates.', 60);
+
+  // All or nothing: a half-built example would mislead.
+  return failed.length ? initial : state;
+}
