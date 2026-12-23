@@ -245,3 +245,10 @@ test('a vacant position shows the request it is waiting on, without naming a pri
   assert.deepEqual(awaiting.flat(), [s.people.mariam.privateEmail]);
   assert.ok(exportTeamMatrix(s, 'buyer', seeded.id, 'csv').content!.includes(`Vacant; awaiting access: ${s.people.mariam.privateEmail}`));
 });
+
+test('the walkthrough’s private holder has private evidence to choose from', () => {
+  const s = createInitialDemoState();
+  assert.ok(s.workRecords.some((r) => r.ownerId === 'mariam'));
+  assert.ok(s.workRecords.filter((r) => r.ownerId === 'mariam').every((r) => r.visibility === 'private'));
+  assert.equal(findTeamCandidates(s, 'buyer', setup(s).id, 'Mariam').length, 0);
+});

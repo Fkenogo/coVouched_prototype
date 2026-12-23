@@ -436,6 +436,15 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
                 <span className="font-medium text-[#176480]">{labelRequestStatus(lang, share.status)}</span>
               </div>
               <p className="text-[#101820]">{lang === 'fr' ? share.purposeFr : share.purposeEn}</p>
+              {share.roleId && (
+                <p>
+                  <span className="text-[#52616B]">{lang === 'fr' ? 'Poste proposé :' : 'Proposed position:'}</span>{' '}
+                  {findAssignment(state, share.assignmentId)?.rubricVersions.at(-1)?.roles.find((r) => r.id === share.roleId)?.[lang === 'fr' ? 'titleFr' : 'titleEn']}
+                </p>
+              )}
+              {share.holderSelects && share.status === 'requested' && !state.workRecords.some((r) => r.ownerId === state.activePersona) && !state.credentials.some((c) => c.ownerId === state.activePersona) && (
+                <p className="text-[#93370D]">{lang === 'fr' ? 'Votre passeport ne contient aucun élément à partager. Vous pouvez refuser.' : 'Your passport has nothing to share yet. You can decline.'}</p>
+              )}
               {share.holderSelects && share.status === 'requested' && (
                 <fieldset className="space-y-1">
                   <legend className="text-[11px] text-[#52616B]">{lang === 'fr' ? 'Choisissez ce que vous partagez pour cette évaluation :' : 'Choose what to share for this evaluation:'}</legend>
@@ -484,7 +493,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
                         credentialIds: (chosen[share.id] ?? []).filter((id) => state.credentials.some((c) => c.id === id)),
                       })
                     }
-                    className="min-h-[36px] rounded bg-[#35642B] px-3 text-xs font-medium text-white"
+                    className="min-h-[36px] rounded bg-[#35642B] px-3 text-xs font-medium text-white disabled:opacity-50"
                   >
                     {lang === 'fr' ? 'Autoriser ce partage ciblé' : 'Grant scoped share'}
                   </button>

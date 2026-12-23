@@ -17,7 +17,7 @@ import {
   teamMembers,
 } from './index';
 import type { EvaluationResult } from './evaluation';
-import type { DemoState, PersonaId } from './types';
+import type { DemoState, PersonaId, WorkRecord } from './types';
 
 export const SEEDED_TEAM_REFERENCE = 'DEMO-WALKTHROUGH';
 
@@ -30,6 +30,32 @@ const TOR = [
   role('Data Protection Adviser', 15, 'Experience:\n- Mandatory: At least 3 years of experience in data protection (100%)'),
   role('Information Design Specialist', 10, 'Qualifications:\n- Mandatory: Degree in information design (100%)'),
 ].join('\n');
+
+const PRIVATE_RECORD: WorkRecord = {
+  id: 'wr-mariam-private',
+  ownerId: 'mariam',
+  visibility: 'private',
+  activeVersionId: 'wr-mariam-private-v1',
+  sharedWithOrgIds: [],
+  sourceOrigin: 'manual',
+  versions: [
+    {
+      versionId: 'wr-mariam-private-v1',
+      versionNumber: 1,
+      engagementType: 'employment',
+      organisationName: 'Lake Region Data Office (Fictional)',
+      roleTitle: 'Data Protection Officer',
+      startDate: '2019-01',
+      isOngoing: true,
+      location: 'Kigali',
+      country: 'Rwanda',
+      sector: 'Data protection',
+      description: 'Fictional. Led data protection reviews.',
+      skills: [],
+      createdAt: '2026-01-10',
+    },
+  ],
+};
 
 export function withSeededTeamEvaluation(initial: DemoState): DemoState {
   if (getEvaluationState(initial).assignments.some((a) => a.externalReference === SEEDED_TEAM_REFERENCE)) return initial;
@@ -70,6 +96,8 @@ export function withSeededTeamEvaluation(initial: DemoState): DemoState {
   apply(requestPassportAccess(state, 'buyer', id, 'aline', roles[2]));
   const share = getEvaluationState(state).candidateShares.filter((s) => s.assignmentId === id && s.personId === 'aline').at(-1);
   if (share) apply(respondToTeamShare(state, 'aline', share.id, 'granted'));
+  // Mariam's passport is private; these give the holder something to choose when answering.
+  if (!state.workRecords.some((r) => r.ownerId === 'mariam')) state = { ...state, workRecords: [...state.workRecords, PRIVATE_RECORD] };
   apply(invitePrivatePassport(state, 'buyer', id, roles[3], state.people.mariam.privateEmail));
 
   const decide = (roleId: string, status: 'met' | 'pending_verification', rationale: string, score: number) => {

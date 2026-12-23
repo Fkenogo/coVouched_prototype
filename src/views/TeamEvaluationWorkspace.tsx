@@ -1209,7 +1209,10 @@ const MatrixStep: React.FC<StepProps> = (props) => {
                     </td>
                     <td className={cellClass}>{evidenceText(row, lang)}</td>
                     <td className={cellClass}>{row.score}</td>
-                    <td className={cellClass}>{row.weightedScore}</td>
+                    <td className={cellClass}>
+                      {row.weightedScore}
+                      {row.weightedScore !== null && (row.stale || row.changes.length > 0) && <span className="block text-[11px] text-[#93370D]">{L(lang, 'Not counted in totals', 'Non compté dans les totaux')}</span>}
+                    </td>
                     <td className={cellClass}>
                       <button
                         type="button"
