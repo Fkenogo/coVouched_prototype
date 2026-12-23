@@ -1,82 +1,73 @@
-# HOV-01 — EV-001 Buyer Workspace Refinement
+# HOV-01 — EV-001 Work Passport Evidence and Buyer Analytics
 
-Synthetic prototype only. **Not merged, not deployed. Founder acceptance is not claimed. D14 is not approved. Next owner: Technical Lead.**
+Synthetic prototype only. **Not merged, not deployed. Founder acceptance is not claimed. D14 is not approved. Next owner: Technical Lead** (assessment, then the Founder walkthrough).
 
-The previous handover is this file at commit `2497251`.
+The previous handover is this file at commit `1fd9041`.
 
 ## START-01 receipt
-Observed 2026-12-23, before editing. It is recorded here; it was not shown separately before work began.
+Observed 2026-12-23, before editing. Result: **pass with explicit limitations.**
 
 | Item | Observed |
 | --- | --- |
-| Branch and HEAD | `feat/passport-creation-v033`, HEAD = remote = PR #8 head = `24972515501543d3df47383b740dd9f8526b2efd` (matches the expected HEAD) |
+| Branch and HEAD | `feat/passport-creation-v033`; HEAD = remote = PR #8 head = `1fd9041b01544ce1a07909078fed9965d993436f` (matches the expected HEAD) |
 | `origin/main` and merge base | `fa8ba041d208e36e70809a8cc43f9eb45fd1fbf8` |
-| Reviewed baseline | `934b5f4` is an ancestor; later commits were documentation only |
-| Worktrees, stash | one worktree, no stash |
-| Protected dirty files (not committed) | `dev-dist/sw.js`, `package-lock.json`, `.claude/` |
-| Active routes | `src/main.tsx` -> `src/App.tsx`; buyer screens in `TeamEvaluationWorkspace`, holder answers in `RequestsView` |
-| Authority read | coVouched AGENTS.md, MP-001, DR-001 (D14 draft), EV-001, EX-001, MILEDGE-ECCL-005 |
-| Not found | the "Technical Lead Operating Alignment" document (not located in the local repositories) |
-| coVouched PR #9 | open, draft, head `146266e3` |
+| Protected dirty files | `dev-dist/sw.js`, `package-lock.json`, `.claude/` (left uncommitted) |
+| coVouched PR #9 | open, draft |
+| Limitations | This repository has no AGENTS.md (the coVouched one was applied). MILEDGE-ECCL-005 was read from a local checkout and is marked an adoption candidate |
 
 ## Candidate
-- **Starting SHA:** `24972515501543d3df47383b740dd9f8526b2efd`
-- **Reviewed code SHA:** `0234c846e43d9048a72d832ef8b21c48661fe9a1`
-- **Documentation SHA:** the commit that adds this text (documentation and screenshots only, not reviewed)
-- **Preview build:** local, `http://127.0.0.1:4191`, built from the reviewed code, bundle `assets/index-Bvai1dhv.js`
+- **Starting SHA:** `1fd9041b01544ce1a07909078fed9965d993436f`
+- **Reviewed code SHA:** `df73fff9a27413f6fa0d32b19277afe2b8686b5f`
+- **Later commits:** this handover and screenshots only; not reviewed
+- **Preview:** local, `http://localhost:4191` (`covouched-preview`), built from the reviewed code, bundle `assets/index-H9yJuGeb.js`
 
 ## Delivered
 | Scope | Result |
 | --- | --- |
-| Seeded walkthrough | `DEMO-WALKTHROUGH`, five weighted positions: compliant, gap, pending verification, awaiting access, vacant. Added to existing saved data without a reset |
-| Permission | A new holder setting, "Team evaluation permission", off unless set. It covers public records of a publicly listed passport. Publishing alone is not permission |
-| Private passports | Request by email; the answer never reveals whether a passport exists; the holder ticks exactly what to share |
-| Enforcement | Declined, withdrawn and unpublished states enforced in domain actions; the holder's latest answer applies everywhere |
-| Progressive processing | An authorised nomination is evaluated once, automatically. Later changes need an explicit reassessment |
-| Matrix | Five summary cards, five filters, incomplete and vacancy explanations, same summary in CSV and report |
-| Durations | Ambiguous ranges read as the lowest value and flagged for review |
+| Contributions | Optional primary and additional roles and a short description on work records, with suggestions the holder confirms. Creation, add/edit, CV import review, My Passport, public and shared views. EN and FR. Existing records need nothing new |
+| Verification scope | Verifiers confirm named fields and roles. Sources are labelled. Documents confirm no field. Only organisation, supervisor or client confirmations count towards requirements; a peer's is shown but does not count |
+| Engine | Requirements map to permitted Passport fields. A confirmed duration needs confirmed dates. A contribution tag alone does not meet a mandatory contribution |
+| Dashboard and calculator | Opened from the matrix: requirements, contributions, records and confirmation scope, timeline, score chart, reviewer decisions. Overlapping months count once |
+| Report and Audit | Replaces the evaluation Settings tab: reviewers and conflicts, outstanding items, approval by an assigned approver, preserved reports, CSV and report exports |
+| Organisation settings | Sidebar entry: profile, members and access, synthetic billing. No payment or subscription enforcement |
+| Sharing | Permission is per position. Contribution fields are included only where the holder's sharing covers them; an earlier private grant gains nothing |
 
-## Decisions for the Technical Lead and Founder
-1. **Standing permission is opt-in.** Real holders would have to turn it on. The fictional Olivier and Esther have it on so the walkthrough works.
-2. **One answer per evaluation.** A holder's latest answer covers every position in that evaluation. So declining a request for a second position also ends an earlier grant, and choosing different evidence for it replaces the first selection for both. The Requests screen does not tell the holder this.
-3. Non-procurement workspaces still read listed public passports without a request, except after a decline or withdrawal.
-4. The mockup's Eligibility and Flags columns were not added; the agreed table layout is kept.
-5. A position with several candidates adds no points.
-6. **A private refusal can be noticed in one case.** If a private request was sent, the holder later published the passport with permission on, and then declines, the institution sees access disappear, which hints that the address was theirs. Hiding it would mean ignoring the refusal, so the refusal is kept. A grant given by name is not affected.
+The matrix table, summary cards and filters are kept.
 
-## Test results
-On `0234c84`: `tsc --noEmit` clean, domain tests 231 / 231, `npm run build` OK.
+## Behaviour to know about
+1. A confirmation that recorded no field scope now claims no field. An organisation's own confirmation covers role title, organisation and dates.
+2. Refusing or withdrawing one position's request leaves another position's grant standing (previous handover decision 2, now closed).
+3. Approved reports re-check permission on each read and show results only once any evidence in them may no longer be read.
+4. Re-evaluating a submitted bid drops confirmations and credentials that have since lapsed. It adds nothing new.
+5. The walkthrough records are seeded; a browser with older saved data needs **Reset demo data**.
 
-## Browser coverage
-One Chromium browser (the Claude desktop preview), driven by script. No console errors where read.
+## Verification
+On `df73fff`: `tsc --noEmit` clean, domain tests 252 / 252, `npm run build` OK.
 
-**On `b339f9b`, one commit before the reviewed code:** seeded matrix cards and rows (English).
+**Browser** (headless Chromium, scripted, on the reviewed build): add a record with contributions, send and answer a verification invitation, Passport labels (EN, and FR at 390 px), evidence dashboard, report and audit, organisation settings (EN and FR, desktop and 390 px, no horizontal overflow, no console errors in the buyer runs), approval (EN desktop). CSV and report downloads were saved and checked.
 
-**On `2363ffb`:** grant of a private request with selected evidence, automatic evaluation, withdrawal, the four narrowing filters (English), and an older saved state gaining the example.
+**Not covered in the browser:** CV import review, the creation flow, record editing, public and shared-link views, sharing settings screens, French add-record and verifier forms, private grant and withdrawal (domain tests only), screen readers, real devices, Safari, Firefox.
 
-**On earlier builds in this change only:** private request from the buyer screen, standing permission switched off, conflicted chair blocked from export and team changes, French desktop matrix, French matrix at 375 px.
-
-**Not covered in the browser:** French private-request and holder screens, the English mobile layout, the content of CSV and report downloads (domain tests only), two reviewers in conflict at once, screen readers, real devices, Safari, Firefox.
-
-Screenshots in `screenshots/ev-001-buyer/`: 01-04 were taken on earlier builds in this change, 05 on `2363ffb`.
+Screenshots: `screenshots/ev-001-evidence/`.
 
 ## Independent review
-R2 by a separate agent with no edit rights. At `ba29156` it found two blocking consent defects and two lesser ones; all were fixed. It passed `2363ffb`, and after one more disclosure fix passed `b339f9b`, then `0234c84`: **nothing blocks.** It did not run lint, the build or the browser. Automated commit security checks also raised findings, addressed in `ba29156`, `2363ffb`, `b339f9b` and `0234c84`. One finding is left as decision 6.
+R2 by a separate agent with no edit rights, by static reading only (it ran no tests or app). It rejected `843b644`, `a499239` and `199fa0f`, accepted `956459c`, then accepted **`df73fff`: no blocker.** Automated commit security checks also raised findings, addressed in the same commits; one of those checks did not complete (API busy).
 
-## Remaining risks
-1. A holder's answer on a second position replaces the first for both (see decision 2; low, errs toward privacy).
-2. A flagged duration shows a rationale saying the requirement names no specific subject, even when it does (low).
-3. Spelled-out numbers such as "thirteen" are not recognised (low).
-4. The walkthrough is not added where Olivier's or Esther's passport is inactive and no permission choice is saved; no screen does this today.
-5. Saved data is per browser address: `localhost` and `127.0.0.1` keep separate copies.
-6. Sole-chair conflict, keyword matching and line-based TOR extraction limits from the previous handover still apply.
+## Remaining limitations
+1. Snapshots saved without the newer confirmation fields do not flag a lost organisation or client confirmation while a peer's remains; re-evaluating corrects them.
+2. Suspending a member in Organisation settings does not remove their authority to verify records. This needs a product decision.
+3. Opening an approved report without export permission does nothing and gives no message.
+4. Passport activation preview does not summarise contributions.
+5. Items 2 to 6 of the previous handover's remaining risks were not revisited.
 
 ## Founder walkthrough
-All data is fictional. Open `http://127.0.0.1:4191`. No reset is needed.
+All data is fictional. Open `http://localhost:4191` and select **Reset demo data** first.
 
-1. As **Diane Uwase**, use **Switch workspace** and choose Great Lakes. Select `DEMO-WALKTHROUGH`, open **Evaluation matrix**. Expect 37.5 / 100, 1 of 3 fully compliant, 1 gap, 1 pending, 2 of 5 vacant.
-2. Try each filter, open a row to see evidence, export **CSV** and **Report**.
-3. As **Mariam Niyonzima**, open **Requests**, tick the record and grant. Back as Diane: the Data Protection position is filled and evaluated.
-4. As Mariam, withdraw. Diane sees "Access withdrawn" and the row leaves the totals.
-5. To send a new private request: Diane, **Proposed team**, choose Information Design, enter a fictional address.
-6. As **Olivier**, turn off **Team evaluation permission** in Requests. Diane sees his row marked for reassessment and no longer counted.
+1. As **Aline**, open **My Passport**, **Add work record**. Set a primary contribution role, add another, describe it, save.
+2. On that record choose **Invite verifier**: pick Samuel, relationship Client, tick role title, dates and contribution roles.
+3. As **Samuel**, open **Requests** and confirm only some fields. As Aline, open the record's field-by-field list.
+4. As **Diane Uwase**, use **Switch workspace** to choose the Procurement Agency, select `DEMO-WALKTHROUGH`, open **Evaluation matrix**. Expect 37.5 / 100, 1 of 3 fully compliant, 1 gap, 1 pending, 2 of 5 vacant.
+5. Open Olivier's **Dashboard**. Look at the confirmation scope, the timeline and the score chart; accept the related experience with a reason.
+6. Open **Report and Audit**: preview and download the report.
+7. To approve: as Diane, record a decision on Esther's and Aline's open mandatory requirements; then as **Solange**, approve in Report and Audit.
+8. Open **Organisation settings** from the sidebar.
