@@ -1,3 +1,4 @@
+import type { ContributionRole, EngagementType } from './types';
 import type { TeamCriterionKind, TeamDraftCriterion, TeamDraftRole, TeamRequirementDraft, TeamSource } from './evaluationTypes';
 
 /**
@@ -56,10 +57,30 @@ const PLAIN_EXPERIENCE = new Set(
 /** A level word that names no degree we can compare. */
 const UNCLEAR_LEVEL = /\b(advanced|higher|terminal|second|graduate) (university )?(degree|diploma)|dipl[ôo]me (sup[ée]rieur|avanc[ée])|bac ?\+/i;
 
+const UNSUPPORTED_CLAIM = /\b(budgets?|beneficiar\w*|bénéficiaires?|complex\w*|crisis|crises?|revenue|turnover|chiffre d|million|billion|milliard|large[- ]scale|grande envergure|success\w*|réussi\w*)/i;
+
+const CONTRIBUTION_WORDS: [ContributionRole, RegExp][] = [
+  ['lead', /\b(leadership|leading|led a|led the|team leader|lead role|as (the )?lead|chef d['’]équipe|direction d['’]équipe|diriger|dirigé)\b/i],
+  ['supervisor', /\b(supervising|supervision of|supervised (a|the|staff|teams?)|encadrement)\b/i],
+  ['coordinator', /\b(coordinating|coordinated|as (a )?coordinator|coordonner|coordonné)\b/i],
+  ['specialist', /\b(specialist delivery|as (a |the )?specialist|en tant que spécialiste)\b/i],
+  ['advisor', /\b(advisory|advising|as (an )?advis[eo]r|conseil auprès)\b/i],
+];
+
+/** What the requirement says the person must have done. A reviewer confirms or removes it before approval. */
+export function requiredContribution(text: string): { contributionRoles: ContributionRole[]; engagementTypes: EngagementType[] } {
+  return {
+    contributionRoles: CONTRIBUTION_WORDS.filter(([, rx]) => rx.test(text)).map(([role]) => role),
+    engagementTypes: /\b(as a consultant|consultancy (experience|assignments?)|consulting (experience|assignments?)|en tant que consultant|missions? de conseil)\b/i.test(text) ? ['consultancy'] : [],
+  };
+}
+
 /** A criterion with no specific subject needs a reviewer, unless it is plainly "N years of experience". */
 export function needsReview(kind: TeamCriterionKind, text: string, keywords: string[], months: number | null): boolean {
   // A degree of no readable level cannot be told apart from a short course.
   if (kind === 'qualification' && (UNCLEAR_LEVEL.test(text) || (LEVEL_WORD.test(text) && !degreeLevel(text)))) return true;
+  // Budgets, scale, beneficiaries and achievements are never read from titles or descriptions.
+  if (UNSUPPORTED_CLAIM.test(text)) return true;
   // A duration that is written but cannot be read must not pass on subject alone, whatever the kind.
   if (ambiguousDuration(text)) return true;
   if (!months && /\b(years?|yrs|ans?|années?|months?|mois)\b/i.test(text)) return true;

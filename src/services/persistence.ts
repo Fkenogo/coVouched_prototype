@@ -2,12 +2,24 @@ import {
   CACHE_PREF_KEY,
   DEMO_STORAGE_KEY,
   DemoState,
+  ORG_ADMIN,
   PROTOTYPE_VERSION,
   createInitialDemoState,
   normalisePassportDraft,
   withDemoPassports,
   withSeededTeamEvaluation,
 } from '../domain';
+
+/**
+ * Saved states predate organisation administration. A seeded administrator gains the permission
+ * once; an organisation that has any administrator keeps its saved choices.
+ */
+function withSeededAdministrators(saved: DemoState['institutional'], seed: DemoState['institutional']) {
+  if (!saved) return seed;
+  if (saved.memberships.some((m) => m.permissions.includes(ORG_ADMIN))) return saved;
+  const admins = new Set(seed!.memberships.filter((m) => m.permissions.includes(ORG_ADMIN)).map((m) => m.id));
+  return { ...saved, memberships: saved.memberships.map((m) => (admins.has(m.id) ? { ...m, permissions: [...m.permissions, ORG_ADMIN] } : m)) };
+}
 
 export function loadDemoState(): DemoState {
   const seed = createInitialDemoState();
@@ -41,6 +53,7 @@ export function loadDemoState(): DemoState {
       evaluationPermissions: parsed.evaluationPermissions,
       people: parsed.people ? { ...seed.people, ...parsed.people } : seed.people,
       partnerShortlists: parsed.partnerShortlists ?? seed.partnerShortlists,
+      institutional: withSeededAdministrators(parsed.institutional, seed.institutional),
       organisations: (parsed.organisations ?? seed.organisations).map((org) => {
         const seedOrg = seed.organisations.find((s) => s.id === org.id);
         return {

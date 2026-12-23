@@ -10,6 +10,7 @@ import {
   WorkRecordInput,
   validateWorkRecordInput,
 } from '../domain';
+import { ContributionFields } from '../components/Contribution';
 import { SAMPLE_CVS, SampleCvSource, simulateCvExtraction } from '../services/cvExtraction';
 
 interface CvImportViewProps {
@@ -71,6 +72,9 @@ export const CvImportView: React.FC<CvImportViewProps> = ({
     sector: d.sector,
     description: d.description,
     skills: d.skills,
+    contributionRole: d.contributionRole,
+    additionalContributionRoles: d.additionalContributionRoles,
+    contributionDescription: d.contributionDescription,
     visibility: 'private',
   });
 
@@ -318,6 +322,7 @@ export const CvImportView: React.FC<CvImportViewProps> = ({
                       </select>
                     </label>
                   </div>
+                  <ContributionFields lang={lang} title={draft.roleTitle} description={draft.description} value={draft} onChange={(next) => updateDraft(idx, next)} />
                 </div>
               );
             })}

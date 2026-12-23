@@ -1,9 +1,13 @@
 import { canRequestConnection, findOrganisationByName } from './personalWorkspace';
 import { getExtendedOperations, isPartnerAccessSuspended } from './operatorExtended';
 import { getActiveVersion } from './evidence';
+import { contributionFields, confirmableFields, fieldLabel, lockedFields, rolesOf } from './contribution';
 import {
   Attestation,
   AvailabilityStatus,
+  ContributionRole,
+  ScopeField,
+  VerifierRelationship,
   Country,
   DemoState,
   EngagementType,
@@ -37,6 +41,9 @@ export interface WorkRecordInput {
   sector: string;
   description: string;
   skills: string[];
+  contributionRole?: ContributionRole;
+  additionalContributionRoles?: ContributionRole[];
+  contributionDescription?: string;
   visibility: VisibilityLevel;
   materialChangeNote?: string;
 }
@@ -110,6 +117,7 @@ export function addWorkRecord(
     sector: input.sector.trim() || state.people[ownerId].sectorEn,
     description: input.description.trim(),
     skills: input.skills,
+    ...contributionFields(input),
     createdAt: state.currentReferenceDate,
   };
 
@@ -168,7 +176,18 @@ export function editWorkRecord(
   if (!existing) return { nextState: state, createdNewVersion: false };
 
   const active = getActiveVersion(existing);
+  // A caller that does not handle contributions keeps what the record already says.
+  const contribution = contributionFields({ ...contributionFields(active), ...input });
+  // Description, skills and contributions become material once someone confirmed them or was asked to.
+  const locked = lockedFields(state, existing);
+  const differs = (a: unknown, b: unknown) => JSON.stringify(a ?? null) !== JSON.stringify(b ?? null);
+  const scopedChange =
+    (locked.has('description') && active.description !== input.description.trim()) ||
+    (locked.has('skills') && differs([...active.skills].sort(), [...input.skills].sort())) ||
+    (locked.has('contributionRoles') && differs(rolesOf(active).sort(), rolesOf(contribution).sort())) ||
+    (locked.has('contributionDescription') && differs(active.contributionDescription, contribution.contributionDescription));
   const isMaterialChange =
+    scopedChange ||
     active.roleTitle !== input.roleTitle.trim() ||
     active.organisationName !== input.organisationName.trim() ||
     active.startDate !== input.startDate ||
@@ -184,6 +203,7 @@ export function editWorkRecord(
       sector: input.sector.trim(),
       description: input.description.trim(),
       skills: input.skills,
+      ...contribution,
     };
     return {
       createdNewVersion: false,
@@ -220,6 +240,7 @@ export function editWorkRecord(
     sector: input.sector.trim(),
     description: input.description.trim(),
     skills: input.skills,
+    ...contribution,
     createdAt: state.currentReferenceDate,
     materialChangeNote: input.materialChangeNote?.trim() || 'Material details updated',
   };
@@ -284,7 +305,8 @@ export function inviteVerifier(
     intendedVerifierId: Exclude<PersonaId, 'visitor'>;
     sourceType: 'organisation' | 'supervisor_client' | 'peer';
     relationshipLabel: string;
-    scopeFields: ('roleTitle' | 'organisationName' | 'dates' | 'description' | 'skills')[];
+    scopeFields: ScopeField[];
+    relationship?: VerifierRelationship;
     expiresAt: string;
   }
 ): DemoState {
@@ -302,6 +324,7 @@ export function inviteVerifier(
     sourceType: params.sourceType,
     relationshipLabel: params.relationshipLabel,
     scopeFields: params.scopeFields,
+    relationship: params.relationship,
     status: 'pending' as const,
     createdAt: state.currentReferenceDate,
     expiresAt: params.expiresAt,
@@ -318,7 +341,9 @@ export function respondToVerificationInvitation(
   invitationId: string,
   responderId: PersonaId,
   decision: 'confirmed' | 'declined' | 'clarification_requested',
-  note?: string
+  note?: string,
+  /** What the verifier ticked. Omitted means everything that was asked and is on the record. */
+  selection?: { fields?: ScopeField[]; roles?: ContributionRole[] }
 ): { nextState: DemoState; errorKey?: string } {
   const inv = state.invitations.find((i) => i.id === invitationId);
   if (!inv) return { nextState: state, errorKey: 'error.invitationNotFound' };
@@ -336,6 +361,15 @@ export function respondToVerificationInvitation(
   const record = state.workRecords.find((r) => r.id === inv.recordId);
   const version = record?.versions.find((v) => v.versionId === inv.versionId);
 
+  const asked = version ? confirmableFields(version, inv.scopeFields) : [];
+  let confirmed = selection?.fields ? asked.filter((f) => selection.fields!.includes(f)) : asked;
+  let roles: ContributionRole[] = [];
+  if (version && confirmed.includes('contributionRoles')) {
+    roles = rolesOf(version).filter((r) => !selection?.roles || selection.roles.includes(r));
+    if (!roles.length) confirmed = confirmed.filter((f) => f !== 'contributionRoles');
+  }
+  if (decision === 'confirmed' && !confirmed.length) return { nextState: state, errorKey: 'error.nothingConfirmed' };
+
   const newAttestation: Attestation = {
     id: makeId('att'),
     recordId: inv.recordId,
@@ -346,7 +380,11 @@ export function respondToVerificationInvitation(
     issuerOrgId: inv.sourceType === 'organisation' ? version?.organisationId : undefined,
     issuerOrgName: inv.sourceType === 'organisation' ? version?.organisationName : undefined,
     relationshipLabel: inv.relationshipLabel,
-    scopeSummary: `Scoped facts (${inv.scopeFields.join(', ')})`,
+    scopeSummary: `Scoped facts (${(decision === 'confirmed' ? confirmed : inv.scopeFields).map((f) => fieldLabel(f, 'en')).join(', ')})`,
+    relationship: inv.relationship,
+    ...(decision === 'confirmed'
+      ? { confirmedFields: confirmed, confirmedRoles: roles, confirmedSkills: confirmed.includes('skills') ? [...(version?.skills ?? [])] : [] }
+      : {}),
     status: decision,
     comment: note?.trim() || undefined,
     issuedAt: state.currentReferenceDate,
@@ -652,6 +690,8 @@ export function respondToOrgOffer(
       issuerOrgName: offer.orgName,
       relationshipLabel: rep?.roleTitle ?? 'Authorised representative',
       scopeSummary: 'Organisation-issued record accepted by passport owner.',
+      // An organisation confirms the engagement facts, not contribution roles or skills.
+      confirmedFields: ['roleTitle', 'organisationName', 'dates', 'engagementType'],
       status: 'confirmed',
       issuedAt: state.currentReferenceDate,
     };
@@ -843,7 +883,8 @@ export function createShareGrant(
   label: string,
   recordIds: string[],
   includeRecommendations: boolean,
-  expiresAt?: string
+  expiresAt?: string,
+  includesContribution = false
 ): { nextState: DemoState; grant: ShareGrant } {
   const grant: ShareGrant = {
     id: makeId('share'),
@@ -852,6 +893,7 @@ export function createShareGrant(
     token: `cv-share-${Math.random().toString(36).slice(2, 9)}`,
     recordIds,
     includeRecommendations,
+    includesContribution,
     expiresAt: expiresAt || undefined,
     revoked: false,
     createdAt: state.currentReferenceDate,

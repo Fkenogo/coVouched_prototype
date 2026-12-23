@@ -126,6 +126,8 @@ interface AppShellProps {
   onChangeAcademicTab: (tab: AcademicTab) => void;
   procurementStep: ProcurementStep;
   onChangeProcurementStep: (step: ProcurementStep) => void;
+  orgSettingsOpen: boolean;
+  onToggleOrgSettings: (open: boolean) => void;
   route: AppRoute;
   canGoBack: boolean;
   onBack: () => void;
@@ -184,6 +186,8 @@ export const AppShell: React.FC<AppShellProps> = ({
   onChangeAcademicTab,
   procurementStep,
   onChangeProcurementStep,
+  orgSettingsOpen,
+  onToggleOrgSettings,
   route,
   canGoBack,
   onBack,
@@ -335,7 +339,9 @@ export const AppShell: React.FC<AppShellProps> = ({
           : workspaceMode === 'procurement'
             ? procurementStep
             : '';
+  const settingsLabel = language === 'fr' ? 'Paramètres de l’organisation' : 'Organisation settings';
   const onSelectInstitutionalNav = (id: string) => {
+    onToggleOrgSettings(false);
     if (workspaceMode === 'organisation') onChangeOrgTab(id as OrgTab);
     else if (workspaceMode === 'recruitment') onChangePartnerTab(id as PartnerTab);
     else if (workspaceMode === 'academic') onChangeAcademicTab(id as AcademicTab);
@@ -549,7 +555,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                 >
                   {activeInstitutionalNav.map((item) => {
                     const Icon = item.icon;
-                    const active = activeInstitutionalTabId === item.id;
+                    const active = !orgSettingsOpen && activeInstitutionalTabId === item.id;
                     const badge = 'badge' in item ? item.badge : undefined;
                     return (
                       <button
@@ -570,6 +576,19 @@ export const AppShell: React.FC<AppShellProps> = ({
                       </button>
                     );
                   })}
+                  {activeContext && (
+                    <button
+                      type="button"
+                      aria-current={orgSettingsOpen ? 'page' : undefined}
+                      onClick={() => onToggleOrgSettings(true)}
+                      className={`mt-2 flex min-h-[42px] w-full items-center gap-2.5 rounded border-t border-[#D9E0E3] px-2.5 py-1.5 text-left text-sm font-medium ${
+                        orgSettingsOpen ? 'bg-[#EEF6FA] text-[#176480]' : 'text-[#101820] hover:bg-[#F8F8F8]'
+                      }`}
+                    >
+                      <Settings className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>{settingsLabel}</span>
+                    </button>
+                  )}
                 </nav>
               )}
             </div>
@@ -648,7 +667,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                 className="flex gap-1.5 overflow-x-auto pb-1"
               >
                 {activeInstitutionalNav.map((item) => {
-                  const active = activeInstitutionalTabId === item.id;
+                  const active = !orgSettingsOpen && activeInstitutionalTabId === item.id;
                   const badge = 'badge' in item ? item.badge : undefined;
                   return (
                     <button
@@ -666,6 +685,18 @@ export const AppShell: React.FC<AppShellProps> = ({
                     </button>
                   );
                 })}
+                {activeContext && (
+                  <button
+                    type="button"
+                    aria-current={orgSettingsOpen ? 'page' : undefined}
+                    onClick={() => onToggleOrgSettings(true)}
+                    className={`min-h-[40px] shrink-0 whitespace-nowrap rounded border px-3 py-1.5 text-xs font-medium ${
+                      orgSettingsOpen ? 'border-[#176480] bg-[#176480] text-white' : 'border-[#D9E0E3] bg-white text-[#101820]'
+                    }`}
+                  >
+                    {settingsLabel}
+                  </button>
+                )}
               </nav>
             </div>
           )}

@@ -1,3 +1,4 @@
+import { ContributionSummary, FieldScopeList } from '../components/Contribution';
 import React, { useState } from 'react';
 import { ExperienceTotal } from '../components/ExperienceTotal';
 import { ArrowLeft, Lock, Mail, MapPin, ShieldCheck } from 'lucide-react';
@@ -261,6 +262,8 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
               <p className="mt-2.5 text-sm leading-relaxed text-[#101820]">{v.description}</p>
               <p className="mt-2 text-xs text-[#52616B]">{v.skills.join(' · ')}</p>
 
+              <ContributionSummary lang={lang} value={v} />
+              <FieldScopeList lang={lang} statuses={item.fields} />
               <AttestationBreakdown evidence={item.evidence} lang={lang} t={t} />
             </article>
           );

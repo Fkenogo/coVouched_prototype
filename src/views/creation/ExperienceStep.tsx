@@ -1,3 +1,4 @@
+import { ContributionSummary } from '../../components/Contribution';
 import React, { useState } from 'react';
 import { CheckCircle2, FileText, Lock, PencilLine, Plus, Trash2, Upload } from 'lucide-react';
 import {
@@ -148,6 +149,7 @@ export const ExperienceStep: React.FC<StepProps & { notify: (msg: string) => voi
                       <TrustChip lang={lang} status={recordTrust(state, r.id)} />
                     </div>
                   </div>
+                  <ContributionSummary lang={lang} value={v} />
                   {v.skills.length > 0 && (
                     <p className="mt-2 flex flex-wrap gap-1.5">
                       {v.skills.map((sk) => (

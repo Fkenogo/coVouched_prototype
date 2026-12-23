@@ -1,3 +1,4 @@
+import type { ContributionRole, EngagementType, ScopeField } from './types';
 import type { InstitutionWorkspaceType, PersonaId, WorkRecord } from './types';
 
 export type ProcurementType =
@@ -92,6 +93,12 @@ export interface TeamDraftCriterion {
   /** Terms a passport record or qualification title is matched against. Editable. */
   keywords: string[];
   weightPercent: number | null;
+  /** Contribution the requirement asks for. Met only when that contribution is confirmed. */
+  contributionRoles?: ContributionRole[];
+  /** Engagement types the requirement asks for, e.g. consultancy. */
+  engagementTypes?: EngagementType[];
+  /** The source allows a reviewer to accept related experience, with a reason. */
+  allowRelatedExperience?: boolean;
   source: TeamSource;
 }
 
@@ -301,6 +308,12 @@ export interface RubricCriterion {
   keywordMinimum?: number;
   /** 1 bachelor, 2 master, 3 doctorate. A lower degree does not satisfy it. */
   minimumDegreeLevel?: number;
+  /** Contribution the requirement asks for. Met only when that contribution is confirmed. */
+  contributionRoles?: ContributionRole[];
+  /** Engagement types the requirement asks for, e.g. consultancy. */
+  engagementTypes?: EngagementType[];
+  /** The source allows a reviewer to accept related experience, with a reason. */
+  allowRelatedExperience?: boolean;
   /** The text names no specific subject, so matching alone never returns "met". */
   requiresReview?: boolean;
   extractedSuggestion?: boolean;
@@ -413,6 +426,13 @@ export interface EvidenceDocument {
 }
 
 export interface EvidenceSnapshotField {
+  engagementType?: EngagementType;
+  contributionRoles?: ContributionRole[];
+  contributionDescription?: string;
+  /** Fields and roles confirmed by someone when the snapshot was taken. */
+  confirmedFields?: ScopeField[];
+  confirmedRoles?: ContributionRole[];
+  sources?: import('./contribution').EvidenceSourceKey[];
   skills?: string[];
   inProgress?: boolean;
   academic?: boolean;
@@ -560,6 +580,8 @@ export interface EvidenceMatchSuggestion {
 }
 
 export interface CandidateShare {
+  /** The holder agreed to contribution fields on records that are not public. */
+  includesContribution?: boolean;
   id: string;
   assignmentId: string;
   personId: Exclude<PersonaId, 'visitor'>;
@@ -875,7 +897,31 @@ export interface ShortlistShare {
   revokedAt?: string;
 }
 
+/** A reviewer's acceptance of related experience toward one requirement, where the rubric permits it. */
+export interface RelatedExperienceAcceptance {
+  memberKey: string;
+  criterionId: string;
+  recordId: string;
+  reason: string;
+  byPersonId: PersonaId;
+  at: string;
+}
+
+export interface TeamReportRecord {
+  version: number;
+  approvedAt: string;
+  approvedBy: PersonaId;
+  note: string;
+  submissionId?: string;
+  memberKeys: string[];
+  /** Results only. Shown once a person in the report has withdrawn permission. */
+  summary: string;
+  detail: string;
+}
+
 export interface AssignmentRecord {
+  teamReports?: TeamReportRecord[];
+  relatedExperience?: RelatedExperienceAcceptance[];
   id: string;
   reference: string;
   /** The institution's own reference, if it gave one. */

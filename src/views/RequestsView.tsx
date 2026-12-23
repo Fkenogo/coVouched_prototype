@@ -11,6 +11,12 @@ import {
   listCandidateEvaluationRequests,
   projectInvitedVerifier,
   resolveEffectiveEvidence,
+  ContributionRole,
+  ScopeField,
+  confirmableFields,
+  fieldLabel,
+  roleLabel,
+  rolesOf,
 } from '../domain';
 import { formatFullDate } from '../i18n/dictionary';
 import { labelRequestStatus } from './evaluationLabels';
@@ -24,7 +30,8 @@ interface RequestsViewProps {
   onRespondInvitation: (
     invitationId: string,
     decision: 'confirmed' | 'declined' | 'clarification_requested',
-    note?: string
+    note?: string,
+    selection?: { fields?: ScopeField[]; roles?: ContributionRole[] }
   ) => void;
   onExpireOrRevokeAttestation: (
     attestationId: string,
@@ -33,7 +40,7 @@ interface RequestsViewProps {
   ) => void;
   onRespondEnquiry: (enquiryId: string, status: 'accepted' | 'declined' | 'ignored') => void;
   onRespondEvidenceRequest?: (requestId: string, decision: 'responded' | 'declined', responseText: string) => void;
-  onRespondCandidateShare?: (shareId: string, decision: 'granted' | 'declined' | 'revoked', selection?: { recordIds: string[]; credentialIds: string[] }) => void;
+  onRespondCandidateShare?: (shareId: string, decision: 'granted' | 'declined' | 'revoked', selection?: { recordIds: string[]; credentialIds: string[]; includeContribution?: boolean }) => void;
 }
 
 export const RequestsView: React.FC<RequestsViewProps> = ({
@@ -51,6 +58,9 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
   const [evResponses, setEvResponses] = useState<Record<string, string>>({});
   // What the holder ticks when answering a private request; nothing is ticked for them.
   const [chosen, setChosen] = useState<Record<string, string[]>>({});
+  // A verifier unticks what they cannot vouch for.
+  const [unticked, setUnticked] = useState<Record<string, string[]>>({});
+  const [withContribution, setWithContribution] = useState<Record<string, boolean>>({});
 
   if (state.activePersona === 'visitor') {
     return (
@@ -170,6 +180,18 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
                       <strong>{t('form.description')}:</strong> {scoped.scopedContent.description}
                     </p>
                   )}
+                  {scoped.scopedContent.engagementType && (
+                    <p><strong>{fieldLabel('engagementType', lang)}:</strong> {t(`engagement.${scoped.scopedContent.engagementType}`)}</p>
+                  )}
+                  {scoped.scopedContent.skills && scoped.scopedContent.skills.length > 0 && (
+                    <p><strong>{fieldLabel('skills', lang)}:</strong> {scoped.scopedContent.skills.join(' · ')}</p>
+                  )}
+                  {scoped.scopedContent.contributionRoles && (
+                    <p><strong>{fieldLabel('contributionRoles', lang)}:</strong> {scoped.scopedContent.contributionRoles.map((r) => roleLabel(r, lang)).join(' · ')}</p>
+                  )}
+                  {scoped.scopedContent.contributionDescription && (
+                    <p><strong>{fieldLabel('contributionDescription', lang)}:</strong> {scoped.scopedContent.contributionDescription}</p>
+                  )}
                 </div>
 
                 {scoped.isExpired ? (
@@ -186,10 +208,34 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
                       placeholder={t('requests.notePlaceholder')}
                       className="min-h-[40px] w-full rounded border border-[#D9E0E3] bg-white px-3 text-xs"
                     />
+                    <fieldset className="flex flex-wrap gap-3 text-xs" data-testid="confirm-fields">
+                      <legend className="mb-1 font-medium text-[#101820]">
+                        {lang === 'fr' ? 'Cochez uniquement ce que vous pouvez confirmer' : 'Tick only what you can confirm'}
+                      </legend>
+                      {confirmableFields(scoped.targetVersion, inv.scopeFields)
+                        .flatMap((f) => (f === 'contributionRoles' ? rolesOf(scoped.targetVersion).map((r) => ({ key: `role:${r}`, label: roleLabel(r, lang) })) : [{ key: f as string, label: fieldLabel(f, lang) }]))
+                        .map(({ key, label }) => (
+                          <label key={key} className="inline-flex min-h-[32px] items-center gap-1.5">
+                            <input
+                              type="checkbox"
+                              checked={!(unticked[inv.id] ?? []).includes(key)}
+                              onChange={(e) =>
+                                setUnticked((u) => ({ ...u, [inv.id]: e.target.checked ? (u[inv.id] ?? []).filter((x) => x !== key) : [...(u[inv.id] ?? []), key] }))
+                              }
+                            />
+                            {label}
+                          </label>
+                        ))}
+                    </fieldset>
                     <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
-                        onClick={() => onRespondInvitation(inv.id, 'confirmed', notes[inv.id])}
+                        onClick={() => {
+                          const off = unticked[inv.id] ?? [];
+                          const roles = rolesOf(scoped.targetVersion).filter((r) => !off.includes(`role:${r}`));
+                          const fields = inv.scopeFields.filter((f) => (f === 'contributionRoles' ? roles.length > 0 : !off.includes(f)));
+                          onRespondInvitation(inv.id, 'confirmed', notes[inv.id], { fields, roles });
+                        }}
                         className="inline-flex min-h-[40px] items-center gap-1.5 rounded bg-[#35642B] px-3 py-1.5 text-xs font-medium text-white"
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -463,6 +509,21 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
                   ))}
                 </fieldset>
               )}
+              {share.status === 'requested' && (
+                <>
+                  <p className="text-[11px] text-[#52616B]" data-testid="share-scope">
+                    {lang === 'fr'
+                      ? 'Votre réponse ne vaut que pour ce poste dans cette évaluation. Elle ne modifie pas une autorisation donnée pour un autre poste. Vous pourrez la retirer.'
+                      : 'Your answer applies only to this position in this evaluation. It does not change permission you gave for another position. You can withdraw it later.'}
+                  </p>
+                  <label className="flex items-start gap-2 text-[11px]">
+                    <input type="checkbox" checked={withContribution[share.id] ?? false} onChange={(e) => setWithContribution((w) => ({ ...w, [share.id]: e.target.checked }))} />
+                    {lang === 'fr'
+                      ? 'Inclure les rôles et la description de contribution des éléments non publics'
+                      : 'Include contribution roles and descriptions on records that are not public'}
+                  </label>
+                </>
+              )}
               <p className={share.holderSelects && share.status === 'requested' ? 'hidden' : 'text-[11px] text-[#52616B]'}>
                 {lang === 'fr' ? 'Éléments demandés :' : 'Requested items:'}{' '}
                 {[
@@ -491,6 +552,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
                       onRespondCandidateShare(share.id, 'granted', {
                         recordIds: (chosen[share.id] ?? []).filter((id) => state.workRecords.some((r) => r.id === id)),
                         credentialIds: (chosen[share.id] ?? []).filter((id) => state.credentials.some((c) => c.id === id)),
+                        includeContribution: withContribution[share.id] ?? false,
                       })
                     }
                     className="min-h-[36px] rounded bg-[#35642B] px-3 text-xs font-medium text-white disabled:opacity-50"

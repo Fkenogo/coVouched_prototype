@@ -1,3 +1,4 @@
+import { ContributionSummary, FieldScopeList } from '../components/Contribution';
 import React, { useState } from 'react';
 import { presentLabel } from '../i18n/passportRefine';
 import { Download, ExternalLink, Link2, ShieldOff } from 'lucide-react';
@@ -19,7 +20,8 @@ interface SharePrivacyViewProps {
     label: string,
     recordIds: string[],
     includeRecommendations: boolean,
-    expiresAt?: string
+    expiresAt?: string,
+    includeContribution?: boolean
   ) => void;
   onRevokeShareGrant: (grantId: string) => void;
 }
@@ -42,6 +44,7 @@ export const SharePrivacyView: React.FC<SharePrivacyViewProps> = ({
   const [label, setLabel] = useState('Consultancy capability pack');
   const [expiry, setExpiry] = useState('2027-04-01');
   const [includeRecs, setIncludeRecs] = useState(true);
+  const [includeContribution, setIncludeContribution] = useState(false);
   const [showRecipientPreview, setShowRecipientPreview] = useState(false);
   const [activeTestToken, setActiveTestToken] = useState<string | null>(null);
 
@@ -155,6 +158,10 @@ export const SharePrivacyView: React.FC<SharePrivacyViewProps> = ({
             className="h-4 w-4 accent-[#176480]"
           />
           <span>{t('share.includeRecs')}</span>
+          </label>
+          <label className="flex items-start gap-2 text-xs">
+            <input type="checkbox" checked={includeContribution} onChange={(e) => setIncludeContribution(e.target.checked)} data-testid="share-contribution" />
+            <span>{lang === 'fr' ? 'Inclure les rôles et la description de contribution des éléments privés sélectionnés' : 'Include contribution roles and descriptions on selected private records'}</span>
         </label>
 
         <div className="flex flex-wrap gap-2">
@@ -168,7 +175,7 @@ export const SharePrivacyView: React.FC<SharePrivacyViewProps> = ({
           <button
             type="button"
             disabled={selectedIds.length === 0}
-            onClick={() => onCreateShareGrant(label, selectedIds, includeRecs, expiry)}
+            onClick={() => onCreateShareGrant(label, selectedIds, includeRecs, expiry, includeContribution)}
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded bg-[#176480] px-4 py-2 text-xs font-medium text-white disabled:opacity-50"
           >
             <Link2 className="h-4 w-4" aria-hidden="true" />
@@ -277,6 +284,8 @@ export const SharePrivacyView: React.FC<SharePrivacyViewProps> = ({
                   <div key={rec.recordId} className="border-t border-[#D9E0E3] pt-2 text-xs">
                     <span className="font-semibold text-[#101820]">{v.roleTitle}</span> ·{' '}
                     <span>{v.organisationName}</span>
+                    <ContributionSummary lang={lang} value={v} />
+                    <FieldScopeList lang={lang} statuses={rec.fields} />
                   </div>
                 );
               })}

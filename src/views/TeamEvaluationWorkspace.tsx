@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Download, Plus, Settings, Trash2 } from 'lucide-react';
+import { Download, FileText, Plus, Trash2 } from 'lucide-react';
 import {
   TEAM_SAMPLE_TORS,
   DEMO_CANDIDATES,
@@ -13,6 +13,7 @@ import {
   rowMatchesFilter,
   summariseTeamMatrix,
   type MatrixFilter,
+  type OutstandingItem,
   amendTeamRequirements,
   approveTeamRequirements,
   assignPanelMember,
@@ -25,12 +26,20 @@ import {
   recuseReviewer,
   yearsToMonths,
   attachSourceDocument,
+  CONTRIBUTION_ROLES,
+  requiredContribution,
+  roleLabel,
   createTeamEvaluation,
   criterionKeywords,
   declareConflict,
   draftTeamRequirements,
   evaluateTeamMember,
-  exportTeamMatrix,
+  approvalBlock,
+  approveTeamEvaluation,
+  exportTeamReport,
+  outstandingItems,
+  readApprovedReport,
+  summariseTeamMatrix as summariseForReport,
   extractTextFromBytes,
   findAssignment,
   findTeamCandidates,
@@ -59,6 +68,7 @@ import {
   type TeamMatrixRow,
   type TeamRequirementDraft,
 } from '../domain';
+import { CandidateEvidenceDashboard } from '../components/CandidateEvidenceDashboard';
 import { labelAssessmentStatus, labelEvidenceConfidence, labelReviewerRole } from './evaluationLabels';
 
 const L = (lang: Language, en: string, fr: string) => (lang === 'fr' ? fr : en);
@@ -69,7 +79,7 @@ const STEPS = [
   ['team', '3. Proposed team', '3. Équipe proposée'],
   ['matrix', '4. Evaluation matrix', '4. Matrice d’évaluation'],
 ] as const;
-type Step = (typeof STEPS)[number][0] | 'settings';
+type Step = (typeof STEPS)[number][0] | 'report';
 
 const MESSAGES: Record<string, [string, string]> = {
   email_required: ['Enter the person’s email address.', 'Saisissez l’adresse électronique de la personne.'],
@@ -98,11 +108,17 @@ const MESSAGES: Record<string, [string, string]> = {
   name_required: ['Enter the person’s name.', 'Saisissez le nom de la personne.'],
   reviewer_conflict: ['You declared a conflict of interest. You can read this evaluation, but cannot change it, approve it or export it.', 'Vous avez déclaré un conflit d’intérêts. Vous pouvez lire cette évaluation, mais ni la modifier, ni l’approuver, ni l’exporter.'],
   reviewer_recused: ['You are recused from this evaluation and cannot change or export it.', 'Vous êtes récusé de cette évaluation et ne pouvez ni la modifier ni l’exporter.'],
-  conflict_declaration_required: ['Declare your conflict status in Settings before evaluating.', 'Déclarez votre situation de conflit dans les Réglages avant d’évaluer.'],
+  conflict_declaration_required: ['Declare your conflict status under Report and Audit before evaluating.', 'Déclarez votre situation de conflit dans Rapport et audit avant d’évaluer.'],
   reassessment_reason_required: ['Give a reason for evaluating again.', 'Indiquez le motif de la réévaluation.'],
   assessment_rationale_required: ['A reason is required for every decision.', 'Un motif est obligatoire pour chaque décision.'],
   score_out_of_range: ['The score is out of range.', 'La note est hors limites.'],
   no_scoring_rule: ['No scoring rule exists, so no score can be entered.', 'Aucune règle de notation : aucune note ne peut être saisie.'],
+  mandatory_contribution_applies: ['A mandatory contribution requirement cannot be marked “not applicable”.', 'Une exigence de contribution obligatoire ne peut pas être marquée « sans objet ».'],
+  related_experience_not_permitted: ['The approved requirements do not allow related experience here.', 'Les exigences approuvées n’autorisent pas d’expérience proche ici.'],
+  criterion_not_found: ['That requirement does not apply to this person.', 'Cette exigence ne s’applique pas à cette personne.'],
+  approver_required: ['Only an assigned approver can approve this evaluation.', 'Seul un approbateur désigné peut approuver cette évaluation.'],
+  approval_reason_required: ['Give a reason for the approval.', 'Indiquez le motif de l’approbation.'],
+  evaluation_incomplete: ['Approval is blocked until every candidate is evaluated, current and has a decision on each mandatory requirement.', 'L’approbation est bloquée tant que chaque candidat n’est pas évalué, à jour et doté d’une décision sur chaque exigence obligatoire.'],
   evaluate_first: ['Evaluate this person first.', 'Évaluez d’abord cette personne.'],
   criterion_weights_not_100: ['Criterion weights must total 100 for each role, or approve as compliance-only.', 'Les pondérations des critères doivent totaliser 100 par rôle, sinon approuvez en conformité seule.'],
   months_invalid: ['Minimum months must be above zero, or blank.', 'Le nombre de mois doit être supérieur à zéro, ou vide.'],
@@ -245,9 +261,9 @@ export const TeamEvaluationWorkspace: React.FC<Props> = ({ state, lang, actor, o
             {L(lang, en, fr)}
           </button>
         ))}
-        <button type="button" disabled={!assignment} onClick={() => go('settings')} className={`${step === 'settings' ? primary : secondary} whitespace-nowrap`}>
-          <Settings className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />
-          {L(lang, 'Settings', 'Réglages')}
+        <button type="button" disabled={!assignment} aria-current={step === 'report' ? 'step' : undefined} onClick={() => go('report')} className={`${step === 'report' ? primary : secondary} whitespace-nowrap`}>
+          <FileText className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />
+          {L(lang, 'Report and Audit', 'Rapport et audit')}
         </button>
       </nav>
 
@@ -278,7 +294,7 @@ export const TeamEvaluationWorkspace: React.FC<Props> = ({ state, lang, actor, o
         </fieldset>
       )}
       {shared && step === 'matrix' && approved && <MatrixStep key={assignment!.id} {...shared} />}
-      {shared && step === 'settings' && <SettingsStep key={assignment!.id} {...shared} />}
+      {shared && step === 'report' && <ReportAuditStep key={assignment!.id} {...shared} />}
     </div>
   );
 };
@@ -593,6 +609,35 @@ const RequirementsStep: React.FC<StepProps> = ({ state, lang, actor, assignment,
                   />
                 </label>
               </div>
+              {c.kind === 'experience' && (
+                <fieldset className="min-w-0 space-y-1" data-testid="criterion-contribution">
+                  <legend className={muted}>{L(lang, 'Contribution asked for (none unless the source says so)', 'Contribution exigée (aucune sauf si la source le dit)')}</legend>
+                  <div className="flex flex-wrap gap-x-3 gap-y-1">
+                    {CONTRIBUTION_ROLES.map((r) => {
+                      // Unset means the wording decides at approval; show what that would be.
+                      const chosen = c.contributionRoles ?? requiredContribution(c.text).contributionRoles ?? [];
+                      return (
+                        <label key={r} className="flex items-center gap-1 text-xs">
+                          <input type="checkbox" checked={chosen.includes(r)} onChange={(e) => setCriterion(role, c.id, { contributionRoles: e.target.checked ? [...chosen, r] : chosen.filter((x) => x !== r) })} />
+                          {roleLabel(r, lang)}
+                        </label>
+                      );
+                    })}
+                  </div>
+                  <label className="flex items-center gap-1 text-xs">
+                    <input
+                      type="checkbox"
+                      checked={(c.engagementTypes ?? requiredContribution(c.text).engagementTypes ?? []).includes('consultancy')}
+                      onChange={(e) => setCriterion(role, c.id, { engagementTypes: e.target.checked ? ['consultancy'] : [] })}
+                    />
+                    {L(lang, 'Consultancy engagements only', 'Missions de consultance uniquement')}
+                  </label>
+                  <label className="flex items-center gap-1 text-xs">
+                    <input type="checkbox" checked={Boolean(c.allowRelatedExperience)} onChange={(e) => setCriterion(role, c.id, { allowRelatedExperience: e.target.checked })} />
+                    {L(lang, 'The source allows a reviewer to accept related experience', 'La source permet à un évaluateur d’accepter une expérience proche')}
+                  </label>
+                </fieldset>
+              )}
               <label className="block">
                 <span className={muted}>{L(lang, 'Terms evidence must match (comma separated)', 'Termes à retrouver dans les preuves (séparés par des virgules)')}</span>
                 <input
@@ -1040,6 +1085,11 @@ const MatrixStep: React.FC<StepProps> = (props) => {
   const { state, lang, actor, assignment, run } = props;
   const [submissionId, setSubmissionId] = useState('');
   const [openKey, setOpenKey] = useState('');
+  const [dashboardKey, setDashboardKey] = useState('');
+  const dashboard = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (dashboardKey) dashboard.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [dashboardKey]);
   const [filter, setFilter] = useState<MatrixFilter>('all');
   const detail = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -1092,7 +1142,7 @@ const MatrixStep: React.FC<StepProps> = (props) => {
       : '';
 
   const exportAs = (format: 'csv' | 'markdown') => {
-    const res = exportTeamMatrix(state, actor, assignment.id, format, submissionId);
+    const res = exportTeamReport(state, actor, assignment.id, format, submissionId);
     if (!res.ok) return run({ nextState: state, error: res.error });
     download(res.filename!, res.content!, res.mime!);
     return true;
@@ -1119,7 +1169,7 @@ const MatrixStep: React.FC<StepProps> = (props) => {
         </div>
       </div>
       {block && !conflicted && <p role="status" className="rounded border border-[#FEDF89] bg-[#FFFAEB] p-3 text-xs text-[#93370D]">{teamMessage(lang, block)}</p>}
-      <SubmissionPicker lang={lang} list={matrix.submissions} value={submissionId} onChange={(id) => { setSubmissionId(id); setOpenKey(''); }} />
+      <SubmissionPicker lang={lang} list={matrix.submissions} value={submissionId} onChange={(id) => { setSubmissionId(id); setOpenKey(''); setDashboardKey(''); }} />
 
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-5" data-testid="matrix-summary">
         {cards.map(([title, value, note]) => (
@@ -1223,6 +1273,17 @@ const MatrixStep: React.FC<StepProps> = (props) => {
                       >
                         {openKey === row.member.key ? L(lang, 'Close', 'Fermer') : L(lang, 'Open', 'Ouvrir')}
                       </button>
+                      {row.member.hasPassport && (
+                        <button
+                          type="button"
+                          className={`${secondary} mt-1`}
+                          aria-expanded={dashboardKey === row.member.key}
+                          aria-label={`${L(lang, 'Evidence dashboard', 'Tableau des preuves')}: ${row.member.name} — ${role.titleEn}`}
+                          onClick={() => setDashboardKey(dashboardKey === row.member.key ? '' : row.member.key)}
+                        >
+                          {L(lang, 'Dashboard', 'Tableau')}
+                        </button>
+                      )}
                     </td>
                   </tr>
                 );
@@ -1273,6 +1334,12 @@ const MatrixStep: React.FC<StepProps> = (props) => {
         </div>
       )}
 
+      {dashboardKey && (
+        <div ref={dashboard}>
+          <CandidateEvidenceDashboard state={state} lang={lang} actor={actor} assignment={assignment} memberKey={dashboardKey} submissionId={submissionId} run={run} onClose={() => setDashboardKey('')} />
+        </div>
+      )}
+
       <details className={card}>
         <summary className="cursor-pointer text-sm font-semibold">{L(lang, 'Audit history', 'Historique d’audit')}</summary>
         {(assignment.teamAudit ?? []).map((a, i) => (
@@ -1285,7 +1352,7 @@ const MatrixStep: React.FC<StepProps> = (props) => {
   );
 };
 
-const SettingsStep: React.FC<StepProps> = ({ state, lang, actor, assignment, run }) => {
+const ReviewerSettings: React.FC<StepProps> = ({ state, lang, actor, assignment, run }) => {
   const [note, setNote] = useState('');
   const [person, setPerson] = useState('');
   const [seat, setSeat] = useState('');
@@ -1459,5 +1526,165 @@ const SettingsStep: React.FC<StepProps> = ({ state, lang, actor, assignment, run
         )}
       </div>
     </section>
+  );
+};
+
+const OUTSTANDING_TEXT: Record<OutstandingItem['kind'], [string, string]> = {
+  vacant: ['Position vacant', 'Poste vacant'],
+  no_passport: ['Awaiting Work Passport', 'En attente d’un Passeport de travail'],
+  not_evaluated: ['Not evaluated', 'Non évalué'],
+  reassess: ['Evidence or requirements changed: evaluate again', 'Preuves ou exigences modifiées : réévaluer'],
+  undecided_mandatory: ['Mandatory requirement awaiting a reviewer decision', 'Exigence obligatoire en attente d’une décision'],
+  pending_verification: ['Waiting for verification', 'En attente de vérification'],
+};
+
+const ReportAuditStep: React.FC<StepProps> = (props) => {
+  const { state, lang, actor, assignment, run } = props;
+  const [submissionId, setSubmissionId] = useState('');
+  const [note, setNote] = useState('');
+  const [preview, setPreview] = useState<{ title: string; content: string } | null>(null);
+  const matrix = getTeamMatrix(state, actor, assignment.id, submissionId);
+  if (!matrix.authorized) return <p role="alert">{teamMessage(lang, matrix.reason)}</p>;
+  const totals = summariseForReport(matrix);
+  const outstanding = outstandingItems(matrix);
+  const block = approvalBlock(state, actor, assignment.id, submissionId);
+  const who = (id: string) => state.people[id as Exclude<PersonaId, 'visitor'>]?.fullName ?? id;
+  const rows = matrix.roles.flatMap(({ role, rows: r }) => r.map((row) => ({ role, row })));
+  const decisions = rows
+    .flatMap(({ row }) => row.cells.flatMap((c) => c.history.map((d) => ({ d, label: `${row.member.name} · ${c.criterion.titleEn}` }))))
+    .sort((a, b) => a.d.updatedAt.localeCompare(b.d.updatedAt));
+  const exportable = exportTeamReport(state, actor, assignment.id, 'markdown', submissionId);
+  const exportAs = (format: 'csv' | 'markdown') => {
+    const res = exportTeamReport(state, actor, assignment.id, format, submissionId);
+    if (!res.ok) return run({ nextState: state, error: res.error });
+    download(res.filename!, res.content!, res.mime!);
+    return true;
+  };
+
+  return (
+    <div className="space-y-3" data-testid="report-audit">
+      <SubmissionPicker lang={lang} list={matrix.submissions} value={submissionId} onChange={(id) => { setSubmissionId(id); setPreview(null); }} />
+      <section className={`${card} space-y-1`}>
+        <h2 className="text-base font-semibold">{L(lang, 'Evaluation summary', 'Synthèse de l’évaluation')}</h2>
+        <p className="text-xs">{assignment.reference} · {lang === 'fr' ? assignment.titleFr : assignment.titleEn}</p>
+        {matrix.rubric ? (
+          <p className="text-xs">
+            {totals.nominees} {L(lang, 'candidate(s)', 'candidat(s)')} · {totals.fullyCompliant} {L(lang, 'fully compliant', 'entièrement conformes')} · {totals.openGaps} {L(lang, 'open mandatory gap(s)', 'écart(s) obligatoire(s)')} · {totals.vacantPositions} {L(lang, 'vacant position(s)', 'poste(s) vacant(s)')}
+            {totals.points !== null && ` · ${totals.points} / ${totals.availableWeight} ${L(lang, 'weighted points', 'points pondérés')}`}
+          </p>
+        ) : (
+          <p className={muted}>{L(lang, 'No requirements approved yet.', 'Aucune exigence approuvée.')}</p>
+        )}
+      </section>
+
+      <ReviewerSettings {...props} />
+
+      <section className={`${card} space-y-1`}>
+        <h2 className="text-base font-semibold">{L(lang, 'Outstanding requirements and verifications', 'Exigences et vérifications en suspens')}</h2>
+        {!matrix.rubric || outstanding.length === 0 ? (
+          <p className={muted}>{L(lang, 'Nothing outstanding.', 'Rien en suspens.')}</p>
+        ) : (
+          outstanding.map((o, i) => (
+            <p key={i} className="text-xs">
+              <strong>{o.nameOrRole}</strong> — {L(lang, ...OUTSTANDING_TEXT[o.kind])}{o.detail && `: ${o.detail}`}
+            </p>
+          ))
+        )}
+      </section>
+
+      <section className={`${card} space-y-1`}>
+        <h2 className="text-base font-semibold">{L(lang, 'Evidence changes and reassessment', 'Changements de preuves et réévaluation')}</h2>
+        {rows.length === 0 && <p className={muted}>{L(lang, 'No candidates yet.', 'Aucun candidat pour le moment.')}</p>}
+        {rows.map(({ row }) => (
+          <p key={row.member.key} className="text-xs">
+            <strong>{row.member.name}</strong> —{' '}
+            {row.stale
+              ? L(lang, 'Requirements changed: evaluate again', 'Exigences modifiées : réévaluer')
+              : row.changes.includes('access_lost')
+                ? L(lang, 'Permission withdrawn: earlier results kept, evidence closed', 'Autorisation retirée : résultats conservés, preuves fermées')
+                : row.changes.length
+                  ? L(lang, 'Evidence changed: evaluate again', 'Preuves modifiées : réévaluer')
+                  : row.evaluation
+                    ? L(lang, `Current: evaluation v${row.evaluation.version} of ${row.evaluation.evaluatedAt}`, `À jour : évaluation v${row.evaluation.version} du ${row.evaluation.evaluatedAt}`)
+                    : L(lang, 'Not evaluated', 'Non évalué')}
+          </p>
+        ))}
+      </section>
+
+      <section className={`${card} space-y-1`}>
+        <h2 className="text-base font-semibold">{L(lang, 'Decision history', 'Historique des décisions')}</h2>
+        {decisions.length === 0 && <p className={muted}>{L(lang, 'No reviewer decision yet.', 'Aucune décision pour le moment.')}</p>}
+        {decisions.map(({ d, label }) => (
+          <p key={d.id} className="text-xs">
+            {d.updatedAt} · {who(d.reviewerId)} · {label} · {labelAssessmentStatus(lang, d.status)}
+            {d.score !== null && ` · ${d.score}`} — {d.rationale}
+          </p>
+        ))}
+      </section>
+
+      <section className={`${card} space-y-2`}>
+        <h2 className="text-base font-semibold">{L(lang, 'Approval', 'Approbation')}</h2>
+        {(assignment.teamReports ?? []).map((r) => (
+          <div key={r.version} className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span>v{r.version} · {r.approvedAt} · {who(r.approvedBy)} — {r.note}</span>
+            <button
+              type="button"
+              className={secondary}
+              onClick={() => {
+                const old = readApprovedReport(state, actor, assignment.id, r.version);
+                if (old) setPreview({ title: `v${r.version}${old.restricted ? L(lang, ' — evidence detail withheld: permission withdrawn', ' — détail des preuves masqué : autorisation retirée') : ''}`, content: old.content });
+              }}
+            >
+              {L(lang, 'Open approved report', 'Ouvrir le rapport approuvé')}
+            </button>
+          </div>
+        ))}
+        {block ? (
+          <p className="text-xs text-[#93370D]">{teamMessage(lang, block)}</p>
+        ) : (
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="min-w-[200px] flex-1">
+              <span className={muted}>{L(lang, 'Reason for approval (required)', 'Motif de l’approbation (obligatoire)')}</span>
+              <input className={input} value={note} onChange={(e) => setNote(e.target.value)} />
+            </label>
+            <button type="button" className={primary} onClick={() => run(approveTeamEvaluation(state, actor, assignment.id, note, submissionId || undefined), L(lang, 'Evaluation approved.', 'Évaluation approuvée.')) && setNote('')}>
+              {L(lang, 'Approve evaluation', 'Approuver l’évaluation')}
+            </button>
+          </div>
+        )}
+      </section>
+
+      <section className={`${card} space-y-2`}>
+        <h2 className="text-base font-semibold">{L(lang, 'Report preview and exports', 'Aperçu du rapport et exports')}</h2>
+        {exportable.ok ? (
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={secondary} onClick={() => setPreview({ title: L(lang, 'Current draft', 'Projet actuel'), content: exportable.content! })}>
+              {L(lang, 'Preview report', 'Aperçu du rapport')}
+            </button>
+            <button type="button" className={secondary} onClick={() => exportAs('csv')}>
+              <Download className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />CSV
+            </button>
+            <button type="button" className={secondary} onClick={() => exportAs('markdown')}>
+              <Download className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />{L(lang, 'Report', 'Rapport')}
+            </button>
+          </div>
+        ) : (
+          <p className={muted}>{teamMessage(lang, exportable.error!)}</p>
+        )}
+        {preview && (
+          <div>
+            <h3 className="text-sm font-semibold">{preview.title}</h3>
+            <pre className="max-h-[420px] overflow-auto whitespace-pre-wrap break-words rounded border border-[#D9E0E3] bg-[#F8F8F8] p-2 text-[11px]" data-testid="report-preview" tabIndex={0}>{preview.content}</pre>
+          </div>
+        )}
+      </section>
+
+      <section className={card}>
+        <h2 className="text-base font-semibold">{L(lang, 'Audit trail', 'Piste d’audit')}</h2>
+        {(assignment.teamAudit ?? []).map((a, i) => (
+          <p key={i} className={muted}>{a.at} · {who(a.byPersonId)} · {a.action.replace(/_/g, ' ')} · {a.detail}</p>
+        ))}
+      </section>
+    </div>
   );
 };

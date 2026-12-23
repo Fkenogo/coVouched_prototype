@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import { OrganisationPicker } from './OrganisationPicker';
 import { SkillCombobox } from './SkillCombobox';
+import { ContributionFields, ContributionValue } from './Contribution';
 import { MonthYearPicker, EndDateField } from './DatePickers';
 import {
   ORG_OPTIONAL_TYPES,
@@ -91,6 +92,11 @@ export const WorkRecordFormModal: React.FC<WorkRecordFormModalProps> = ({
   const [visibility, setVisibility] = useState<VisibilityLevel>(
     initialValue?.visibility ?? 'private'
   );
+  const [contribution, setContribution] = useState<ContributionValue>({
+    contributionRole: initialValue?.contributionRole,
+    additionalContributionRoles: initialValue?.additionalContributionRoles,
+    contributionDescription: initialValue?.contributionDescription,
+  });
   const [materialChangeNote, setMaterialChangeNote] = useState('');
   const [errorKey, setErrorKey] = useState<string | null>(null);
 
@@ -123,6 +129,10 @@ export const WorkRecordFormModal: React.FC<WorkRecordFormModalProps> = ({
       skills,
       visibility,
       materialChangeNote,
+      // Always present, so clearing a role is saved as a removal.
+      contributionRole: contribution.contributionRole,
+      additionalContributionRoles: contribution.additionalContributionRoles,
+      contributionDescription: contribution.contributionDescription,
     };
 
     const validationError =
@@ -296,6 +306,8 @@ export const WorkRecordFormModal: React.FC<WorkRecordFormModalProps> = ({
             />
             {fieldErr('description')}
           </label>
+
+          <ContributionFields lang={lang} title={roleTitle} description={description} value={contribution} onChange={setContribution} />
 
           <SkillCombobox
             id="wr-skills"

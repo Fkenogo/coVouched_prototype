@@ -16,6 +16,32 @@ export type EngagementType =
 
 export type VisibilityLevel = 'public' | 'private';
 
+/** How a person took part. Separate from job title and engagement type. */
+export type ContributionRole =
+  | 'lead'
+  | 'supervisor'
+  | 'specialist'
+  | 'coordinator'
+  | 'advisor'
+  | 'collaborator'
+  | 'team_member'
+  | 'support'
+  | 'independent_contributor';
+
+/** The work record fields a verifier can be asked to confirm. */
+export type ScopeField =
+  | 'roleTitle'
+  | 'organisationName'
+  | 'dates'
+  | 'description'
+  | 'skills'
+  | 'engagementType'
+  | 'contributionRoles'
+  | 'contributionDescription';
+
+/** How the verifier knows the work, where the invitation recorded it. */
+export type VerifierRelationship = 'supervisor' | 'client' | 'peer' | 'organisation';
+
 export type PassportStatus = 'unclaimed_draft' | 'inactive' | 'active';
 
 export type AvailabilityStatus =
@@ -138,6 +164,10 @@ export interface WorkRecordVersion {
   sector: string;
   description: string;
   skills: string[];
+  /** Optional. Absent on earlier records; never filled in on the holder's behalf. */
+  contributionRole?: ContributionRole;
+  additionalContributionRoles?: ContributionRole[];
+  contributionDescription?: string;
   createdAt: string;
   materialChangeNote?: string;
 }
@@ -164,6 +194,11 @@ export interface Attestation {
   issuerOrgName?: string;
   relationshipLabel: string;
   scopeSummary: string;
+  relationship?: VerifierRelationship;
+  /** Exactly what was confirmed. Absent on earlier attestations. */
+  confirmedFields?: ScopeField[];
+  confirmedRoles?: ContributionRole[];
+  confirmedSkills?: string[];
   status: AttestationStatus;
   comment?: string;
   issuedAt: string;
@@ -182,7 +217,8 @@ export interface VerificationInvitation {
   intendedVerifierOrgId?: string;
   sourceType: 'organisation' | 'supervisor_client' | 'peer';
   relationshipLabel: string;
-  scopeFields: ('roleTitle' | 'organisationName' | 'dates' | 'description' | 'skills')[];
+  relationship?: VerifierRelationship;
+  scopeFields: ScopeField[];
   status: InvitationStatus;
   createdAt: string;
   expiresAt: string;
@@ -245,6 +281,11 @@ export type InstitutionalPermission =
   | 'academic.review'
   | 'academic.issue'
   | 'reports.view';
+
+export interface OrganisationSettings {
+  profile: { displayName: string; contactEmail: string; address: string };
+  billingContact: { name: string; email: string };
+}
 
 export interface InstitutionMembership {
   id: string;
@@ -374,6 +415,8 @@ export interface ShareGrant {
   token: string;
   recordIds: string[];
   includeRecommendations: boolean;
+  /** The holder chose to include contribution roles on records that are not public. */
+  includesContribution?: boolean;
   expiresAt?: string;
   revoked: boolean;
   revokedAt?: string;
@@ -554,6 +597,7 @@ export interface PassportDraft {
 }
 
 export interface DemoState {
+  orgSettings?: Record<string, OrganisationSettings>;
   /** Holders who let a procuring institution evaluate their published records when proposed. */
   evaluationPermissions?: EvaluationPermission[];
   /** Guided passport creation draft for the single registrant slot. */

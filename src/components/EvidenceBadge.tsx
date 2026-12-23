@@ -1,3 +1,4 @@
+import { sourceLabel, sourceOf } from '../domain/contribution';
 import React from 'react';
 import {
   AlertTriangle,
@@ -130,6 +131,8 @@ export const AttestationBreakdown: React.FC<AttestationBreakdownProps> = ({
               </span>
               <span aria-hidden="true">·</span>
               <span>{attestation.relationshipLabel}</span>
+              <span aria-hidden="true">·</span>
+              <span data-testid="source-label">{sourceLabel(sourceOf(attestation), lang)}</span>
               <span aria-hidden="true">·</span>
               <span className="tabular-nums">{formatFullDate(attestation.issuedAt, lang)}</span>
             </div>

@@ -107,6 +107,7 @@ import { ConnectionsView } from './views/ConnectionsView';
 import { SharePrivacyView } from './views/SharePrivacyView';
 import { OrganisationDirectoryView } from './views/OrganisationDirectoryView';
 import { OrganisationWorkspaceView } from './views/OrganisationWorkspaceView';
+import { OrganisationSettingsView } from './views/OrganisationSettingsView';
 import { PartnerWorkspaceView } from './views/PartnerWorkspaceView';
 import { OperatorConsoleView } from './views/OperatorConsoleView';
 import { ProcurementWorkspaceView } from './views/ProcurementWorkspaceView';
@@ -274,6 +275,9 @@ export default function App() {
     }
     return opts;
   }, [state.activePersona, state.language, state.people, workspaceContexts, authorizedWorkspaces, t]);
+
+  // Open only for the workspace it was opened in.
+  const [orgSettingsFor, setOrgSettingsFor] = useState<string | null>(null);
 
   const activeContext: InstitutionWorkspaceContext | undefined = useMemo(() => {
     if (!activeWorkspaceKey.startsWith('ctx:')) return undefined;
@@ -718,6 +722,8 @@ export default function App() {
       onChangeAcademicTab={setAcademicTab}
       procurementStep={procurementStep}
       onChangeProcurementStep={setProcurementStep}
+      orgSettingsOpen={Boolean(activeContext) && orgSettingsFor === activeWorkspaceKey}
+      onToggleOrgSettings={(open) => setOrgSettingsFor(open ? activeWorkspaceKey : null)}
       route={currentAppRoute}
       canGoBack={
         workspaceMode !== 'operator' &&
@@ -789,6 +795,18 @@ export default function App() {
         />
       )}
 
+      {activeContext && orgSettingsFor === activeWorkspaceKey ? (
+        <OrganisationSettingsView
+          key={activeWorkspaceKey}
+          state={state}
+          lang={state.language}
+          actor={state.activePersona}
+          orgId={activeContext.orgId}
+          onUpdateState={setState}
+          onNotify={showToast}
+        />
+      ) : (
+      <>
       {/* Certificate reviews explicitly shared with an organisation this person may review for */}
       {(workspaceMode === 'organisation' || workspaceMode === 'academic') && (
         <div className="mb-4 empty:hidden">
@@ -1293,14 +1311,15 @@ export default function App() {
           lang={state.language}
           t={t}
           apply={(fn) => setState(fn)}
-          onRespondInvitation={(invitationId, decision, note) => {
+          onRespondInvitation={(invitationId, decision, note, selection) => {
             setState((prev) => {
               const res = respondToVerificationInvitation(
                 prev,
                 invitationId,
                 prev.activePersona,
                 decision,
-                note
+                note,
+                selection
               );
               return res.nextState;
             });
@@ -1348,12 +1367,12 @@ export default function App() {
           state={state}
           lang={state.language}
           t={t}
-          onCreateShareGrant={(label, recordIds, includeRecs, expiresAt) => {
+          onCreateShareGrant={(label, recordIds, includeRecs, expiresAt, includeContribution) => {
             if (state.activePersona === 'visitor') return;
             const ownerId = state.activePersona;
             setState(
               (prev) =>
-                createShareGrant(prev, ownerId, label, recordIds, includeRecs, expiresAt).nextState
+                createShareGrant(prev, ownerId, label, recordIds, includeRecs, expiresAt, includeContribution).nextState
             );
           }}
           onRevokeShareGrant={(grantId) =>
@@ -1379,6 +1398,8 @@ export default function App() {
           }}
           t={t}
         />
+      )}
+      </>
       )}
     </AppShell>
   );

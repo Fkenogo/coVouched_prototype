@@ -43,7 +43,10 @@ export interface InstitutionalAuditEntry {
     | 'shortlist_share_revoked'
     | 'snapshot_reassessed'
     | 'rubric_approved'
-    | 'assignment_created';
+    | 'assignment_created'
+    | 'org_profile_saved'
+    | 'org_billing_contact_saved'
+    | 'org_member_access_changed';
   detail: string;
 }
 

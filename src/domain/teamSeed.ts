@@ -9,6 +9,7 @@ import {
   createTeamEvaluation,
   draftTeamRequirements,
   invitePrivatePassport,
+  saveTeamDraft,
   nominateTeamMember,
   recordTeamDecision,
   requestPassportAccess,
@@ -24,7 +25,7 @@ export const SEEDED_TEAM_REFERENCE = 'DEMO-WALKTHROUGH';
 const role = (title: string, points: number, criteria: string) => `Role: ${title} (${points} points)\n${criteria}\n`;
 const TOR = [
   'Synthetic Terms of Reference. Fictional assignment.',
-  role('Communications Lead', 30, 'Qualifications:\n- Mandatory: Bachelor degree in public health or communications (50%)\nExperience:\n- Mandatory: At least 5 years of experience in communications (50%)'),
+  role('Communications Lead', 30, 'Qualifications:\n- Mandatory: Bachelor degree in public health or communications (40%)\nExperience:\n- Mandatory: At least 5 years of experience in communications (30%)\n- Mandatory: At least 3 years leading communications work (30%)'),
   role('Logistics Specialist', 25, 'Experience:\n- Mandatory: At least 5 years of experience in logistics (100%)'),
   role('Community Engagement Specialist', 20, 'Experience:\n- Mandatory: At least 2 years of experience in communications (100%)'),
   role('Data Protection Adviser', 15, 'Experience:\n- Mandatory: At least 3 years of experience in data protection (100%)'),
@@ -79,6 +80,14 @@ export function withSeededTeamEvaluation(initial: DemoState): DemoState {
   const id = (created.data as { assignmentId: string }).assignmentId;
   apply(addManualDocumentText(state, 'buyer', id, { name: 'TOR_walkthrough.txt', category: 'tor', text: TOR }));
   apply(draftTeamRequirements(state, 'buyer', id, [findAssignment(state, id)!.sourceDocuments!.at(-1)!.id]));
+  // The walkthrough's source lets a reviewer accept related experience for the lead's duration.
+  const draft = findAssignment(state, id)!.teamDraft!;
+  apply(
+    saveTeamDraft(state, 'buyer', id, {
+      ...draft,
+      roles: draft.roles.map((r, i) => ({ ...r, criteria: r.criteria.map((c) => (i === 0 && c.text.includes('5 years') ? { ...c, allowRelatedExperience: true } : c)) })),
+    })
+  );
   apply(approveTeamRequirements(state, 'buyer', id, { complianceOnly: false }));
   for (const [person, panelRole] of [['buyer', 'chair'], ['buyer-approver', 'approver']] as const) {
     apply(assignPanelMember(state, 'buyer', id, person, panelRole));

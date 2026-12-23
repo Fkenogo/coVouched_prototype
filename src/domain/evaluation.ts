@@ -1,7 +1,8 @@
 import { calculateMaxPossibleMonths } from './evidence';
 import { authorisedCredentials, type AuthorisedCredential } from './qualificationEvidence';
 import { isListedPublicly } from './passportPublic';
-import type { DemoState, InstitutionWorkspaceType, PersonaId, WorkRecord, WorkRecordVersion } from './types';
+import { confirmedFieldsOf, currentConfirmations, roleLabel, rolesOf, sourceOf, versionForViewer } from './contribution';
+import type { ContributionRole, DemoState, InstitutionWorkspaceType, PersonaId, WorkRecord, WorkRecordVersion } from './types';
 import { getActiveVersion, hasImpreciseDates, resolveEffectiveEvidence } from './evidence';
 import { BROAD_WORD, degreeLevel, formatYears } from './teamTor';
 import { getInstitutionMemberships } from './institutional';
@@ -1022,19 +1023,57 @@ export function calculateQualifyingMonths(
   };
 }
 
-/** Answering moves a share to the end of the list, so list order is the order of the holder's answers. */
-export function latestAnsweredShare(state: DemoState, assignmentId: string, personId: PersonaId): CandidateShare | undefined {
-  const answered = getEvaluationState(state).candidateShares.filter((s) => s.assignmentId === assignmentId && s.personId === personId && s.status !== 'requested');
+const isScoped = (criterion: RubricCriterion) => criterion.category === 'specific_experience' || criterion.category === 'sector_project';
+const matchesEngagement = (criterion: RubricCriterion, record: WorkRecord) =>
+  !criterion.engagementTypes?.length || criterion.engagementTypes.includes(getActiveVersion(record).engagementType);
+const matchesScope = (criterion: RubricCriterion, record: WorkRecord) => {
+  if (!isScoped(criterion)) return true;
+  const v = getActiveVersion(record);
+  return hasKeywordMatch(`${v.roleTitle} ${v.description} ${v.sector} ${v.skills.join(' ')}`, criterion.relevanceKeywords, criterion.keywordMinimum);
+};
+const contributionSubject = (criterion: RubricCriterion) => (criterion.relevanceKeywords ?? []).filter((k) => !CONTRIBUTION_TERMS.test(k));
+function matchesContributionSubject(criterion: RubricCriterion, record: WorkRecord, subject = contributionSubject(criterion)) {
+  const v = getActiveVersion(record);
+  return matchesEngagement(criterion, record) && hasKeywordMatch(`${v.roleTitle} ${v.description} ${v.sector} ${v.skills.join(' ')} ${v.contributionDescription ?? ''}`, subject);
+}
+
+/** The records a months requirement counts: the same selection the engine makes. */
+export function countsTowardsRequirement(criterion: RubricCriterion, record: WorkRecord): boolean {
+  if (criterion.contributionRoles?.length) {
+    return matchesContributionSubject(criterion, record) && rolesOf(getActiveVersion(record)).some((role) => criterion.contributionRoles!.includes(role));
+  }
+  return matchesEngagement(criterion, record) && matchesScope(criterion, record);
+}
+
+/**
+ * The holder's standing answer. Answering moves a share to the end of the list, so list order is the
+ * order of the answers. With a position, only answers about that position count: each request is
+ * its own permission, and refusing one does not cancel a grant given for another.
+ */
+export function latestAnsweredShare(state: DemoState, assignmentId: string, personId: PersonaId, roleId?: string): CandidateShare | undefined {
+  const answered = getEvaluationState(state).candidateShares.filter(
+    (s) => s.assignmentId === assignmentId && s.personId === personId && s.status !== 'requested' && (!roleId || !s.roleId || s.roleId === roleId)
+  );
   // Declining a private request shares nothing; it does not take back a grant given by name, and
   // letting it would show the institution whose address it was.
   const namedGrant = answered.some((s) => !s.holderSelects && s.status === 'granted');
   return answered.filter((s) => !(namedGrant && s.holderSelects && s.status === 'declined')).at(-1);
 }
 
-function getGrantedShare(state: DemoState, assignmentId: string, personId: PersonaId): CandidateShare | undefined {
+function getGrantedShare(state: DemoState, assignmentId: string, personId: PersonaId, roleId?: string): CandidateShare | undefined {
   // A later decline or withdrawal ends an earlier grant; a newer unanswered request changes nothing.
-  const answered = latestAnsweredShare(state, assignmentId, personId);
-  return answered?.status === 'granted' ? answered : undefined;
+  const answered = latestAnsweredShare(state, assignmentId, personId, roleId);
+  if (roleId) return answered?.status === 'granted' ? answered : undefined;
+  if (answered?.status === 'granted') return answered;
+  // With no position named: any position whose own latest answer is still a grant.
+  const roles = new Set(
+    getEvaluationState(state).candidateShares.filter((s) => s.assignmentId === assignmentId && s.personId === personId && s.roleId).map((s) => s.roleId!)
+  );
+  for (const id of roles) {
+    const own = latestAnsweredShare(state, assignmentId, personId, id);
+    if (own?.status === 'granted') return own;
+  }
+  return undefined;
 }
 
 export function getNomineeEvidence(
@@ -1046,7 +1085,7 @@ export function getNomineeEvidence(
   if (!nominee.personId) {
     return { records: [], recordsBasis: 'alternative_evidence', documents };
   }
-  const grant = getGrantedShare(state, assignmentId, nominee.personId);
+  const grant = getGrantedShare(state, assignmentId, nominee.personId, nominee.roleId);
   const passport = state.passports.find((p) => p.ownerId === nominee.personId && p.status === 'active');
   const publicRecords =
     passport && passport.visibility === 'public'
@@ -1099,7 +1138,7 @@ function referenceFromRecord(
     state.organisations,
     state.currentReferenceDate
   );
-  const grant = nominee.personId ? getGrantedShare(state, assignmentId, nominee.personId) : undefined;
+  const grant = nominee.personId ? getGrantedShare(state, assignmentId, nominee.personId, nominee.roleId) : undefined;
   const basis = grant?.recordIds.includes(record.id)
     ? 'Assignment-specific share grant'
     : 'Public Work Passport field (permitted purpose)';
@@ -1290,7 +1329,7 @@ function getSnapshotEvidenceForNominee(
   return { snapshotRecords, snapshotCredentials, documents, refs };
 }
 
-function snapshotItemToWorkRecordLike(item: EvidenceSnapshotItem): WorkRecord | null {
+export function snapshotItemToWorkRecordLike(item: EvidenceSnapshotItem): WorkRecord | null {
   if (!item.fields.startDate) return null;
   const versionId = item.versionId ?? `snap-${item.refId}`;
   return {
@@ -1304,7 +1343,10 @@ function snapshotItemToWorkRecordLike(item: EvidenceSnapshotItem): WorkRecord | 
       {
         versionId,
         versionNumber: 1,
-        engagementType: 'employment',
+        engagementType: item.fields.engagementType ?? 'employment',
+        contributionRole: item.fields.contributionRoles?.[0],
+        additionalContributionRoles: item.fields.contributionRoles?.slice(1),
+        contributionDescription: item.fields.contributionDescription,
         organisationName: item.fields.organisationName ?? '',
         roleTitle: item.fields.roleTitle ?? '',
         startDate: item.fields.startDate,
@@ -1342,7 +1384,8 @@ export function captureInstitutionalSnapshot(
   state: DemoState,
   assignmentId: string,
   personId: Exclude<PersonaId, 'visitor'>,
-  rubricVersionId: string
+  rubricVersionId: string,
+  roleId?: string
 ): EvidenceSnapshot {
   const passport = state.passports.find(
     (p) => p.ownerId === personId && p.status === 'active' && p.visibility === 'public'
@@ -1351,7 +1394,7 @@ export function captureInstitutionalSnapshot(
   if (!state.passports.some((p) => p.ownerId === personId && p.status === 'active')) {
     return { capturedAt: state.currentReferenceDate, rubricVersionId, items: [] };
   }
-  const grant = getGrantedShare(state, assignmentId, personId);
+  const grant = getGrantedShare(state, assignmentId, personId, roleId);
   // Where the holder chose the evidence, their choice is the whole of it.
   const chosenOnly = Boolean(grant?.holderSelects);
   const recordMap = new Map<string, WorkRecord>();
@@ -1382,16 +1425,7 @@ export function captureInstitutionalSnapshot(
       scope: grant?.recordIds.includes(record.id)
         ? 'Assignment-specific share grant'
         : 'Public Work Passport field (permitted purpose)',
-      fields: {
-        roleTitle: version.roleTitle,
-        organisationName: version.organisationName,
-        startDate: version.startDate,
-        endDate: version.endDate,
-        isOngoing: version.isOngoing,
-        sector: version.sector,
-        description: version.description,
-        skills: version.skills,
-      },
+      fields: snapshotRecordFields(state, record, grant?.includesContribution),
     });
   }
   const credentials = authorisedCredentials(state, personId, grant?.credentialIds).filter((c) => !chosenOnly || grant!.credentialIds?.includes(c.id));
@@ -1666,7 +1700,7 @@ function matchEvidence(
     }
     for (const doc of evidence.documents) refs.push(referenceFromDocument(nominee, doc, !nominee.hasWorkPassport));
     if (nominee.personId) {
-      const grant = getGrantedShare(state, submission.assignmentId, nominee.personId);
+      const grant = getGrantedShare(state, submission.assignmentId, nominee.personId, nominee.roleId);
       for (const c of authorisedCredentials(state, nominee.personId, grant?.credentialIds)) {
         refs.push(referenceFromCredential(nominee, c));
         if (!documents.some((d) => d.id === c.id)) {
@@ -1677,6 +1711,12 @@ function matchEvidence(
   }
 
   const evidence = { records, documents };
+  // Which contribution roles someone confirmed, per record.
+  const confirmed = new Map<string, ContributionRole[]>(
+    isSubmittedSnapshot
+      ? submission.snapshot.items.map((i) => [i.refId, i.fields.confirmedRoles ?? []])
+      : records.map((r) => [r.id, currentConfirmations(state, r).flatMap((a) => a.confirmedRoles ?? [])])
+  );
   const confidenceOfRecord = (r: WorkRecord): EvidenceConfidence =>
     recordConfidenceById.get(r.id) ?? 'self_declared';
   const refDate = isSubmittedSnapshot ? submission.snapshot.capturedAt : state.currentReferenceDate;
@@ -1810,13 +1850,14 @@ function matchEvidence(
 
   // A months threshold is always calculated, over all records or only those matching the scope.
   const scoped = criterion.category === 'specific_experience' || criterion.category === 'sector_project';
+  if (criterion.contributionRoles?.length) {
+    return matchContribution(state, criterion, evidence.records, refs, refDate, confirmed, gapsEn, gapsFr);
+  }
+  if (criterion.engagementTypes?.length) {
+    evidence.records = evidence.records.filter((r) => matchesEngagement(criterion, r));
+  }
   if (criterion.category === 'general_experience' || (scoped && criterion.minimumThresholdMonths)) {
-    const records = scoped
-      ? evidence.records.filter((record) => {
-          const v = getActiveVersion(record);
-          return hasKeywordMatch(`${v.roleTitle} ${v.description} ${v.sector} ${v.skills.join(' ')}`, criterion.relevanceKeywords, criterion.keywordMinimum);
-        })
-      : evidence.records;
+    const records = evidence.records.filter((record) => matchesScope(criterion, record));
     const calc = calculateQualifyingMonths(records, refDate);
     const threshold = criterion.minimumThresholdMonths ?? 0;
     // Missing months never add experience, but they send a result that they could change to a person.
@@ -1953,6 +1994,61 @@ function matchEvidence(
     rationaleFr: 'Les documents du cabinet et de la proposition ont été fournis et restent soumis à l’évaluation humaine.',
     gapsEn: [],
     gapsFr: [],
+  };
+}
+
+/** Words that name the kind of contribution, not the subject of the work. */
+const CONTRIBUTION_TERMS = /^(lead|led|leading|leader|leadership|supervis\w*|coordinat\w*|coordonn\w*|specialist|advis\w*|team|équipe|role|delivery)$/i;
+
+/**
+ * A requirement about what the person did. A role title or a tag the holder added is a claim:
+ * only a confirmation of that contribution can meet it.
+ */
+function matchContribution(
+  state: DemoState,
+  criterion: RubricCriterion,
+  records: WorkRecord[],
+  refs: EvidenceReference[],
+  refDate: string,
+  confirmedByRecord: Map<string, ContributionRole[]>,
+  gapsEn: string[],
+  gapsFr: string[]
+): EvidenceMatchSuggestion {
+  const wanted = criterion.contributionRoles!;
+  const subject = contributionSubject(criterion);
+  const relevant = records.filter((record) => matchesContributionSubject(criterion, record, subject));
+  const claimed = relevant.filter((r) => rolesOf(getActiveVersion(r)).some((role) => wanted.includes(role)));
+  const confirmed = claimed.filter((r) => confirmedByRecord.get(r.id)?.some((role) => wanted.includes(role)));
+  const threshold = criterion.minimumThresholdMonths ?? 0;
+  const confirmedMonths = calculateQualifyingMonths(confirmed, refDate).months;
+  const claimedCalc = calculateQualifyingMonths(claimed, refDate);
+  const met = confirmed.length > 0 && confirmedMonths >= threshold;
+  const couldMeet = claimed.length > 0 && (claimedCalc.incomplete ? calculateMaxPossibleMonths(claimed, refDate) : claimedCalc.months) >= threshold;
+  const names = (lang: 'en' | 'fr') => wanted.map((r) => roleLabel(r, lang)).join(', ');
+  const status = met ? 'met' : couldMeet ? 'pending_verification' : claimed.length ? 'partly_met' : relevant.length ? 'pending_verification' : 'not_evidenced';
+  const [rationaleEn, rationaleFr] = met
+    ? [`Contribution as ${names('en')} is confirmed on the record.`, `La contribution (${names('fr')}) est confirmée sur l’expérience.`]
+    : claimed.length
+      ? [`Contribution as ${names('en')} is recorded by the holder; it is not confirmed for the duration required.`, `La contribution (${names('fr')}) est déclarée ; elle n’est pas confirmée pour la durée requise.`]
+      : relevant.length
+        ? [`Related work exists, but no record states a contribution as ${names('en')}. A reviewer must check.`, `Un travail proche existe, mais aucune expérience n’indique la contribution (${names('fr')}). Une vérification humaine est requise.`]
+        : ['No record supports this contribution.', 'Aucune expérience n’appuie cette contribution.'];
+  if (!met) {
+    gapsEn.push(claimed.length ? `Confirmation of contribution as ${names('en')} is needed.` : `No recorded contribution as ${names('en')}.`);
+    gapsFr.push(claimed.length ? `La contribution (${names('fr')}) doit être confirmée.` : `Aucune contribution déclarée (${names('fr')}).`);
+  }
+  const used = claimed.length ? claimed : relevant;
+  return {
+    suggestedStatus: status,
+    confidence: met ? 'independently_confirmed' : used.length ? 'self_declared' : 'none',
+    evidenceRefs: refs.filter((r) => used.some((rec) => rec.id === r.refId)),
+    rationaleEn,
+    rationaleFr,
+    gapsEn,
+    gapsFr,
+    qualifyingMonths: threshold ? confirmedMonths : undefined,
+    assumptionsEn: claimedCalc.assumptionsEn,
+    assumptionsFr: claimedCalc.assumptionsFr,
   };
 }
 
@@ -2501,15 +2597,15 @@ export function revokeCandidateShare(state: DemoState, actor: PersonaId, shareId
   if (!share) return { nextState: state, error: 'share_not_found' };
   if (share.personId !== actor) return { nextState: state, error: 'share_not_authorized' };
   if (share.status !== 'granted') return { nextState: state, error: 'unchanged' };
+  const covered = (s: CandidateShare) =>
+    s.assignmentId === share.assignmentId && s.personId === actor && s.status === 'granted' && (s.roleId === share.roleId || !s.roleId || !share.roleId);
   return {
     nextState: withEvaluation(state, {
       ...evaluation,
-      // Withdrawing ends every grant this person gave to this evaluation, not only the one clicked.
+      // Withdrawing ends every grant for that position, not only the one clicked. Other positions keep theirs.
       candidateShares: [
-        ...evaluation.candidateShares.filter((s) => !(s.assignmentId === share.assignmentId && s.personId === actor && s.status === 'granted')),
-        ...evaluation.candidateShares
-          .filter((s) => s.assignmentId === share.assignmentId && s.personId === actor && s.status === 'granted')
-          .map((s) => ({ ...s, status: 'revoked' as const, respondedAt: state.currentReferenceDate })),
+        ...evaluation.candidateShares.filter((s) => !covered(s)),
+        ...evaluation.candidateShares.filter(covered).map((s) => ({ ...s, status: 'revoked' as const, respondedAt: state.currentReferenceDate })),
       ],
     }),
   };
@@ -2520,6 +2616,33 @@ export function listCandidateEvaluationRequests(state: DemoState, personId: Pers
   return {
     shares: evaluation.candidateShares.filter((s) => s.personId === personId),
     evidenceRequests: evaluation.evidenceRequests.filter((r) => r.targetPersonId === personId),
+  };
+}
+
+/** The permitted Passport fields of one record, with what has been confirmed about them. */
+function snapshotRecordFields(state: DemoState, record: WorkRecord, includeContribution?: boolean): EvidenceSnapshotItem['fields'] {
+  const version = versionForViewer(state, record, includeContribution);
+  const confirmations = currentConfirmations(state, record);
+  const contributionShown = version.contributionRole !== undefined || version.contributionDescription !== undefined;
+  const confirmedFields = [...new Set(confirmations.flatMap((a) => confirmedFieldsOf(a, state)))].filter(
+    (f) => contributionShown || (f !== 'contributionRoles' && f !== 'contributionDescription')
+  );
+  const confirmedRoles = rolesOf(version).filter((r) => confirmations.some((a) => a.confirmedRoles?.includes(r)));
+  return {
+    roleTitle: version.roleTitle,
+    organisationName: version.organisationName,
+    startDate: version.startDate,
+    endDate: version.endDate,
+    isOngoing: version.isOngoing,
+    sector: version.sector,
+    description: version.description,
+    skills: version.skills,
+    engagementType: version.engagementType,
+    contributionRoles: rolesOf(version),
+    contributionDescription: version.contributionDescription,
+    confirmedFields,
+    confirmedRoles,
+    sources: [...new Set(confirmations.map(sourceOf))],
   };
 }
 
@@ -2534,7 +2657,7 @@ function buildEvidenceSnapshotItems(
     const evidence = getNomineeEvidence(state, assignmentId, nominee);
     for (const record of evidence.records) {
       const version = getActiveVersion(record);
-      const grant = nominee.personId ? getGrantedShare(state, assignmentId, nominee.personId) : undefined;
+      const grant = nominee.personId ? getGrantedShare(state, assignmentId, nominee.personId, nominee.roleId) : undefined;
       items.push({
         key: `${nominee.id}:work_record:${record.id}`,
         evidenceType: 'work_passport_record',
@@ -2547,20 +2670,11 @@ function buildEvidenceSnapshotItems(
         scope: grant?.recordIds.includes(record.id)
           ? 'Assignment-specific share grant'
           : 'Public Work Passport field (permitted purpose)',
-        fields: {
-          roleTitle: version.roleTitle,
-          organisationName: version.organisationName,
-          startDate: version.startDate,
-          endDate: version.endDate,
-          isOngoing: version.isOngoing,
-          sector: version.sector,
-          description: version.description,
-          skills: version.skills,
-        },
+        fields: snapshotRecordFields(state, record, grant?.includesContribution),
       });
     }
     if (nominee.personId) {
-      const grant = getGrantedShare(state, assignmentId, nominee.personId);
+      const grant = getGrantedShare(state, assignmentId, nominee.personId, nominee.roleId);
       for (const credential of authorisedCredentials(state, nominee.personId, grant?.credentialIds)) {
         items.push(credentialSnapshotItem(state, nominee.id, nominee.displayName, nominee.personId, credential));
       }
@@ -2969,14 +3083,15 @@ export function submitBidExercise(
 function detectChangesInSnapshot(
   state: DemoState,
   snapshot: EvidenceSnapshot,
-  assignmentId: string
+  assignmentId: string,
+  roleId?: string
 ): EvidenceChange[] {
   const changes: EvidenceChange[] = [];
   const withdrawn = (item: EvidenceSnapshotItem) =>
     changes.push({ key: item.key, label: item.label, oldSummary: item.scope, newSummary: 'No longer shared', recordId: item.refId });
   for (const item of snapshot.items) {
     const owner = item.ownerPersonId;
-    const grant = owner ? getGrantedShare(state, assignmentId, owner) : undefined;
+    const grant = owner ? getGrantedShare(state, assignmentId, owner, roleId) : undefined;
     if (owner && item.evidenceType === 'work_passport_record') {
       const record = state.workRecords.find((r) => r.id === item.refId);
       const shared =
@@ -3002,7 +3117,14 @@ function detectChangesInSnapshot(
         version.startDate !== item.fields.startDate ||
         (version.isOngoing ? 'present' : version.endDate) !== (item.fields.isOngoing ? 'present' : item.fields.endDate) ||
         version.description !== item.fields.description;
-      if (changed) {
+      // Snapshots taken before contribution fields existed have nothing to compare.
+      const now = item.fields.confirmedFields ? snapshotRecordFields(state, record, grant?.includesContribution) : undefined;
+      const scopeChanged =
+        now !== undefined &&
+        [['engagementType'], ['contributionRoles'], ['contributionDescription'], ['confirmedFields'], ['confirmedRoles']].some(
+          ([k]) => JSON.stringify(now[k as keyof typeof now] ?? null) !== JSON.stringify(item.fields[k as keyof typeof now] ?? null)
+        );
+      if (changed || scopeChanged) {
         changes.push({
           key: item.key,
           label: item.label,
@@ -3044,7 +3166,7 @@ export function detectShortlistEvidenceChanges(
   state: DemoState,
   entry: AssignmentShortlistEntry
 ): EvidenceChange[] {
-  return detectChangesInSnapshot(state, entry.snapshot, entry.assignmentId);
+  return detectChangesInSnapshot(state, entry.snapshot, entry.assignmentId, entry.roleId);
 }
 
 export function requestReassessment(

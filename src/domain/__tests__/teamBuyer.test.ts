@@ -308,13 +308,16 @@ test('granting one of two private requests still reads exactly the selection', (
   assert.deepEqual(readRefs(s, t.id), ['wr-olivier-declared']);
 });
 
-test('withdrawing any grant ends the access on that evaluation', () => {
+test('withdrawing one position’s grant leaves the other position’s grant standing', () => {
   const t = twoRequests('olivier', false);
   let s = ok(respondToTeamShare(t.s, 'olivier', t.first, 'granted', chosen));
   s = ok(respondToTeamShare(s, 'olivier', t.later, 'granted', chosen));
   s = ok(respondToTeamShare(s, 'olivier', t.first, 'revoked'));
-  assert.equal(access(s, t.id, 'olivier'), 'withdrawn');
-  assert.ok(rows(s, t.id).every((r) => r.changes.length > 0));
+  const [withdrawn, kept] = rows(s, t.id);
+  assert.equal(withdrawn.access, 'withdrawn');
+  assert.ok(withdrawn.changes.length > 0);
+  assert.equal(kept.access, 'granted');
+  assert.equal(kept.changes.length, 0);
 });
 
 test('the holder’s most recent answer counts, whichever request was sent first', () => {

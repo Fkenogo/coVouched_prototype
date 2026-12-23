@@ -26,7 +26,7 @@ import {
 } from './evaluation';
 import { createInstitutionalAssignment } from './institutional';
 import { isListedPublicly } from './passportPublic';
-import { degreeLevel, keywordMinimum, needsReview, parseTeamRequirements } from './teamTor';
+import { degreeLevel, keywordMinimum, needsReview, parseTeamRequirements, requiredContribution } from './teamTor';
 import type {
   AssignmentRecord,
   AssignmentShortlistEntry,
@@ -50,7 +50,7 @@ import type { DemoState, InstitutionWorkspaceType, PersonaId } from './types';
 type Person = Exclude<PersonaId, 'visitor'>;
 const fail = (state: DemoState, error: string): EvaluationResult => ({ nextState: state, error });
 
-function putAssignment(state: DemoState, assignment: AssignmentRecord, by: PersonaId, action: string, detail: string): DemoState {
+export function putTeamAssignment(state: DemoState, assignment: AssignmentRecord, by: PersonaId, action: string, detail: string): DemoState {
   const evaluation = getEvaluationState(state);
   const next: AssignmentRecord = {
     ...assignment,
@@ -130,7 +130,7 @@ export function createTeamEvaluation(
   const assignmentId = (res.data as { assignmentId: string }).assignmentId;
   const assignment = findAssignment(res.nextState, assignmentId)!;
   const externalReference = input.externalReference?.trim() || undefined;
-  return { nextState: putAssignment(res.nextState, { ...assignment, externalReference }, actor, 'created', assignment.reference), data: { assignmentId } };
+  return { nextState: putTeamAssignment(res.nextState, { ...assignment, externalReference }, actor, 'created', assignment.reference), data: { assignmentId } };
 }
 
 // ---------- Requirements ----------
@@ -150,13 +150,13 @@ export function draftTeamRequirements(state: DemoState, actor: PersonaId, assign
   }
   if (docIds.length && !roles.length) return fail(state, 'no_team_roles_found');
   const teamDraft: TeamRequirementDraft = { docIds, roles, scoringNotes };
-  return { nextState: putAssignment(state, { ...assignment, teamDraft }, actor, 'requirements_extracted', `${roles.length} role(s)`), data: { roleCount: roles.length } };
+  return { nextState: putTeamAssignment(state, { ...assignment, teamDraft }, actor, 'requirements_extracted', `${roles.length} role(s)`), data: { roleCount: roles.length } };
 }
 
 export function saveTeamDraft(state: DemoState, actor: PersonaId, assignmentId: string, draft: TeamRequirementDraft): EvaluationResult {
   const { assignment, error } = gate(state, actor, assignmentId, 'tor.manage', 'rubric.edit');
   if (!assignment) return fail(state, error!);
-  return { nextState: putAssignment(state, { ...assignment, teamDraft: draft }, actor, 'requirements_edited', 'Draft corrected by reviewer') };
+  return { nextState: putTeamAssignment(state, { ...assignment, teamDraft: draft }, actor, 'requirements_edited', 'Draft corrected by reviewer') };
 }
 
 /** Starts an amendment from the locked version. The locked version itself is never edited. */
@@ -186,11 +186,14 @@ export function amendTeamRequirements(state: DemoState, actor: PersonaId, assign
             months: c.minimumThresholdMonths ?? null,
             keywords: c.relevanceKeywords ?? [],
             weightPercent: c.weightPercent || null,
+            contributionRoles: c.contributionRoles,
+            engagementTypes: c.engagementTypes,
+            allowRelatedExperience: c.allowRelatedExperience,
             source: { docName: `v${rubric.version}`, section: c.sourceRef.section, quote: c.sourceRef.quote ?? c.titleEn },
           })),
       })),
   };
-  return { nextState: putAssignment(state, { ...assignment, teamDraft }, actor, 'amendment_started', `from v${rubric.version}`) };
+  return { nextState: putTeamAssignment(state, { ...assignment, teamDraft }, actor, 'amendment_started', `from v${rubric.version}`) };
 }
 
 export function teamDraftIssues(draft: TeamRequirementDraft, complianceOnly: boolean): string[] {
@@ -243,6 +246,14 @@ function toRubricCriterion(role: TeamDraftRole, c: TeamDraftCriterion, weighted:
     sourceRef: { section: c.source.section, page: c.source.line ? `line ${c.source.line}` : undefined, quote: c.source.quote },
     relevanceKeywords: keywords,
     keywordMinimum: c.keywords.length ? keywordMinimum(c.keywords) : 1,
+    ...(c.kind === 'experience'
+      ? {
+          // The reviewer's choice wins, including an empty one.
+          contributionRoles: c.contributionRoles ?? requiredContribution(c.text).contributionRoles,
+          engagementTypes: c.engagementTypes ?? requiredContribution(c.text).engagementTypes,
+          allowRelatedExperience: c.allowRelatedExperience ?? false,
+        }
+      : {}),
     minimumDegreeLevel: c.kind === 'qualification' ? degreeLevel(c.text) : undefined,
     requiresReview: needsReview(c.kind, c.text, c.keywords, c.months),
   };
@@ -322,7 +333,7 @@ export function approveTeamRequirements(
     stageDescriptionFr: 'Évaluation d’équipe : les exigences sont verrouillées et les membres proposés sont évalués un à un.',
     statusHistory: [...assignment.statusHistory, { status: 'evaluation', at: state.currentReferenceDate, by: actor, reason: `Requirements v${version} approved.` }],
   };
-  return { nextState: putAssignment(state, next, actor, 'requirements_approved', `v${version}, ${rubric.scoringMode}`), data: { version } };
+  return { nextState: putTeamAssignment(state, next, actor, 'requirements_approved', `v${version}, ${rubric.scoringMode}`), data: { version } };
 }
 
 // ---------- Team membership and access ----------
@@ -339,20 +350,34 @@ export const evaluationPermission = (state: DemoState, personId: PersonaId) => (
  * A procuring institution needs a grant for this evaluation or the holder's standing permission;
  * publishing a passport is not enough. Declined, withdrawn and unpublished always close access.
  */
-export function passportAccess(state: DemoState, assignment: AssignmentRecord, personId: Person): PassportAccess {
+export function passportAccess(state: DemoState, assignment: AssignmentRecord, personId: Person, roleId?: string): PassportAccess {
+  if (!roleId) {
+    // Overall view, for finding someone: the best standing across the positions they were asked about.
+    const asked = getEvaluationState(state).candidateShares.filter((s) => s.assignmentId === assignment.id && s.personId === personId && s.roleId);
+    const each = [...new Set(asked.map((s) => s.roleId!))].map((id) => passportAccess(state, assignment, personId, id));
+    const best = (['granted', 'allowed', 'public'] as const).find((a) => each.includes(a));
+    if (best) return best;
+  }
   if (!state.passports.some((p) => p.ownerId === personId && p.status === 'active')) return 'unavailable';
   // A pending private invitation is never shown: it would tie an email address to a person.
   const shares = getEvaluationState(state).candidateShares.filter(
     (s) => s.assignmentId === assignment.id && s.personId === personId && !(s.holderSelects && s.status === 'requested')
   );
-  const share = shares.at(-1);
+  const forRole = shares.filter((s) => !roleId || !s.roleId || s.roleId === roleId);
+  // A position nobody asked about has no answer of its own. A refusal elsewhere still closes it,
+  // but a grant for another position never opens it.
+  const own = forRole.some((s) => s.status !== 'requested');
+  const share = forRole.at(-1);
   // The holder's last answer stands until they give another; asking again changes nothing.
-  const answered = latestAnsweredShare(state, assignment.id, personId);
-  const answer = answered?.status;
+  const answered = latestAnsweredShare(state, assignment.id, personId, roleId);
+  const elsewhere = own || !roleId ? undefined : latestAnsweredShare(state, assignment.id, personId);
+  const refusedElsewhere = elsewhere && (elsewhere.status === 'declined' || elsewhere.status === 'revoked') ? elsewhere : undefined;
+  const standing = answered ?? refusedElsewhere;
+  const answer = standing?.status;
   // A refused private request blocks, but says nothing: the institution only ever had an address.
   // So what is shown comes only from requests made by name, as if the private one never existed.
-  if (answer === 'declined' && answered!.holderSelects) {
-    const named = shares.filter((s) => !s.holderSelects);
+  if (answer === 'declined' && standing!.holderSelects) {
+    const named = (own ? forRole : shares).filter((s) => !s.holderSelects);
     if (named.at(-1)?.status === 'requested') return 'requested';
     const last = named.filter((s) => s.status !== 'requested').at(-1)?.status;
     return last === 'declined' ? 'declined' : last === 'revoked' ? 'withdrawn' : 'none';
@@ -420,7 +445,7 @@ export function requestPassportAccess(state: DemoState, actor: PersonaId, assign
   const { assignment, error } = gate(state, actor, assignmentId, 'shortlist.manage', 'assignments.manage', 'clarification.request');
   if (!assignment) return fail(state, error!);
   if (!isListedPublicly(state, personId)) return fail(state, 'passport_not_available');
-  if (['allowed', 'granted', 'requested'].includes(passportAccess(state, assignment, personId))) return fail(state, 'access_already_requested');
+  if (['allowed', 'granted', 'requested'].includes(passportAccess(state, assignment, personId, roleId))) return fail(state, 'access_already_requested');
   const next = withShare(state, {
     assignmentId,
     personId,
@@ -431,7 +456,7 @@ export function requestPassportAccess(state: DemoState, actor: PersonaId, assign
     requestedByPersonId: actor,
     ...purpose(assignment),
   });
-  return { nextState: putAssignment(next, assignment, actor, 'access_requested', state.people[personId].fullName) };
+  return { nextState: putTeamAssignment(next, assignment, actor, 'access_requested', state.people[personId].fullName) };
 }
 
 /**
@@ -454,7 +479,7 @@ export function invitePrivatePassport(state: DemoState, actor: PersonaId, assign
     next = withShare(state, { assignmentId, personId: holder.id, recordIds: [], credentialIds: [], roleId, requestedByPersonId: actor, holderSelects: true, ...purpose(assignment) });
   }
   const invited: AssignmentRecord = { ...assignment, privateInvitations: [...sent, { email: address, roleId, sentAt: state.currentReferenceDate }] };
-  return { nextState: putAssignment(next, invited, actor, 'private_invitation_sent', address) };
+  return { nextState: putTeamAssignment(next, invited, actor, 'private_invitation_sent', address) };
 }
 
 export function setEvaluationPermission(state: DemoState, actor: PersonaId, allowed: boolean): EvaluationResult {
@@ -471,7 +496,7 @@ export function addTeamMember(state: DemoState, actor: PersonaId, assignmentId: 
   if (!rubric || rubric.status !== 'approved') return fail(state, 'approved_rubric_required');
   if (!rubric.roles.some((r) => r.id === roleId && r.kind !== 'firm')) return fail(state, 'rubric_role_not_found');
   if (!state.passports.some((p) => p.ownerId === personId)) return fail(state, 'work_passport_required');
-  if (!canRead(passportAccess(state, assignment, personId))) return fail(state, 'passport_access_required');
+  if (!canRead(passportAccess(state, assignment, personId, roleId))) return fail(state, 'passport_access_required');
   const shortlist = assignment.shortlist ?? [];
   if (shortlist.some((e) => e.roleId === roleId && e.personId === personId && e.status !== 'withdrawn')) return fail(state, 'already_in_team');
   const entry: AssignmentShortlistEntry = {
@@ -487,7 +512,7 @@ export function addTeamMember(state: DemoState, actor: PersonaId, assignmentId: 
     snapshotHistory: [],
     evidenceDecisions: [],
   };
-  return { nextState: putAssignment(state, { ...assignment, shortlist: [...shortlist, entry] }, actor, 'member_added', `${state.people[personId].fullName} → ${roleId}`), data: { memberKey: entry.id } };
+  return { nextState: putTeamAssignment(state, { ...assignment, shortlist: [...shortlist, entry] }, actor, 'member_added', `${state.people[personId].fullName} → ${roleId}`), data: { memberKey: entry.id } };
 }
 
 /** Evaluates proposed members that are authorised and not yet evaluated. Never repeats an evaluation. */
@@ -521,7 +546,7 @@ export function respondToTeamShare(
   actor: PersonaId,
   shareId: string,
   decision: 'granted' | 'declined' | 'revoked',
-  selection?: { recordIds: string[]; credentialIds: string[] }
+  selection?: { recordIds: string[]; credentialIds: string[]; includeContribution?: boolean }
 ): EvaluationResult {
   if (decision === 'revoked') return revokeCandidateShare(state, actor, shareId);
   const share = getEvaluationState(state).candidateShares.find((s) => s.id === shareId);
@@ -535,6 +560,11 @@ export function respondToTeamShare(
     if (!recordIds.every((id) => own(id, state.workRecords)) || !credentialIds.every((id) => own(id, state.credentials))) return fail(state, 'share_not_authorized');
     const evaluation = getEvaluationState(state);
     current = { ...state, evaluation: { ...evaluation, candidateShares: evaluation.candidateShares.map((s) => (s.id === shareId ? { ...s, recordIds, credentialIds } : s)) } };
+  }
+  if (decision === 'granted') {
+    const evaluation = getEvaluationState(current);
+    const includesContribution = Boolean(selection?.includeContribution);
+    current = { ...current, evaluation: { ...evaluation, candidateShares: evaluation.candidateShares.map((s) => (s.id === shareId ? { ...s, includesContribution } : s)) } };
   }
   const answered = respondToCandidateShare(current, actor, shareId, decision);
   if (answered.error || decision !== 'granted' || !share.roleId || !share.requestedByPersonId) return answered;
@@ -550,7 +580,7 @@ export function addAwaitingPassport(state: DemoState, actor: PersonaId, assignme
   if (!name.trim()) return fail(state, 'name_required');
   if (!getActiveRubric(assignment)?.roles.some((r) => r.id === roleId)) return fail(state, 'rubric_role_not_found');
   const item: AwaitingPassportMember = { id: `await-${assignmentId}-${(assignment.teamAudit?.length ?? 0) + 1}`, roleId, name: name.trim(), addedAt: state.currentReferenceDate };
-  return { nextState: putAssignment(state, { ...assignment, awaitingPassport: [...(assignment.awaitingPassport ?? []), item] }, actor, 'awaiting_passport_added', `${item.name} → ${roleId}`) };
+  return { nextState: putTeamAssignment(state, { ...assignment, awaitingPassport: [...(assignment.awaitingPassport ?? []), item] }, actor, 'awaiting_passport_added', `${item.name} → ${roleId}`) };
 }
 
 export function removeTeamMember(state: DemoState, actor: PersonaId, assignmentId: string, key: string): EvaluationResult {
@@ -558,7 +588,7 @@ export function removeTeamMember(state: DemoState, actor: PersonaId, assignmentI
   if (!assignment) return fail(state, error!);
   if (submittedTeams(state, assignmentId).length) return fail(state, 'submitted_team_is_fixed');
   return {
-    nextState: putAssignment(
+    nextState: putTeamAssignment(
       state,
       {
         ...assignment,
@@ -633,7 +663,7 @@ export function teamMembers(state: DemoState, assignment: AssignmentRecord, subm
 /** Whether the institution may open this member's records now. A submitted bid carries its own authorisation. */
 export function memberAccess(state: DemoState, assignment: AssignmentRecord, member: TeamMember): PassportAccess | 'submitted' | 'no_passport' {
   if (!member.hasPassport || !member.personId) return 'no_passport';
-  return member.submitted ? 'submitted' : passportAccess(state, assignment, member.personId);
+  return member.submitted ? 'submitted' : passportAccess(state, assignment, member.personId, member.roleId);
 }
 
 function submittedNominee(state: DemoState, member: TeamMember): { submission: BidSubmission; nominee: Nominee } {
@@ -670,7 +700,7 @@ export function evaluateTeamMember(state: DemoState, actor: PersonaId, assignmen
     snapshot = { ...submission.snapshot, items: submission.snapshot.items.filter((i) => own(i.ownerPersonId)) };
     results = criteria.map((c) => ({ criterionId: c.id, ...pick(suggestEvidenceMatch(state, submission, nominee, c)) }));
   } else {
-    snapshot = captureInstitutionalSnapshot(state, assignmentId, member.personId!, rubric.id);
+    snapshot = captureInstitutionalSnapshot(state, assignmentId, member.personId!, rubric.id, member.roleId);
     const entry = (assignment.shortlist ?? []).find((e) => e.id === key)!;
     results = criteria.map((c) => ({ criterionId: c.id, ...pick(suggestShortlistCriterion(state, assignment, { ...entry, snapshot, evidenceDecisions: [] }, c, rubric.id)) }));
   }
@@ -689,7 +719,7 @@ export function evaluateTeamMember(state: DemoState, actor: PersonaId, assignmen
     ...assignment,
     teamEvaluations: [...(assignment.teamEvaluations ?? []), run],
   };
-  return { nextState: putAssignment(state, next, actor, previous.length ? 'reassessed' : 'evaluated', `${member.name} v${run.version}${run.reason ? `: ${run.reason}` : ''}`), data: { version: run.version } };
+  return { nextState: putTeamAssignment(state, next, actor, previous.length ? 'reassessed' : 'evaluated', `${member.name} v${run.version}${run.reason ? `: ${run.reason}` : ''}`), data: { version: run.version } };
 }
 
 function pick(s: ReturnType<typeof suggestEvidenceMatch>) {
@@ -711,6 +741,9 @@ export function recordTeamDecision(
   const blocked = reviewerBlock(state, actor, assignmentId);
   if (blocked) return fail(state, blocked);
   if (!input.rationale.trim()) return fail(state, 'assessment_rationale_required');
+  const asked = getActiveRubric(assignment)?.criteria.find((c) => c.id === criterionId);
+  // Having contributed as an individual does not make a mandatory leadership requirement irrelevant.
+  if (input.status === 'not_applicable' && asked?.mandatory && asked.contributionRoles?.length) return fail(state, 'mandatory_contribution_applies');
   const rubric = getActiveRubric(assignment);
   const criterion = rubric?.criteria.find((c) => c.id === criterionId);
   const member = teamMembers(state, assignment, key.split(':')[0]).find((m) => m.key === key);
@@ -750,7 +783,7 @@ export function recordTeamDecision(
     memberKey: key,
   };
   const withDecision = { ...state, evaluation: { ...evaluation, assessments: [...evaluation.assessments, assessment] } };
-  return { nextState: putAssignment(withDecision, assignment, actor, prior ? 'decision_corrected' : 'decision_recorded', `${member.name}: ${criterion.titleEn} = ${input.status}`) };
+  return { nextState: putTeamAssignment(withDecision, assignment, actor, prior ? 'decision_corrected' : 'decision_recorded', `${member.name}: ${criterion.titleEn} = ${input.status}`) };
 }
 
 export function decisionsFor(state: DemoState, member: TeamMember, criterionId: string): CriterionAssessment[] {
@@ -775,6 +808,8 @@ export interface TeamCell {
 }
 
 export interface TeamMatrixRow {
+  /** Evidence in the snapshot that may no longer be read. It is never listed. */
+  withheldRefs: string[];
   member: TeamMember;
   access: ReturnType<typeof memberAccess>;
   evaluation?: TeamEvaluation;
@@ -832,7 +867,7 @@ function evidenceChanges(state: DemoState, assignment: AssignmentRecord, member:
   }
   const entry = (assignment.shortlist ?? []).find((e) => e.id === member.key)!;
   const detected = detectShortlistEvidenceChanges(state, { ...entry, snapshot: run.snapshot });
-  const now = captureInstitutionalSnapshot(state, assignment.id, member.personId!, run.rubricVersionId);
+  const now = captureInstitutionalSnapshot(state, assignment.id, member.personId!, run.rubricVersionId, member.roleId);
   const before = new Map(run.snapshot.items.map((i) => [i.key, i]));
   const added = now.items.filter((i) => !before.has(i.key));
   const reverified = now.items.filter((i) => before.has(i.key) && before.get(i.key)!.verificationSource !== i.verificationSource);
@@ -860,7 +895,7 @@ function awaitingAccess(state: DemoState, assignment: AssignmentRecord, roleId: 
   const named = getEvaluationState(state).candidateShares.filter((s) => s.assignmentId === assignment.id && !s.holderSelects);
   const requested = named
     .filter((s) => s.roleId === roleId && s.status === 'requested')
-    .filter((s) => named.filter((x) => x.personId === s.personId).at(-1) === s && passportAccess(state, assignment, s.personId) !== 'granted')
+    .filter((s) => named.filter((x) => x.personId === s.personId).at(-1) === s && passportAccess(state, assignment, s.personId, roleId) !== 'granted')
     .map((s) => state.people[s.personId].fullName);
   return [...invited, ...requested];
 }
@@ -926,6 +961,7 @@ export function getTeamMatrix(
           const items = run?.snapshot.items.filter((i) => supporting.some((c) => c.evidence.some((e) => e.refId === i.refId))) ?? [];
           return {
             member,
+            withheldRefs: [...withheld],
             access: memberAccess(state, assignment, member),
             evaluation: run,
             stale,
@@ -1004,7 +1040,7 @@ function summaryLines(matrix: TeamMatrix): [string, string][] {
 
 // ---------- Report ----------
 
-const csv = (value: unknown) => {
+export const csv = (value: unknown) => {
   let text = value === null || value === undefined ? '' : String(value);
   if (/^[=+\-@]/.test(text)) text = `'${text}`; // no spreadsheet formulas from imported text
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
@@ -1133,7 +1169,35 @@ export function evidenceText(row: TeamMatrixRow, lang: 'en' | 'fr'): string {
   return lang === 'fr' ? `${n} élément(s), ${row.confirmedCount} confirmé(s)` : `${n} item(s), ${row.confirmedCount} confirmed`;
 }
 
-function mdTable(header: string[], rows: string[][]): string {
+export function mdTable(header: string[], rows: string[][]): string {
   const cell = (v: string) => v.replace(/\|/g, '\\|').replace(/\n/g, ' ');
   return [header, header.map(() => '---'), ...rows].map((r) => `| ${r.map(cell).join(' | ')} |`).join('\n');
+}
+
+/** Counts one related record toward a requirement, only where the approved rubric permits it. */
+export function acceptRelatedExperience(
+  state: DemoState,
+  actor: PersonaId,
+  assignmentId: string,
+  key: string,
+  criterionId: string,
+  recordId: string,
+  reason: string
+): EvaluationResult {
+  const { assignment, error } = gate(state, actor, assignmentId, 'assessment.record');
+  if (!assignment) return fail(state, error!);
+  const blocked = reviewerBlock(state, actor, assignmentId);
+  if (blocked) return fail(state, blocked);
+  if (!reason.trim()) return fail(state, 'assessment_rationale_required');
+  const criterion = getActiveRubric(assignment)?.criteria.find((c) => c.id === criterionId);
+  if (!criterion?.allowRelatedExperience) return fail(state, 'related_experience_not_permitted');
+  const member = teamMembers(state, assignment, key.split(':')[0]).find((m) => m.key === key);
+  if (!member || criterion.roleId !== member.roleId) return fail(state, 'criterion_not_found');
+  const access = memberAccess(state, assignment, member);
+  if (access !== 'submitted' && (access === 'no_passport' || !canRead(access))) return fail(state, 'passport_access_required');
+  const run = evaluationsFor(assignment, key).filter((e) => e.rubricVersionId === assignment.activeRubricVersionId).at(-1);
+  if (!run?.snapshot.items.some((i) => i.refId === recordId && i.evidenceType === 'work_passport_record')) return fail(state, 'evaluate_first');
+  const others = (assignment.relatedExperience ?? []).filter((r) => !(r.memberKey === key && r.criterionId === criterionId && r.recordId === recordId));
+  const relatedExperience = [...others, { memberKey: key, criterionId, recordId, reason: reason.trim(), byPersonId: actor, at: state.currentReferenceDate }];
+  return { nextState: putTeamAssignment(state, { ...assignment, relatedExperience }, actor, 'related_experience_accepted', `${member.name}: ${criterion.titleEn} — ${reason.trim()}`) };
 }

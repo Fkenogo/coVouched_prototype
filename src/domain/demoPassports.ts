@@ -41,7 +41,8 @@ const record = (
   startDate: string,
   endDate: string,
   sector: string,
-  description: string
+  description: string,
+  contribution: Pick<WorkRecord['versions'][number], 'contributionRole' | 'additionalContributionRoles' | 'contributionDescription'> = {}
 ): WorkRecord => ({
   id,
   ownerId,
@@ -64,6 +65,7 @@ const record = (
       sector,
       description,
       skills: [],
+      ...contribution,
       createdAt: '2026-01-10',
     },
   ],
@@ -81,10 +83,16 @@ export const DEMO_PASSPORTS: Passport[] = [
 
 // Olivier: 88 confirmed + 28 declared = 116 months (9 years 8 months) at 2026-12. The private record is extra.
 export const DEMO_RECORDS: WorkRecord[] = [
-  record('wr-olivier-confirmed', 'olivier', 'public', 'Communications Manager', 'Umoja Health Network (Fictional)', '2017-05', '2024-08', 'Development Communications', 'Led public health communications and bilingual campaign delivery.'),
-  record('wr-olivier-declared', 'olivier', 'public', 'Communications Adviser', 'Independent (Fictional)', '2024-09', '', 'Development Communications', 'Advises on communications and community feedback.'),
+  record('wr-olivier-confirmed', 'olivier', 'public', 'Communications Manager', 'Umoja Health Network (Fictional)', '2017-05', '2024-08', 'Development Communications', 'Led public health communications and bilingual campaign delivery.', {
+    contributionRole: 'lead',
+    additionalContributionRoles: ['coordinator'],
+    contributionDescription: 'Led the campaign team and coordinated district partners.',
+  }),
+  record('wr-olivier-declared', 'olivier', 'public', 'Communications Adviser', 'Independent (Fictional)', '2024-09', '', 'Development Communications', 'Advises on communications and community feedback.', { contributionRole: 'advisor' }),
+  // Overlaps the start of the confirmed role. It does not mention communications, so a reviewer decides.
+  record('wr-olivier-outreach', 'olivier', 'public', 'Community Health Outreach Officer', 'Hills District Programme (Fictional)', '2016-02', '2017-08', 'Public Health', 'Supported household outreach and health information sessions.', { contributionRole: 'support' }),
   record('wr-olivier-private', 'olivier', 'private', 'Private communications assignment', 'Confidential client (Fictional)', '2012-01', '2015-12', 'Communications', 'Private record. Never shared.'),
-  record('wr-esther-logistics', 'esther', 'public', 'Logistics Coordinator', 'Lake Supply Cooperative (Fictional)', '2021', '2024', 'Logistics', 'Coordinated logistics and supplier onboarding.'),
+  record('wr-esther-logistics', 'esther', 'public', 'Logistics Coordinator', 'Lake Supply Cooperative (Fictional)', '2021', '2024', 'Logistics', 'Coordinated logistics and supplier onboarding.', { contributionRole: 'coordinator', additionalContributionRoles: ['team_member'] }),
   record('wr-esther-private', 'esther', 'private', 'Private logistics assignment', 'Confidential client (Fictional)', '2018-01', '2020-12', 'Logistics', 'Private record. Never shared.'),
 ];
 
@@ -99,7 +107,10 @@ export const DEMO_ATTESTATIONS: Attestation[] = [
     issuerOrgId: 'org-cedar',
     issuerOrgName: 'Cedar Bridge Communications',
     relationshipLabel: 'Authorised organisation representative (fictional)',
-    scopeSummary: 'Confirmed role title and dates (2017-05 to 2024-08).',
+    scopeSummary: 'Confirmed role title, organisation, dates (2017-05 to 2024-08) and contribution as Lead.',
+    relationship: 'organisation',
+    confirmedFields: ['roleTitle', 'organisationName', 'dates', 'contributionRoles'],
+    confirmedRoles: ['lead'],
     status: 'confirmed',
     issuedAt: '2026-01-15',
   },

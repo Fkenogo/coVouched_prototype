@@ -29,6 +29,8 @@ import { EvidenceBlock } from '../components/EvidenceBlock';
 import { PassportManagePanel } from './creation/PassportManagePanel';
 import { AttestationBreakdown, EvidenceBadge } from '../components/EvidenceBadge';
 import { WorkRecordFormModal } from '../components/WorkRecordFormModal';
+import { ContributionSummary, FieldScopeList } from '../components/Contribution';
+import { ScopeField, VerifierRelationship, SCOPE_FIELDS, confirmableFields, fieldLabel, fieldStatuses, sourceLabel } from '../domain';
 import { formatFullDate, formatMonthYear } from '../i18n/dictionary';
 import {
   ActivationPreviewModal,
@@ -53,7 +55,8 @@ interface MyPassportViewProps {
     intendedVerifierId: Exclude<PersonaId, 'visitor'>;
     sourceType: 'organisation' | 'supervisor_client' | 'peer';
     relationshipLabel: string;
-    scopeFields: ('roleTitle' | 'organisationName' | 'dates' | 'description' | 'skills')[];
+    scopeFields: ScopeField[];
+    relationship?: VerifierRelationship;
     expiresAt: string;
   }) => void;
   onRespondOffer: (offerId: string, accept: boolean) => void;
@@ -90,9 +93,8 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
     'supervisor_client'
   );
   const [relLabel, setRelLabel] = useState('Former programme supervisor');
-  const [scopeFields, setScopeFields] = useState<
-    ('roleTitle' | 'organisationName' | 'dates' | 'description' | 'skills')[]
-  >(['roleTitle', 'organisationName', 'dates']);
+  const [scopeFields, setScopeFields] = useState<ScopeField[]>(['roleTitle', 'organisationName', 'dates']);
+  const [supervisorOrClient, setSupervisorOrClient] = useState<'supervisor' | 'client' | ''>('supervisor');
 
   if (state.activePersona === 'visitor') {
     return (
@@ -147,9 +149,7 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
   const ownsDraft = state.passportDraft?.ownerId === state.activePersona;
   const skillSuggestions = ownerSkillSuggestions(state, state.activePersona, lang);
 
-  const toggleScopeField = (
-    field: 'roleTitle' | 'organisationName' | 'dates' | 'description' | 'skills'
-  ) => {
+  const toggleScopeField = (field: ScopeField) => {
     setScopeFields((prev) =>
       prev.includes(field) ? prev.filter((f) => f !== field) : [...prev, field]
     );
@@ -347,6 +347,12 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
               <p className="mt-2.5 text-sm leading-relaxed text-[#101820]">
                 {activeVersion.description}
               </p>
+              <ContributionSummary lang={lang} value={activeVersion} />
+              <FieldScopeList
+                lang={lang}
+                statuses={fieldStatuses(state, record)}
+                documentSupplied={state.passportDraft?.evidence.some((e) => e.linkedType === 'work_record' && e.linkedId === record.id)}
+              />
 
               <AttestationBreakdown evidence={evidence} lang={lang} t={t} />
               {ownsDraft && (
@@ -555,12 +561,13 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
                 intendedVerifierId: verifierId,
                 sourceType,
                 relationshipLabel: relLabel,
-                scopeFields,
+                scopeFields: confirmableFields(getActiveVersion(inviteRecord), scopeFields),
+                relationship: sourceType === 'supervisor_client' ? supervisorOrClient || undefined : sourceType === 'peer' ? 'peer' : 'organisation',
                 expiresAt: '2027-02-01',
               });
               setInviteRecord(null);
             }}
-            className="w-full max-w-md rounded-t-2xl border border-[#D9E0E3] bg-white p-5 md:rounded-xl space-y-4"
+            className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-[#D9E0E3] bg-white p-5 md:rounded-xl space-y-4"
           >
             <h2 className="text-base font-semibold text-[#101820]">
               {t('myPassport.inviteVerifier')} — {getActiveVersion(inviteRecord).roleTitle}
@@ -571,7 +578,7 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
                 : 'This request is only about this one record. The person confirms only what they personally know, and can decline or ask for clarification. A professional connection alone verifies nothing.'}
             </p>
             <label className="block text-sm">
-              <span className="font-medium text-[#101820]">Verifier persona</span>
+              <span className="font-medium text-[#101820]">{lang === 'fr' ? 'Personne vérificatrice' : 'Verifier persona'}</span>
               <select
                 value={verifierId}
                 onChange={(e) =>
@@ -589,7 +596,7 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
               </select>
             </label>
             <label className="block text-sm">
-              <span className="font-medium text-[#101820]">Evidence source</span>
+              <span className="font-medium text-[#101820]">{lang === 'fr' ? 'Source de la confirmation' : 'Evidence source'}</span>
               <select
                 value={sourceType}
                 onChange={(e) =>
@@ -597,13 +604,28 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
                 }
                 className="mt-1 min-h-[44px] w-full rounded border border-[#D9E0E3] bg-white px-3 text-sm"
               >
-                <option value="supervisor_client">{t('term.supervisorConfirmed')}</option>
-                <option value="peer">{t('term.peerConfirmed')}</option>
-                <option value="organisation">{t('term.orgConfirmed')}</option>
+                <option value="supervisor_client">{lang === 'fr' ? 'Superviseur ou client' : 'Supervisor or client'}</option>
+                <option value="peer">{sourceLabel('peer_vouched', lang)}</option>
+                <option value="organisation">{sourceLabel('organisation_vouched', lang)}</option>
               </select>
             </label>
+            {sourceType === 'supervisor_client' && (
+              <label className="block text-sm">
+                <span className="font-medium text-[#101820]">{lang === 'fr' ? 'Sa relation avec ce travail' : 'Their relationship to this work'}</span>
+                <select
+                  data-testid="verifier-relationship"
+                  value={supervisorOrClient}
+                  onChange={(e) => setSupervisorOrClient(e.target.value as 'supervisor' | 'client' | '')}
+                  className="mt-1 min-h-[44px] w-full rounded border border-[#D9E0E3] bg-white px-3 text-sm"
+                >
+                  <option value="supervisor">{lang === 'fr' ? 'Superviseur' : 'Supervisor'}</option>
+                  <option value="client">{lang === 'fr' ? 'Client' : 'Client'}</option>
+                  <option value="">{lang === 'fr' ? 'Non précisé' : 'Not stated'}</option>
+                </select>
+              </label>
+            )}
             <label className="block text-sm">
-              <span className="font-medium text-[#101820]">Relationship context</span>
+              <span className="font-medium text-[#101820]">{lang === 'fr' ? 'Contexte de la relation' : 'Relationship context'}</span>
               <input
                 type="text"
                 value={relLabel}
@@ -612,24 +634,12 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
               />
             </label>
             <div className="space-y-1.5 text-xs">
-              <p className="font-medium text-[#101820]">Scoped facts shared:</p>
+              <p className="font-medium text-[#101820]">{lang === 'fr' ? 'Champs à confirmer :' : 'Fields to confirm:'}</p>
               <div className="flex flex-wrap gap-2">
-                {(
-                  [
-                    ['roleTitle', t('form.roleTitle')],
-                    ['organisationName', t('form.organisation')],
-                    ['dates', lang === 'fr' ? 'Dates' : 'Dates'],
-                    ['description', t('form.description')],
-                    ['skills', lang === 'fr' ? 'Compétences' : 'Skills'],
-                  ] as const
-                ).map(([f, label]) => (
-                  <label key={f} className="inline-flex items-center gap-1.5">
-                    <input
-                      type="checkbox"
-                      checked={scopeFields.includes(f)}
-                      onChange={() => toggleScopeField(f)}
-                    />
-                    <span>{label}</span>
+                {confirmableFields(getActiveVersion(inviteRecord), SCOPE_FIELDS).map((f) => (
+                  <label key={f} className="inline-flex min-h-[32px] items-center gap-1.5">
+                    <input type="checkbox" checked={scopeFields.includes(f)} onChange={() => toggleScopeField(f)} />
+                    <span>{fieldLabel(f, lang)}</span>
                   </label>
                 ))}
               </div>

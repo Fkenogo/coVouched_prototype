@@ -45,6 +45,7 @@ export function withSeededInstitutionalState(baseState: DemoState): DemoState {
       'HR Manager',
       'Responsable RH',
       [
+        'manage.representatives',
         'assignments.manage',
         'tor.manage',
         'rubric.edit',
@@ -118,6 +119,7 @@ export function withSeededInstitutionalState(baseState: DemoState): DemoState {
       'Procurement Lead',
       'Responsable des marchés publics',
       [
+        'manage.representatives',
         'assignments.manage',
         'tor.manage',
         'rubric.edit',
@@ -167,6 +169,7 @@ export function withSeededInstitutionalState(baseState: DemoState): DemoState {
       'Bid Manager',
       'Responsable des offres',
       [
+        'manage.representatives',
         'bid.prepare', 'readiness.view', 'discovery.search', 'shortlist.manage', 'evidence.review', 'reports.view',
         // Own team evaluations in the firm's workspace (D14). No buyer assignment access.
         'assignments.manage', 'tor.manage', 'rubric.edit', 'rubric.approve', 'assessment.record', 'report.export',

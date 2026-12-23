@@ -1,3 +1,5 @@
+import { isListedPublicly } from './passportPublic';
+import { FieldStatus, fieldStatuses, rolesOf, versionForViewer } from './contribution';
 import { searchOrganisations } from './personalWorkspace';
 import {
   PublicLanguage,
@@ -35,6 +37,8 @@ import {
   VerificationInvitation,
   WorkRecord,
   WorkRecordVersion,
+  ContributionRole,
+  EngagementType,
 } from './types';
 
 export interface AuthorizedWorkspaces {
@@ -118,6 +122,7 @@ export interface PublicWorkRecordView {
   evidence: EffectiveRecordEvidence;
   trust: TrustStatus;
   versionCount: number;
+  fields: FieldStatus[];
 }
 
 export interface PublicPassportDetail {
@@ -356,6 +361,7 @@ export function projectPublicPassport(
     languages: publicLanguages(state, person.id),
     records: publicRecords.map((r) => ({
       recordId: r.id,
+      fields: fieldStatuses(state, r),
       activeVersion: getActiveVersion(r),
       evidence: resolveEffectiveEvidence(
         r,
@@ -444,6 +450,9 @@ export interface InvitedVerifierProjection {
     dates?: string;
     description?: string;
     skills?: string[];
+    engagementType?: EngagementType;
+    contributionRoles?: ContributionRole[];
+    contributionDescription?: string;
   };
 }
 
@@ -481,6 +490,9 @@ export function projectInvitedVerifier(
   if (invitation.scopeFields.includes('description'))
     scopedContent.description = version.description;
   if (invitation.scopeFields.includes('skills')) scopedContent.skills = version.skills;
+  if (invitation.scopeFields.includes('engagementType')) scopedContent.engagementType = version.engagementType;
+  if (invitation.scopeFields.includes('contributionRoles')) scopedContent.contributionRoles = rolesOf(version);
+  if (invitation.scopeFields.includes('contributionDescription')) scopedContent.contributionDescription = version.contributionDescription;
 
   return {
     authorized: true,
@@ -539,7 +551,8 @@ export function projectOrganisationWorkspace(
   const sharedRecords = state.workRecords
     .filter((r) => r.sharedWithOrgIds.includes(orgId))
     .map((record): OrgSharedVerificationItem => {
-      const activeVersion = getActiveVersion(record);
+      // Sharing a record with an organisation does not add contribution fields to what it sees.
+      const activeVersion = versionForViewer(state, record);
       const evidence = resolveEffectiveEvidence(
         record,
         state.attestations,
@@ -689,7 +702,8 @@ export function projectShareRecipient(
     .filter((r) => r.ownerId === grant.ownerId && grant.recordIds.includes(r.id))
     .map((r) => ({
       recordId: r.id,
-      activeVersion: getActiveVersion(r),
+      activeVersion: versionForViewer(state, r, grant.includesContribution),
+      fields: fieldStatuses(state, r, Boolean(grant.includesContribution) || (r.visibility === 'public' && isListedPublicly(state, r.ownerId))),
       evidence: resolveEffectiveEvidence(
         r,
         state.attestations,
