@@ -3977,7 +3977,8 @@ function buildReportContent(
   }
 
   for (const assessment of evaluation.assessments) {
-    if (assessment.assignmentId !== assignment.id) continue;
+    // Team decisions are read only through the team workspace, which applies withdrawals.
+    if (assessment.assignmentId !== assignment.id || assessment.memberKey) continue;
     const key = `${assessment.submissionId}:${assessment.subjectId}:${assessment.criterionId}:${assessment.reviewerId}`;
     if (seenPanel.has(key)) continue;
     const later = evaluation.assessments.filter(
@@ -4443,7 +4444,7 @@ export function projectEvaluationAssignment(
     });
   const canSeeAllIndividual = role === 'owner' || role === 'chair' || role === 'approver';
   const assessments = evaluation.assessments.filter((a) => {
-    if (a.assignmentId !== assignmentId) return false;
+    if (a.assignmentId !== assignmentId || a.memberKey) return false;
     if (canSeeAllIndividual) return true;
     return a.reviewerId === viewerId || a.reviewerId === 'consensus';
   });

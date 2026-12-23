@@ -11,6 +11,8 @@ import {
   draftTeamRequirements,
   evaluateTeamMember,
   expireOrRevokeAttestation,
+  createReportDraft,
+  projectEvaluationAssignment,
   issueOrgRecordOffer,
   exportTeamReport,
   findAssignment,
@@ -190,6 +192,12 @@ test('withdrawing all access removes results, reasons and scores from every buye
   const after = ok(respondToTeamShare(t.state, 'aline', t.shareId, 'revoked'));
   const hidden = { ...after, workRecords: after.workRecords.map((r) => (r.id === t.recordId ? { ...r, visibility: 'private' as const } : r)) };
   assertRestricted(t, hidden, hidden);
+  // The earlier evaluation screens never carry team decisions or their reasons.
+  const projection = projectEvaluationAssignment(hidden, 'buyer', t.id);
+  const draft = createReportDraft(hidden, 'buyer', t.id);
+  assert.ok(projection.authorized);
+  assert.ok(!draft.error, draft.error);
+  assert.ok(!JSON.stringify([projection.assessments, getEvaluationState(draft.nextState).reports.at(-1)]).includes('SENTINEL'));
 });
 
 test('withdrawing only the contribution fields restricts what rested on them', () => {
