@@ -21,9 +21,9 @@ Observed 2026-12-23, before editing. It is recorded here; it was not shown separ
 
 ## Candidate
 - **Starting SHA:** `24972515501543d3df47383b740dd9f8526b2efd`
-- **Reviewed code SHA:** `b339f9b06298d7a0a6e0678075d7e4c43154d2cc`
+- **Reviewed code SHA:** `0234c846e43d9048a72d832ef8b21c48661fe9a1`
 - **Documentation SHA:** the commit that adds this text (documentation and screenshots only, not reviewed)
-- **Preview build:** local, `http://127.0.0.1:4191`, built from the reviewed code, bundle `assets/index-DPG8cita.js`
+- **Preview build:** local, `http://127.0.0.1:4191`, built from the reviewed code, bundle `assets/index-Bvai1dhv.js`
 
 ## Delivered
 | Scope | Result |
@@ -42,16 +42,17 @@ Observed 2026-12-23, before editing. It is recorded here; it was not shown separ
 3. Non-procurement workspaces still read listed public passports without a request, except after a decline or withdrawal.
 4. The mockup's Eligibility and Flags columns were not added; the agreed table layout is kept.
 5. A position with several candidates adds no points.
+6. **A private refusal can be noticed in one case.** If a private request was sent, the holder later published the passport with permission on, and then declines, the institution sees access disappear, which hints that the address was theirs. Hiding it would mean ignoring the refusal, so the refusal is kept. A grant given by name is not affected.
 
 ## Test results
-On `b339f9b`: `tsc --noEmit` clean, domain tests 230 / 230, `npm run build` OK.
+On `0234c84`: `tsc --noEmit` clean, domain tests 231 / 231, `npm run build` OK.
 
 ## Browser coverage
 One Chromium browser (the Claude desktop preview), driven by script. No console errors where read.
 
-**On the reviewed build (`b339f9b`):** seeded matrix cards and rows (English).
+**On `b339f9b`, one commit before the reviewed code:** seeded matrix cards and rows (English).
 
-**On `2363ffb`, one commit earlier:** grant of a private request with selected evidence, automatic evaluation, withdrawal, the four narrowing filters (English), and an older saved state gaining the example.
+**On `2363ffb`:** grant of a private request with selected evidence, automatic evaluation, withdrawal, the four narrowing filters (English), and an older saved state gaining the example.
 
 **On earlier builds in this change only:** private request from the buyer screen, standing permission switched off, conflicted chair blocked from export and team changes, French desktop matrix, French matrix at 375 px.
 
@@ -60,7 +61,7 @@ One Chromium browser (the Claude desktop preview), driven by script. No console 
 Screenshots in `screenshots/ev-001-buyer/`: 01-04 were taken on earlier builds in this change, 05 on `2363ffb`.
 
 ## Independent review
-R2 by a separate agent with no edit rights. At `ba29156` it found two blocking consent defects and two lesser ones; all were fixed. It passed `2363ffb`, and after one more disclosure fix passed `b339f9b`: **nothing blocks.** It did not run lint, the build or the browser. Automated commit security checks also raised findings, addressed in `ba29156`, `2363ffb` and `b339f9b`.
+R2 by a separate agent with no edit rights. At `ba29156` it found two blocking consent defects and two lesser ones; all were fixed. It passed `2363ffb`, and after one more disclosure fix passed `b339f9b`, then `0234c84`: **nothing blocks.** It did not run lint, the build or the browser. Automated commit security checks also raised findings, addressed in `ba29156`, `2363ffb`, `b339f9b` and `0234c84`. One finding is left as decision 6.
 
 ## Remaining risks
 1. A holder's answer on a second position replaces the first for both (see decision 2; low, errs toward privacy).
