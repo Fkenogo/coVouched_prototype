@@ -198,6 +198,13 @@ test('withdrawing all access removes results, reasons and scores from every buye
   assert.ok(projection.authorized);
   assert.ok(!draft.error, draft.error);
   assert.ok(!JSON.stringify([projection.assessments, getEvaluationState(draft.nextState).reports.at(-1)]).includes('SENTINEL'));
+  // The same reviewer also holds an ordinary assessment on that criterion.
+  const evaluation = getEvaluationState(hidden);
+  const team = evaluation.assessments.find((a) => a.rationale.includes('SENTINEL'))!;
+  const ordinary = { ...team, id: 'assess-ordinary', memberKey: undefined, rationale: 'ORDINARY-NOTE', overrideReason: undefined };
+  const both = { ...hidden, evaluation: { ...evaluation, assessments: [ordinary, ...evaluation.assessments] } };
+  const second = JSON.stringify(getEvaluationState(createReportDraft(both, 'buyer', t.id).nextState).reports.at(-1));
+  assert.ok(second.includes('ORDINARY-NOTE') && !second.includes('SENTINEL'));
 });
 
 test('withdrawing only the contribution fields restricts what rested on them', () => {

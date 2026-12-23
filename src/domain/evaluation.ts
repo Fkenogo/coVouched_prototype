@@ -3976,12 +3976,13 @@ function buildReportContent(
     }
   }
 
-  for (const assessment of evaluation.assessments) {
-    // Team decisions are read only through the team workspace, which applies withdrawals.
-    if (assessment.assignmentId !== assignment.id || assessment.memberKey) continue;
+  // Team decisions are read only through the team workspace, which applies withdrawals.
+  const ordinary = evaluation.assessments.filter((a) => !a.memberKey);
+  for (const assessment of ordinary) {
+    if (assessment.assignmentId !== assignment.id) continue;
     const key = `${assessment.submissionId}:${assessment.subjectId}:${assessment.criterionId}:${assessment.reviewerId}`;
     if (seenPanel.has(key)) continue;
-    const later = evaluation.assessments.filter(
+    const later = ordinary.filter(
       (a) =>
         a.submissionId === assessment.submissionId &&
         a.subjectId === assessment.subjectId &&
