@@ -1677,9 +1677,9 @@ function matchEvidence(
 
   if (isSubmittedSnapshot) {
     const snap = getSnapshotEvidenceForNominee(submission, nominee);
-    documents = [...snap.documents];
+    // The re-checked credential replaces the copy filed with the bid.
+    documents = snap.documents.filter((d) => !snap.snapshotCredentials.some((c) => c.refId === d.id));
     for (const item of snap.snapshotCredentials) {
-      if (documents.some((d) => d.id === item.refId)) continue;
       documents.push(
         credentialAsDocument(item.refId, item.fields.title ?? item.label, item.fields.issuedDate, item.fields.validity, item.verificationSource, item.fields.inProgress, item.fields.academic)
       );
@@ -3230,10 +3230,20 @@ export function withPermittedContribution(
 
 /** A submitted snapshot as it may be relied on today: what was sent, less what has since lapsed. */
 export function submittedItemsAsNow(state: DemoState, assignmentId: string, nominee: Nominee, items: EvidenceSnapshotItem[]): EvidenceSnapshotItem[] {
+  const rank: EvidenceConfidence[] = ['self_declared', 'document_supplied', 'independently_confirmed'];
   const credentials = items.map((item) => {
     if (item.evidenceType !== 'credential') return item;
-    const now = state.credentials.find((c) => c.id === item.refId);
-    return now && now.validity === item.fields.validity ? item : { ...item, fields: { ...item.fields, validity: now?.validity ?? 'revoked' } };
+    // Looked up in both credential stores, whatever its visibility; in neither means it is gone.
+    const now = item.ownerPersonId
+      ? authorisedCredentials(state, item.ownerPersonId as Exclude<PersonaId, 'visitor'>, [item.refId]).find((c) => c.id === item.refId)
+      : undefined;
+    const validity = now?.validity ?? 'revoked';
+    const current = now?.verificationSource ?? 'self_declared';
+    // Standing can only fall from what was submitted.
+    const verificationSource = rank.indexOf(current) < rank.indexOf(item.verificationSource) ? current : item.verificationSource;
+    return validity === item.fields.validity && verificationSource === item.verificationSource
+      ? item
+      : { ...item, verificationSource, fields: { ...item.fields, validity } };
   });
   return withPermittedContribution(state, assignmentId, nominee.personId, nominee.roleId, withoutLapsedConfirmations(state, credentials));
 }

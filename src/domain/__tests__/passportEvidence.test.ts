@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   acceptRelatedExperience,
   confirmedFieldsOf,
+  submittedItemsAsNow,
   orgConfirmSharedRecord,
   withoutLapsedConfirmations,
   addManualDocumentText,
@@ -353,4 +354,19 @@ test('losing a supervisor’s backing is taken out even while a peer confirmatio
   assert.equal(after.fields.datesVouched, false);
   assert.equal(after.verificationSource, 'self_declared');
   assert.deepEqual(after.fields.confirmedFields, ['roleTitle', 'dates']);
+});
+
+test('a credential revoked after submission loses its standing; an unchanged one keeps it', () => {
+  const state = createInitialDemoState();
+  const credential = state.credentials.find((c) => c.validity === 'current' && c.authenticity === 'issuer_signed')!;
+  const item = {
+    key: 'n1:credential:x', evidenceType: 'credential', refId: credential.id, ownerPersonId: credential.ownerId,
+    verificationSource: 'independently_confirmed', fields: { title: credential.title, validity: 'current' },
+  } as unknown as Parameters<typeof submittedItemsAsNow>[3][number];
+  const nominee = { id: 'n1', roleId: 'r1' } as Parameters<typeof submittedItemsAsNow>[2];
+  assert.equal(submittedItemsAsNow(state, 'a', nominee, [item])[0].verificationSource, 'independently_confirmed');
+  const revoked: DemoState = { ...state, credentials: state.credentials.map((c) => (c.id === credential.id ? { ...c, validity: 'revoked' as const } : c)) };
+  const after = submittedItemsAsNow(revoked, 'a', nominee, [item])[0];
+  assert.equal(after.verificationSource, 'self_declared');
+  assert.equal(after.fields.validity, 'revoked');
 });
