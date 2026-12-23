@@ -113,7 +113,7 @@ const confirmSome = () => {
     expiresAt: '2027-03-01',
   });
   const invitationId = invited.invitations.find((i) => !state.invitations.some((x) => x.id === i.id))!.id;
-  const answered = respondToVerificationInvitation(invited, invitationId, 'samuel', 'confirmed', undefined, { fields: ['roleTitle', 'dates'], roles: [] });
+  const answered = respondToVerificationInvitation(invited, invitationId, 'samuel', 'confirmed', undefined, { fields: ['roleTitle', 'dates'], roles: [], affirmation: 'client' });
   assert.equal(answered.errorKey, undefined);
   return { state: answered.nextState, record: answered.nextState.workRecords.find((r) => r.id === record.id)! };
 };
@@ -218,7 +218,7 @@ const leadEvaluation = (confirm?: ScopeField[], sourceType: 'supervisor_client' 
     const before = s;
     s = inviteVerifier(s, { recordId, invitedById: 'aline', intendedVerifierId: 'samuel', sourceType, relationshipLabel: 'Client', scopeFields: ['dates', 'contributionRoles'], expiresAt: '2027-03-01' });
     const invitation = s.invitations.find((i) => !before.invitations.some((x) => x.id === i.id))!.id;
-    s = respondToVerificationInvitation(s, invitation, 'samuel', 'confirmed', undefined, { fields: confirm, roles: ['lead'] }).nextState;
+    s = respondToVerificationInvitation(s, invitation, 'samuel', 'confirmed', undefined, { fields: confirm, roles: ['lead'], affirmation: 'client' }).nextState;
   }
   const created = createTeamEvaluation(s, 'buyer', { orgId: 'org-glpa', workspaceType: 'procurement', title: 'Lead test' });
   s = ok(created);

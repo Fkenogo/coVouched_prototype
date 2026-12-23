@@ -1,3 +1,4 @@
+import { hasOrgVerificationAuthority, withAuthorityLost } from './orgAuthority';
 import { canRequestConnection, findOrganisationByName } from './personalWorkspace';
 import { getExtendedOperations, isPartnerAccessSuspended } from './operatorExtended';
 import { getActiveVersion } from './evidence';
@@ -343,7 +344,8 @@ export function respondToVerificationInvitation(
   decision: 'confirmed' | 'declined' | 'clarification_requested',
   note?: string,
   /** What the verifier ticked. Omitted means everything that was asked and is on the record. */
-  selection?: { fields?: ScopeField[]; roles?: ContributionRole[] }
+  /** `affirmation` is the verifier's own statement of what they were to the engagement. */
+  selection?: { fields?: ScopeField[]; roles?: ContributionRole[]; affirmation?: 'supervisor' | 'client' | 'colleague' }
 ): { nextState: DemoState; errorKey?: string } {
   const inv = state.invitations.find((i) => i.id === invitationId);
   if (!inv) return { nextState: state, errorKey: 'error.invitationNotFound' };
@@ -361,6 +363,19 @@ export function respondToVerificationInvitation(
   const record = state.workRecords.find((r) => r.id === inv.recordId);
   const version = record?.versions.find((v) => v.versionId === inv.versionId);
 
+  if (record?.ownerId === responderId) return { nextState: state, errorKey: 'error.ownRecord' };
+  // Authority is checked when answering, not when the invitation was sent.
+  if (inv.sourceType === 'organisation' && !hasOrgVerificationAuthority(state, version?.organisationId, responderId)) {
+    return { nextState: state, errorKey: 'error.orgUnauthorized' };
+  }
+  const affirms = inv.sourceType === 'supervisor_client' && decision === 'confirmed';
+  if (affirms && !['supervisor', 'client', 'colleague'].includes(selection?.affirmation ?? '')) {
+    return { nextState: state, errorKey: 'error.affirmRelationship' };
+  }
+  const affirmed = affirms && selection!.affirmation !== 'colleague' ? (selection!.affirmation as 'supervisor' | 'client') : undefined;
+  // Someone who says they were a colleague gives a peer confirmation, whatever the holder chose.
+  const sourceType = affirms && !affirmed ? ('peer' as const) : inv.sourceType;
+
   const asked = version ? confirmableFields(version, inv.scopeFields) : [];
   let confirmed = selection?.fields ? asked.filter((f) => selection.fields!.includes(f)) : asked;
   let roles: ContributionRole[] = [];
@@ -374,14 +389,15 @@ export function respondToVerificationInvitation(
     id: makeId('att'),
     recordId: inv.recordId,
     versionId: inv.versionId,
-    sourceType: inv.sourceType,
+    sourceType,
     issuerPersonId: verifier.id,
     issuerName: verifier.fullName,
     issuerOrgId: inv.sourceType === 'organisation' ? version?.organisationId : undefined,
     issuerOrgName: inv.sourceType === 'organisation' ? version?.organisationName : undefined,
     relationshipLabel: inv.relationshipLabel,
     scopeSummary: `Scoped facts (${(decision === 'confirmed' ? confirmed : inv.scopeFields).map((f) => fieldLabel(f, 'en')).join(', ')})`,
-    relationship: inv.relationship,
+    relationship: affirmed ?? (sourceType === 'peer' ? 'peer' : inv.relationship),
+    ...(affirmed ? { affirmedRelationship: affirmed } : {}),
     ...(decision === 'confirmed'
       ? { confirmedFields: confirmed, confirmedRoles: roles, confirmedSkills: confirmed.includes('skills') ? [...(version?.skills ?? [])] : [] }
       : {}),
@@ -446,13 +462,7 @@ export function orgRespondToSharedRecord(
 ): { nextState: DemoState; errorKey?: string } {
   const org = state.organisations.find((o) => o.id === orgId && !o.isPartnerWorkspace);
   const rep = org?.representatives.find((r) => r.personId === repPersonId);
-  if (
-    !org ||
-    org.claimStatus !== 'approved' ||
-    !rep ||
-    rep.authorityStatus !== 'active' ||
-    !rep.canVerifyRecords
-  ) {
+  if (!org || !rep || !hasOrgVerificationAuthority(state, orgId, repPersonId)) {
     return { nextState: state, errorKey: 'error.orgUnauthorized' };
   }
   const record = state.workRecords.find((r) => r.id === recordId);
@@ -522,7 +532,7 @@ export function toggleRepAuthority(
   repPersonId: Exclude<PersonaId, 'visitor'>,
   nextStatus: RepAuthorityStatus
 ): DemoState {
-  return {
+  const next: DemoState = {
     ...state,
     organisations: state.organisations.map((org) =>
       org.id === orgId
@@ -537,6 +547,7 @@ export function toggleRepAuthority(
         : org
     ),
   };
+  return nextStatus === 'active' ? next : withAuthorityLost(next, orgId, repPersonId);
 }
 
 export function submitOrgClaim(
@@ -701,7 +712,8 @@ export function respondToOrgOffer(
     nextState = {
       ...nextState,
       workRecords: [newRecord, ...nextState.workRecords],
-      attestations: [att, ...nextState.attestations],
+      // An offer accepted after its issuer lost authority becomes a record with no confirmation.
+      attestations: hasOrgVerificationAuthority(state, offer.orgId, offer.issuedByPersonId) ? [att, ...nextState.attestations] : nextState.attestations,
     };
   }
 

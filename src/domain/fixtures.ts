@@ -823,6 +823,7 @@ export function createInitialDemoState(): DemoState {
         recordId: 'wr-aline-expired-workshop',
         versionId: 'wrv-aline-workshop-v1',
         sourceType: 'supervisor_client',
+        affirmedRelationship: 'client',
         issuerPersonId: 'mariam',
         issuerName: 'Mariam Niyonzima',
         relationshipLabel: 'Project client lead',

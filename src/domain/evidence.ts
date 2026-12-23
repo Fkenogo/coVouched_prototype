@@ -63,6 +63,15 @@ export function resolveEffectiveEvidence(
       };
     }
 
+    if (att.authorityLostAt) {
+      return {
+        attestation: att,
+        lifecycleState: 'authority_invalidated',
+        isCurrentlyValid: false,
+        statusReasonKey: 'evidence.reason.authorityInvalidated',
+      };
+    }
+
     if (att.sourceType === 'organisation') {
       const org = organisations.find((o) => o.id === att.issuerOrgId);
       const rep = org?.representatives.find((r) => r.personId === att.issuerPersonId);
@@ -89,9 +98,10 @@ export function resolveEffectiveEvidence(
   let primaryCategory: EffectiveEvidenceCategory = 'self_declared';
   if (currentValid.some((r) => r.attestation.sourceType === 'organisation')) {
     primaryCategory = 'organisation_confirmed';
-  } else if (currentValid.some((r) => r.attestation.sourceType === 'supervisor_client')) {
+  } else if (currentValid.some((r) => r.attestation.sourceType === 'supervisor_client' && r.attestation.affirmedRelationship)) {
     primaryCategory = 'supervisor_confirmed';
-  } else if (currentValid.some((r) => r.attestation.sourceType === 'peer')) {
+  } else if (currentValid.some((r) => r.attestation.sourceType === 'peer' || r.attestation.sourceType === 'supervisor_client')) {
+    // A relationship only the holder stated counts as a personal confirmation, no more.
     primaryCategory = 'peer_confirmed';
   } else if (
     currentValid.some(

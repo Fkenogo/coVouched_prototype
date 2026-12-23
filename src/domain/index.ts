@@ -29,3 +29,4 @@ export * from './photoFixtures';
 export * from './trustStatus';
 export * from './demoPassports';
 export * from './teamSeed';
+export * from './orgAuthority';

@@ -4,7 +4,7 @@
  * change detection are the shared evaluation functions; nothing here ranks or awards.
  */
 import {
-  captureInstitutionalSnapshot,
+  captureInstitutionalSnapshot, contributionPermitted, withdrawnKeys,
   conflictBlock,
   createAssignmentDraft,
   detectShortlistEvidenceChanges,
@@ -849,11 +849,84 @@ function mandatorySummary(cells: TeamCell[]): TeamMatrixRow['mandatory'] {
   return { status, met, total: required.length, reviewed: required.length > 0 && required.every((c) => c.decided) };
 }
 
+export type MatrixSubmission = Pick<BidSubmission, 'id' | 'submissionRef' | 'versionNumber' | 'bidderOrgId' | 'bidderNameEn' | 'bidderNameFr' | 'status'>;
+
+export const WITHHELD = 'Withheld: evidence no longer available · Masqué : preuve indisponible';
+
+interface Withdrawn {
+  /** Whole items no longer readable. */
+  refs: Set<string>;
+  /** Items still readable, less their contribution fields. */
+  contribution: Set<string>;
+  /** Runs, as `memberKey#version`, that used something since withdrawn. */
+  runs: Set<string>;
+  names: Set<string>;
+}
+
+/**
+ * What any evaluation of this assignment used that may no longer be read, per person and position.
+ * A whole item, or only its contribution fields.
+ */
+function withdrawnEvidence(state: DemoState, assignment: AssignmentRecord, rubricVersionId: string): Map<string, Withdrawn> {
+  const found = new Map<string, Withdrawn>();
+  for (const run of assignment.teamEvaluations ?? []) {
+    const entry = (assignment.shortlist ?? []).find((e) => e.id === run.memberKey);
+    const [submissionId, nomineeId] = run.memberKey.split(':');
+    const nominee = entry ? undefined : getEvaluationState(state).submissions.find((s) => s.id === submissionId)?.nominees.find((n) => n.id === nomineeId);
+    const personId = entry?.personId ?? nominee?.personId;
+    const roleId = entry?.roleId ?? nominee?.roleId;
+    if (!personId || !roleId) continue;
+    const items = run.snapshot.items;
+    let gone: Set<string>;
+    if (nominee) {
+      const keys = withdrawnKeys(state, assignment.id, roleId, items);
+      gone = new Set(items.filter((i) => keys.has(i.key)).map((i) => i.refId));
+    } else if (!canRead(passportAccess(state, assignment, personId, roleId))) {
+      gone = new Set(items.map((i) => i.refId));
+    } else {
+      const now = new Set(captureInstitutionalSnapshot(state, assignment.id, personId, rubricVersionId, roleId).items.map((i) => i.refId));
+      gone = new Set(items.filter((i) => !now.has(i.refId)).map((i) => i.refId));
+    }
+    const contribution = new Set<string>();
+    for (const i of items) {
+      if ((i.fields.contributionRoles?.length || i.fields.contributionDescription) && !contributionPermitted(state, assignment.id, personId, roleId, i.refId)) contribution.add(i.refId);
+    }
+    if (!gone.size && !contribution.size) continue;
+    const key = `${personId}:${roleId}`;
+    const entryFound = found.get(key) ?? { refs: new Set<string>(), contribution: new Set<string>(), runs: new Set<string>(), names: new Set<string>() };
+    gone.forEach((r) => entryFound.refs.add(r));
+    contribution.forEach((r) => entryFound.contribution.add(r));
+    entryFound.runs.add(`${run.memberKey}#${run.version}`);
+    entryFound.names.add(nominee?.displayName ?? state.people[personId]?.fullName ?? personId);
+    found.set(key, entryFound);
+  }
+  return found;
+}
+
+/** The assignment as the matrix may hand it on: no stored snapshots, results or withheld free text. */
+function redactedAssignment(assignment: AssignmentRecord, withdrawn: Map<string, Withdrawn>): AssignmentRecord {
+  const names = [...withdrawn.values()].flatMap((w) => [...w.names]);
+  const refs = new Set([...withdrawn.values()].flatMap((w) => [...w.refs]));
+  return {
+    ...assignment,
+    teamEvaluations: undefined,
+    shortlist: assignment.shortlist?.map((e) => ({ ...e, snapshot: { ...e.snapshot, items: [] }, evidenceDecisions: [] })),
+    relatedExperience: assignment.relatedExperience?.filter((a) => !refs.has(a.recordId)),
+    teamAudit: assignment.teamAudit?.map((a) => {
+      const name = names.find((n) => a.detail.startsWith(`${n}:`) || a.detail.startsWith(`${n} v`));
+      if (name) return { ...a, detail: `${name}: ${WITHHELD}` };
+      return names.length && a.action === 'evaluation_approved' ? { ...a, detail: WITHHELD } : a;
+    }),
+    teamReports: assignment.teamReports?.map((r) => ({ ...r, note: names.length ? WITHHELD : r.note, summary: '', detail: '', people: [] })),
+  };
+}
+
 export interface TeamMatrix {
   authorized: true;
   assignment: AssignmentRecord;
   rubric?: RubricVersion;
-  submissions: BidSubmission[];
+  /** Identity of each submitted team only; its evidence is reached through the rows. */
+  submissions: MatrixSubmission[];
   /** `awaiting` lists unanswered requests: a name for a listed passport, the typed address for a private one. */
   roles: { role: RubricRole; rows: TeamMatrixRow[]; awaiting: string[] }[];
 }
@@ -926,6 +999,7 @@ export function getTeamMatrix(
   const rubric = getActiveRubric(assignment);
   const approved = rubric?.status === 'approved' ? rubric : undefined;
   const members = teamMembers(state, assignment, submissionId);
+  const withdrawn = approved ? withdrawnEvidence(state, assignment, approved.id) : new Map<string, Withdrawn>();
   const roles = (approved?.roles ?? [])
     .filter((r) => r.kind !== 'firm')
     .map((role) => ({
@@ -938,17 +1012,33 @@ export function getTeamMatrix(
           const latest = runs.at(-1);
           const stale = Boolean(latest && latest.rubricVersionId !== approved!.id);
           const run = stale ? undefined : latest;
-          const { changes, withheld } = run ? evidenceChanges(state, assignment, member, run) : { changes: [], withheld: new Set<string>() };
+          const found = run ? evidenceChanges(state, assignment, member, run) : { changes: [], withheld: new Set<string>() };
+          const gone = withdrawn.get(`${member.personId}:${member.roleId}`);
+          const used = (version: number | undefined) => Boolean(gone?.runs.has(`${member.key}#${version}`));
+          const affected = Boolean(run && used(run.version));
+          const withheld = new Set([...found.withheld, ...(affected ? run!.snapshot.items.filter((i) => gone!.refs.has(i.refId)).map((i) => i.refId) : [])]);
+          // An affected result stays flagged until it is evaluated again on what may still be read.
+          const changes = affected && !found.changes.length ? ['withheld'] : found.changes;
+          /** Whether this requirement's result rested, or could have rested, on something withdrawn. */
+          const tainted = (criterion: RubricCriterion, refs: { refId: string }[]) =>
+            found.changes.includes('access_lost') || (affected && (Boolean(criterion.contributionRoles?.length) || refs.some((r) => gone!.refs.has(r.refId) || gone!.contribution.has(r.refId))));
           const cells = approved!.criteria
             .filter((c) => c.roleId === role.id)
             .map((criterion): TeamCell => {
-              const result = run?.results.find((r) => r.criterionId === criterion.id);
-              const history = member.hasPassport ? decisionsFor(state, member, criterion.id) : [];
+              const stored = run?.results.find((r) => r.criterionId === criterion.id);
+              const lost = tainted(criterion, stored?.evidenceRefs ?? []);
+              const result = lost ? undefined : stored;
+              const allHistory = member.hasPassport ? decisionsFor(state, member, criterion.id) : [];
+              // Restricted history stays stored; what is handed on carries no withheld explanation.
+              const history = !gone
+                ? allHistory
+                : allHistory
+                    .filter((d) => !(criterion.contributionRoles?.length && used(d.evaluationVersion)))
+                    .map((d) => ({ ...d, rationale: WITHHELD }));
               // A decision counts only for the evaluation run it was made on.
               // Only a decision made for this member entry, run and requirements version counts.
-              const decision =
-                run && history.filter((d) => d.memberKey === member.key && d.evaluationVersion === run.version && d.rubricVersionId === approved!.id).at(-1);
-              const refs = result?.evidenceRefs ?? [];
+              const decision = !run || lost ? undefined : history.filter((d) => d.memberKey === member.key && d.evaluationVersion === run.version && d.rubricVersionId === approved!.id).at(-1);
+              const refs = stored?.evidenceRefs ?? [];
               return {
                 criterion,
                 status: decision?.status ?? result?.suggestedStatus ?? 'not_evaluated',
@@ -962,7 +1052,7 @@ export function getTeamMatrix(
             });
           const weighted = cells.filter((c) => c.criterion.weightPercent > 0);
           const score =
-            approved!.scoringMode !== 'compliance_only' && weighted.length && weighted.every((c) => c.decision && c.decision.score !== null)
+            approved!.scoringMode !== 'compliance_only' && !(affected || found.changes.includes('access_lost')) && weighted.length && weighted.every((c) => c.decision && c.decision.score !== null)
               ? Math.round(weighted.reduce((s, c) => s + (c.decision!.score! / c.criterion.maxPoints) * c.criterion.weightPercent, 0) * 100) / 100
               : null;
           // Only what supports a requirement counts; refs listed against an unmet one are not evidence for it.
@@ -972,10 +1062,15 @@ export function getTeamMatrix(
             member,
             withheldRefs: [...withheld],
             access: memberAccess(state, assignment, member),
-            // Whoever reads the matrix gets only the contribution fields this position may still see.
+            // Whoever reads the matrix gets only what this position may still see.
             evaluation: run && {
               ...run,
-              snapshot: { ...run.snapshot, items: withPermittedContribution(state, assignmentId, member.personId, member.roleId, run.snapshot.items) },
+              acknowledged: undefined,
+              results: run.results.filter((r) => cells.some((c) => c.criterion.id === r.criterionId && c.result)),
+              snapshot: {
+                ...run.snapshot,
+                items: withPermittedContribution(state, assignmentId, member.personId, member.roleId, run.snapshot.items.filter((i) => !withheld.has(i.refId))),
+              },
             },
             stale,
             changes,
@@ -988,7 +1083,13 @@ export function getTeamMatrix(
           };
         }),
     }));
-  return { authorized: true, assignment, rubric: approved, submissions: submittedTeams(state, assignmentId), roles };
+  return {
+    authorized: true,
+    assignment: redactedAssignment(assignment, withdrawn),
+    rubric: approved,
+    submissions: submittedTeams(state, assignmentId).map(({ id, submissionRef, versionNumber, bidderOrgId, bidderNameEn, bidderNameFr, status }) => ({ id, submissionRef, versionNumber, bidderOrgId, bidderNameEn, bidderNameFr, status })),
+    roles,
+  };
 }
 
 // ---------- Summaries and filters ----------
@@ -1080,7 +1181,7 @@ export function exportTeamMatrix(
     if (!rows.length) lines.push([role.titleEn, '', 'vacant role', '', '', '', '', '', '', '', '', '', '', '']);
     for (const row of rows) {
       const stateLabel =
-        row.access === 'no_passport' ? 'awaiting Work Passport' : row.changes.includes('access_lost') ? 'access withdrawn' : row.stale ? 'requirements changed: evaluate again' : row.evaluation ? 'evaluated' : 'not evaluated';
+        row.access === 'no_passport' ? 'awaiting Work Passport' : row.changes.includes('access_lost') ? 'access withdrawn' : row.stale ? 'requirements changed: evaluate again' : row.changes.length ? 'evidence changed: reassessment needed' : row.evaluation ? 'evaluated' : 'not evaluated';
       for (const cell of row.cells) {
         lines.push([
           role.titleEn,

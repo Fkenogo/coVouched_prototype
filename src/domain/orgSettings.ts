@@ -5,6 +5,7 @@
  */
 import type { DemoState, InstitutionMembership, PersonaId, OrganisationSettings } from './types';
 import type { InstitutionalAuditEntry } from './institutionalTypes';
+import { withAuthorityLost } from './orgAuthority';
 import { getInstitutionalState, getInstitutionMemberships, hasInstitutionalPermission } from './institutional';
 
 export const ORG_ADMIN = 'manage.representatives' as const;
@@ -92,7 +93,27 @@ export function setMemberAccess(
         : [...target.permissions.filter((p) => p !== ORG_ADMIN), ...(change.admin ? [ORG_ADMIN] : [])],
     updatedAt: state.currentReferenceDate,
   };
-  const nextState = { ...state, institutional: { ...institutional, memberships: institutional.memberships.map((m) => (m.id === membershipId ? next : m)) } };
+  let nextState: DemoState = { ...state, institutional: { ...institutional, memberships: institutional.memberships.map((m) => (m.id === membershipId ? next : m)) } };
+  // Representative authority follows the membership. A suspension made elsewhere is left as it is.
+  if (change.suspended !== undefined) {
+    const [from, to] = change.suspended ? (['active', 'suspended'] as const) : (['suspended', 'active'] as const);
+    nextState = {
+      ...nextState,
+      organisations: nextState.organisations.map((o) =>
+        o.id === target.orgId
+          ? {
+              ...o,
+              representatives: o.representatives.map((r) =>
+                r.personId === target.personId && r.authorityStatus === from && (change.suspended || r.suspendedWithMembership)
+                  ? { ...r, authorityStatus: to, suspendedWithMembership: change.suspended, updatedAt: state.currentReferenceDate }
+                  : r
+              ),
+            }
+          : o
+      ),
+    };
+    if (change.suspended) nextState = withAuthorityLost(nextState, target.orgId, target.personId);
+  }
   const what = change.suspended !== undefined ? (change.suspended ? 'suspended' : 'restored') : change.admin ? 'made administrator' : 'administrator removed';
   return { nextState: audited(nextState, actor, target.orgId, 'org_member_access_changed', `${state.people[target.personId]?.fullName ?? target.personId}: ${what}`) };
 }

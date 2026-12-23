@@ -194,6 +194,14 @@ const ScoreChart: React.FC<{ lang: Language; data: CandidateDashboard }> = ({ la
   );
 };
 
+/** Detail kept closed until the reader asks for it. */
+const Section: React.FC<{ title: string; testId: string; children: React.ReactNode }> = ({ title, testId, children }) => (
+  <details className={card} data-testid={testId}>
+    <summary className="min-h-[32px] cursor-pointer py-1 text-xs font-semibold uppercase tracking-wide text-[#52616B]">{title}</summary>
+    <div className="mt-2 space-y-2">{children}</div>
+  </details>
+);
+
 const CellLine: React.FC<{ lang: Language; cell: TeamCell }> = ({ lang, cell }) => (
   <li className="text-xs">
     <strong>{cell.criterion.titleEn}</strong> — {cell.status === 'not_evaluated' ? L(lang, 'Not evaluated', 'Non évalué') : labelAssessmentStatus(lang, cell.status)}
@@ -226,7 +234,7 @@ export const CandidateEvidenceDashboard: React.FC<Props> = (props) => {
           </p>
         </div>
         <button type="button" className="min-h-[38px] rounded border border-[#D9E0E3] bg-white px-3 text-xs font-medium text-[#176480]" onClick={onClose}>
-          {L(lang, 'Close dashboard', 'Fermer le tableau')}
+          {L(lang, '← Back to matrix', '← Retour à la matrice')}
         </button>
       </div>
       {row.changes.length > 0 && (
@@ -254,7 +262,11 @@ export const CandidateEvidenceDashboard: React.FC<Props> = (props) => {
       </div>
 
       <section className={card}>
-        <h4 className={heading}>{L(lang, 'Contribution relevant to this role', 'Contribution pertinente pour ce poste')}</h4>
+        <h4 className={heading}>{L(lang, 'Rubric scores', 'Notes de la grille')}</h4>
+        <ScoreChart lang={lang} data={data} />
+      </section>
+
+      <Section testId="section-contribution" title={L(lang, 'Contribution relevant to this role', 'Contribution pertinente pour ce poste')}>
         {data.askedRoles.length === 0 ? (
           <p className={muted}>{L(lang, 'This position asks for no leadership or other contribution role, so none is scored or counted against the candidate.', 'Ce poste n’exige aucun rôle de direction ni autre contribution : rien n’est noté ni retenu contre la personne à ce titre.')}</p>
         ) : (
@@ -276,10 +288,9 @@ export const CandidateEvidenceDashboard: React.FC<Props> = (props) => {
             );
           })
         )}
-      </section>
+      </Section>
 
-      <section className={card}>
-        <h4 className={heading}>{L(lang, 'Supporting Passport records and confirmation scope', 'Expériences du Passeport et portée des confirmations')}</h4>
+      <Section testId="section-records" title={L(lang, 'Supporting Passport records and confirmation scope', 'Expériences du Passeport et portée des confirmations')}>
         {data.records.length === 0 && <p className={muted}>{L(lang, 'No permitted Passport record to show.', 'Aucune expérience autorisée à afficher.')}</p>}
         {data.records.map((r) => (
           <div key={r.item.key} className="border-t border-[#D9E0E3] py-2 text-xs first:border-0">
@@ -295,10 +306,9 @@ export const CandidateEvidenceDashboard: React.FC<Props> = (props) => {
             ))}
           </div>
         ))}
-      </section>
+      </Section>
 
-      <section className={`${card} space-y-2`}>
-        <h4 className={heading}>{L(lang, 'Experience calculator', 'Calcul de l’expérience')}</h4>
+      <Section testId="section-experience" title={L(lang, 'Experience calculator', 'Calcul de l’expérience')}>
         {data.experience.length === 0 ? (
           <p className={muted}>{L(lang, 'This position sets no minimum duration, or there is no current snapshot.', 'Ce poste ne fixe aucune durée minimale, ou il n’y a pas d’instantané à jour.')}</p>
         ) : (
@@ -310,15 +320,10 @@ export const CandidateEvidenceDashboard: React.FC<Props> = (props) => {
             </ul>
           </>
         )}
-      </section>
+      </Section>
 
-      <section className={card}>
-        <h4 className={heading}>{L(lang, 'Rubric scores', 'Notes de la grille')}</h4>
-        <ScoreChart lang={lang} data={data} />
-      </section>
 
-      <section className={card}>
-        <h4 className={heading}>{L(lang, 'Reviewer decisions and reasons', 'Décisions et motifs des évaluateurs')}</h4>
+      <Section testId="section-decisions" title={L(lang, 'Reviewer decisions and reasons', 'Décisions et motifs des évaluateurs')}>
         {decisions.length === 0 ? (
           <p className={muted}>{L(lang, 'No reviewer decision yet. Record one on a requirement in the matrix.', 'Aucune décision pour le moment. Enregistrez-en une sur une exigence dans la matrice.')}</p>
         ) : (
@@ -329,7 +334,7 @@ export const CandidateEvidenceDashboard: React.FC<Props> = (props) => {
             </p>
           ))
         )}
-      </section>
+      </Section>
     </div>
   );
 };

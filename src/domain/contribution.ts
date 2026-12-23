@@ -138,8 +138,12 @@ export function currentConfirmations(state: DemoState, record: WorkRecord): Atte
  * shown with its source but does not count as independent.
  */
 export function independentConfirmations(state: DemoState, record: WorkRecord): Attestation[] {
-  return currentConfirmations(state, record).filter((a) => a.sourceType === 'organisation' || a.sourceType === 'supervisor_client');
+  return currentConfirmations(state, record).filter(isIndependent);
 }
+
+/** An organisation's own confirmation, or a supervisor or client relationship the verifier affirmed. */
+export const isIndependent = (a: Attestation) =>
+  a.sourceType === 'organisation' || (a.sourceType === 'supervisor_client' && Boolean(a.affirmedRelationship));
 
 export function datesConfirmedOn(state: DemoState, record: WorkRecord): boolean {
   return independentConfirmations(state, record).some((a) => confirmedFieldsOf(a, state).includes('dates'));
@@ -161,6 +165,7 @@ export type EvidenceSourceKey =
   | 'client_vouched'
   | 'supervisor_vouched'
   | 'supervisor_client_vouched'
+  | 'relationship_unaffirmed'
   | 'organisation_vouched';
 
 const SOURCE_LABELS: Record<EvidenceSourceKey, [string, string]> = {
@@ -170,16 +175,17 @@ const SOURCE_LABELS: Record<EvidenceSourceKey, [string, string]> = {
   client_vouched: ['Client-vouched', 'Attesté par un client'],
   supervisor_vouched: ['Supervisor-vouched', 'Attesté par un superviseur'],
   supervisor_client_vouched: ['Supervisor/client-vouched', 'Attesté par un superviseur ou client'],
+  relationship_unaffirmed: ['Personal confirmation (relationship not affirmed)', 'Attestation personnelle (lien non déclaré par le vérificateur)'],
   organisation_vouched: ['Organisation-vouched', 'Attesté par l’organisation'],
 };
 
 export const sourceLabel = (key: EvidenceSourceKey, lang: Language) => pick(SOURCE_LABELS[key], lang);
 
-export function sourceOf(att: { sourceType: Attestation['sourceType']; relationship?: VerifierRelationship }): EvidenceSourceKey {
+export function sourceOf(att: { sourceType: Attestation['sourceType']; affirmedRelationship?: 'supervisor' | 'client' }): EvidenceSourceKey {
   if (att.sourceType === 'organisation') return 'organisation_vouched';
   if (att.sourceType === 'peer') return 'peer_vouched';
   if (att.sourceType === 'supervisor_client') {
-    return att.relationship === 'client' ? 'client_vouched' : att.relationship === 'supervisor' ? 'supervisor_vouched' : 'supervisor_client_vouched';
+    return att.affirmedRelationship === 'client' ? 'client_vouched' : att.affirmedRelationship === 'supervisor' ? 'supervisor_vouched' : 'relationship_unaffirmed';
   }
   return 'document_supplied';
 }

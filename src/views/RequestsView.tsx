@@ -17,6 +17,7 @@ import {
   fieldLabel,
   roleLabel,
   rolesOf,
+  hasOrgVerificationAuthority,
 } from '../domain';
 import { formatFullDate } from '../i18n/dictionary';
 import { labelRequestStatus } from './evaluationLabels';
@@ -31,7 +32,7 @@ interface RequestsViewProps {
     invitationId: string,
     decision: 'confirmed' | 'declined' | 'clarification_requested',
     note?: string,
-    selection?: { fields?: ScopeField[]; roles?: ContributionRole[] }
+    selection?: { fields?: ScopeField[]; roles?: ContributionRole[]; affirmation?: 'supervisor' | 'client' | 'colleague' }
   ) => void;
   onExpireOrRevokeAttestation: (
     attestationId: string,
@@ -55,6 +56,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
   onRespondCandidateShare,
 }) => {
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [affirmations, setAffirmations] = useState<Record<string, 'supervisor' | 'client' | 'colleague'>>({});
   const [evResponses, setEvResponses] = useState<Record<string, string>>({});
   // What the holder ticks when answering a private request; nothing is ticked for them.
   const [chosen, setChosen] = useState<Record<string, string[]>>({});
@@ -227,6 +229,24 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
                           </label>
                         ))}
                     </fieldset>
+                    {inv.sourceType === 'supervisor_client' && (
+                      <fieldset className="flex flex-wrap gap-3 text-xs" data-testid="affirm-relationship">
+                        <legend className="mb-1 font-medium text-[#101820]">
+                          {lang === 'fr' ? 'Votre lien avec ce travail (obligatoire pour confirmer)' : 'Your relationship to this work (required to confirm)'}
+                        </legend>
+                        {([['supervisor', 'I supervised this person', 'J’ai supervisé cette personne'], ['client', 'I was the client', 'J’étais le client'], ['colleague', 'I was a colleague or peer', 'J’étais un collègue ou un pair']] as const).map(([value, en, fr]) => (
+                          <label key={value} className="inline-flex min-h-[32px] items-center gap-1.5">
+                            <input type="radio" name={`affirm-${inv.id}`} value={value} checked={affirmations[inv.id] === value} onChange={() => setAffirmations((a) => ({ ...a, [inv.id]: value }))} />
+                            {lang === 'fr' ? fr : en}
+                          </label>
+                        ))}
+                      </fieldset>
+                    )}
+                    {inv.sourceType === 'organisation' && !hasOrgVerificationAuthority(state, scoped.targetVersion.organisationId, inv.intendedVerifierId) && (
+                      <p role="alert" className="text-xs font-medium text-[#B42318]" data-testid="authority-lost">
+                        {lang === 'fr' ? 'Vous n’avez pas d’habilitation active pour répondre au nom de cette organisation.' : 'You do not hold active authority to answer for this organisation.'}
+                      </p>
+                    )}
                     <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
@@ -234,9 +254,10 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
                           const off = unticked[inv.id] ?? [];
                           const roles = rolesOf(scoped.targetVersion).filter((r) => !off.includes(`role:${r}`));
                           const fields = inv.scopeFields.filter((f) => (f === 'contributionRoles' ? roles.length > 0 : !off.includes(f)));
-                          onRespondInvitation(inv.id, 'confirmed', notes[inv.id], { fields, roles });
+                          onRespondInvitation(inv.id, 'confirmed', notes[inv.id], { fields, roles, affirmation: affirmations[inv.id] });
                         }}
-                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded bg-[#35642B] px-3 py-1.5 text-xs font-medium text-white"
+                        disabled={inv.sourceType === 'supervisor_client' && !affirmations[inv.id]}
+                        className="disabled:opacity-40 inline-flex min-h-[40px] items-center gap-1.5 rounded bg-[#35642B] px-3 py-1.5 text-xs font-medium text-white"
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>{t('requests.confirm')}</span>

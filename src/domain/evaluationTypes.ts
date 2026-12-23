@@ -437,6 +437,8 @@ export interface EvidenceSnapshotField {
   /** Confirmed by an organisation, supervisor or client; only these count towards requirements. */
   datesVouched?: boolean;
   vouchedRoles?: ContributionRole[];
+    /** Independent confirmations behind this item when it was captured. Absent on earlier snapshots. */
+    backingIds?: string[];
   sources?: import('./contribution').EvidenceSourceKey[];
   skills?: string[];
   inProgress?: boolean;

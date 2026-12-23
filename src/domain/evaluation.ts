@@ -1,7 +1,7 @@
 import { calculateMaxPossibleMonths } from './evidence';
 import { authorisedCredentials, type AuthorisedCredential } from './qualificationEvidence';
 import { isListedPublicly } from './passportPublic';
-import { confirmedFieldsOf, currentConfirmations, datesConfirmedOn, independentConfirmations, roleLabel, rolesOf, sourceOf, versionForViewer } from './contribution';
+import { isIndependent, confirmedFieldsOf, currentConfirmations, datesConfirmedOn, independentConfirmations, roleLabel, rolesOf, sourceOf, versionForViewer } from './contribution';
 import type { ContributionRole, DemoState, InstitutionWorkspaceType, PersonaId, WorkRecord, WorkRecordVersion } from './types';
 import { getActiveVersion, hasImpreciseDates, resolveEffectiveEvidence } from './evidence';
 import { BROAD_WORD, degreeLevel, formatYears } from './teamTor';
@@ -2660,6 +2660,7 @@ function snapshotRecordFields(state: DemoState, record: WorkRecord, includeContr
     confirmedFields,
     confirmedRoles,
     datesVouched: datesConfirmedOn(state, record),
+    backingIds: independentConfirmations(state, record).map((a) => a.id),
     vouchedRoles: confirmedRoles.filter((r) => independentConfirmations(state, record).some((a) => a.confirmedRoles?.includes(r))),
     sources: [...new Set(confirmations.map(sourceOf))],
   };
@@ -3143,14 +3144,30 @@ function detectChangesInSnapshot(
         [['engagementType'], ['contributionRoles'], ['contributionDescription'], ['confirmedFields'], ['confirmedRoles'], ['datesVouched'], ['vouchedRoles']].some(
           ([k]) => !((k === 'datesVouched' || k === 'vouchedRoles') && item.fields[k] === undefined) && JSON.stringify(now[k as keyof typeof now] ?? null) !== JSON.stringify(item.fields[k as keyof typeof now] ?? null)
         );
-      if (changed || scopeChanged) {
+      // Confirmations behind the snapshot that can no longer be relied on. A snapshot that never
+      // recorded which ones they were is uncertain as soon as any of them has lapsed.
+      const asSnapshotted = { ...record, activeVersionId: item.versionId ?? record.activeVersionId };
+      const standing = new Set(independentConfirmations(state, asSnapshotted).map((a) => a.id));
+      const lost = item.fields.backingIds
+        ? item.fields.backingIds.filter((id) => !standing.has(id))
+        : resolveEffectiveEvidence(asSnapshotted, state.attestations, state.organisations, state.currentReferenceDate)
+            .resolvedAttestations.filter(
+              (r) =>
+                r.attestation.versionId === asSnapshotted.activeVersionId &&
+                // Already lapsed when the snapshot was taken, so it cannot have backed it.
+                !([r.attestation.revokedAt, r.attestation.expiresAt, r.attestation.authorityLostAt].some((d) => d && d < snapshot.capturedAt)) &&
+                (['revoked', 'expired', 'authority_invalidated'].includes(r.lifecycleState) ||
+                  (item.verificationSource === 'independently_confirmed' && r.isCurrentlyValid && r.attestation.sourceType === 'supervisor_client' && !r.attestation.affirmedRelationship))
+            )
+            .map((r) => r.attestation.id);
+      if (changed || scopeChanged || lost.length) {
         changes.push({
           key: item.key,
           label: item.label,
           oldSummary,
           newSummary,
           recordId: record.id,
-          scope: JSON.stringify(now ?? null),
+          scope: JSON.stringify(now ?? null) + lost.join(),
         });
       }
     }
@@ -3187,7 +3204,7 @@ export function withoutLapsedConfirmations(state: DemoState, items: EvidenceSnap
     const current = record
       ? currentConfirmations(state, { ...record, activeVersionId: item.versionId ?? record.activeVersionId }).filter((a) => sourceOf(a) !== 'document_supplied')
       : [];
-    const vouching = current.filter((a) => a.sourceType === 'organisation' || a.sourceType === 'supervisor_client');
+    const vouching = current.filter(isIndependent);
     const datesBacked = vouching.some((a) => confirmedFieldsOf(a, state).includes('dates'));
     const downgraded = item.verificationSource === 'independently_confirmed' && !datesBacked;
     // A snapshot taken before field scope was recorded has only its overall standing to correct.
@@ -3245,7 +3262,23 @@ export function submittedItemsAsNow(state: DemoState, assignmentId: string, nomi
       ? item
       : { ...item, verificationSource, fields: { ...item.fields, validity } };
   });
-  return withPermittedContribution(state, assignmentId, nominee.personId, nominee.roleId, withoutLapsedConfirmations(state, credentials));
+  const withdrawn = withdrawnKeys(state, assignmentId, nominee.roleId, items);
+  return withPermittedContribution(
+    state,
+    assignmentId,
+    nominee.personId,
+    nominee.roleId,
+    withoutLapsedConfirmations(state, credentials.filter((i) => !withdrawn.has(i.key)))
+  );
+}
+
+/** Keys of snapshot items the holder no longer shares for this position. */
+export function withdrawnKeys(state: DemoState, assignmentId: string, roleId: string | undefined, items: EvidenceSnapshotItem[]): Set<string> {
+  return new Set(
+    detectChangesInSnapshot(state, { capturedAt: '', items } as unknown as EvidenceSnapshot, assignmentId, roleId)
+      .filter((c) => c.newSummary === 'No longer shared')
+      .map((c) => c.key)
+  );
 }
 
 export function detectEvidenceChanges(state: DemoState, submissionId: string): EvidenceChange[] {

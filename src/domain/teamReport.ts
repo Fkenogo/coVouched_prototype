@@ -200,7 +200,8 @@ function stillPermitted(state: DemoState, assignment: AssignmentRecord, submissi
 export function readApprovedReport(state: DemoState, viewer: PersonaId, assignmentId: string, version: number) {
   const matrix = getTeamMatrix(state, viewer, assignmentId);
   if (!matrix.authorized) return null;
-  const record = matrix.assignment.teamReports?.find((r) => r.version === version);
+  // The matrix carries no report content; it is read from the record only after the checks below.
+  const record = findAssignment(state, assignmentId)?.teamReports?.find((r) => r.version === version);
   if (!record) return null;
   if (!hasInstitutionalPermission(state, viewer, matrix.assignment.buyerOrgId, 'report.export') || conflictBlock(state, viewer, assignmentId)) return null;
   // A report that did not record whose evidence it used cannot be re-checked.

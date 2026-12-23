@@ -1,3 +1,4 @@
+import { reconcileAuthority } from '../domain/orgAuthority';
 import {
   CACHE_PREF_KEY,
   DEMO_STORAGE_KEY,
@@ -51,7 +52,7 @@ export function loadDemoState(): DemoState {
       };
     }
 
-    return withSeededScope(withSeededTeamEvaluation(withDemoPassports({
+    return reconcileAuthority(withSeededScope(withSeededTeamEvaluation(withDemoPassports({
       ...seed,
       ...parsed,
       passportDraft: parsed.passportDraft ? normalisePassportDraft(parsed.passportDraft) : undefined,
@@ -76,7 +77,7 @@ export function loadDemoState(): DemoState {
           }),
         };
       }),
-    })), seed);
+    })), seed));
   } catch {
     return seed;
   }

@@ -195,6 +195,10 @@ export interface Attestation {
   relationshipLabel: string;
   scopeSummary: string;
   relationship?: VerifierRelationship;
+  /** What the verifier said they were to this engagement. The holder's own label never fills it. */
+  affirmedRelationship?: 'supervisor' | 'client';
+  /** The issuer lost the organisation authority behind this confirmation. It never comes back. */
+  authorityLostAt?: string;
   /** Exactly what was confirmed. Absent on earlier attestations. */
   confirmedFields?: ScopeField[];
   confirmedRoles?: ContributionRole[];
@@ -309,6 +313,8 @@ export interface OrgRepresentative {
   canVerifyRecords: boolean;
   canIssueOffers: boolean;
   canManageRepresentatives: boolean;
+  /** Set when a membership suspension, not a separate decision, suspended this entry. */
+  suspendedWithMembership?: boolean;
   scopeNote: string;
   updatedAt: string;
 }

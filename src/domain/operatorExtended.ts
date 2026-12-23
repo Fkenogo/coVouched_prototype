@@ -1,3 +1,4 @@
+import { withAuthorityLost } from './orgAuthority';
 import type { DemoState, OrgRepresentative, PersonaId, RepAuthorityStatus } from './types';
 
 export type StaffRole = 'admin' | 'support' | 'commercial';
@@ -744,6 +745,7 @@ export function applyExtendedCommand(
           : o
       ),
     };
+    if (command.status !== 'active') updated = withAuthorityLost(updated, org.id, command.personId);
   } else if (command.kind === 'organisation') {
     const org = state.organisations.find((o) => o.id === command.id && o.claimStatus === 'under_review' && !o.isPartnerWorkspace);
     if (!org || !org.claimEvidenceNote?.trim() || !['approved', 'declined'].includes(command.decision)) {
