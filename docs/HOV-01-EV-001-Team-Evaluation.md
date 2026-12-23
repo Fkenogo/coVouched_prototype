@@ -1,3 +1,24 @@
+# HOV-01 — EV-001 Evidence Trust and Privacy Corrections
+
+## START-01 receipt (recorded before implementation)
+Observed 2026-12-23 19:24 CAT. Result: **pass.**
+
+| Item | Observed |
+| --- | --- |
+| Branch and HEAD | `feat/passport-creation-v033`; local = remote = PR #8 head = `807ba7ffd76291e53e5c9c4818ebdb541467fa79` (expected) |
+| `origin/main` and merge base | `fa8ba041d208e36e70809a8cc43f9eb45fd1fbf8` (unmoved) |
+| Ancestry | reviewed code `df73fff` is an ancestor; no source change after it |
+| PR #8 | open, not draft, mergeable, base `main` |
+| Worktrees and stashes | one worktree, no stash |
+| Protected dirty files | `dev-dist/sw.js`, `package-lock.json`, `.claude/` |
+| coVouched PR #9 (D14) | open, draft, head `146266e3bbdfe86419cd949b8e58b60d3a002b67` |
+| Preview | `127.0.0.1:4191`, bundle `index-H9yJuGeb.js` (build of `df73fff`). A dev server on 3010, not started by this work, is left running |
+| Limitation | no AGENTS.md in this repository |
+
+---
+
+<!-- previous handover below until replaced -->
+
 # HOV-01 — EV-001 Work Passport Evidence and Buyer Analytics
 
 Synthetic prototype only. **Not merged, not deployed. Founder acceptance is not claimed. D14 is not approved. Next owner: Technical Lead** (assessment, then the Founder walkthrough).
