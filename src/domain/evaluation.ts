@@ -3155,7 +3155,8 @@ function detectChangesInSnapshot(
               (r) =>
                 r.attestation.versionId === asSnapshotted.activeVersionId &&
                 // Already lapsed when the snapshot was taken, so it cannot have backed it.
-                !([r.attestation.revokedAt, r.attestation.expiresAt, r.attestation.authorityLostAt].some((d) => d && d < snapshot.capturedAt)) &&
+                // Demo expiries saved before 2026-12-23 were backdated to 2026-01-01, so that date proves nothing.
+                !([r.attestation.revokedAt, r.attestation.status === 'expired' && r.attestation.expiresAt === '2026-01-01' ? undefined : r.attestation.expiresAt, r.attestation.authorityLostAt].some((d) => d && d < snapshot.capturedAt)) &&
                 (['revoked', 'expired', 'authority_invalidated'].includes(r.lifecycleState) ||
                   (item.verificationSource === 'independently_confirmed' && r.isCurrentlyValid && r.attestation.sourceType === 'supervisor_client' && !r.attestation.affirmedRelationship))
             )

@@ -4,12 +4,16 @@
  */
 import type { DemoState, PersonaId } from './types';
 
-export function hasOrgVerificationAuthority(state: DemoState, orgId: string | undefined, personId: PersonaId): boolean {
+function hasOrgAuthority(state: DemoState, orgId: string | undefined, personId: PersonaId, power: 'canVerifyRecords' | 'canIssueOffers'): boolean {
   const org = state.organisations.find((o) => o.id === orgId);
   const rep = org?.representatives.find((r) => r.personId === personId);
-  if (!org || org.claimStatus !== 'approved' || !rep || rep.authorityStatus !== 'active' || !rep.canVerifyRecords) return false;
+  if (!org || org.claimStatus !== 'approved' || !rep || rep.authorityStatus !== 'active' || !rep[power]) return false;
   return !(state.institutional?.memberships ?? []).some((m) => m.orgId === orgId && m.personId === personId && m.authorityStatus !== 'active');
 }
+export const hasOrgVerificationAuthority = (state: DemoState, orgId: string | undefined, personId: PersonaId) =>
+  hasOrgAuthority(state, orgId, personId, 'canVerifyRecords');
+export const hasOrgIssuingAuthority = (state: DemoState, orgId: string | undefined, personId: PersonaId) =>
+  hasOrgAuthority(state, orgId, personId, 'canIssueOffers');
 
 /** Marks every confirmation this person issued for the organisation. Restoring them later leaves the mark. */
 export function withAuthorityLost(state: DemoState, orgId: string, personId: PersonaId): DemoState {

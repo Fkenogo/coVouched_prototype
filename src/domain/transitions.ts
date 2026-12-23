@@ -1,4 +1,4 @@
-import { hasOrgVerificationAuthority, withAuthorityLost } from './orgAuthority';
+import { hasOrgIssuingAuthority, hasOrgVerificationAuthority, withAuthorityLost } from './orgAuthority';
 import { canRequestConnection, findOrganisationByName } from './personalWorkspace';
 import { getExtendedOperations, isPartnerAccessSuspended } from './operatorExtended';
 import { getActiveVersion } from './evidence';
@@ -438,7 +438,7 @@ export function expireOrRevokeAttestation(
           ? {
               ...att,
               status: 'expired',
-              expiresAt: '2026-01-01',
+              expiresAt: state.currentReferenceDate,
             }
           : {
               ...att,
@@ -469,6 +469,7 @@ export function orgRespondToSharedRecord(
   if (!record || !record.sharedWithOrgIds.includes(orgId)) {
     return { nextState: state, errorKey: 'error.recordNotSharedWithOrg' };
   }
+  if (record.ownerId === repPersonId) return { nextState: state, errorKey: 'error.ownRecord' };
 
   const latestOnActive = state.attestations.find(
     (a) =>
@@ -601,16 +602,10 @@ export function issueOrgRecordOffer(
   }
 ): { nextState: DemoState; errorKey?: string } {
   const org = state.organisations.find((o) => o.id === params.orgId && !o.isPartnerWorkspace);
-  const rep = org?.representatives.find((r) => r.personId === params.issuedByPersonId);
-  if (
-    !org ||
-    org.claimStatus !== 'approved' ||
-    !rep ||
-    rep.authorityStatus !== 'active' ||
-    !rep.canIssueOffers
-  ) {
+  if (!org || !hasOrgIssuingAuthority(state, params.orgId, params.issuedByPersonId)) {
     return { nextState: state, errorKey: 'error.orgUnauthorized' };
   }
+  if (params.recipientPersonId === params.issuedByPersonId) return { nextState: state, errorKey: 'error.ownRecord' };
   const offerDateError = workDateError(params);
   if (offerDateError) return { nextState: state, errorKey: offerDateError };
 
@@ -712,8 +707,8 @@ export function respondToOrgOffer(
     nextState = {
       ...nextState,
       workRecords: [newRecord, ...nextState.workRecords],
-      // An offer accepted after its issuer lost authority becomes a record with no confirmation.
-      attestations: hasOrgVerificationAuthority(state, offer.orgId, offer.issuedByPersonId) ? [att, ...nextState.attestations] : nextState.attestations,
+      // No confirmation when the issuer has since lost authority, or issued the offer to themselves.
+      attestations: offer.issuedByPersonId !== personId && hasOrgIssuingAuthority(state, offer.orgId, offer.issuedByPersonId) ? [att, ...nextState.attestations] : nextState.attestations,
     };
   }
 

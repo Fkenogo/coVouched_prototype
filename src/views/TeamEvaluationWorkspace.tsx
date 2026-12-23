@@ -1343,7 +1343,7 @@ const MatrixStep: React.FC<StepProps> = (props) => {
 
       <details className={card}>
         <summary className="cursor-pointer text-sm font-semibold">{L(lang, 'Audit history', 'Historique d’audit')}</summary>
-        {(assignment.teamAudit ?? []).map((a, i) => (
+        {(matrix.assignment.teamAudit ?? []).map((a, i) => (
           <p key={i} className={muted}>
             {a.at} · {state.people[a.byPersonId as Exclude<PersonaId, 'visitor'>]?.fullName ?? a.byPersonId} · {a.action.replace(/_/g, ' ')} · {a.detail}
           </p>
@@ -1625,7 +1625,7 @@ const ReportAuditStep: React.FC<StepProps> = (props) => {
 
       <section className={`${card} space-y-2`}>
         <h2 className="text-base font-semibold">{L(lang, 'Approval', 'Approbation')}</h2>
-        {(assignment.teamReports ?? []).map((r) => (
+        {(matrix.assignment.teamReports ?? []).map((r) => (
           <div key={r.version} className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span>v{r.version} · {r.approvedAt} · {who(r.approvedBy)} — {r.note}</span>
             <button
@@ -1682,7 +1682,7 @@ const ReportAuditStep: React.FC<StepProps> = (props) => {
 
       <section className={card}>
         <h2 className="text-base font-semibold">{L(lang, 'Audit trail', 'Piste d’audit')}</h2>
-        {(assignment.teamAudit ?? []).map((a, i) => (
+        {(matrix.assignment.teamAudit ?? []).map((a, i) => (
           <p key={i} className={muted}>{a.at} · {who(a.byPersonId)} · {a.action.replace(/_/g, ' ')} · {a.detail}</p>
         ))}
       </section>

@@ -11,6 +11,7 @@ import {
   draftTeamRequirements,
   evaluateTeamMember,
   expireOrRevokeAttestation,
+  issueOrgRecordOffer,
   exportTeamReport,
   findAssignment,
   getCandidateDashboard,
@@ -232,4 +233,23 @@ for (const legacy of [true, false]) {
     assert.ok(flagged(revoked));
     assert.deepEqual(getEvaluationState(revoked).submissions, getEvaluationState(t.state).submissions, 'the submission is untouched');
   });
+
+  test(`an expired confirmation behind a ${legacy ? 'legacy' : 'current'} submission is flagged`, () => {
+    const t = bid(legacy);
+    const flagged = (state: DemoState) => detectEvidenceChanges(state, BID).some((c) => c.key === t.key);
+    assert.ok(flagged(expireOrRevokeAttestation(t.state, 'att-sup', 'expire')));
+    // A demo expiry saved earlier carries a backdated date.
+    const saved = { ...t.state, attestations: t.state.attestations.map((a) => (a.id === 'att-sup' ? { ...a, status: 'expired' as const, expiresAt: '2026-01-01' } : a)) };
+    assert.ok(flagged(saved));
+  });
 }
+
+test('a representative cannot confirm their own record for the organisation', () => {
+  const t = invited('organisation');
+  const org = t.state.organisations.find((o) => o.representatives.some((r) => r.authorityStatus === 'active' && r.canVerifyRecords && r.canIssueOffers))!;
+  const rep = org.representatives.find((r) => r.authorityStatus === 'active' && r.canVerifyRecords && r.canIssueOffers)!;
+  const own = { ...t.state, workRecords: t.state.workRecords.map((r) => (r.id === t.record.id ? { ...r, ownerId: rep.personId, sharedWithOrgIds: [org.id] } : r)) };
+  assert.equal(orgRespondToSharedRecord(own, org.id, rep.personId, t.record.id, 'confirmed').errorKey, 'error.ownRecord');
+  const offer = issueOrgRecordOffer(own, { orgId: org.id, issuedByPersonId: rep.personId, recipientPersonId: rep.personId, engagementType: 'consultancy', roleTitle: 'Lead', startDate: '2024-01', isOngoing: true, location: 'Kampala', country: 'Uganda', sector: 'Health', description: 'x', skills: [] });
+  assert.equal(offer.errorKey, 'error.ownRecord');
+});

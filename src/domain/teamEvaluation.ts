@@ -913,7 +913,7 @@ function redactedAssignment(assignment: AssignmentRecord, withdrawn: Map<string,
   return {
     ...assignment,
     teamEvaluations: undefined,
-    shortlist: assignment.shortlist?.map((e) => ({ ...e, snapshot: { ...e.snapshot, items: [] }, evidenceDecisions: [] })),
+    shortlist: assignment.shortlist?.map((e) => ({ ...e, snapshot: { ...e.snapshot, items: [] }, snapshotHistory: [], evidenceDecisions: [] })),
     relatedExperience: assignment.relatedExperience?.filter((a) => !refs.has(a.recordId)),
     teamAudit: assignment.teamAudit?.map((a) => {
       const name = names.find((n) => a.detail.startsWith(`${n}:`) || a.detail.startsWith(`${n} v`));
