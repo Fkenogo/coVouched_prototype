@@ -3136,8 +3136,8 @@ function detectChangesInSnapshot(
       const now = item.fields.confirmedFields ? snapshotRecordFields(state, record, grant?.includesContribution) : undefined;
       const scopeChanged =
         now !== undefined &&
-        [['engagementType'], ['contributionRoles'], ['contributionDescription'], ['confirmedFields'], ['confirmedRoles']].some(
-          ([k]) => JSON.stringify(now[k as keyof typeof now] ?? null) !== JSON.stringify(item.fields[k as keyof typeof now] ?? null)
+        [['engagementType'], ['contributionRoles'], ['contributionDescription'], ['confirmedFields'], ['confirmedRoles'], ['datesVouched'], ['vouchedRoles']].some(
+          ([k]) => !((k === 'datesVouched' || k === 'vouchedRoles') && item.fields[k] === undefined) && JSON.stringify(now[k as keyof typeof now] ?? null) !== JSON.stringify(item.fields[k as keyof typeof now] ?? null)
         );
       if (changed || scopeChanged) {
         changes.push({
@@ -3178,7 +3178,11 @@ function detectChangesInSnapshot(
 export function withoutLapsedConfirmations(state: DemoState, items: EvidenceSnapshotItem[]): EvidenceSnapshotItem[] {
   return items.map((item) => {
     const record = item.evidenceType === 'work_passport_record' ? state.workRecords.find((r) => r.id === item.refId) : undefined;
-    if (!record || !item.fields.confirmedFields) return item;
+    if (item.evidenceType !== 'work_passport_record' || (record && !item.fields.confirmedFields)) return item;
+    // A record that no longer exists has nothing left to confirm it.
+    if (!record) {
+      return { ...item, verificationSource: 'self_declared' as const, fields: { ...item.fields, confirmedFields: [], confirmedRoles: [], vouchedRoles: [], datesVouched: false, sources: [] } };
+    }
     const current = currentConfirmations(state, { ...record, activeVersionId: item.versionId ?? record.activeVersionId }).filter(
       (a) => sourceOf(a) !== 'document_supplied'
     );
