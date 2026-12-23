@@ -90,6 +90,10 @@ export function withSeededTeamEvaluation(initial: DemoState): DemoState {
   for (const holder of ['olivier', 'esther'] as PersonaId[]) {
     if (!(state.evaluationPermissions ?? []).some((p) => p.personId === holder)) apply(setEvaluationPermission(state, holder, true));
   }
+  if (failed.length) return initial;
+
+  // From here a holder's own choice may refuse a step. That position is then left vacant rather
+  // than losing the whole example.
   apply(nominateTeamMember(state, 'buyer', id, roles[0], 'olivier'));
   apply(nominateTeamMember(state, 'buyer', id, roles[1], 'esther'));
   // Aline has given no standing permission, so this one goes through a request and a grant.
@@ -103,7 +107,7 @@ export function withSeededTeamEvaluation(initial: DemoState): DemoState {
   const decide = (roleId: string, status: 'met' | 'pending_verification', rationale: string, score: number) => {
     const assignment = findAssignment(state, id)!;
     const member = teamMembers(state, assignment).find((m) => m.roleId === roleId);
-    if (!member) return failed.push('member_missing');
+    if (!member) return;
     for (const c of assignment.rubricVersions.at(-1)!.criteria.filter((x) => x.roleId === roleId)) {
       apply(recordTeamDecision(state, 'buyer', id, member.key, c.id, { status, rationale, score }));
     }
@@ -111,6 +115,5 @@ export function withSeededTeamEvaluation(initial: DemoState): DemoState {
   decide(roles[0], 'met', 'Degree and dated experience checked against the confirmed record.', 85);
   decide(roles[2], 'pending_verification', 'Relevant work is listed; waiting for the organisation to confirm the dates.', 60);
 
-  // All or nothing: a half-built example would mislead.
-  return failed.length ? initial : state;
+  return state;
 }

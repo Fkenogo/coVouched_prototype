@@ -1022,10 +1022,17 @@ export function calculateQualifyingMonths(
   };
 }
 
+/** Answering moves a share to the end of the list, so list order is the order of the holder's answers. */
+export function latestAnsweredShare(state: DemoState, assignmentId: string, personId: PersonaId): CandidateShare | undefined {
+  return getEvaluationState(state)
+    .candidateShares.filter((s) => s.assignmentId === assignmentId && s.personId === personId && s.status !== 'requested')
+    .at(-1);
+}
+
 function getGrantedShare(state: DemoState, assignmentId: string, personId: PersonaId): CandidateShare | undefined {
-  // Only the latest answer counts: a later decline or withdrawal ends an earlier grant.
-  const latest = getEvaluationState(state).candidateShares.filter((s) => s.assignmentId === assignmentId && s.personId === personId).at(-1);
-  return latest?.status === 'granted' ? latest : undefined;
+  // A later decline or withdrawal ends an earlier grant; a newer unanswered request changes nothing.
+  const answered = latestAnsweredShare(state, assignmentId, personId);
+  return answered?.status === 'granted' ? answered : undefined;
 }
 
 export function getNomineeEvidence(
@@ -2476,11 +2483,10 @@ export function respondToCandidateShare(
   if (!share) return { nextState: state, error: 'share_not_found' };
   if (share.personId !== actor) return { nextState: state, error: 'share_not_authorized' };
   if (share.status !== 'requested') return { nextState: state, error: 'unchanged' };
-  const nextShares = evaluation.candidateShares.map((s) =>
-    s.id === shareId
-      ? { ...s, status: decision, respondedAt: state.currentReferenceDate }
-      : s
-  );
+  const nextShares = [
+    ...evaluation.candidateShares.filter((s) => s.id !== shareId),
+    { ...share, status: decision, respondedAt: state.currentReferenceDate },
+  ];
   return {
     nextState: withEvaluation(state, { ...evaluation, candidateShares: nextShares }),
   };
@@ -2496,9 +2502,13 @@ export function revokeCandidateShare(state: DemoState, actor: PersonaId, shareId
   return {
     nextState: withEvaluation(state, {
       ...evaluation,
-      candidateShares: evaluation.candidateShares.map((s) =>
-        s.id === shareId ? { ...s, status: 'revoked' as const, respondedAt: state.currentReferenceDate } : s
-      ),
+      // Withdrawing ends every grant this person gave to this evaluation, not only the one clicked.
+      candidateShares: [
+        ...evaluation.candidateShares.filter((s) => !(s.assignmentId === share.assignmentId && s.personId === actor && s.status === 'granted')),
+        ...evaluation.candidateShares
+          .filter((s) => s.assignmentId === share.assignmentId && s.personId === actor && s.status === 'granted')
+          .map((s) => ({ ...s, status: 'revoked' as const, respondedAt: state.currentReferenceDate })),
+      ],
     }),
   };
 }

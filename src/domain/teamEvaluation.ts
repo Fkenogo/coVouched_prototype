@@ -15,6 +15,7 @@ import {
   getAssignmentWorkspaceType,
   getCurrentSubmissions,
   getEvaluationState,
+  latestAnsweredShare,
   getPanelMember,
   hasInstitutionalPermissionRaw,
   respondToCandidateShare,
@@ -346,7 +347,10 @@ export function passportAccess(state: DemoState, assignment: AssignmentRecord, p
   );
   const share = shares.at(-1);
   // The holder's last answer stands until they give another; asking again changes nothing.
-  const answer = shares.filter((s) => s.status !== 'requested').at(-1)?.status;
+  const answered = latestAnsweredShare(state, assignment.id, personId);
+  const answer = answered?.status;
+  // A refused private request blocks, but says nothing: the institution only ever had an address.
+  if (answer === 'declined' && answered!.holderSelects) return share?.status === 'requested' ? 'requested' : 'none';
   if (answer === 'granted') return 'granted';
   if (answer === 'declined' || answer === 'revoked') {
     return share?.status === 'requested' ? 'requested' : answer === 'declined' ? 'declined' : 'withdrawn';
@@ -440,7 +444,7 @@ export function invitePrivatePassport(state: DemoState, actor: PersonaId, assign
   const holder = Object.values(state.people).find((p) => p.privateEmail.toLowerCase() === address && p.id !== actor);
   let next = state;
   // Only unlisted passports: a listed one is found by name, and matching it here would name its address.
-  if (holder && !isListedPublicly(state, holder.id) && state.passports.some((p) => p.ownerId === holder.id && p.status === 'active') && latestShare(state, assignmentId, holder.id)?.status !== 'granted') {
+  if (holder && !isListedPublicly(state, holder.id) && state.passports.some((p) => p.ownerId === holder.id && p.status === 'active') && latestAnsweredShare(state, assignmentId, holder.id)?.status !== 'granted') {
     next = withShare(state, { assignmentId, personId: holder.id, recordIds: [], credentialIds: [], roleId, requestedByPersonId: actor, holderSelects: true, ...purpose(assignment) });
   }
   const invited: AssignmentRecord = { ...assignment, privateInvitations: [...sent, { email: address, roleId, sentAt: state.currentReferenceDate }] };
@@ -837,9 +841,15 @@ function evidenceChanges(state: DemoState, assignment: AssignmentRecord, member:
   return { changes, withheld };
 }
 
-function awaitingAccess(state: DemoState, assignment: AssignmentRecord, roleId: string, members: TeamMember[]): string[] {
-  const emails = new Set(members.filter((m) => m.roleId === roleId && m.personId).map((m) => state.people[m.personId!].privateEmail.toLowerCase()));
-  const invited = (assignment.privateInvitations ?? []).filter((i) => i.roleId === roleId && !emails.has(i.email)).map((i) => i.email);
+function awaitingAccess(state: DemoState, assignment: AssignmentRecord, roleId: string): string[] {
+  // Only the holder's own grant takes an address off the list. Anything the buyer did must not,
+  // or adding someone by name would confirm whether an address is theirs.
+  const granted = new Set(
+    getEvaluationState(state)
+      .candidateShares.filter((s) => s.assignmentId === assignment.id && s.holderSelects && s.status === 'granted')
+      .map((s) => state.people[s.personId].privateEmail.toLowerCase())
+  );
+  const invited = (assignment.privateInvitations ?? []).filter((i) => i.roleId === roleId && !granted.has(i.email)).map((i) => i.email);
   const requested = getEvaluationState(state)
     .candidateShares.filter((s) => s.assignmentId === assignment.id && s.roleId === roleId && !s.holderSelects)
     .filter((s) => latestShare(state, assignment.id, s.personId) === s && s.status === 'requested')
@@ -868,7 +878,7 @@ export function getTeamMatrix(
     .filter((r) => r.kind !== 'firm')
     .map((role) => ({
       role,
-      awaiting: awaitingAccess(state, assignment, role.id, members),
+      awaiting: awaitingAccess(state, assignment, role.id),
       rows: members
         .filter((m) => m.roleId === role.id)
         .map((member): TeamMatrixRow => {

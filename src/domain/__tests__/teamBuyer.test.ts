@@ -40,11 +40,12 @@ const ok = (r: EvaluationResult): DemoState => {
 };
 
 /** A procurement evaluation with one approved role. */
-function setup(state = createInitialDemoState()) {
+function setup(state = createInitialDemoState(), extraRole = '') {
+  const points = extraRole ? 50 : 100;
   const res = createTeamEvaluation(state, 'buyer', { orgId: 'org-glpa', workspaceType: 'procurement', title: 'Buyer test' });
   let s = ok(res);
   const id = (res.data as { assignmentId: string }).assignmentId;
-  s = ok(addManualDocumentText(s, 'buyer', id, { name: 't.txt', category: 'tor', text: 'Role: Communications Lead (100 points)\nExperience:\n- Mandatory: At least 3 years of experience in communications (100%)' }));
+  s = ok(addManualDocumentText(s, 'buyer', id, { name: 't.txt', category: 'tor', text: `Role: Communications Lead (${points} points)\n` + 'Experience:\n- Mandatory: At least 3 years of experience in communications (100%)' + extraRole }));
   s = ok(draftTeamRequirements(s, 'buyer', id, [findAssignment(s, id)!.sourceDocuments!.at(-1)!.id]));
   s = ok(approveTeamRequirements(s, 'buyer', id, { complianceOnly: false }));
   return { state: s, id, role: findAssignment(s, id)!.rubricVersions.at(-1)!.roles[0].id };
@@ -286,4 +287,70 @@ test('a private request cannot be used to find out whose address it is', () => {
   s = ok(invitePrivatePassport(s, 'buyer', t.id, t.role, emailOf(s, 'olivier')));
   s = { ...s, passports: s.passports.map((p) => (p.ownerId === 'olivier' ? { ...p, visibility: 'public' as const } : p)) };
   assert.equal(findTeamCandidates(s, 'buyer', t.id, 'Olivier')[0].access, 'none');
+});
+
+const twoRequests = (person: 'olivier', listedAfter: boolean) => {
+  const t = setup(noPermission(createInitialDemoState()), '\nRole: Logistics Specialist (50 points)\nExperience:\n- Mandatory: At least 1 year of experience in logistics (100%)');
+  const second = findAssignment(t.state, t.id)!.rubricVersions.at(-1)!.roles[1].id;
+  let s = hide(t.state, person, { visibility: 'private' });
+  s = ok(invitePrivatePassport(s, 'buyer', t.id, t.role, emailOf(s, person)));
+  s = ok(invitePrivatePassport(s, 'buyer', t.id, second, emailOf(s, person)));
+  if (listedAfter) s = { ...s, passports: s.passports.map((p) => (p.ownerId === person ? { ...p, visibility: 'public' as const } : p)) };
+  const [first, later] = getEvaluationState(s).candidateShares.filter((x) => x.assignmentId === t.id);
+  return { ...t, s, first: first.id, later: later.id };
+};
+const chosen = { recordIds: ['wr-olivier-declared'], credentialIds: [] };
+const readRefs = (s: DemoState, id: string) => rows(s, id)[0].evaluation!.snapshot.items.map((i) => i.refId);
+
+test('granting one of two private requests still reads exactly the selection', () => {
+  const t = twoRequests('olivier', true);
+  const s = ok(respondToTeamShare(t.s, 'olivier', t.first, 'granted', chosen));
+  assert.deepEqual(readRefs(s, t.id), ['wr-olivier-declared']);
+});
+
+test('withdrawing any grant ends the access on that evaluation', () => {
+  const t = twoRequests('olivier', false);
+  let s = ok(respondToTeamShare(t.s, 'olivier', t.first, 'granted', chosen));
+  s = ok(respondToTeamShare(s, 'olivier', t.later, 'granted', chosen));
+  s = ok(respondToTeamShare(s, 'olivier', t.first, 'revoked'));
+  assert.equal(access(s, t.id, 'olivier'), 'withdrawn');
+  assert.ok(rows(s, t.id).every((r) => r.changes.length > 0));
+});
+
+test('the holder’s most recent answer counts, whichever request was sent first', () => {
+  const t = twoRequests('olivier', false);
+  let s = ok(respondToTeamShare(t.s, 'olivier', t.later, 'declined'));
+  s = ok(respondToTeamShare(s, 'olivier', t.first, 'granted', chosen));
+  assert.equal(access(s, t.id, 'olivier'), 'granted');
+  assert.deepEqual(readRefs(s, t.id), ['wr-olivier-declared']);
+});
+
+test('an address stays listed as awaiting until its holder grants, even if they already sit in that position', () => {
+  const t = setup(createInitialDemoState());
+  let s = ok(nominateTeamMember(t.state, 'buyer', t.id, t.role, 'olivier'));
+  s = ok(invitePrivatePassport(s, 'buyer', t.id, t.role, emailOf(s, 'olivier')));
+  const matrix = getTeamMatrix(s, 'buyer', t.id);
+  assert.ok(matrix.authorized);
+  assert.deepEqual(matrix.roles[0].awaiting, [emailOf(s, 'olivier').toLowerCase()]);
+});
+
+test('the walkthrough still appears when a fictional holder has made their own choice', () => {
+  const fresh = createInitialDemoState();
+  const stripped = { ...fresh, evaluation: { ...getEvaluationState(fresh), assignments: getEvaluationState(fresh).assignments.filter((a) => a.externalReference !== SEEDED_TEAM_REFERENCE) } };
+  const s = withSeededTeamEvaluation(hide({ ...stripped, evaluationPermissions: [{ personId: 'olivier' as const, status: 'withdrawn' as const, updatedAt: '2026-01-01' }] }, 'aline', { visibility: 'private' }));
+  const seeded = getEvaluationState(s).assignments.find((a) => a.externalReference === SEEDED_TEAM_REFERENCE);
+  assert.ok(seeded);
+  assert.equal(s.evaluationPermissions!.find((p) => p.personId === 'olivier')!.status, 'withdrawn');
+  assert.ok(rows(s, seeded!.id).every((r) => r.member.personId !== 'olivier' && r.member.personId !== 'aline'));
+});
+
+test('a declined private request is never shown against a name', () => {
+  const t = setup(createInitialDemoState());
+  let s = hide(t.state, 'olivier', { visibility: 'private' });
+  s = ok(invitePrivatePassport(s, 'buyer', t.id, t.role, emailOf(s, 'olivier')));
+  s = ok(respondToTeamShare(s, 'olivier', shareFor(s, t.id, 'olivier').id, 'declined'));
+  s = { ...s, passports: s.passports.map((p) => (p.ownerId === 'olivier' ? { ...p, visibility: 'public' as const } : p)) };
+  assert.equal(findTeamCandidates(s, 'buyer', t.id, 'Olivier')[0].access, 'none');
+  // The refusal still blocks, even with standing permission.
+  assert.equal(nominateTeamMember(s, 'buyer', t.id, t.role, 'olivier').error, 'passport_access_required');
 });
