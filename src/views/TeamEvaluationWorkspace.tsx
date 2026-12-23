@@ -68,7 +68,7 @@ const MESSAGES: Record<string, [string, string]> = {
   institutional_permission_required: ['Your role does not allow this action.', 'Votre rôle ne permet pas cette action.'],
   assignment_not_authorized: ['You have no role on this evaluation.', 'Vous n’avez aucun rôle sur cette évaluation.'],
   assignment_fields_required: ['Enter a name for the evaluation.', 'Saisissez un intitulé pour l’évaluation.'],
-  conflict_already_declared: ['A declared conflict cannot be withdrawn here. Recuse yourself or hand your seat to another reviewer.', 'Un conflit déclaré ne peut pas être retiré ici. Récusez-vous ou confiez votre siège à un autre évaluateur.'],
+  conflict_already_declared: ['A declared conflict cannot be withdrawn here. Recuse yourself; another owner, chair or approver can appoint a replacement.', 'Un conflit déclaré ne peut pas être retiré ici. Récusez-vous ; un autre responsable, président ou approbateur peut désigner un remplaçant.'],
   conflict_note_required: ['Describe the conflict in the note.', 'Décrivez le conflit dans la note.'],
   recusal_reason_required: ['Give a reason.', 'Indiquez un motif.'],
   reviewer_already_assigned: ['That person is already a reviewer.', 'Cette personne est déjà évaluatrice.'],
@@ -169,7 +169,8 @@ export const TeamEvaluationWorkspace: React.FC<Props> = ({ state, lang, actor, o
     }
   }, [requestedStep]);
   const [error, setError] = useState<string | null>(null);
-  const assignment = assignments.find((a) => a.id === selectedId) ?? assignments[0];
+  // With nothing chosen, open the latest team evaluation rather than the oldest seeded record.
+  const assignment = assignments.find((a) => a.id === selectedId) ?? [...assignments].reverse().find((a) => a.teamAudit) ?? assignments[0];
   const rubric = assignment ? getActiveRubric(assignment) : undefined;
   const approved = rubric?.status === 'approved';
   const step: Step = (chosenStep === 'team' || chosenStep === 'matrix') && !approved ? (assignment ? 'requirements' : 'create') : chosenStep;
@@ -1187,14 +1188,19 @@ const SettingsStep: React.FC<StepProps> = ({ state, lang, actor, assignment, run
   const mine = assignment.panel.find((p) => p.personId === actor && p.status === 'assigned');
   const conflicted = conflictBlock(state, actor, assignment.id);
   const manages = assignment.ownerPersonId === actor || mine?.panelRole === 'chair';
+  const canReassign = !conflicted && (manages || mine?.panelRole === 'approver');
+  const [newRole, setNewRole] = useState<'chair' | 'evaluator' | 'approver'>('evaluator');
   const active = assignment.panel.filter((p) => p.status === 'assigned');
   const members = Object.keys(state.people).filter(
     (id) => !active.some((p) => p.personId === id) && getInstitutionMemberships(state, id as PersonaId).some((m) => m.orgId === assignment.buyerOrgId && m.authorityStatus === 'active')
   );
   const fullName = (id: PersonaId) => state.people[id as Exclude<PersonaId, 'visitor'>]?.fullName ?? id;
   // Without management rights, or once conflicted, a reviewer may only act on their own seat.
-  const seats = manages && !conflicted ? active : active.filter((p) => p.personId === actor);
+  const recusable = manages && !conflicted ? active : active.filter((p) => p.personId === actor);
+  const seats = canReassign ? assignment.panel.filter((p) => p.status !== 'replaced') : recusable;
   const chosen = seats.find((p) => p.personId === seat);
+  const canRecuse = recusable.some((p) => p.personId === seat);
+  const canHandOver = canReassign && Boolean(chosen) && seat !== actor;
   const rubric = getActiveRubric(assignment);
   const done = () => {
     setSeat('');
@@ -1210,7 +1216,7 @@ const SettingsStep: React.FC<StepProps> = ({ state, lang, actor, assignment, run
         <ul className="list-disc space-y-1 pl-5 text-xs text-[#52616B]">
           <li>{L(lang, 'The evaluation owner or chair assigns reviewers from your institution.', 'Le responsable ou le président désigne les évaluateurs de votre institution.')}</li>
           <li>{L(lang, 'Each assigned reviewer declares whether they have a conflict before evaluating.', 'Chaque évaluateur désigné déclare tout conflit avant d’évaluer.')}</li>
-          <li>{L(lang, 'A declared conflict or recusal stops that person changing requirements, nominees, assessments or approvals, and exporting. It stays even if their seat is handed over.', 'Un conflit déclaré ou une récusation empêche la personne de modifier les exigences, les candidats, les évaluations ou les approbations, et d’exporter. Cela reste vrai si son siège est confié à un autre.')}</li>
+          <li>{L(lang, 'A declared conflict or recusal stops that person changing requirements, nominees, assessments or approvals, and exporting. It stays even if their seat is handed over. You cannot choose your own replacement: another owner, chair or approver does that, so name one before it is needed.', 'Un conflit déclaré ou une récusation empêche la personne de modifier les exigences, les candidats, les évaluations ou les approbations, et d’exporter. Cela reste vrai si son siège est confié à un autre. Nul ne choisit son remplaçant : un autre responsable, président ou approbateur le fait ; désignez-en un à l’avance.')}</li>
         </ul>
         {assignment.panel.length === 0 && <p className={muted}>{L(lang, 'No reviewers assigned yet.', 'Aucun évaluateur désigné.')}</p>}
         {assignment.panel.map((p) => (
@@ -1237,7 +1243,17 @@ const SettingsStep: React.FC<StepProps> = ({ state, lang, actor, assignment, run
                 {options(members)}
               </select>
             </label>
-            <button type="button" className={secondary} disabled={!person} onClick={() => run(assignPanelMember(state, actor, assignment.id, person as PersonaId, assignment.panel.length ? 'evaluator' : 'chair')) && setPerson('')}>
+            {assignment.panel.length > 0 && (
+              <label>
+                <span className={muted}>{L(lang, 'Reviewer role', 'Rôle d’évaluateur')}</span>
+                <select className={input} value={newRole} onChange={(e) => setNewRole(e.target.value as typeof newRole)}>
+                  {(['evaluator', 'chair', 'approver'] as const).map((r) => (
+                    <option key={r} value={r}>{labelReviewerRole(lang, r)}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <button type="button" className={secondary} disabled={!person} onClick={() => run(assignPanelMember(state, actor, assignment.id, person as PersonaId, assignment.panel.length ? newRole : 'chair')) && setPerson('')}>
               {L(lang, 'Assign', 'Désigner')}
             </button>
           </div>
@@ -1282,10 +1298,10 @@ const SettingsStep: React.FC<StepProps> = ({ state, lang, actor, assignment, run
               </label>
             </div>
             <div className="flex flex-wrap gap-2">
-              <button type="button" className={secondary} disabled={!chosen} onClick={() => run(recuseReviewer(state, actor, assignment.id, seat as PersonaId, reason), L(lang, 'Recusal recorded.', 'Récusation enregistrée.')) && done()}>
+              <button type="button" className={secondary} disabled={!canRecuse} onClick={() => run(recuseReviewer(state, actor, assignment.id, seat as PersonaId, reason), L(lang, 'Recusal recorded.', 'Récusation enregistrée.')) && done()}>
                 {L(lang, 'Recuse', 'Récuser')}
               </button>
-              <button type="button" className={secondary} disabled={!chosen || !replacement} onClick={() => run(reassignReviewer(state, actor, assignment.id, seat as PersonaId, replacement as PersonaId, reason), L(lang, 'Seat reassigned.', 'Siège réattribué.')) && done()}>
+              <button type="button" className={secondary} disabled={!canHandOver || !replacement} onClick={() => run(reassignReviewer(state, actor, assignment.id, seat as PersonaId, replacement as PersonaId, reason), L(lang, 'Seat reassigned.', 'Siège réattribué.')) && done()}>
                 {L(lang, 'Reassign', 'Réattribuer')}
               </button>
             </div>

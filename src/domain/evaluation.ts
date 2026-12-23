@@ -4,6 +4,7 @@ import { isListedPublicly } from './passportPublic';
 import type { DemoState, InstitutionWorkspaceType, PersonaId, WorkRecord, WorkRecordVersion } from './types';
 import { getActiveVersion, hasImpreciseDates, resolveEffectiveEvidence } from './evidence';
 import { BROAD_WORD, degreeLevel, formatYears } from './teamTor';
+import { getInstitutionMemberships } from './institutional';
 import { hasOperatorPermission, isOperatorPersona, isPartnerAccessSuspended } from './operatorExtended';
 import type {
   AssignmentRecord,
@@ -143,7 +144,7 @@ export function conflictBlock(state: DemoState, actor: PersonaId, assignmentId: 
   const assignment = getEvaluationState(state).assignments.find((a) => a.id === assignmentId);
   const seats = assignment?.panel.filter((m) => m.personId === actor) ?? [];
   if (seats.some((m) => m.conflictDeclaration?.hasConflict)) return 'reviewer_conflict';
-  return seats.some((m) => m.status === 'recused') ? 'reviewer_recused' : null;
+  return seats.some((m) => m.status === 'recused' || m.recusedAt) ? 'reviewer_recused' : null;
 }
 
 export function getAssignedPanelMember(
@@ -766,6 +767,15 @@ export function transitionAssignment(
   };
 }
 
+/** A reviewer must be an active member of the evaluating institution with no conflict or recusal here. */
+function canTakeSeat(state: DemoState, assignment: AssignmentRecord, personId: PersonaId): boolean {
+  return (
+    isAccountActive(state, personId) &&
+    getInstitutionMemberships(state, personId).some((m) => m.orgId === assignment.buyerOrgId && m.authorityStatus === 'active') &&
+    !conflictBlock(state, personId, assignment.id)
+  );
+}
+
 export function assignPanelMember(
   state: DemoState,
   actor: PersonaId,
@@ -777,9 +787,9 @@ export function assignPanelMember(
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   const role = getAssignmentRole(state, actor, assignment);
   if (role !== 'owner' && role !== 'chair') return { nextState: state, error: 'assignment_not_authorized' };
-  if (!isAccountActive(state, personId)) return { nextState: state, error: 'reviewer_not_available' };
   const blocked = conflictBlock(state, actor, assignmentId);
   if (blocked) return { nextState: state, error: blocked };
+  if (!canTakeSeat(state, assignment, personId)) return { nextState: state, error: 'reviewer_not_available' };
   const evaluation = getEvaluationState(state);
   const exists = assignment.panel.some((m) => m.personId === personId && m.status !== 'replaced');
   if (exists) return { nextState: state, error: 'reviewer_already_assigned' };
@@ -868,7 +878,7 @@ export function recuseReviewer(
     ...assignment,
     updatedAt: state.currentReferenceDate,
     panel: assignment.panel.map((m) =>
-      m.id === member.id ? { ...m, status: 'recused', recusalReason: reason.trim() } : m
+      m.id === member.id ? { ...m, status: 'recused', recusedAt: state.currentReferenceDate, recusalReason: reason.trim() } : m
     ),
   };
   return {
@@ -890,15 +900,16 @@ export function reassignReviewer(
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   const actorRole = getAssignmentRole(state, actor, assignment);
-  if (actor !== oldPersonId) {
-    if (actorRole !== 'owner' && actorRole !== 'chair') return { nextState: state, error: 'assignment_not_authorized' };
-    const blocked = conflictBlock(state, actor, assignmentId);
-    if (blocked) return { nextState: state, error: blocked };
+  // Nobody picks their own successor: replacement needs an independent owner, chair or approver.
+  const blocked = conflictBlock(state, actor, assignmentId);
+  if (blocked) return { nextState: state, error: blocked };
+  if (actor === oldPersonId || (actorRole !== 'owner' && actorRole !== 'chair' && actorRole !== 'approver')) {
+    return { nextState: state, error: 'assignment_not_authorized' };
   }
   if (!reason.trim()) return { nextState: state, error: 'recusal_reason_required' };
   const oldMember = assignment.panel.find((m) => m.personId === oldPersonId && m.status !== 'replaced');
   if (!oldMember) return { nextState: state, error: 'reviewer_not_assigned' };
-  if (!isAccountActive(state, newPersonId) || newPersonId === oldPersonId) {
+  if (newPersonId === oldPersonId || !canTakeSeat(state, assignment, newPersonId)) {
     return { nextState: state, error: 'reviewer_not_available' };
   }
   if (assignment.panel.some((m) => m.personId === newPersonId && m.status === 'assigned')) {
@@ -907,7 +918,14 @@ export function reassignReviewer(
   const evaluation = getEvaluationState(state);
   const nextPanel = assignment.panel.map((m) =>
     m.id === oldMember.id
-      ? { ...m, status: 'replaced' as const, replacedByPersonId: newPersonId, recusalReason: reason.trim() }
+      ? {
+          ...m,
+          status: 'replaced' as const,
+          replacedByPersonId: newPersonId,
+          // A recusal made before the hand-over is kept, with its date.
+          recusedAt: m.recusedAt ?? (m.status === 'recused' ? state.currentReferenceDate : undefined),
+          recusalReason: m.recusalReason ?? reason.trim(),
+        }
       : m
   );
   nextPanel.push({

@@ -176,12 +176,35 @@ test('a conflicted reviewer is denied every protected action and cannot undo or 
   for (const [name, action] of Object.entries(denied)) assert.equal(action().error, 'reviewer_conflict', name);
   assert.equal(declareConflict(state, 'buyer', id, false, '').error, 'conflict_already_declared');
 
-  // Recusing or handing over one's own seat stays possible and does not restore access.
+  // Recusing stays possible. Choosing one's own successor does not.
   const recused = ok(recuseReviewer(state, 'buyer', id, 'buyer', 'Stepping back'));
   assert.ok(conflictBlock(recused, 'buyer', id));
-  const handed = ok(reassignReviewer(state, 'buyer', id, 'buyer', 'buyer-approver', 'Conflict'));
+  assert.equal(reassignReviewer(state, 'buyer', id, 'buyer', 'buyer-approver', 'Conflict').error, 'reviewer_conflict');
+});
+
+test('replacing a recused reviewer needs someone independent and never lifts the recusal', () => {
+  let { state, id } = evaluated('Bachelor degree in communications', 'olivier');
+  state = ok(assignPanelMember(state, 'buyer', id, 'buyer', 'chair'));
+  state = ok(assignPanelMember(state, 'buyer', id, 'buyer-evaluator', 'evaluator'));
+  state = ok(recuseReviewer(state, 'buyer-evaluator', id, 'buyer-evaluator', 'Stepping back'));
+
+  assert.equal(reassignReviewer(state, 'buyer-evaluator', id, 'buyer-evaluator', 'buyer-approver', 'r').error, 'reviewer_recused');
+  assert.equal(reassignReviewer(state, 'buyer', id, 'buyer-evaluator', 'aline', 'r').error, 'reviewer_not_available');
+
+  const handed = ok(reassignReviewer(state, 'buyer', id, 'buyer-evaluator', 'buyer-approver', 'Replaced after recusal'));
+  assert.equal(conflictBlock(handed, 'buyer-evaluator', id), 'reviewer_recused');
+  assert.equal(exportTeamMatrix(handed, 'buyer-evaluator', id, 'csv').ok, false);
+  assert.equal(assignPanelMember(handed, 'buyer', id, 'buyer-evaluator', 'evaluator').error, 'reviewer_not_available');
+  assert.equal(assignPanelMember(handed, 'buyer', id, 'aline', 'evaluator').error, 'reviewer_not_available');
+});
+
+test('a replacement appointed as approver can stand in when the chair is conflicted', () => {
+  let { state, id } = evaluated('Bachelor degree in communications', 'olivier');
+  state = ok(assignPanelMember(state, 'buyer', id, 'buyer', 'chair'));
+  state = ok(assignPanelMember(state, 'buyer', id, 'buyer-approver', 'approver'));
+  state = ok(declareConflict(state, 'buyer', id, true, 'Synthetic conflict'));
+  const handed = ok(reassignReviewer(state, 'buyer-approver', id, 'buyer', 'buyer-evaluator', 'Chair conflicted'));
   assert.equal(conflictBlock(handed, 'buyer', id), 'reviewer_conflict');
-  assert.equal(approveRubric(handed, 'buyer', id).error, 'reviewer_conflict');
   assert.equal(conflictBlock(handed, 'buyer-evaluator', id), null);
 });
 

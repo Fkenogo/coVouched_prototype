@@ -5,6 +5,7 @@ import {
   DemoState,
   getActiveVersion,
   Language,
+  findAssignment,
   listCandidateEvaluationRequests,
   projectInvitedVerifier,
   resolveEffectiveEvidence,
@@ -408,7 +409,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
           {evalRequests.shares.map((share) => (
             <div key={share.id} className="rounded border border-[#D9E0E3] bg-[#F8F8F8] p-3 text-xs space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <strong className="text-[#101820]">{share.assignmentId}</strong>
+                <strong className="text-[#101820]">{findAssignment(state, share.assignmentId)?.reference ?? share.assignmentId}</strong>
                 <span className="font-medium text-[#176480]">{labelRequestStatus(lang, share.status)}</span>
               </div>
               <p className="text-[#101820]">{lang === 'fr' ? share.purposeFr : share.purposeEn}</p>

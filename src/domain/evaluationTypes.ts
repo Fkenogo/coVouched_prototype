@@ -351,6 +351,7 @@ export interface PanelMember {
   status: PanelMemberStatus;
   assignedAt: string;
   conflictDeclaration?: ConflictDeclaration;
+  recusedAt?: string;
   recusalReason?: string;
   replacedByPersonId?: PersonaId;
 }
