@@ -6,7 +6,7 @@
 import type { DemoState, ContributionRole, ScopeField, PersonaId, WorkRecord } from './types';
 import type { EvidenceSnapshotItem, RubricCriterion, RubricRole, RelatedExperienceAcceptance } from './evaluationTypes';
 import { hasImpreciseDates, getActiveVersion } from './evidence';
-import { calculateQualifyingMonths, contributionPermitted, countsTowardsRequirement, snapshotItemToWorkRecordLike } from './evaluation';
+import { calculateQualifyingMonths, countsTowardsRequirement, snapshotItemToWorkRecordLike } from './evaluation';
 import { SCOPE_FIELDS } from './contribution';
 import { getTeamMatrix, type TeamCell, type TeamMatrixRow } from './teamEvaluation';
 
@@ -189,13 +189,7 @@ export function getCandidateDashboard(
   const row = found.rows.find((r) => r.member.key === memberKey)!;
   const records = (row.evaluation?.snapshot.items ?? [])
     .filter((i) => i.evidenceType === 'work_passport_record' && !row.withheldRefs.includes(i.refId))
-    .map((i) => {
-      const { personId, roleId } = row.member;
-      if (!personId || contributionPermitted(state, assignmentId, personId, roleId, i.refId)) return describe(i);
-      const { contributionRoles: _r, confirmedRoles: _c, vouchedRoles: _v, contributionDescription: _d, ...fields } = i.fields;
-      const confirmedFields = fields.confirmedFields?.filter((f) => f !== 'contributionRoles' && f !== 'contributionDescription');
-      return describe({ ...i, fields: { ...fields, confirmedFields } });
-    });
+    .map(describe);
   const criteria = row.cells.map((c) => c.criterion);
   const weighted = matrix.rubric.scoringMode !== 'compliance_only';
   const accepted = (matrix.assignment.relatedExperience ?? []).filter((a) => a.memberKey === memberKey);

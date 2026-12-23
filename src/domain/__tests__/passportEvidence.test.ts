@@ -339,3 +339,18 @@ test('a peer confirmation of role and dates does not count as independent', () =
   assert.notEqual(peer.cell.result?.suggestedStatus, 'met');
   assert.equal(getCandidateDashboard(peer.state, 'buyer', peer.assignmentId, peer.key)!.experience[0].confirmed, 0);
 });
+
+test('losing a supervisor’s backing is taken out even while a peer confirmation remains', () => {
+  const { state, record } = confirmSome();
+  const att = state.attestations.find((a) => a.recordId === record.id)!;
+  const both: DemoState = { ...state, attestations: [...state.attestations, { ...att, id: 'att-peer-too', sourceType: 'peer', issuerPersonId: 'grace' }] };
+  const item = {
+    key: 'n1:work_record:x', evidenceType: 'work_passport_record', refId: record.id, versionId: record.activeVersionId,
+    verificationSource: 'independently_confirmed',
+    fields: { confirmedFields: ['roleTitle', 'dates'], confirmedRoles: [], vouchedRoles: [], datesVouched: true },
+  } as unknown as Parameters<typeof withoutLapsedConfirmations>[1][number];
+  const after = withoutLapsedConfirmations(expireOrRevokeAttestation(both, att.id, 'revoke', 'test'), [item])[0];
+  assert.equal(after.fields.datesVouched, false);
+  assert.equal(after.verificationSource, 'self_declared');
+  assert.deepEqual(after.fields.confirmedFields, ['roleTitle', 'dates']);
+});

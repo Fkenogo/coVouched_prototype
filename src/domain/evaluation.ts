@@ -1666,6 +1666,10 @@ function matchEvidence(
   criterion: RubricCriterion
 ): EvidenceMatchSuggestion {
   const isSubmittedSnapshot = submission.isAuthorisedSnapshot === true;
+  if (isSubmittedSnapshot) {
+    // Every scoring path reads the submission as it may be relied on today.
+    submission = { ...submission, snapshot: { ...submission.snapshot, items: submittedItemsAsNow(state, submission.assignmentId, nominee, submission.snapshot.items) } };
+  }
   let records: WorkRecord[];
   let documents: EvidenceDocument[];
   let refs: EvidenceReference[];
@@ -3177,34 +3181,61 @@ function detectChangesInSnapshot(
  */
 export function withoutLapsedConfirmations(state: DemoState, items: EvidenceSnapshotItem[]): EvidenceSnapshotItem[] {
   return items.map((item) => {
-    const record = item.evidenceType === 'work_passport_record' ? state.workRecords.find((r) => r.id === item.refId) : undefined;
-    if (item.evidenceType !== 'work_passport_record' || (record && !item.fields.confirmedFields)) return item;
+    if (item.evidenceType !== 'work_passport_record') return item;
+    const record = state.workRecords.find((r) => r.id === item.refId);
     // A record that no longer exists has nothing left to confirm it.
-    if (!record) {
-      return { ...item, verificationSource: 'self_declared' as const, fields: { ...item.fields, confirmedFields: [], confirmedRoles: [], vouchedRoles: [], datesVouched: false, sources: [] } };
-    }
-    const current = currentConfirmations(state, { ...record, activeVersionId: item.versionId ?? record.activeVersionId }).filter(
-      (a) => sourceOf(a) !== 'document_supplied'
-    );
+    const current = record
+      ? currentConfirmations(state, { ...record, activeVersionId: item.versionId ?? record.activeVersionId }).filter((a) => sourceOf(a) !== 'document_supplied')
+      : [];
+    const vouching = current.filter((a) => a.sourceType === 'organisation' || a.sourceType === 'supervisor_client');
+    const datesBacked = vouching.some((a) => confirmedFieldsOf(a, state).includes('dates'));
+    const downgraded = item.verificationSource === 'independently_confirmed' && !datesBacked;
+    // A snapshot taken before field scope was recorded has only its overall standing to correct.
+    if (!item.fields.confirmedFields) return downgraded ? { ...item, verificationSource: 'self_declared' as const } : item;
     const fields = new Set(current.flatMap((a) => confirmedFieldsOf(a, state)));
     const roles = new Set(current.flatMap((a) => a.confirmedRoles ?? []));
-    const confirmedFields = item.fields.confirmedFields!.filter((f) => fields.has(f));
-    const vouching = current.filter((a) => a.sourceType === 'organisation' || a.sourceType === 'supervisor_client');
-    const datesVouched = Boolean(item.fields.datesVouched) && vouching.some((a) => confirmedFieldsOf(a, state).includes('dates'));
+    const confirmedRoles = item.fields.confirmedRoles?.filter((r) => roles.has(r));
+    const datesVouched = (item.fields.datesVouched ?? item.fields.confirmedFields.includes('dates')) && datesBacked;
     return {
       ...item,
-      verificationSource:
-        item.verificationSource === 'independently_confirmed' && !datesVouched ? 'self_declared' : item.verificationSource,
+      verificationSource: item.verificationSource === 'independently_confirmed' && !datesVouched ? ('self_declared' as const) : item.verificationSource,
       fields: {
         ...item.fields,
-        confirmedFields,
-        confirmedRoles: item.fields.confirmedRoles?.filter((r) => roles.has(r)),
+        confirmedFields: item.fields.confirmedFields.filter((f) => fields.has(f)),
+        confirmedRoles,
         datesVouched,
-        vouchedRoles: item.fields.vouchedRoles?.filter((r) => vouching.some((a) => a.confirmedRoles?.includes(r))),
+        vouchedRoles: (item.fields.vouchedRoles ?? confirmedRoles)?.filter((r) => vouching.some((a) => a.confirmedRoles?.includes(r))),
         sources: item.fields.sources?.filter((s) => current.some((a) => sourceOf(a) === s)),
       },
     };
   });
+}
+
+/** Snapshot items with the contribution fields removed where this position may no longer read them. */
+export function withPermittedContribution(
+  state: DemoState,
+  assignmentId: string,
+  personId: Exclude<PersonaId, 'visitor'> | undefined,
+  roleId: string,
+  items: EvidenceSnapshotItem[]
+): EvidenceSnapshotItem[] {
+  return items.map((item) => {
+    if (!personId || item.evidenceType !== 'work_passport_record' || item.ownerPersonId !== personId) return item;
+    if (contributionPermitted(state, assignmentId, personId, roleId, item.refId)) return item;
+    const { contributionRoles: _r, confirmedRoles: _c, vouchedRoles: _v, contributionDescription: _d, ...fields } = item.fields;
+    const confirmedFields = fields.confirmedFields?.filter((f) => f !== 'contributionRoles' && f !== 'contributionDescription');
+    return { ...item, fields: { ...fields, confirmedFields } };
+  });
+}
+
+/** A submitted snapshot as it may be relied on today: what was sent, less what has since lapsed. */
+export function submittedItemsAsNow(state: DemoState, assignmentId: string, nominee: Nominee, items: EvidenceSnapshotItem[]): EvidenceSnapshotItem[] {
+  const credentials = items.map((item) => {
+    if (item.evidenceType !== 'credential') return item;
+    const now = state.credentials.find((c) => c.id === item.refId);
+    return now && now.validity === item.fields.validity ? item : { ...item, fields: { ...item.fields, validity: now?.validity ?? 'revoked' } };
+  });
+  return withPermittedContribution(state, assignmentId, nominee.personId, nominee.roleId, withoutLapsedConfirmations(state, credentials));
 }
 
 export function detectEvidenceChanges(state: DemoState, submissionId: string): EvidenceChange[] {

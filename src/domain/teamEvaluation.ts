@@ -9,7 +9,8 @@ import {
   createAssignmentDraft,
   detectShortlistEvidenceChanges,
   detectEvidenceChanges,
-  withoutLapsedConfirmations,
+  submittedItemsAsNow,
+  withPermittedContribution,
   findAssignment,
   getActiveRubric,
   getAssignmentRole,
@@ -701,9 +702,8 @@ export function evaluateTeamMember(state: DemoState, actor: PersonaId, assignmen
     const items = submission.snapshot.items.filter((i) =>
       i.key.startsWith(`${nominee.id}:`) || (!i.key.includes(':') && i.ownerPersonId === member.personId)
     );
-    snapshot = { ...submission.snapshot, items: withoutLapsedConfirmations(state, items) };
-    const asNow = { ...submission, snapshot: { ...submission.snapshot, items: withoutLapsedConfirmations(state, submission.snapshot.items) } };
-    results = criteria.map((c) => ({ criterionId: c.id, ...pick(suggestEvidenceMatch(state, asNow, nominee, c)) }));
+    snapshot = { ...submission.snapshot, items: submittedItemsAsNow(state, assignmentId, nominee, items) };
+    results = criteria.map((c) => ({ criterionId: c.id, ...pick(suggestEvidenceMatch(state, submission, nominee, c)) }));
   } else {
     snapshot = captureInstitutionalSnapshot(state, assignmentId, member.personId!, rubric.id, member.roleId);
     const entry = (assignment.shortlist ?? []).find((e) => e.id === key)!;
@@ -972,7 +972,11 @@ export function getTeamMatrix(
             member,
             withheldRefs: [...withheld],
             access: memberAccess(state, assignment, member),
-            evaluation: run,
+            // Whoever reads the matrix gets only the contribution fields this position may still see.
+            evaluation: run && {
+              ...run,
+              snapshot: { ...run.snapshot, items: withPermittedContribution(state, assignmentId, member.personId, member.roleId, run.snapshot.items) },
+            },
             stale,
             changes,
             cells,
