@@ -350,7 +350,13 @@ export function passportAccess(state: DemoState, assignment: AssignmentRecord, p
   const answered = latestAnsweredShare(state, assignment.id, personId);
   const answer = answered?.status;
   // A refused private request blocks, but says nothing: the institution only ever had an address.
-  if (answer === 'declined' && answered!.holderSelects) return share?.status === 'requested' ? 'requested' : 'none';
+  // So what is shown comes only from requests made by name, as if the private one never existed.
+  if (answer === 'declined' && answered!.holderSelects) {
+    const named = shares.filter((s) => !s.holderSelects);
+    if (named.at(-1)?.status === 'requested') return 'requested';
+    const last = named.filter((s) => s.status !== 'requested').at(-1)?.status;
+    return last === 'declined' ? 'declined' : last === 'revoked' ? 'withdrawn' : 'none';
+  }
   if (answer === 'granted') return 'granted';
   if (answer === 'declined' || answer === 'revoked') {
     return share?.status === 'requested' ? 'requested' : answer === 'declined' ? 'declined' : 'withdrawn';
@@ -444,7 +450,7 @@ export function invitePrivatePassport(state: DemoState, actor: PersonaId, assign
   const holder = Object.values(state.people).find((p) => p.privateEmail.toLowerCase() === address && p.id !== actor);
   let next = state;
   // Only unlisted passports: a listed one is found by name, and matching it here would name its address.
-  if (holder && !isListedPublicly(state, holder.id) && state.passports.some((p) => p.ownerId === holder.id && p.status === 'active') && latestAnsweredShare(state, assignmentId, holder.id)?.status !== 'granted') {
+  if (holder && !isListedPublicly(state, holder.id) && state.passports.some((p) => p.ownerId === holder.id && p.status === 'active')) {
     next = withShare(state, { assignmentId, personId: holder.id, recordIds: [], credentialIds: [], roleId, requestedByPersonId: actor, holderSelects: true, ...purpose(assignment) });
   }
   const invited: AssignmentRecord = { ...assignment, privateInvitations: [...sent, { email: address, roleId, sentAt: state.currentReferenceDate }] };
@@ -846,13 +852,15 @@ function awaitingAccess(state: DemoState, assignment: AssignmentRecord, roleId: 
   // or adding someone by name would confirm whether an address is theirs.
   const granted = new Set(
     getEvaluationState(state)
-      .candidateShares.filter((s) => s.assignmentId === assignment.id && s.holderSelects && s.status === 'granted')
+      .candidateShares.filter((s) => s.assignmentId === assignment.id && s.holderSelects && s.status === 'granted' && s.roleId === roleId)
       .map((s) => state.people[s.personId].privateEmail.toLowerCase())
   );
   const invited = (assignment.privateInvitations ?? []).filter((i) => i.roleId === roleId && !granted.has(i.email)).map((i) => i.email);
-  const requested = getEvaluationState(state)
-    .candidateShares.filter((s) => s.assignmentId === assignment.id && s.roleId === roleId && !s.holderSelects)
-    .filter((s) => latestShare(state, assignment.id, s.personId) === s && s.status === 'requested')
+  // Named requests are judged among themselves: a private answer must not change this list.
+  const named = getEvaluationState(state).candidateShares.filter((s) => s.assignmentId === assignment.id && !s.holderSelects);
+  const requested = named
+    .filter((s) => s.roleId === roleId && s.status === 'requested')
+    .filter((s) => named.filter((x) => x.personId === s.personId).at(-1) === s && passportAccess(state, assignment, s.personId) !== 'granted')
     .map((s) => state.people[s.personId].fullName);
   return [...invited, ...requested];
 }

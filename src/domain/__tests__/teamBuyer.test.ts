@@ -354,3 +354,28 @@ test('a declined private request is never shown against a name', () => {
   // The refusal still blocks, even with standing permission.
   assert.equal(nominateTeamMember(s, 'buyer', t.id, t.role, 'olivier').error, 'passport_access_required');
 });
+
+test('a private refusal leaves a named request looking exactly as it did', () => {
+  const t = setup(noPermission(createInitialDemoState()));
+  let s = hide(t.state, 'olivier', { visibility: 'private' });
+  s = ok(invitePrivatePassport(s, 'buyer', t.id, t.role, emailOf(s, 'olivier')));
+  const invitation = shareFor(s, t.id, 'olivier').id;
+  s = { ...s, passports: s.passports.map((p) => (p.ownerId === 'olivier' ? { ...p, visibility: 'public' as const } : p)) };
+  s = ok(requestPassportAccess(s, 'buyer', t.id, 'olivier', t.role));
+  const view = (x: DemoState) => {
+    const m = getTeamMatrix(x, 'buyer', t.id);
+    assert.ok(m.authorized);
+    return [access(x, t.id, 'olivier'), m.roles[0].awaiting];
+  };
+  const before = view(s);
+  s = ok(respondToTeamShare(s, 'olivier', invitation, 'declined'));
+  assert.deepEqual(view(s), before);
+});
+
+test('a second position stays awaiting after the first is granted', () => {
+  const t = twoRequests('olivier', false);
+  const s = ok(respondToTeamShare(t.s, 'olivier', t.first, 'granted', chosen));
+  const m = getTeamMatrix(s, 'buyer', t.id);
+  assert.ok(m.authorized);
+  assert.deepEqual(m.roles.map((r) => r.awaiting.length), [0, 1]);
+});
