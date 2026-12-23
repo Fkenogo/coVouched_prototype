@@ -855,6 +855,9 @@ const TeamStep: React.FC<StepProps> = (props) => {
 };
 
 const FIELD_LABELS: Record<string, [string, string]> = {
+  validity: ['Validity', 'Validité'],
+  inProgress: ['In progress', 'En cours'],
+  academic: ['Academic qualification', 'Diplôme universitaire'],
   roleTitle: ['Role', 'Poste'],
   organisationName: ['Organisation', 'Organisation'],
   startDate: ['Start', 'Début'],
@@ -1018,7 +1021,7 @@ const MatrixStep: React.FC<StepProps> = (props) => {
   const conflicted = conflictBlock(state, actor, assignment.id);
   const block = reviewerBlock(state, actor, assignment.id);
   const open = matrix.roles.flatMap(({ role, rows }) => rows.map((row) => ({ role, row }))).find((x) => x.row.member.key === openKey);
-  const cellClass = 'border border-[#D9E0E3] p-2 align-top';
+  const cellClass = 'border border-[#D9E0E3] p-1.5 align-top';
 
   const exportAs = (format: 'csv' | 'markdown') => {
     const res = exportTeamMatrix(state, actor, assignment.id, format, submissionId);
@@ -1051,7 +1054,7 @@ const MatrixStep: React.FC<StepProps> = (props) => {
       <SubmissionPicker lang={lang} list={matrix.submissions} value={submissionId} onChange={(id) => { setSubmissionId(id); setOpenKey(''); }} />
 
       <div className="overflow-x-auto rounded-lg border border-[#D9E0E3] bg-white" data-testid="matrix-table" tabIndex={0} role="region" aria-label={L(lang, 'Evaluation matrix table', 'Tableau de la matrice d’évaluation')}>
-        <table className="w-full min-w-[820px] border-collapse text-left text-xs">
+        <table className="w-full min-w-[640px] border-collapse text-left text-xs">
           <thead className="bg-[#F2F4F5] text-[11px] text-[#52616B]">
             <tr>
               {[
