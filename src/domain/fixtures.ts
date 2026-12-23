@@ -1,6 +1,7 @@
 import { DemoState } from './types';
 import { createInitialEvaluationState, withSeededEvaluationWorkflows } from './evaluationFixtures';
 import { withSeededInstitutionalState } from './institutionalFixtures';
+import { DEMO_PEOPLE, withDemoPassports } from './demoPassports';
 
 export const PROTOTYPE_VERSION = 'coVouched-EX-001-v0.3.0';
 export const DEMO_STORAGE_KEY = 'covouched_demo_state_v1';
@@ -15,6 +16,7 @@ export function createInitialDemoState(): DemoState {
     offlineCachingEnabled: true,
     currentReferenceDate: '2026-12-19',
     people: {
+      ...DEMO_PEOPLE,
       operator: {
         id: 'operator', fullName: 'Alex Nkurunziza',
         headlineEn: 'Platform Operator', headlineFr: 'Opérateur de plateforme',
@@ -1322,5 +1324,5 @@ export function createInitialDemoState(): DemoState {
       },
     ],
   };
-  return withSeededInstitutionalState(withSeededEvaluationWorkflows(baseState));
+  return withDemoPassports(withSeededInstitutionalState(withSeededEvaluationWorkflows(baseState)));
 }

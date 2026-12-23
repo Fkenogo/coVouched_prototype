@@ -3,7 +3,7 @@ import { authorisedCredentials, type AuthorisedCredential } from './qualificatio
 import { isListedPublicly } from './passportPublic';
 import type { DemoState, InstitutionWorkspaceType, PersonaId, WorkRecord, WorkRecordVersion } from './types';
 import { getActiveVersion, hasImpreciseDates, resolveEffectiveEvidence } from './evidence';
-import { BROAD_WORD, degreeLevel } from './teamTor';
+import { BROAD_WORD, degreeLevel, formatYears } from './teamTor';
 import { hasOperatorPermission, isOperatorPersona, isPartnerAccessSuspended } from './operatorExtended';
 import type {
   AssignmentRecord,
@@ -133,6 +133,17 @@ export function getPanelMember(
 ) {
   const entries = assignment.panel.filter((m) => m.personId === personId);
   return entries.find((m) => m.status !== 'replaced') ?? entries[0];
+}
+
+/**
+ * A declared conflict or a recusal stays with the person for this evaluation. Replacing their seat,
+ * or owning the evaluation, does not restore the right to change it or export it.
+ */
+export function conflictBlock(state: DemoState, actor: PersonaId, assignmentId: string): 'reviewer_conflict' | 'reviewer_recused' | null {
+  const assignment = getEvaluationState(state).assignments.find((a) => a.id === assignmentId);
+  const seats = assignment?.panel.filter((m) => m.personId === actor) ?? [];
+  if (seats.some((m) => m.conflictDeclaration?.hasConflict)) return 'reviewer_conflict';
+  return seats.some((m) => m.status === 'recused') ? 'reviewer_recused' : null;
 }
 
 export function getAssignedPanelMember(
@@ -291,6 +302,8 @@ export function createRubricAmendment(
   assignmentId: string,
   input: { reason: string; authority: string }
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   const role = getAssignmentRole(state, actor, assignment);
@@ -354,6 +367,8 @@ export function updateRubricCriterion(
   criterionId: string,
   patch: Partial<RubricCriterion>
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   const role = getAssignmentRole(state, actor, assignment);
@@ -399,6 +414,8 @@ export function updateRubricRole(
   roleId: string,
   patch: Partial<RubricRole>
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   const role = getAssignmentRole(state, actor, assignment);
@@ -429,6 +446,8 @@ export function approveRubric(
   actor: PersonaId,
   assignmentId: string
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   const role = getAssignmentRole(state, actor, assignment);
@@ -636,6 +655,8 @@ export function updateAssignmentDraft(
     >
   >
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   if (assignment.status !== 'draft') return { nextState: state, error: 'assignment_locked' };
@@ -663,6 +684,8 @@ export function transitionAssignment(
   toStatus: AssignmentStatus,
   reason = ''
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   const role = getAssignmentRole(state, actor, assignment);
@@ -755,6 +778,8 @@ export function assignPanelMember(
   const role = getAssignmentRole(state, actor, assignment);
   if (role !== 'owner' && role !== 'chair') return { nextState: state, error: 'assignment_not_authorized' };
   if (!isAccountActive(state, personId)) return { nextState: state, error: 'reviewer_not_available' };
+  const blocked = conflictBlock(state, actor, assignmentId);
+  if (blocked) return { nextState: state, error: blocked };
   const evaluation = getEvaluationState(state);
   const exists = assignment.panel.some((m) => m.personId === personId && m.status !== 'replaced');
   if (exists) return { nextState: state, error: 'reviewer_already_assigned' };
@@ -793,6 +818,7 @@ export function declareConflict(
   const member = assignment.panel.find((m) => m.personId === actor && m.status !== 'replaced');
   if (!member) return { nextState: state, error: 'reviewer_not_assigned' };
   if (member.status === 'recused') return { nextState: state, error: 'reviewer_recused' };
+  if (!hasConflict && conflictBlock(state, actor, assignmentId)) return { nextState: state, error: 'conflict_already_declared' };
   if (hasConflict && !note.trim()) return { nextState: state, error: 'conflict_note_required' };
   const evaluation = getEvaluationState(state);
   const nextAssignment: AssignmentRecord = {
@@ -829,7 +855,11 @@ export function recuseReviewer(
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   const actorRole = getAssignmentRole(state, actor, assignment);
-  if (actorRole !== 'owner' && actorRole !== 'chair') return { nextState: state, error: 'assignment_not_authorized' };
+  if (actor !== memberPersonId) {
+    if (actorRole !== 'owner' && actorRole !== 'chair') return { nextState: state, error: 'assignment_not_authorized' };
+    const blocked = conflictBlock(state, actor, assignmentId);
+    if (blocked) return { nextState: state, error: blocked };
+  }
   if (!reason.trim()) return { nextState: state, error: 'recusal_reason_required' };
   const member = assignment.panel.find((m) => m.personId === memberPersonId && m.status === 'assigned');
   if (!member) return { nextState: state, error: 'reviewer_not_assigned' };
@@ -860,7 +890,11 @@ export function reassignReviewer(
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   const actorRole = getAssignmentRole(state, actor, assignment);
-  if (actorRole !== 'owner' && actorRole !== 'chair') return { nextState: state, error: 'assignment_not_authorized' };
+  if (actor !== oldPersonId) {
+    if (actorRole !== 'owner' && actorRole !== 'chair') return { nextState: state, error: 'assignment_not_authorized' };
+    const blocked = conflictBlock(state, actor, assignmentId);
+    if (blocked) return { nextState: state, error: blocked };
+  }
   if (!reason.trim()) return { nextState: state, error: 'recusal_reason_required' };
   const oldMember = assignment.panel.find((m) => m.personId === oldPersonId && m.status !== 'replaced');
   if (!oldMember) return { nextState: state, error: 'reviewer_not_assigned' };
@@ -1762,7 +1796,7 @@ function matchEvidence(
       };
     }
     const meets = calc.months >= threshold;
-    if (!meets) pushGap(`Qualifying experience is ${calc.months} months against a ${threshold}-month threshold.`, `L’expérience admissible est de ${calc.months} mois pour un seuil de ${threshold} mois.`);
+    if (!meets) pushGap(`Qualifying experience is ${formatYears(calc.months, 'en')} against a minimum of ${formatYears(threshold, 'en')}.`, `L’expérience admissible est de ${formatYears(calc.months, 'fr')} pour un minimum de ${formatYears(threshold, 'fr')}.`);
     // "Confirmed" describes the total only if the confirmed records alone carry the result.
     const confirmedMonths = calculateQualifyingMonths(
       records.filter((r) => confidenceOfRecord(r) === 'independently_confirmed'),
@@ -1774,15 +1808,15 @@ function matchEvidence(
       confidence: hasConfirmed ? 'independently_confirmed' : 'self_declared',
       evidenceRefs: refs.filter((r) => r.type === 'work_passport_record' && records.some((rec) => rec.id === r.refId)),
       rationaleEn: (couldMeet
-        ? `Documented qualifying experience is ${calc.months} months; the ${threshold}-month threshold is not yet established. A person must confirm the missing months.`
+        ? `Documented qualifying experience is ${formatYears(calc.months, 'en')}; the minimum of ${formatYears(threshold, 'en')} is not yet established. A person must confirm the missing months.`
         : meets
-        ? `Qualifying experience is ${calc.months} months (threshold ${threshold} months); overlapping months counted once.`
-        : `Qualifying experience is ${calc.months} months, below the ${threshold}-month threshold; overlapping months counted once.`) + partialEn,
+        ? `Qualifying experience is ${formatYears(calc.months, 'en')} (minimum ${formatYears(threshold, 'en')}); overlapping months counted once.`
+        : `Qualifying experience is ${formatYears(calc.months, 'en')}, below the minimum of ${formatYears(threshold, 'en')}; overlapping months counted once.`) + partialEn,
       rationaleFr: (couldMeet
-        ? `L’expérience admissible documentée est de ${calc.months} mois ; le seuil de ${threshold} mois n’est pas encore établi. Une personne doit confirmer les mois manquants.`
+        ? `L’expérience admissible documentée est de ${formatYears(calc.months, 'fr')} ; le minimum de ${formatYears(threshold, 'fr')} n’est pas encore établi. Une personne doit confirmer les mois manquants.`
         : meets
-        ? `L’expérience admissible est de ${calc.months} mois (seuil ${threshold} mois) ; les mois qui se chevauchent ne comptent qu’une fois.`
-        : `L’expérience admissible est de ${calc.months} mois, sous le seuil de ${threshold} mois ; les mois qui se chevauchent ne comptent qu’une fois.`) + partialFr,
+        ? `L’expérience admissible est de ${formatYears(calc.months, 'fr')} (minimum ${formatYears(threshold, 'fr')}) ; les mois qui se chevauchent ne comptent qu’une fois.`
+        : `L’expérience admissible est de ${formatYears(calc.months, 'fr')}, sous le minimum de ${formatYears(threshold, 'fr')} ; les mois qui se chevauchent ne comptent qu’une fois.`) + partialFr,
       gapsEn,
       gapsFr,
       qualifyingMonths: calc.months,
@@ -1895,6 +1929,8 @@ export function recordAssessment(
     overrideReason?: string;
   }
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, input.assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, input.assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   const evaluation = getEvaluationState(state);
@@ -2037,6 +2073,8 @@ export function recordInstitutionalAssessment(
     overrideReason?: string;
   }
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, input.assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, input.assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   const workspaceType = getAssignmentWorkspaceType(state, assignment);
@@ -2133,6 +2171,8 @@ export function recordFinalDecision(
   reason: string,
   authorityNote: string
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   const member = getAssignedPanelMember(assignment, actor, ['approver']);
@@ -2176,6 +2216,8 @@ export function requestClarification(
   question: string,
   scope: Clarification['scope'] = 'evidence'
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   const role = getAssignmentRole(state, actor, assignment);
@@ -2321,6 +2363,8 @@ export function requestCandidateEvidence(
     requestedByOrg?: string;
   }
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, input.assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, input.assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   if (!state.people[input.targetPersonId] || !input.question.trim() || !input.criterionLabel.trim()) {
@@ -2960,6 +3004,8 @@ export function requestReassessment(
   submissionId: string,
   reason = ''
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, getEvaluationState(state).submissions.find((s) => s.id === submissionId)?.assignmentId ?? '');
+  if (conflicted) return { nextState: state, error: conflicted };
   const evaluation = getEvaluationState(state);
   const submission = evaluation.submissions.find((s) => s.id === submissionId);
   if (!submission) return { nextState: state, error: 'submission_not_found' };
@@ -3003,6 +3049,8 @@ export function openReassessment(
   actor: PersonaId,
   reassessmentId: string
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, getEvaluationState(state).reassessments.find((r) => r.id === reassessmentId)?.assignmentId ?? '');
+  if (conflicted) return { nextState: state, error: conflicted };
   const evaluation = getEvaluationState(state);
   const reassessment = evaluation.reassessments.find((r) => r.id === reassessmentId);
   if (!reassessment) return { nextState: state, error: 'reassessment_not_found' };
@@ -3686,6 +3734,8 @@ export function createReportDraft(
   assignmentId: string,
   note = ''
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   const role = getAssignmentRole(state, actor, assignment);
@@ -3728,6 +3778,8 @@ export function approveReport(
   reportId: string,
   note = ''
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, getEvaluationState(state).reports.find((r) => r.id === reportId)?.assignmentId ?? '');
+  if (conflicted) return { nextState: state, error: conflicted };
   const evaluation = getEvaluationState(state);
   const report = evaluation.reports.find((r) => r.id === reportId);
   if (!report) return { nextState: state, error: 'report_not_found' };
@@ -3825,6 +3877,8 @@ export function exportEvaluationReport(
   reportId: string,
   format: 'csv' | 'markdown'
 ): { ok: boolean; error?: string; filename?: string; content?: string; mime?: string } {
+  const conflicted = conflictBlock(state, viewerId, getEvaluationState(state).reports.find((r) => r.id === reportId)?.assignmentId ?? '');
+  if (conflicted) return { ok: false, error: conflicted };
   const evaluation = getEvaluationState(state);
   const report = evaluation.reports.find((r) => r.id === reportId);
   if (!report) return { ok: false, error: 'report_not_found' };
@@ -4168,6 +4222,8 @@ export function applyTorExtraction(
   assignmentId: string,
   sampleDocId: string
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   const role = getAssignmentRole(state, actor, assignment);

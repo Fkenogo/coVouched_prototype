@@ -77,6 +77,8 @@ export type PersonaId =
   | 'mariam'
   | 'samuel'
   | 'jeanne'
+  | 'olivier'
+  | 'esther'
   | 'amina'
   | 'peter'
   | 'claire'

@@ -5,6 +5,7 @@
  */
 import {
   captureInstitutionalSnapshot,
+  conflictBlock,
   createAssignmentDraft,
   detectShortlistEvidenceChanges,
   detectEvidenceChanges,
@@ -56,10 +57,15 @@ function putAssignment(state: DemoState, assignment: AssignmentRecord, by: Perso
   return { ...state, evaluation: { ...evaluation, assignments: evaluation.assignments.map((a) => (a.id === next.id ? next : a)) } };
 }
 
-/** The viewer must hold a role on the assignment and an active membership permission in its organisation. */
+/**
+ * The viewer must hold a role on the assignment and an active membership permission in its organisation.
+ * Every caller changes or exports the evaluation, so a conflicted person is refused here.
+ */
 function gate(state: DemoState, actor: PersonaId, assignmentId: string, ...permissions: string[]): { assignment?: AssignmentRecord; error?: string } {
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { error: 'assignment_not_found' };
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return { error: conflicted };
   if (!getAssignmentRole(state, actor, assignment)) return { error: 'assignment_not_authorized' };
   if (!permissions.some((p) => hasInstitutionalPermissionRaw(state, actor, assignment.buyerOrgId, p))) {
     return { error: 'institutional_permission_required' };
@@ -69,12 +75,12 @@ function gate(state: DemoState, actor: PersonaId, assignmentId: string, ...permi
 
 /** Why this reviewer may not evaluate or decide, if anything. Applies to people on the panel. */
 export function reviewerBlock(state: DemoState, actor: PersonaId, assignmentId: string): string | null {
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return conflicted;
   const assignment = findAssignment(state, assignmentId);
   const member = assignment && getPanelMember(assignment, actor);
   if (!member || member.status === 'replaced') return null;
-  if (member.status === 'recused') return 'reviewer_recused';
-  if (!member.conflictDeclaration) return 'conflict_declaration_required';
-  return member.conflictDeclaration.hasConflict ? 'reviewer_conflict' : null;
+  return member.conflictDeclaration ? null : 'conflict_declaration_required';
 }
 
 export function listTeamEvaluations(state: DemoState, viewerId: PersonaId, orgId: string, workspaceType: InstitutionWorkspaceType): AssignmentRecord[] {
@@ -87,16 +93,24 @@ export function listTeamEvaluations(state: DemoState, viewerId: PersonaId, orgId
   );
 }
 
+/** System reference, unique across the whole register and never reissued while the record exists. */
+function nextEvaluationReference(state: DemoState): string {
+  const year = state.currentReferenceDate.slice(0, 4);
+  const used = getEvaluationState(state).assignments.map((a) => Number(/^EV-\d{4}-(\d+)$/i.exec(a.reference)?.[1] ?? 0));
+  return `EV-${year}-${String(Math.max(0, ...used) + 1).padStart(4, '0')}`;
+}
+
 export function createTeamEvaluation(
   state: DemoState,
   actor: PersonaId,
-  input: { orgId: string; workspaceType: InstitutionWorkspaceType; reference: string; title: string }
+  input: { orgId: string; workspaceType: InstitutionWorkspaceType; title: string; externalReference?: string }
 ): EvaluationResult {
   if (!hasInstitutionalPermissionRaw(state, actor, input.orgId, 'assignments.manage')) return fail(state, 'institutional_permission_required');
+  const reference = nextEvaluationReference(state);
   const res =
     input.workspaceType === 'procurement'
       ? createAssignmentDraft(state, actor, {
-          reference: input.reference.trim(),
+          reference,
           titleEn: input.title,
           buyerOrgId: input.orgId,
           procurementType: 'technical_consultancy',
@@ -106,13 +120,14 @@ export function createTeamEvaluation(
       : createInstitutionalAssignment(state, actor, {
           orgId: input.orgId,
           workspaceType: input.workspaceType,
-          reference: input.reference,
+          reference,
           titleEn: input.title,
         });
   if (res.error) return res;
   const assignmentId = (res.data as { assignmentId: string }).assignmentId;
   const assignment = findAssignment(res.nextState, assignmentId)!;
-  return { nextState: putAssignment(res.nextState, assignment, actor, 'created', assignment.reference), data: { assignmentId } };
+  const externalReference = input.externalReference?.trim() || undefined;
+  return { nextState: putAssignment(res.nextState, { ...assignment, externalReference }, actor, 'created', assignment.reference), data: { assignmentId } };
 }
 
 // ---------- Requirements ----------
@@ -648,6 +663,29 @@ export interface TeamMatrixRow {
   cells: TeamCell[];
   /** Only with a weighted rubric and every weighted requirement scored by a reviewer. */
   score: number | null;
+  /** Role weight applied to the score; only when both exist. */
+  weightedScore: number | null;
+  mandatory: { status: MandatoryStatus; met: number; total: number; reviewed: boolean };
+  /** Distinct permitted evidence items behind the results, and how many are independently confirmed. */
+  evidenceCount: number;
+  confirmedCount: number;
+}
+
+export type MandatoryStatus = 'met' | 'not_met' | 'review' | 'not_evaluated' | 'none';
+
+function mandatorySummary(cells: TeamCell[]): TeamMatrixRow['mandatory'] {
+  const required = cells.filter((c) => c.criterion.mandatory);
+  const met = required.filter((c) => c.status === 'met' || c.status === 'not_applicable').length;
+  const status: MandatoryStatus = !required.length
+    ? 'none'
+    : required.some((c) => c.status === 'not_evaluated')
+      ? 'not_evaluated'
+      : required.some((c) => c.status === 'not_met' || c.status === 'not_evidenced')
+        ? 'not_met'
+        : met === required.length
+          ? 'met'
+          : 'review';
+  return { status, met, total: required.length, reviewed: required.length > 0 && required.every((c) => c.decided) };
 }
 
 export interface TeamMatrix {
@@ -743,7 +781,20 @@ export function getTeamMatrix(
             approved!.scoringMode !== 'compliance_only' && weighted.length && weighted.every((c) => c.decision && c.decision.score !== null)
               ? Math.round(weighted.reduce((s, c) => s + (c.decision!.score! / c.criterion.maxPoints) * c.criterion.weightPercent, 0) * 100) / 100
               : null;
-          return { member, access: memberAccess(state, assignment, member), evaluation: run, stale, changes, cells, score };
+          const items = run?.snapshot.items.filter((i) => cells.some((c) => c.evidence.some((e) => e.refId === i.refId))) ?? [];
+          return {
+            member,
+            access: memberAccess(state, assignment, member),
+            evaluation: run,
+            stale,
+            changes,
+            cells,
+            score,
+            weightedScore: score === null || !(role.weightPoints > 0) ? null : Math.round(score * role.weightPoints) / 100,
+            mandatory: mandatorySummary(cells),
+            evidenceCount: items.length,
+            confirmedCount: items.filter((i) => i.verificationSource === 'independently_confirmed').length,
+          };
         }),
     }));
   return { authorized: true, assignment, rubric: approved, submissions: submittedTeams(state, assignmentId), roles };
@@ -799,12 +850,26 @@ export function exportTeamMatrix(
       }
     }
   }
+  const summary: string[][] = matrix.roles.flatMap(({ role, rows }) => {
+    const weight = rubric.scoringMode !== 'compliance_only' && role.weightPoints > 0 ? String(role.weightPoints) : '';
+    if (!rows.length) return [[role.titleEn, weight, 'Vacant', '', '', '', '']];
+    return rows.map((row) => [
+      role.titleEn,
+      weight,
+      row.member.name,
+      row.member.hasPassport ? mandatoryText(row, 'en') : 'Awaiting Work Passport',
+      evidenceText(row, 'en'),
+      row.score === null ? '' : String(row.score),
+      row.weightedScore === null ? '' : String(row.weightedScore),
+    ]);
+  });
   const audit = (assignment.teamAudit ?? []).map((a) => [a.at, name(a.byPersonId), a.action, a.detail]);
   const scoring = rubric.scoringMode === 'compliance_only' ? 'Compliance only: no numeric scores' : 'Weighted: scores entered by reviewers';
   const bidder = matrix.submissions.length ? (matrix.submissions.find((s) => s.id === submissionId) ?? matrix.submissions[0]).bidderNameEn : 'Proposed team';
   const meta = [
     ['Team Evaluation Matrix (synthetic prototype)', ''],
     ['Reference', assignment.reference],
+    ...(assignment.externalReference ? [['Institution reference', assignment.externalReference]] : []),
     ['Assignment', assignment.titleEn],
     ['Team', bidder],
     ['Requirements version', `v${rubric.version} approved ${rubric.approvedAt} by ${name(rubric.approvedBy!)}`],
@@ -814,12 +879,15 @@ export function exportTeamMatrix(
   ];
   const content =
     format === 'csv'
-      ? [...meta, [], header, ...lines, [], ['Audit date', 'By', 'Action', 'Detail'], ...audit].map((l) => l.map(csv).join(',')).join('\n')
+      ? [...meta, [], SUMMARY_HEADER, ...summary, [], ['Requirement detail'], header, ...lines, [], ['Audit date', 'By', 'Action', 'Detail'], ...audit].map((l) => l.map(csv).join(',')).join('\n')
       : [
           `# ${meta[0][0]}`,
           ...meta.slice(1).map(([k, v]) => `- ${k}: ${v}`),
           '',
           '## Matrix',
+          mdTable(SUMMARY_HEADER, summary),
+          '',
+          '## Requirement detail',
           mdTable(header, lines),
           '',
           '## Audit history',
@@ -831,6 +899,26 @@ export function exportTeamMatrix(
     content,
     mime: format === 'csv' ? 'text/csv;charset=utf-8' : 'text/markdown;charset=utf-8',
   };
+}
+
+const SUMMARY_HEADER = ['Role', 'Weight', 'Candidate', 'Mandatory compliance', 'Evidence', 'Score', 'Weighted score'];
+
+export function mandatoryText(row: TeamMatrixRow, lang: 'en' | 'fr'): string {
+  const { status, met, total } = row.mandatory;
+  const label = {
+    met: ['Met', 'Satisfait'],
+    not_met: ['Not met', 'Non satisfait'],
+    review: ['Needs review', 'À examiner'],
+    not_evaluated: ['Not evaluated', 'Non évalué'],
+    none: ['None required', 'Aucune exigence obligatoire'],
+  }[status][lang === 'fr' ? 1 : 0];
+  return status === 'none' || status === 'not_evaluated' ? label : `${label} (${met} ${lang === 'fr' ? 'sur' : 'of'} ${total})`;
+}
+
+export function evidenceText(row: TeamMatrixRow, lang: 'en' | 'fr'): string {
+  if (!row.evaluation) return '';
+  const n = row.evidenceCount;
+  return lang === 'fr' ? `${n} élément(s), ${row.confirmedCount} confirmé(s)` : `${n} item(s), ${row.confirmedCount} confirmed`;
 }
 
 function mdTable(header: string[], rows: string[][]): string {

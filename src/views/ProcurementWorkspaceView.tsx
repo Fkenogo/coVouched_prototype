@@ -98,7 +98,7 @@ const ASSESSMENT_STATUSES: EvidenceAssessmentStatus[] = [
   'not_applicable',
 ];
 
-const TEAM_STEP = { assignment: 'requirements', nominees: 'team', matrix: 'matrix', evidence: 'matrix', report: 'matrix' } as const;
+const TEAM_STEP = { assignment: 'create', nominees: 'team', matrix: 'matrix', evidence: 'matrix', report: 'matrix' } as const;
 
 export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> = (props) => {
   const { state, lang, onUpdateState, onNotify, step } = props;
@@ -118,7 +118,7 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
             workspaceType="procurement"
             onUpdateState={onUpdateState}
             onNotify={onNotify}
-            requestedStep={step && step !== 'assignment' ? TEAM_STEP[step] : undefined}
+            requestedStep={step ? TEAM_STEP[step] : undefined}
           />
         ) : null
       }

@@ -48,6 +48,7 @@ import { isListedPublicly, publicPerson } from './passportPublic';
 import { isOperatorPersona, isPartnerAccessSuspended } from './operatorExtended';
 import type { EvaluationResult } from './evaluation';
 import {
+  conflictBlock,
   calculateQualifyingMonths,
   calculateShortlistCandidate,
   calculateSubmission,
@@ -408,6 +409,8 @@ export function addInstitutionalShortlistCandidate(
   personId: Exclude<PersonaId, 'visitor'>,
   note?: string
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   const workspaceType = getAssignmentWorkspaceType(state, assignment);
@@ -474,6 +477,8 @@ export function removeInstitutionalShortlistCandidate(
   assignmentId: string,
   entryId: string
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   if (!hasInstitutionalPermission(state, actor, assignment.buyerOrgId, 'shortlist.manage')) {
@@ -505,6 +510,8 @@ export function selectInstitutionalShortlistCandidate(
   assignmentId: string,
   entryId: string
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   if (!hasInstitutionalPermission(state, actor, assignment.buyerOrgId, 'shortlist.manage')) {
@@ -534,6 +541,8 @@ export function recordShortlistEvidenceDecision(
     reason: string;
   }
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   if (getAssignmentWorkspaceType(state, assignment) === 'procurement') {
@@ -580,6 +589,8 @@ export function reassessInstitutionalShortlistSnapshot(
   entryId: string,
   reason = ''
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   if (getAssignmentWorkspaceType(state, assignment) === 'procurement') {
@@ -640,6 +651,8 @@ export function openInstitutionalEvaluation(
   actor: PersonaId,
   assignmentId: string
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   if (getAssignmentWorkspaceType(state, assignment) === 'procurement') {
@@ -685,6 +698,8 @@ export function openInstitutionalApproval(
   actor: PersonaId,
   assignmentId: string
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   if (getAssignmentWorkspaceType(state, assignment) === 'procurement') {
@@ -775,6 +790,8 @@ export function shareInstitutionalShortlistWithClient(
   assignmentId: string,
   input: { clientOrgId?: string; note?: string }
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   if (getAssignmentWorkspaceType(state, assignment) !== 'recruitment') {

@@ -47,7 +47,7 @@ const BUYER = { actor: 'buyer' as PersonaId, orgId: 'org-glpa', workspaceType: '
 
 function setup(sample: 'no-weights' | 'weighted', who = BUYER) {
   let state = createInitialDemoState();
-  const created = createTeamEvaluation(state, who.actor, { orgId: who.orgId, workspaceType: who.workspaceType, reference: 'T-1', title: 'Synthetic team' });
+  const created = createTeamEvaluation(state, who.actor, { orgId: who.orgId, workspaceType: who.workspaceType, title: 'Synthetic team' });
   state = ok(created);
   const id = (created.data as { assignmentId: string }).assignmentId;
   const tor = TEAM_SAMPLE_TORS.find((t) => t.id === sample)!;
@@ -271,7 +271,7 @@ const comms = (lines: string) => `Role: Communications Lead\nRequirements:\nQual
 
 test('lower degrees and subject-less requirements are never met automatically', () => {
   let state = createInitialDemoState();
-  const created = createTeamEvaluation(state, 'buyer', { orgId: 'org-glpa', workspaceType: 'procurement', reference: 'T-2', title: 'x' });
+  const created = createTeamEvaluation(state, 'buyer', { orgId: 'org-glpa', workspaceType: 'procurement', title: 'x' });
   const id = (created.data as { assignmentId: string }).assignmentId;
   const text = comms("- Mandatory: Master's degree in public health\n- Mandatory: PhD in communications\n- Mandatory: Degree in a relevant field\nExperience:\n- Mandatory: Experience in management\n- Mandatory: At least 1 year of experience in project management");
   state = ok(addManualDocumentText(created.nextState, 'buyer', id, { name: 'a.txt', category: 'tor', text }));
@@ -340,7 +340,7 @@ test('degree abbreviations are recognised and broad words still narrow a subject
 test('a confirmed certificate with no degree level cannot confirm an unconfirmed degree', () => {
   let { state, id, comms: role } = (() => {
     const s = createInitialDemoState();
-    const created = createTeamEvaluation(s, 'buyer', { orgId: 'org-glpa', workspaceType: 'procurement', reference: 'T-3', title: 'x' });
+    const created = createTeamEvaluation(s, 'buyer', { orgId: 'org-glpa', workspaceType: 'procurement', title: 'x' });
     const id = (created.data as { assignmentId: string }).assignmentId;
     let state = ok(addManualDocumentText(created.nextState, 'buyer', id, { name: 'a.txt', category: 'tor', text: comms("- Mandatory: Master's degree in communications") }));
     state = ok(draftTeamRequirements(state, 'buyer', id, [findAssignment(state, id)!.sourceDocuments!.at(-1)!.id]));

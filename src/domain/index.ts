@@ -23,3 +23,4 @@ export * from './skillTaxonomyData';
 export * from './skills';
 export * from './photoFixtures';
 export * from './trustStatus';
+export * from './demoPassports';

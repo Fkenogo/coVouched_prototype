@@ -872,6 +872,8 @@ export interface ShortlistShare {
 export interface AssignmentRecord {
   id: string;
   reference: string;
+  /** The institution's own reference, if it gave one. */
+  externalReference?: string;
   titleEn: string;
   titleFr: string;
   buyerOrgId: string;

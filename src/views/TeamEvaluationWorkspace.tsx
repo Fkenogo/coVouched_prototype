@@ -2,12 +2,21 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Download, Plus, Settings, Trash2 } from 'lucide-react';
 import {
   TEAM_SAMPLE_TORS,
+  DEMO_CANDIDATES,
   addAwaitingPassport,
   addManualDocumentText,
   addTeamMember,
   amendTeamRequirements,
   approveTeamRequirements,
   assignPanelMember,
+  conflictBlock,
+  evidenceText,
+  formatYears,
+  mandatoryText,
+  monthsAsYears,
+  reassignReviewer,
+  recuseReviewer,
+  yearsToMonths,
   attachSourceDocument,
   createTeamEvaluation,
   criterionKeywords,
@@ -58,7 +67,13 @@ type Step = (typeof STEPS)[number][0] | 'settings';
 const MESSAGES: Record<string, [string, string]> = {
   institutional_permission_required: ['Your role does not allow this action.', 'Votre rôle ne permet pas cette action.'],
   assignment_not_authorized: ['You have no role on this evaluation.', 'Vous n’avez aucun rôle sur cette évaluation.'],
-  assignment_fields_required: ['Enter a name and a reference.', 'Saisissez un nom et une référence.'],
+  assignment_fields_required: ['Enter a name for the evaluation.', 'Saisissez un intitulé pour l’évaluation.'],
+  conflict_already_declared: ['A declared conflict cannot be withdrawn here. Recuse yourself or hand your seat to another reviewer.', 'Un conflit déclaré ne peut pas être retiré ici. Récusez-vous ou confiez votre siège à un autre évaluateur.'],
+  conflict_note_required: ['Describe the conflict in the note.', 'Décrivez le conflit dans la note.'],
+  recusal_reason_required: ['Give a reason.', 'Indiquez un motif.'],
+  reviewer_already_assigned: ['That person is already a reviewer.', 'Cette personne est déjà évaluatrice.'],
+  reviewer_not_available: ['That person cannot take this seat.', 'Cette personne ne peut pas occuper ce siège.'],
+  reviewer_not_assigned: ['That reviewer has no active seat.', 'Cet évaluateur n’a pas de siège actif.'],
   assignment_reference_exists: ['That reference is already used.', 'Cette référence est déjà utilisée.'],
   manual_text_required: ['Paste or type the requirement text.', 'Collez ou saisissez le texte des exigences.'],
   no_team_roles_found: [
@@ -73,8 +88,8 @@ const MESSAGES: Record<string, [string, string]> = {
   submitted_team_is_fixed: ['This team was formally submitted. It cannot be changed here.', 'Cette équipe a été soumise formellement. Elle ne peut pas être modifiée ici.'],
   work_passport_required: ['No Work Passport: this person cannot be evaluated.', 'Pas de Passeport de travail : cette personne ne peut pas être évaluée.'],
   name_required: ['Enter the person’s name.', 'Saisissez le nom de la personne.'],
-  reviewer_conflict: ['You declared a conflict of interest and cannot evaluate.', 'Vous avez déclaré un conflit d’intérêts et ne pouvez pas évaluer.'],
-  reviewer_recused: ['You are recused from this evaluation.', 'Vous êtes récusé de cette évaluation.'],
+  reviewer_conflict: ['You declared a conflict of interest. You can read this evaluation, but cannot change it, approve it or export it.', 'Vous avez déclaré un conflit d’intérêts. Vous pouvez lire cette évaluation, mais ni la modifier, ni l’approuver, ni l’exporter.'],
+  reviewer_recused: ['You are recused from this evaluation and cannot change or export it.', 'Vous êtes récusé de cette évaluation et ne pouvez ni la modifier ni l’exporter.'],
   conflict_declaration_required: ['Declare your conflict status in Settings before evaluating.', 'Déclarez votre situation de conflit dans les Réglages avant d’évaluer.'],
   reassessment_reason_required: ['Give a reason for evaluating again.', 'Indiquez le motif de la réévaluation.'],
   assessment_rationale_required: ['A reason is required for every decision.', 'Un motif est obligatoire pour chaque décision.'],
@@ -136,21 +151,8 @@ interface Props {
   requestedStep?: Step;
 }
 
-/** Team evaluation first; the earlier full-bid prototype screens stay reachable and unchanged in scope. */
-export const EvaluationSwitch: React.FC<{ lang: Language; team: React.ReactNode | null; earlier: React.ReactNode }> = ({ lang, team, earlier }) => {
-  const [showEarlier, setShowEarlier] = useState(false);
-  if (!team) return <>{earlier}</>;
-  return (
-    <div className="space-y-4">
-      <div className="flex justify-end">
-        <button type="button" className={secondary} onClick={() => setShowEarlier(!showEarlier)}>
-          {showEarlier ? L(lang, 'Back to team evaluation', 'Retour à l’évaluation d’équipe') : L(lang, 'Earlier full-bid prototype screens', 'Anciens écrans du prototype (offre complète)')}
-        </button>
-      </div>
-      {showEarlier ? earlier : team}
-    </div>
-  );
-};
+/** Team evaluation is the journey. The earlier full-bid screens are kept only for accounts without one. */
+export const EvaluationSwitch: React.FC<{ lang: Language; team: React.ReactNode | null; earlier: React.ReactNode }> = ({ team, earlier }) => <>{team ?? earlier}</>;
 
 /** Runs a domain command, reports a refusal next to the work, and applies the result. */
 type Run = (res: EvaluationResult, done?: string) => boolean;
@@ -214,7 +216,7 @@ export const TeamEvaluationWorkspace: React.FC<Props> = ({ state, lang, actor, o
           >
             {assignments.map((a) => (
               <option key={a.id} value={a.id}>
-                {a.reference} — {lang === 'fr' ? a.titleFr : a.titleEn}
+                {a.reference}{a.externalReference && ` · ${a.externalReference}`} — {lang === 'fr' ? a.titleFr : a.titleEn}
               </option>
             ))}
           </select>
@@ -240,6 +242,12 @@ export const TeamEvaluationWorkspace: React.FC<Props> = ({ state, lang, actor, o
         </button>
       </nav>
 
+      {assignment && conflictBlock(state, actor, assignment.id) && step !== 'create' && (
+        <p role="status" className="rounded border border-[#FEDF89] bg-[#FFFAEB] p-3 text-xs text-[#93370D]">
+          {teamMessage(lang, conflictBlock(state, actor, assignment.id)!)}
+        </p>
+      )}
+
       {error && (
         <div role="alert" className="rounded border border-[#F5C2C0] bg-[#FEF2F2] p-3 text-xs text-[#B42318]">
           {teamMessage(lang, error)}
@@ -255,8 +263,11 @@ export const TeamEvaluationWorkspace: React.FC<Props> = ({ state, lang, actor, o
           }}
         />
       )}
-      {shared && step === 'requirements' && <RequirementsStep key={assignment!.id} {...shared} />}
-      {shared && step === 'team' && approved && <TeamStep key={assignment!.id} {...shared} />}
+      {shared && (step === 'requirements' || (step === 'team' && approved)) && (
+        <fieldset disabled={Boolean(conflictBlock(state, actor, assignment!.id))} className="min-w-0 disabled:opacity-60">
+          {step === 'requirements' ? <RequirementsStep key={assignment!.id} {...shared} /> : <TeamStep key={assignment!.id} {...shared} />}
+        </fieldset>
+      )}
       {shared && step === 'matrix' && approved && <MatrixStep key={assignment!.id} {...shared} />}
       {shared && step === 'settings' && <SettingsStep key={assignment!.id} {...shared} />}
     </div>
@@ -277,13 +288,13 @@ const CreateStep: React.FC<
   Pick<Props, 'state' | 'lang' | 'actor' | 'orgId' | 'workspaceType' | 'onUpdateState'> & { run: Run; onCreated: (id: string) => void }
 > = ({ state, lang, actor, orgId, workspaceType, run, onCreated }) => {
   const [title, setTitle] = useState('');
-  const [reference, setReference] = useState('');
+  const [externalReference, setExternalReference] = useState('');
   const [text, setText] = useState('');
   const [textName, setTextName] = useState('');
   const [file, setFile] = useState<File | null>(null);
 
   const create = async (manualOnly: boolean) => {
-    const created = createTeamEvaluation(state, actor, { orgId, workspaceType, reference, title });
+    const created = createTeamEvaluation(state, actor, { orgId, workspaceType, title, externalReference });
     if (created.error) return run(created);
     const id = (created.data as { assignmentId: string }).assignmentId;
     let next = created.nextState;
@@ -323,14 +334,15 @@ const CreateStep: React.FC<
       <h2 className="text-base font-semibold">{L(lang, 'Create a team evaluation', 'Créer une évaluation d’équipe')}</h2>
       <div className="grid gap-3 sm:grid-cols-2">
         <label>
-          <span className={muted}>{L(lang, 'Assignment name', 'Intitulé de la mission')}</span>
-          <input className={input} value={title} onChange={(e) => setTitle(e.target.value)} />
+          <span className={muted}>{L(lang, 'Evaluation name (required)', 'Intitulé de l’évaluation (obligatoire)')}</span>
+          <input className={input} required value={title} onChange={(e) => setTitle(e.target.value)} />
         </label>
         <label>
-          <span className={muted}>{L(lang, 'Reference', 'Référence')}</span>
-          <input className={input} value={reference} onChange={(e) => setReference(e.target.value)} />
+          <span className={muted}>{L(lang, 'Your institution’s reference (optional)', 'Référence de votre institution (facultatif)')}</span>
+          <input className={input} value={externalReference} onChange={(e) => setExternalReference(e.target.value)} />
         </label>
       </div>
+      <p className={muted}>{L(lang, 'A permanent evaluation reference is generated when you create it.', 'Une référence d’évaluation permanente est générée à la création.')}</p>
       <label className="block">
         <span className={muted}>{L(lang, 'Upload the terms of reference (TXT, DOCX, PDF, CSV)', 'Téléverser les termes de référence (TXT, DOCX, PDF, CSV)')}</span>
         <input type="file" accept=".txt,.docx,.pdf,.csv" className="block w-full text-xs" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
@@ -425,6 +437,7 @@ const RequirementsStep: React.FC<StepProps> = ({ state, lang, actor, assignment,
                     <li key={c.id}>
                       <strong>{c.mandatory ? L(lang, 'Mandatory', 'Obligatoire') : L(lang, 'Desirable', 'Souhaitable')}</strong> — {c.titleEn}
                       {c.weightPercent > 0 && ` (${c.weightPercent}%)`}
+                      {c.minimumThresholdMonths ? ` · ${L(lang, 'minimum', 'minimum')} ${formatYears(c.minimumThresholdMonths, lang)}` : ''}
                       <span className="text-[#52616B]">
                         {' '}· {L(lang, 'source', 'source')}: {[c.sourceRef.section, c.sourceRef.page].filter(Boolean).join(', ') || L(lang, 'entered by hand', 'saisi à la main')}
                       </span>
@@ -547,8 +560,17 @@ const RequirementsStep: React.FC<StepProps> = ({ state, lang, actor, assignment,
                   </select>
                 </label>
                 <label>
-                  <span className={muted}>{L(lang, 'Minimum months', 'Mois minimum')}</span>
-                  <input className={input} inputMode="numeric" defaultValue={c.months ?? ''} disabled={c.kind !== 'experience'} onBlur={(e) => num(e.target.value) !== c.months && setCriterion(role, c.id, { months: num(e.target.value) })} />
+                  <span className={muted}>{L(lang, 'Minimum years', 'Années minimum')}</span>
+                  <input
+                    key={String(c.months)}
+                    className={input}
+                    inputMode="decimal"
+                    defaultValue={c.months ? monthsAsYears(c.months) : ''}
+                    disabled={c.kind !== 'experience'}
+                    // Saved only when the text changes, so a displayed rounding never moves the threshold.
+                    onBlur={(e) => e.target.value !== e.target.defaultValue && setCriterion(role, c.id, { months: yearsToMonths(e.target.value) })}
+                  />
+                  {c.kind === 'experience' && c.months ? <span className="block text-[11px] text-[#52616B]">= {formatYears(c.months, lang)}</span> : null}
                 </label>
                 <label>
                   <span className={muted}>{L(lang, 'Weight %', 'Poids %')}</span>
@@ -745,6 +767,23 @@ const TeamStep: React.FC<StepProps> = (props) => {
               <input className={input} type="search" value={query} onChange={(e) => setQuery(e.target.value)} />
             </label>
           </div>
+          <details className="rounded border border-dashed border-[#176480] bg-[#EEF6FA] p-2" data-testid="demo-passports">
+            <summary className="cursor-pointer text-xs font-semibold text-[#176480]">{L(lang, 'Walkthrough: fictional demo passports', 'Visite guidée : passeports fictifs')}</summary>
+            <p className="mt-1 text-xs">
+              {L(
+                lang,
+                '1. Choose a name to search. 2. Request access. 3. Switch to that person in the prototype controls and grant it under Requests. 4. Switch back and add them to a role. The person can withdraw sharing at any time.',
+                '1. Choisissez un nom à rechercher. 2. Demandez l’accès. 3. Dans les contrôles du prototype, passez à cette personne et accordez l’accès sous Demandes. 4. Revenez et ajoutez-la à un rôle. La personne peut retirer le partage à tout moment.'
+              )}
+            </p>
+            <div className="mt-2 flex flex-col gap-1">
+              {DEMO_CANDIDATES.map((d) => (
+                <button key={d.id} type="button" className={`${secondary} text-left`} onClick={() => setQuery(d.name)}>
+                  {d.name} — {L(lang, d.en, d.fr)}
+                </button>
+              ))}
+            </div>
+          </details>
           {procurement && <p className={muted}>{L(lang, 'Type at least three letters. A procuring institution cannot browse passports and reads one only with the person’s permission.', 'Saisissez au moins trois lettres. Une institution acheteuse ne peut pas parcourir les passeports et n’en lit un qu’avec l’autorisation de la personne.')}</p>}
           {results.length === 0 && query.trim().length >= 3 && <p className={muted}>{L(lang, 'No available Work Passport matches. Private passports are never listed.', 'Aucun Passeport de travail disponible. Les passeports privés ne sont jamais listés.')}</p>}
           {results.map((r) => {
@@ -862,7 +901,7 @@ const MatrixCell: React.FC<StepProps & { row: TeamMatrixRow; cell: TeamCell; wei
         </div>
         <div className="text-xs text-[#52616B]">
           {cell.result && cell.result.confidence !== 'none' ? labelEvidenceConfidence(lang, cell.result.confidence) : '—'}
-          {cell.result?.qualifyingMonths !== undefined && <span className="block">{cell.result.qualifyingMonths} {L(lang, 'qualifying months', 'mois admissibles')}</span>}
+          {cell.result?.qualifyingMonths !== undefined && <span className="block">{formatYears(cell.result.qualifyingMonths, lang)} {L(lang, 'qualifying', 'admissibles')}</span>}
         </div>
         <div className="text-xs text-[#93370D]">{gaps.join(' ') || (cell.result ? <span className="text-[#52616B]">{L(lang, 'No gap noted', 'Aucun écart relevé')}</span> : '—')}</div>
         <div className="text-xs">
@@ -911,6 +950,7 @@ const MatrixCell: React.FC<StepProps & { row: TeamMatrixRow; cell: TeamCell; wei
             </div>
           )}
 
+          <fieldset disabled={Boolean(reviewerBlock(state, actor, assignment.id))} className="min-w-0 space-y-2 disabled:opacity-60">
           <div className="grid gap-2 sm:grid-cols-[200px_1fr]">
             <label>
               <span className={muted}>{L(lang, 'Your decision', 'Votre décision')}</span>
@@ -948,19 +988,36 @@ const MatrixCell: React.FC<StepProps & { row: TeamMatrixRow; cell: TeamCell; wei
           >
             {cell.decided ? L(lang, 'Correct the decision', 'Corriger la décision') : L(lang, 'Record decision', 'Enregistrer la décision')}
           </button>
+          </fieldset>
         </div>
       )}
     </div>
   );
 };
 
+const TONE_BY_MANDATORY: Record<string, string> = {
+  met: STATUS_TONE.met,
+  not_met: STATUS_TONE.not_met,
+  review: STATUS_TONE.partly_met,
+  not_evaluated: 'bg-[#F2F4F5] text-[#52616B]',
+  none: 'bg-[#F2F4F5] text-[#52616B]',
+};
+
 const MatrixStep: React.FC<StepProps> = (props) => {
   const { state, lang, actor, assignment, run } = props;
   const [submissionId, setSubmissionId] = useState('');
+  const [openKey, setOpenKey] = useState('');
+  const detail = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (openKey) detail.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [openKey]);
   const matrix = getTeamMatrix(state, actor, assignment.id, submissionId);
   if (!matrix.authorized) return <p role="alert">{teamMessage(lang, matrix.reason)}</p>;
   const weighted = matrix.rubric?.scoringMode !== 'compliance_only';
+  const conflicted = conflictBlock(state, actor, assignment.id);
   const block = reviewerBlock(state, actor, assignment.id);
+  const open = matrix.roles.flatMap(({ role, rows }) => rows.map((row) => ({ role, row }))).find((x) => x.row.member.key === openKey);
+  const cellClass = 'border border-[#D9E0E3] p-2 align-top';
 
   const exportAs = (format: 'csv' | 'markdown') => {
     const res = exportTeamMatrix(state, actor, assignment.id, format, submissionId);
@@ -975,78 +1032,139 @@ const MatrixStep: React.FC<StepProps> = (props) => {
         <div>
           <h2 className="text-base font-semibold">{L(lang, 'Team Evaluation Matrix', 'Matrice d’évaluation de l’équipe')}</h2>
           <p className={muted}>
-            {L(lang, 'Requirements', 'Exigences')} v{matrix.rubric!.version} ·{' '}
+            {assignment.reference} · {L(lang, 'Requirements', 'Exigences')} v{matrix.rubric!.version} ·{' '}
             {weighted ? L(lang, 'weighted', 'pondérée') : L(lang, 'compliance only, no numeric score', 'conformité seule, sans note chiffrée')}
           </p>
         </div>
         <div className="flex gap-2">
-          <button type="button" className={secondary} onClick={() => exportAs('csv')}>
+          <button type="button" className={secondary} disabled={Boolean(conflicted)} onClick={() => exportAs('csv')}>
             <Download className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />CSV
           </button>
-          <button type="button" className={secondary} onClick={() => exportAs('markdown')}>
+          <button type="button" className={secondary} disabled={Boolean(conflicted)} onClick={() => exportAs('markdown')}>
             <Download className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />
             {L(lang, 'Report', 'Rapport')}
           </button>
         </div>
       </div>
-      {block && <p role="status" className="rounded border border-[#FEDF89] bg-[#FFFAEB] p-3 text-xs text-[#93370D]">{teamMessage(lang, block)}</p>}
-      <SubmissionPicker lang={lang} list={matrix.submissions} value={submissionId} onChange={setSubmissionId} />
+      {block && !conflicted && <p role="status" className="rounded border border-[#FEDF89] bg-[#FFFAEB] p-3 text-xs text-[#93370D]">{teamMessage(lang, block)}</p>}
+      <SubmissionPicker lang={lang} list={matrix.submissions} value={submissionId} onChange={(id) => { setSubmissionId(id); setOpenKey(''); }} />
 
-      {matrix.roles.map(({ role, rows }) => (
-        <div key={role.id} className={`${card} space-y-3`}>
+      <div className="overflow-x-auto rounded-lg border border-[#D9E0E3] bg-white" data-testid="matrix-table" tabIndex={0} role="region" aria-label={L(lang, 'Evaluation matrix table', 'Tableau de la matrice d’évaluation')}>
+        <table className="w-full min-w-[820px] border-collapse text-left text-xs">
+          <thead className="bg-[#F2F4F5] text-[11px] text-[#52616B]">
+            <tr>
+              {[
+                L(lang, 'Role', 'Rôle'),
+                L(lang, 'Weight', 'Poids'),
+                L(lang, 'Candidate', 'Candidat'),
+                L(lang, 'Mandatory compliance', 'Conformité obligatoire'),
+                L(lang, 'Evidence', 'Preuves'),
+                L(lang, 'Score', 'Note'),
+                L(lang, 'Weighted score', 'Note pondérée'),
+                L(lang, 'Actions', 'Actions'),
+              ].map((h) => (
+                <th key={h} scope="col" className={`${cellClass} font-medium`}>{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {matrix.roles.map(({ role, rows }) => {
+              const weight = weighted && role.weightPoints > 0 ? role.weightPoints : '';
+              if (!rows.length) {
+                return (
+                  <tr key={role.id}>
+                    <th scope="row" className={`${cellClass} font-semibold`}>{role.titleEn}</th>
+                    <td className={cellClass}>{weight}</td>
+                    <td className={cellClass}><Badge tone="bg-[#F2F4F5] text-[#52616B]">{L(lang, 'Vacant', 'Vacant')}</Badge></td>
+                    <td className={cellClass} />
+                    <td className={cellClass} />
+                    <td className={cellClass} />
+                    <td className={cellClass} />
+                    <td className={cellClass} />
+                  </tr>
+                );
+              }
+              return rows.map((row) => {
+                const [label, tone] = accessLabel(lang, row.access);
+                return (
+                  <tr key={row.member.key} className={openKey === row.member.key ? 'bg-[#EEF6FA]' : ''}>
+                    <th scope="row" className={`${cellClass} font-semibold`}>{role.titleEn}</th>
+                    <td className={cellClass}>{weight}</td>
+                    <td className={cellClass}>
+                      <strong className="block">{row.member.name}</strong>
+                      <Badge tone={tone}>{label}</Badge>
+                    </td>
+                    <td className={cellClass}>
+                      {row.member.hasPassport && (
+                        <>
+                          <Badge tone={TONE_BY_MANDATORY[row.mandatory.status]}>{mandatoryText(row, lang)}</Badge>
+                          {row.evaluation && !row.mandatory.reviewed && <span className="block text-[11px] text-[#52616B]">{L(lang, 'Suggestion, not reviewed', 'Suggestion, non revue')}</span>}
+                          {(row.stale || row.changes.length > 0) && <span className="block text-[11px] text-[#93370D]">{L(lang, 'Changed: evaluate again', 'Modifié : réévaluer')}</span>}
+                        </>
+                      )}
+                    </td>
+                    <td className={cellClass}>{evidenceText(row, lang)}</td>
+                    <td className={cellClass}>{row.score}</td>
+                    <td className={cellClass}>{row.weightedScore}</td>
+                    <td className={cellClass}>
+                      <button
+                        type="button"
+                        className={secondary}
+                        aria-expanded={openKey === row.member.key}
+                        aria-label={`${openKey === row.member.key ? L(lang, 'Close', 'Fermer') : L(lang, 'Open', 'Ouvrir')} ${row.member.name} — ${role.titleEn}`}
+                        onClick={() => setOpenKey(openKey === row.member.key ? '' : row.member.key)}
+                      >
+                        {openKey === row.member.key ? L(lang, 'Close', 'Fermer') : L(lang, 'Open', 'Ouvrir')}
+                      </button>
+                    </td>
+                  </tr>
+                );
+              });
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      {open && (
+        <div ref={detail} className={`${card} space-y-2`} data-testid="matrix-detail">
           <h3 className="text-sm font-semibold">
-            {role.titleEn}
-            {weighted && role.weightPoints > 0 && <span className="font-normal text-[#52616B]"> · {role.weightPoints} points</span>}
+            {open.row.member.name} — {open.role.titleEn}
+            {open.row.evaluation && <span className="font-normal text-[#52616B]"> · {L(lang, 'Evaluation', 'Évaluation')} v{open.row.evaluation.version}</span>}
           </h3>
-          {rows.length === 0 && (
-            <div>
-              <Badge tone="bg-[#F2F4F5] text-[#52616B]">{L(lang, 'Vacant role', 'Rôle vacant')}</Badge>
-              <p className={muted}>{L(lang, 'Nobody is proposed. This is not a shortfall against any person.', 'Personne n’est proposé. Ce n’est un manquement pour personne.')}</p>
-            </div>
+          {open.row.stale && <p className="text-xs text-[#93370D]">{L(lang, 'Requirements changed after the last evaluation. Evaluate again.', 'Les exigences ont changé depuis la dernière évaluation. Réévaluez.')}</p>}
+          {open.row.changes.length > 0 && (
+            <p role="status" className="rounded border border-[#FEDF89] bg-[#FFFAEB] p-2 text-xs text-[#93370D]">
+              {open.row.changes.includes('access_lost')
+                ? L(lang, 'Permission was withdrawn. Earlier results are kept; the evidence can no longer be opened.', 'L’autorisation a été retirée. Les résultats antérieurs sont conservés ; les preuves ne peuvent plus être ouvertes.')
+                : `${L(lang, 'Records changed since this evaluation:', 'Des éléments ont changé depuis cette évaluation :')} ${open.row.changes.map((c) => (c === 'withheld' ? L(lang, 'one item no longer shared', 'un élément n’est plus partagé') : c)).join('; ')}`}
+            </p>
           )}
-          {rows.map((row) => {
-            const [label, tone] = accessLabel(lang, row.access);
-            return (
-              <div key={row.member.key} className="space-y-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <strong className="text-sm">{row.member.name}</strong>
-                  <Badge tone={tone}>{label}</Badge>
-                  {row.evaluation && <Badge tone="bg-[#EEF6FA] text-[#176480]">{L(lang, 'Evaluation', 'Évaluation')} v{row.evaluation.version}</Badge>}
-                  {row.score !== null && <Badge tone="bg-[#101820] text-white">{L(lang, 'Role score', 'Note du rôle')} {row.score} / 100</Badge>}
+          {open.row.access === 'no_passport' ? (
+            <p className={muted}>{teamMessage(lang, 'work_passport_required')}</p>
+          ) : (
+            <>
+              {(!open.row.evaluation || open.row.changes.length > 0) && (
+                <fieldset disabled={Boolean(block)} className="min-w-0 disabled:opacity-60">
+                  <EvaluateControl {...props} row={open.row} />
+                </fieldset>
+              )}
+              <div>
+                <div className="hidden grid-cols-[2fr_1fr_1fr_2fr_70px_90px] gap-3 text-[11px] font-medium text-[#52616B] md:grid">
+                  <span>{L(lang, 'Requirement', 'Exigence')}</span>
+                  <span>{L(lang, 'Result', 'Résultat')}</span>
+                  <span>{L(lang, 'Verification', 'Vérification')}</span>
+                  <span>{L(lang, 'Evidence gaps', 'Écarts de preuve')}</span>
+                  <span>{L(lang, 'Score', 'Note')}</span>
+                  <span />
                 </div>
-                {row.stale && <p className="text-xs text-[#93370D]">{L(lang, 'Requirements changed after the last evaluation. Evaluate again.', 'Les exigences ont changé depuis la dernière évaluation. Réévaluez.')}</p>}
-                {row.changes.length > 0 && (
-                  <p role="status" className="rounded border border-[#FEDF89] bg-[#FFFAEB] p-2 text-xs text-[#93370D]">
-                    {row.changes.includes('access_lost')
-                      ? L(lang, 'Permission was withdrawn. Earlier results are kept; the evidence can no longer be opened.', 'L’autorisation a été retirée. Les résultats antérieurs sont conservés ; les preuves ne peuvent plus être ouvertes.')
-                      : `${L(lang, 'Records changed since this evaluation:', 'Des éléments ont changé depuis cette évaluation :')} ${row.changes.map((c) => (c === 'withheld' ? L(lang, 'one item no longer shared', 'un élément n’est plus partagé') : c)).join('; ')}`}
-                  </p>
-                )}
-                {row.access === 'no_passport' ? (
-                  <p className={muted}>{teamMessage(lang, 'work_passport_required')}</p>
-                ) : (
-                  <>
-                    {(!row.evaluation || row.changes.length > 0) && <EvaluateControl {...props} row={row} />}
-                    <div>
-                      <div className="hidden grid-cols-[2fr_1fr_1fr_2fr_70px_90px] gap-3 text-[11px] font-medium text-[#52616B] md:grid">
-                        <span>{L(lang, 'Requirement', 'Exigence')}</span>
-                        <span>{L(lang, 'Result', 'Résultat')}</span>
-                        <span>{L(lang, 'Verification', 'Vérification')}</span>
-                        <span>{L(lang, 'Evidence gaps', 'Écarts de preuve')}</span>
-                        <span>{L(lang, 'Score', 'Note')}</span>
-                        <span />
-                      </div>
-                      {row.cells.map((cell) => (
-                        <MatrixCell key={`${row.member.key}-${cell.criterion.id}`} {...props} row={row} cell={cell} weighted={weighted} />
-                      ))}
-                    </div>
-                  </>
-                )}
+                {open.row.cells.map((cell) => (
+                  <MatrixCell key={`${open.row.member.key}-${cell.criterion.id}`} {...props} row={open.row} cell={cell} weighted={weighted} />
+                ))}
               </div>
-            );
-          })}
+            </>
+          )}
         </div>
-      ))}
+      )}
 
       <details className={card}>
         <summary className="cursor-pointer text-sm font-semibold">{L(lang, 'Audit history', 'Historique d’audit')}</summary>
@@ -1063,58 +1181,149 @@ const MatrixStep: React.FC<StepProps> = (props) => {
 const SettingsStep: React.FC<StepProps> = ({ state, lang, actor, assignment, run }) => {
   const [note, setNote] = useState('');
   const [person, setPerson] = useState('');
-  const mine = assignment.panel.find((p) => p.personId === actor);
+  const [seat, setSeat] = useState('');
+  const [replacement, setReplacement] = useState('');
+  const [reason, setReason] = useState('');
+  const mine = assignment.panel.find((p) => p.personId === actor && p.status === 'assigned');
+  const conflicted = conflictBlock(state, actor, assignment.id);
+  const manages = assignment.ownerPersonId === actor || mine?.panelRole === 'chair';
+  const active = assignment.panel.filter((p) => p.status === 'assigned');
   const members = Object.keys(state.people).filter(
-    (id) => !assignment.panel.some((p) => p.personId === id) && getInstitutionMemberships(state, id as PersonaId).some((m) => m.orgId === assignment.buyerOrgId && m.authorityStatus === 'active')
+    (id) => !active.some((p) => p.personId === id) && getInstitutionMemberships(state, id as PersonaId).some((m) => m.orgId === assignment.buyerOrgId && m.authorityStatus === 'active')
   );
   const fullName = (id: PersonaId) => state.people[id as Exclude<PersonaId, 'visitor'>]?.fullName ?? id;
+  // Without management rights, or once conflicted, a reviewer may only act on their own seat.
+  const seats = manages && !conflicted ? active : active.filter((p) => p.personId === actor);
+  const chosen = seats.find((p) => p.personId === seat);
+  const rubric = getActiveRubric(assignment);
+  const done = () => {
+    setSeat('');
+    setReplacement('');
+    setReason('');
+  };
+  const options = (ids: string[]) => ids.map((id) => <option key={id} value={id}>{fullName(id as PersonaId)}</option>);
 
   return (
-    <section className={`${card} space-y-3`}>
-      <h2 className="text-base font-semibold">{L(lang, 'Reviewers and conflicts of interest', 'Évaluateurs et conflits d’intérêts')}</h2>
-      {assignment.panel.length === 0 && <p className={muted}>{L(lang, 'No reviewers assigned. Assigned reviewers must declare any conflict before they evaluate.', 'Aucun évaluateur désigné. Les évaluateurs désignés doivent déclarer tout conflit avant d’évaluer.')}</p>}
-      {assignment.panel.map((p) => (
-        <p key={p.id} className="text-xs">
-          <strong>{fullName(p.personId)}</strong> · {labelReviewerRole(lang, p.panelRole)} ·{' '}
-          {p.conflictDeclaration
-            ? p.conflictDeclaration.hasConflict
-              ? L(lang, 'Conflict declared', 'Conflit déclaré')
-              : L(lang, 'No conflict declared', 'Aucun conflit déclaré')
-            : L(lang, 'Declaration pending', 'Déclaration en attente')}
-        </p>
-      ))}
-      {members.length > 0 && (
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="min-w-[200px] flex-1">
-            <span className={muted}>{L(lang, 'Add a reviewer', 'Ajouter un évaluateur')}</span>
-            <select className={input} value={person} onChange={(e) => setPerson(e.target.value)}>
-              <option value="">—</option>
-              {members.map((id) => (
-                <option key={id} value={id}>{fullName(id as PersonaId)}</option>
-              ))}
-            </select>
-          </label>
-          <button type="button" className={secondary} disabled={!person} onClick={() => run(assignPanelMember(state, actor, assignment.id, person as PersonaId, 'evaluator')) && setPerson('')}>
-            {L(lang, 'Assign', 'Désigner')}
-          </button>
-        </div>
-      )}
-      {mine && (
-        <div className="space-y-2 border-t border-[#D9E0E3] pt-3">
-          <label className="block">
-            <span className={muted}>{L(lang, 'Your declaration note', 'Note de votre déclaration')}</span>
-            <input className={input} value={note} onChange={(e) => setNote(e.target.value)} />
-          </label>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className={primary} onClick={() => run(declareConflict(state, actor, assignment.id, false, note), L(lang, 'Declaration recorded.', 'Déclaration enregistrée.'))}>
-              {L(lang, 'I have no conflict', 'Je n’ai aucun conflit')}
-            </button>
-            <button type="button" className={secondary} onClick={() => run(declareConflict(state, actor, assignment.id, true, note), L(lang, 'Conflict recorded.', 'Conflit enregistré.'))}>
-              {L(lang, 'I have a conflict', 'J’ai un conflit')}
+    <section className="space-y-3">
+      <div className={`${card} space-y-3`}>
+        <h2 className="text-base font-semibold">{L(lang, 'Reviewers and conflicts of interest', 'Évaluateurs et conflits d’intérêts')}</h2>
+        <ul className="list-disc space-y-1 pl-5 text-xs text-[#52616B]">
+          <li>{L(lang, 'The evaluation owner or chair assigns reviewers from your institution.', 'Le responsable ou le président désigne les évaluateurs de votre institution.')}</li>
+          <li>{L(lang, 'Each assigned reviewer declares whether they have a conflict before evaluating.', 'Chaque évaluateur désigné déclare tout conflit avant d’évaluer.')}</li>
+          <li>{L(lang, 'A declared conflict or recusal stops that person changing requirements, nominees, assessments or approvals, and exporting. It stays even if their seat is handed over.', 'Un conflit déclaré ou une récusation empêche la personne de modifier les exigences, les candidats, les évaluations ou les approbations, et d’exporter. Cela reste vrai si son siège est confié à un autre.')}</li>
+        </ul>
+        {assignment.panel.length === 0 && <p className={muted}>{L(lang, 'No reviewers assigned yet.', 'Aucun évaluateur désigné.')}</p>}
+        {assignment.panel.map((p) => (
+          <p key={p.id} className="text-xs">
+            <strong>{fullName(p.personId)}</strong> · {labelReviewerRole(lang, p.panelRole)} ·{' '}
+            {p.status === 'recused'
+              ? L(lang, 'Recused', 'Récusé')
+              : p.status === 'replaced'
+                ? L(lang, 'Replaced', 'Remplacé')
+                : p.conflictDeclaration
+                  ? p.conflictDeclaration.hasConflict
+                    ? L(lang, 'Conflict declared', 'Conflit déclaré')
+                    : L(lang, 'No conflict declared', 'Aucun conflit déclaré')
+                  : L(lang, 'Declaration pending', 'Déclaration en attente')}
+            {p.recusalReason && ` — ${p.recusalReason}`}
+          </p>
+        ))}
+        {manages && !conflicted && members.length > 0 && (
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="min-w-[200px] flex-1">
+              <span className={muted}>{L(lang, 'Add a reviewer', 'Ajouter un évaluateur')}</span>
+              <select className={input} value={person} onChange={(e) => setPerson(e.target.value)}>
+                <option value="">—</option>
+                {options(members)}
+              </select>
+            </label>
+            <button type="button" className={secondary} disabled={!person} onClick={() => run(assignPanelMember(state, actor, assignment.id, person as PersonaId, assignment.panel.length ? 'evaluator' : 'chair')) && setPerson('')}>
+              {L(lang, 'Assign', 'Désigner')}
             </button>
           </div>
-        </div>
-      )}
+        )}
+        {mine && (
+          <div className="space-y-2 border-t border-[#D9E0E3] pt-3">
+            <label className="block">
+              <span className={muted}>{L(lang, 'Your declaration note (required if you have a conflict)', 'Note de déclaration (obligatoire en cas de conflit)')}</span>
+              <input className={input} value={note} onChange={(e) => setNote(e.target.value)} />
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={primary} disabled={Boolean(conflicted)} onClick={() => run(declareConflict(state, actor, assignment.id, false, note), L(lang, 'Declaration recorded.', 'Déclaration enregistrée.'))}>
+                {L(lang, 'I have no conflict', 'Je n’ai aucun conflit')}
+              </button>
+              <button type="button" className={secondary} onClick={() => run(declareConflict(state, actor, assignment.id, true, note), L(lang, 'Conflict recorded.', 'Conflit enregistré.'))}>
+                {L(lang, 'I have a conflict', 'J’ai un conflit')}
+              </button>
+            </div>
+          </div>
+        )}
+        {seats.length > 0 && (
+          <div className="space-y-2 border-t border-[#D9E0E3] pt-3">
+            <h3 className="text-sm font-semibold">{L(lang, 'Recuse or reassign', 'Récuser ou réattribuer')}</h3>
+            <div className="grid gap-2 sm:grid-cols-3">
+              <label>
+                <span className={muted}>{L(lang, 'Reviewer', 'Évaluateur')}</span>
+                <select className={input} value={seat} onChange={(e) => setSeat(e.target.value)}>
+                  <option value="">—</option>
+                  {options(seats.map((p) => p.personId))}
+                </select>
+              </label>
+              <label>
+                <span className={muted}>{L(lang, 'Replacement (for reassignment)', 'Remplaçant (pour réattribuer)')}</span>
+                <select className={input} value={replacement} onChange={(e) => setReplacement(e.target.value)}>
+                  <option value="">—</option>
+                  {options(members)}
+                </select>
+              </label>
+              <label>
+                <span className={muted}>{L(lang, 'Reason (required)', 'Motif (obligatoire)')}</span>
+                <input className={input} value={reason} onChange={(e) => setReason(e.target.value)} />
+              </label>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={secondary} disabled={!chosen} onClick={() => run(recuseReviewer(state, actor, assignment.id, seat as PersonaId, reason), L(lang, 'Recusal recorded.', 'Récusation enregistrée.')) && done()}>
+                {L(lang, 'Recuse', 'Récuser')}
+              </button>
+              <button type="button" className={secondary} disabled={!chosen || !replacement} onClick={() => run(reassignReviewer(state, actor, assignment.id, seat as PersonaId, replacement as PersonaId, reason), L(lang, 'Seat reassigned.', 'Siège réattribué.')) && done()}>
+                {L(lang, 'Reassign', 'Réattribuer')}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className={`${card} space-y-2`}>
+        <h2 className="text-base font-semibold">{L(lang, 'Approved evaluation rules', 'Règles d’évaluation approuvées')}</h2>
+        {rubric?.status === 'approved' ? (
+          <>
+            <p className="text-xs">
+              v{rubric.version} · {L(lang, 'approved', 'approuvée le')} {rubric.approvedAt} · {fullName(rubric.approvedBy!)} ·{' '}
+              {rubric.scoringMode === 'compliance_only' ? L(lang, 'compliance only, no numeric score', 'conformité seule, sans note chiffrée') : L(lang, 'weighted', 'pondérée')}
+            </p>
+            <ul className="list-disc space-y-1 pl-5 text-xs text-[#52616B]">
+              <li>{L(lang, 'Experience counts calendar months; overlapping periods count once. Year-only dates are left for a reviewer.', 'L’expérience compte des mois civils ; les chevauchements ne comptent qu’une fois. Les dates à l’année seule sont laissées à un évaluateur.')}</li>
+              <li>{L(lang, 'Degree requirements need an academic degree of the stated level; unclear titles go to review.', 'Les exigences de diplôme demandent un diplôme universitaire du niveau indiqué ; les intitulés ambigus sont examinés.')}</li>
+              <li>{rubric.scoringMode === 'compliance_only' ? L(lang, 'No weights: no score is calculated.', 'Sans pondération : aucune note calculée.') : L(lang, 'Role score is the weighted sum of reviewer scores; weighted score applies the role weight.', 'La note du rôle est la somme pondérée des notes saisies ; la note pondérée applique le poids du rôle.')}</li>
+            </ul>
+            {rubric.roles.filter((r) => r.kind !== 'firm').map((r) => (
+              <div key={r.id} className="text-xs">
+                <strong>{r.titleEn}{r.weightPoints > 0 && ` · ${r.weightPoints} points`}</strong>
+                <ul className="list-disc pl-5">
+                  {rubric.criteria.filter((c) => c.roleId === r.id).map((c) => (
+                    <li key={c.id}>{c.mandatory ? L(lang, 'Mandatory', 'Obligatoire') : L(lang, 'Desirable', 'Souhaitable')} — {c.titleEn}{c.weightPercent > 0 && ` (${c.weightPercent}%)`}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+            {rubric.amendments.map((a) => (
+              <p key={a.id} className={muted}>v{a.versionFrom} → v{a.versionTo} · {a.createdAt} · {a.reason}</p>
+            ))}
+          </>
+        ) : (
+          <p className={muted}>{L(lang, 'No requirements approved yet.', 'Aucune exigence approuvée.')}</p>
+        )}
+      </div>
     </section>
   );
 };

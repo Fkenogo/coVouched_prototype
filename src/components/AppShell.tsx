@@ -320,11 +320,9 @@ export const AppShell: React.FC<AppShellProps> = ({
     label: string;
     icon: React.ComponentType<{ className?: string }>;
   }[] = [
-    { id: 'assignment', label: language === 'fr' ? '1. Mission' : '1. Assignment', icon: FilePlus2 },
-    { id: 'nominees', label: language === 'fr' ? '2. Offres et candidats soumis' : '2. Submitted bids & nominees', icon: Lock },
+    { id: 'assignment', label: language === 'fr' ? '1. Évaluations d’équipe' : '1. Team evaluations', icon: FilePlus2 },
+    { id: 'nominees', label: language === 'fr' ? '2. Équipe proposée' : '2. Proposed team', icon: Lock },
     { id: 'matrix', label: language === 'fr' ? '3. Matrice d’évaluation' : '3. Evaluation matrix', icon: BarChart3 },
-    { id: 'evidence', label: language === 'fr' ? '4. Preuves du candidat' : '4. Candidate evidence', icon: CheckCircle2 },
-    { id: 'report', label: language === 'fr' ? '5. Rapport et audit' : '5. Report and audit', icon: DownloadIcon },
   ];
 
   const activeInstitutionalTabId =
@@ -813,6 +811,8 @@ export const AppShell: React.FC<AppShellProps> = ({
                       ['aline', 'Aline Ndayizeye · Burundi'],
                       ['jeanne', 'Jeanne Habimana · Burundi'],
                       ['grace', 'Grace Mutesi · Rwanda'],
+                      ['olivier', 'Olivier Ndikumana · Burundi'],
+                      ['esther', 'Esther Uwimana · Burundi'],
                       ['kevin', 'Kevin Mwangi · Kenya'],
                       ['mariam', 'Mariam Niyonzima · Verifier'],
                       ['samuel', 'Samuel Kato · Cedar Bridge'],

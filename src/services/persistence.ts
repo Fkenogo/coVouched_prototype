@@ -5,6 +5,7 @@ import {
   PROTOTYPE_VERSION,
   createInitialDemoState,
   normalisePassportDraft,
+  withDemoPassports,
 } from '../domain';
 
 export function loadDemoState(): DemoState {
@@ -31,7 +32,7 @@ export function loadDemoState(): DemoState {
       };
     }
 
-    return {
+    return withDemoPassports({
       ...seed,
       ...parsed,
       passportDraft: parsed.passportDraft ? normalisePassportDraft(parsed.passportDraft) : undefined,
@@ -53,7 +54,7 @@ export function loadDemoState(): DemoState {
           }),
         };
       }),
-    };
+    });
   } catch {
     return seed;
   }

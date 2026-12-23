@@ -65,11 +65,12 @@ export function needsReview(kind: TeamCriterionKind, text: string, keywords: str
   return text.toLowerCase().split(/[^a-zà-ÿ]+/).some((w) => w && !PLAIN_EXPERIENCE.has(w));
 }
 
+// Only academic degree forms count. "Scrum Master", "Master Electrician" or a driving licence name no degree.
 // Short abbreviations are case-sensitive so ordinary words are not read as degrees.
 const DEGREES: [RegExp[], number][] = [
-  [[/\b(bachelor|bsc\b|b\.sc|beng\b|b\.eng|undergraduate|licence\b)/i, /\b(BA|B\.A\.|BBA|LLB)(?![a-z])/], 1],
-  [[/\b(master(?:[’']?s)?\b|msc\b|m\.sc|mba\b|mph\b|meng\b|m\.eng|llm\b|postgraduate|ma[îi]trise\b)/i, /\b(MA|M\.A\.)(?![a-z])/], 2],
-  [[/\b(phd\b|ph\.d|doctorate|doctoral|doctorat|doctor of)/i], 3],
+  [[/\bbachelor(?:[’']?s)?(?:\s+(?:degree|of|in)\b|\s+or\b)/i, /\b(bsc|b\.sc|beng|b\.eng|undergraduate degree)\b/i, /\blicence\s+(?:en\b|universitaire|acad[ée]mique)/i, /\b(BA|B\.A\.|BBA|LLB)(?![a-z])/], 1],
+  [[/(?<!scrum )\bmaster(?:[’']?s)?\s+(?:degree|of|in|en)\b/i, /\bmaster[’']s\b/i, /(?<!scrum )\bmasters\b/i, /\b(msc|m\.sc|mba|mph|meng|m\.eng|llm|postgraduate degree|ma[îi]trise)\b/i, /\b(MA|M\.A\.)(?![a-z])/], 2],
+  [[/\b(phd\b|ph\.d|doctorate|doctoral degree|doctorat|doctor of)/i], 3],
 ];
 
 /** The lowest degree level the text names, or the level a title states. */
@@ -79,13 +80,37 @@ export function degreeLevel(text: string): number | undefined {
 
 const NUMBER_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, un: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, sept: 7, huit: 8, neuf: 9, dix: 10 };
 
+const NUMBER = String.raw`(\d{1,3}(?:[.,]\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|un|deux|trois|quatre|cinq|sept|huit|neuf|dix)`;
+const DURATION = new RegExp(String.raw`(?<![\d.,])\b${NUMBER}\s*\+?\s*(?:\(\w+\)\s*)?(years?|ans?\b|années?|months?|mois)\b(?:\s*(?:,|and|et)?\s*${NUMBER}\s*(months?|mois)\b)?`, 'i');
+const toNumber = (v: string) => NUMBER_WORDS[v.toLowerCase()] ?? Number(v.replace(',', '.'));
+
+/** The minimum duration a requirement states, in whole months. */
 export function parseMonths(text: string): number | null {
-  const m = text.match(/\b(\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|un|deux|trois|quatre|cinq|sept|huit|neuf|dix)\s*\+?\s*(?:\(\w+\)\s*)?(years?|ans|années?|months?|mois)\b/i);
+  const m = text.match(DURATION);
   if (!m) return null;
-  const n = NUMBER_WORDS[m[1].toLowerCase()] ?? Number(m[1]);
-  if (!n) return null;
-  return /^(y|a)/i.test(m[2]) ? n * 12 : n;
+  const main = /^(y|a)/i.test(m[2]) ? toNumber(m[1]) * 12 : toNumber(m[1]);
+  return Math.round(main + (m[3] ? toNumber(m[3]) : 0)) || null;
 }
+
+/** Years as typed by a person, to whole months. Blank is null; anything else unreadable is NaN. */
+export function yearsToMonths(value: string): number | null {
+  const v = value.trim().replace(',', '.');
+  if (!v) return null;
+  return /^\d+(\.\d+)?$/.test(v) ? Math.round(Number(v) * 12) : NaN;
+}
+
+/** Exact duration in words, so 116 months reads as 9 years 8 months rather than a rounded figure. */
+export function formatYears(months: number, lang: 'en' | 'fr'): string {
+  const y = Math.floor(months / 12);
+  const m = months % 12;
+  const years = lang === 'fr' ? `${y} an${y > 1 ? 's' : ''}` : `${y} year${y === 1 ? '' : 's'}`;
+  const rest = lang === 'fr' ? `${m} mois` : `${m} month${m === 1 ? '' : 's'}`;
+  if (!y) return rest;
+  return m ? `${years} ${rest}` : years;
+}
+
+/** The value shown in a years input. At most two decimals, which still round back to the same month. */
+export const monthsAsYears = (months: number): string => String(Math.round((months / 12) * 100) / 100);
 
 export function parseMandatory(text: string): boolean | null {
   if (/\b(desirable|preferred|advantage|an asset|souhaitable|atout)\b/i.test(text)) return false;
@@ -105,7 +130,7 @@ const points = (text: string): number | null => {
 };
 
 function guessKind(text: string, section: TeamCriterionKind | null): TeamCriterionKind {
-  if (/registration|licen[cs]e|chartered|inscription|ordre\b/i.test(text)) return 'registration';
+  if (degreeLevel(text) === undefined && /registration|licen[cs]e|chartered|inscription|ordre\b/i.test(text)) return 'registration';
   if (parseMonths(text) !== null || section === 'experience') return 'experience';
   return 'qualification';
 }
