@@ -158,6 +158,22 @@ test('the earlier report approval is held while a submission rests on a revoked 
   const hidden = { ...revoked, workRecords: revoked.workRecords.map((r) => (r.id === recordId ? { ...r, visibility: 'private' as const, sharedWithOrgIds: [] } : r)) };
   const shares = getEvaluationState(hidden);
   assert.equal(error({ ...hidden, evaluation: { ...shares, candidateShares: [] } }), 'evidence_changed_reassessment_required');
+  // A shortlisted person's draft lapses when their entry is removed or its snapshot replaced.
+  const listing = (history: unknown[], status: string, versionNumber: number) => {
+    const base = getEvaluationState(ready);
+    const entry = { id: 'e1', personId: 'aline', status, snapshot: { capturedAt: ready.currentReferenceDate, items: [] }, snapshotHistory: history };
+    return error({
+      ...ready,
+      evaluation: {
+        ...base,
+        assignments: base.assignments.map((a) => (a.id === assignmentId ? { ...a, shortlist: [entry as never] } : a)),
+        reports: base.reports.map((r) => ({ ...r, submissionVersions: [{ submissionId: `shortlist-${assignmentId}-aline`, versionNumber } as never] })),
+      },
+    });
+  };
+  assert.equal(listing([], 'selected', 1), undefined);
+  assert.equal(listing([{}], 'selected', 1), 'report_outdated');
+  assert.equal(listing([], 'withdrawn', 1), 'report_outdated');
   // A draft built from a superseded version cannot be approved.
   const now = getEvaluationState(revoked);
   const old = now.submissions.find((s) => s.id === BID)!;

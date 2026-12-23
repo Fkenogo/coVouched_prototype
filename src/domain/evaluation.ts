@@ -4020,7 +4020,8 @@ function buildReportContent(
         submissionId: `shortlist-${assignment.id}-${entry.personId}`,
         bidderNameEn: `${getPerson(state, entry.personId)?.fullName ?? entry.personId} (shortlist)`,
         bidderNameFr: `${getPerson(state, entry.personId)?.fullName ?? entry.personId} (liste restreinte)`,
-        versionNumber: 1,
+        // Which snapshot the rows were built from, so a draft shows when it has been replaced.
+        versionNumber: entry.snapshotHistory.length + 1,
         receivedAt: entry.addedAt,
       })),
     ],
@@ -4102,7 +4103,11 @@ export function approveReport(
   // The draft being approved must still describe current submissions, and nothing under it may have lapsed.
   const current = new Set(getCurrentSubmissions(evaluation.submissions, assignment.id).map((s) => s.id));
   const listed = report.submissionVersions.map((v) => v.submissionId).filter((id) => evaluation.submissions.some((s) => s.id === id));
-  if (listed.some((id) => !current.has(id))) return { nextState: state, error: 'report_outdated' };
+  const shortlisted = new Map(
+    (assignment.shortlist ?? []).filter((e) => e.status !== 'withdrawn').map((e) => [`shortlist-${assignment.id}-${e.personId}`, e.snapshotHistory.length + 1])
+  );
+  const replaced = report.submissionVersions.some((v) => v.submissionId.startsWith('shortlist-') && shortlisted.get(v.submissionId) !== v.versionNumber);
+  if (replaced || listed.some((id) => !current.has(id))) return { nextState: state, error: 'report_outdated' };
   const held =
     listed.some((id) => detectEvidenceChanges(state, id).some((c) => c.holdsApproval)) ||
     (assignment.shortlist ?? []).some((e) => e.status !== 'withdrawn' && detectShortlistEvidenceChanges(state, e).some((c) => c.holdsApproval));
