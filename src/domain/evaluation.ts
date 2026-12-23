@@ -1717,7 +1717,7 @@ function matchEvidence(
   // Which contribution roles someone confirmed, per record.
   const confirmed = new Map<string, ContributionRole[]>(
     isSubmittedSnapshot
-      ? submission.snapshot.items.map((i) => [i.refId, i.fields.confirmedRoles ?? []])
+      ? getSnapshotEvidenceForNominee(submission, nominee).snapshotRecords.map((i) => [i.refId, i.fields.confirmedRoles ?? []])
       : records.map((r) => [r.id, currentConfirmations(state, r).flatMap((a) => a.confirmedRoles ?? [])])
   );
   const confidenceOfRecord = (r: WorkRecord): EvidenceConfidence =>
@@ -3167,6 +3167,34 @@ function detectChangesInSnapshot(
     }
   }
   return changes;
+}
+
+/**
+ * A submitted snapshot with confirmations that have since been revoked or expired taken out.
+ * Nothing is added: the content stays as submitted.
+ */
+export function withoutLapsedConfirmations(state: DemoState, items: EvidenceSnapshotItem[]): EvidenceSnapshotItem[] {
+  return items.map((item) => {
+    const record = item.evidenceType === 'work_passport_record' ? state.workRecords.find((r) => r.id === item.refId) : undefined;
+    if (!record || !item.fields.confirmedFields) return item;
+    const current = currentConfirmations(state, { ...record, activeVersionId: item.versionId ?? record.activeVersionId }).filter(
+      (a) => sourceOf(a) !== 'document_supplied'
+    );
+    const fields = new Set(current.flatMap((a) => confirmedFieldsOf(a, state)));
+    const roles = new Set(current.flatMap((a) => a.confirmedRoles ?? []));
+    const confirmedFields = item.fields.confirmedFields.filter((f) => fields.has(f));
+    return {
+      ...item,
+      verificationSource:
+        item.verificationSource === 'independently_confirmed' && !confirmedFields.includes('dates') ? 'self_declared' : item.verificationSource,
+      fields: {
+        ...item.fields,
+        confirmedFields,
+        confirmedRoles: item.fields.confirmedRoles?.filter((r) => roles.has(r)),
+        sources: item.fields.sources?.filter((s) => current.some((a) => sourceOf(a) === s)),
+      },
+    };
+  });
 }
 
 export function detectEvidenceChanges(state: DemoState, submissionId: string): EvidenceChange[] {

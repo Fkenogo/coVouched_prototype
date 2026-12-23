@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
   acceptRelatedExperience,
   confirmedFieldsOf,
+  orgConfirmSharedRecord,
+  withoutLapsedConfirmations,
   addManualDocumentText,
   addWorkRecord,
   approvalBlock,
@@ -249,7 +251,7 @@ test('a confirmed role without confirmed dates does not confirm the duration', (
 
 test('a confirmation that records no scope and matches no invitation confirms no field', () => {
   const state = createInitialDemoState();
-  const att = state.attestations.find((a) => a.id === 'att-aline-cedar-org')!;
+  const att = state.attestations.find((a) => a.id === 'att-grace-lakeview-peer')!;
   assert.deepEqual(confirmedFieldsOf({ ...att, confirmedFields: undefined }, { invitations: [] }), []);
 });
 
@@ -306,4 +308,28 @@ test('only an organisation administrator changes settings or sees members and bi
   assert.equal(setMemberAccess(s, 'hr', 'mem-glpa-evaluator', { suspended: true }).error, 'org_admin_required');
   const suspended = setMemberAccess(s, 'buyer', 'mem-glpa-evaluator', { suspended: true }).nextState;
   assert.equal(getOrganisationSettings(suspended, 'buyer-evaluator', 'org-glpa'), null);
+});
+
+test('an organisation confirming a shared record confirms role title, organisation and dates only', () => {
+  const { state, record } = withRecord({});
+  const shared: DemoState = { ...state, workRecords: state.workRecords.map((r) => (r.id === record.id ? { ...r, sharedWithOrgIds: ['org-cedar'] } : r)) };
+  const res = orgConfirmSharedRecord(shared, 'org-cedar', 'samuel', record.id);
+  assert.equal(res.errorKey, undefined);
+  const confirmed = fieldStatuses(res.nextState, record).filter((f) => f.status === 'confirmed').map((f) => f.field);
+  assert.deepEqual(confirmed, ['roleTitle', 'organisationName', 'dates']);
+});
+
+test('a revoked confirmation is taken out of a submitted snapshot without changing its content', () => {
+  const { state, record } = confirmSome();
+  const item = {
+    key: 'n1:work_record:x', evidenceType: 'work_passport_record', refId: record.id, versionId: record.activeVersionId,
+    verificationSource: 'independently_confirmed',
+    fields: { roleTitle: 'As submitted', confirmedFields: ['roleTitle', 'dates'], confirmedRoles: [], sources: ['client_vouched'] },
+  } as unknown as Parameters<typeof withoutLapsedConfirmations>[1][number];
+  assert.deepEqual(withoutLapsedConfirmations(state, [item])[0].fields.confirmedFields, ['roleTitle', 'dates']);
+  const revoked = expireOrRevokeAttestation(state, state.attestations.find((a) => a.recordId === record.id)!.id, 'revoke', 'test');
+  const after = withoutLapsedConfirmations(revoked, [item])[0];
+  assert.deepEqual(after.fields.confirmedFields, []);
+  assert.equal(after.verificationSource, 'self_declared');
+  assert.equal(after.fields.roleTitle, 'As submitted');
 });

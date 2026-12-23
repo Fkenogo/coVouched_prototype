@@ -114,14 +114,17 @@ export function confirmableFields(version: WorkRecordVersion, asked: ScopeField[
 
 /**
  * What an attestation confirmed. Earlier ones did not record it: the matching invitation says what
- * was asked, and without one no field is taken as confirmed.
+ * was asked. Without one, an organisation's own confirmation covers the facts it was shown (role
+ * title, organisation, dates); for any other confirmation no field is taken as confirmed.
  */
 export function confirmedFieldsOf(att: Attestation, state: Pick<DemoState, 'invitations'>): ScopeField[] {
   if (att.confirmedFields) return att.confirmedFields;
   const inv = state.invitations.find(
     (i) => i.recordId === att.recordId && i.versionId === att.versionId && i.intendedVerifierId === att.issuerPersonId && i.status === 'confirmed'
   );
-  return inv ? inv.scopeFields.filter((f) => f !== 'contributionRoles' && f !== 'contributionDescription') : [];
+  return inv ? inv.scopeFields.filter((f) => f !== 'contributionRoles' && f !== 'contributionDescription') : att.sourceType === 'organisation' && att.issuerOrgId && att.issuerPersonId
+      ? ['roleTitle', 'organisationName', 'dates']
+      : [];
 }
 
 export function currentConfirmations(state: DemoState, record: WorkRecord): Attestation[] {

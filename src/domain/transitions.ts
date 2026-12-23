@@ -491,6 +491,8 @@ export function orgRespondToSharedRecord(
         : decision === 'declined'
           ? `Declined by ${org.name} delegated representative`
           : `Clarification requested by ${org.name}`),
+    // The representative is shown, and confirms, the role title, organisation and dates.
+    ...(decision === 'confirmed' ? { confirmedFields: ['roleTitle', 'organisationName', 'dates'] as ScopeField[] } : {}),
     status: decision,
     comment: note?.trim() || undefined,
     issuedAt: state.currentReferenceDate,

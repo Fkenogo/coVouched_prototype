@@ -190,8 +190,8 @@ export function getCandidateDashboard(
   const records = (row.evaluation?.snapshot.items ?? [])
     .filter((i) => i.evidenceType === 'work_passport_record' && !row.withheldRefs.includes(i.refId))
     .map((i) => {
-      const { personId, roleId, submitted } = row.member;
-      if (submitted || !personId || contributionPermitted(state, assignmentId, personId, roleId, i.refId)) return describe(i);
+      const { personId, roleId } = row.member;
+      if (!personId || contributionPermitted(state, assignmentId, personId, roleId, i.refId)) return describe(i);
       const { contributionRoles: _r, confirmedRoles: _c, contributionDescription: _d, ...fields } = i.fields;
       const confirmedFields = fields.confirmedFields?.filter((f) => f !== 'contributionRoles' && f !== 'contributionDescription');
       return describe({ ...i, fields: { ...fields, confirmedFields } });

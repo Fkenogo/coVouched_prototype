@@ -183,7 +183,10 @@ function stillPermitted(state: DemoState, assignment: AssignmentRecord, submissi
     const gone = detectEvidenceChanges(state, submissionId!).filter(
       (c) => c.key.startsWith(`${p.nomineeId}:`) && (c.newSummary === 'No longer shared' || c.newSummary === 'Record unavailable')
     );
-    return !gone.some((c) => p.refs.some((r) => r.refId === c.recordId));
+    return (
+      !gone.some((c) => p.refs.some((r) => r.refId === c.recordId)) &&
+      p.refs.every((r) => !r.contribution || contributionPermitted(state, assignment.id, p.personId, p.roleId, r.refId))
+    );
   }
   if (!canRead(passportAccess(state, assignment, p.personId, p.roleId))) return false;
   const now = new Set(captureInstitutionalSnapshot(state, assignment.id, p.personId, p.rubricVersionId!, p.roleId).items.map((i) => i.refId));
@@ -200,6 +203,7 @@ export function readApprovedReport(state: DemoState, viewer: PersonaId, assignme
   const record = matrix.assignment.teamReports?.find((r) => r.version === version);
   if (!record) return null;
   if (!hasInstitutionalPermission(state, viewer, matrix.assignment.buyerOrgId, 'report.export') || conflictBlock(state, viewer, assignmentId)) return null;
-  const restricted = record.people.some((p) => !stillPermitted(state, matrix.assignment, record.submissionId, p));
+  // A report that did not record whose evidence it used cannot be re-checked.
+  const restricted = !record.people || record.people.some((p) => !stillPermitted(state, matrix.assignment, record.submissionId, p));
   return { record, restricted, content: restricted ? record.summary : record.detail };
 }
