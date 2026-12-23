@@ -60,6 +60,12 @@ R2 by a separate agent with no edit rights, by static reading only (it ran no te
 4. Passport activation preview does not summarise contributions.
 5. Items 2 to 6 of the previous handover's remaining risks were not revisited.
 
+## Open findings from the push security review
+Raised after the push on the reviewed code. **Not fixed; for the Technical Lead to decide.**
+1. **Verifier independence is what the holder says it is (medium).** The holder chooses "Supervisor or client" on the invitation, and the verifier does not affirm that relationship, yet it counts as independent. This is the prototype's existing invitation model; changing it is a product decision.
+2. **Contribution redaction is incomplete (medium).** After permission for contribution fields is withdrawn, the fields are removed from the snapshot shown, but earlier results and reasons that mention a contribution role remain, and the submission data returned alongside is unredacted.
+3. **Older submitted snapshots do not flag a revocation (medium).** Without recorded field scope, a revoked confirmation raises no "reassess" flag, so approval is not held until someone re-evaluates.
+
 ## Founder walkthrough
 All data is fictional. Open `http://localhost:4191` and select **Reset demo data** first.
 
