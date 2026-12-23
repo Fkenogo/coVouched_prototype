@@ -781,7 +781,9 @@ export function getTeamMatrix(
             approved!.scoringMode !== 'compliance_only' && weighted.length && weighted.every((c) => c.decision && c.decision.score !== null)
               ? Math.round(weighted.reduce((s, c) => s + (c.decision!.score! / c.criterion.maxPoints) * c.criterion.weightPercent, 0) * 100) / 100
               : null;
-          const items = run?.snapshot.items.filter((i) => cells.some((c) => c.evidence.some((e) => e.refId === i.refId))) ?? [];
+          // Only what supports a requirement counts; refs listed against an unmet one are not evidence for it.
+          const supporting = cells.filter((c) => c.status === 'met' || c.status === 'partly_met' || c.status === 'pending_verification');
+          const items = run?.snapshot.items.filter((i) => supporting.some((c) => c.evidence.some((e) => e.refId === i.refId))) ?? [];
           return {
             member,
             access: memberAccess(state, assignment, member),
@@ -857,7 +859,15 @@ export function exportTeamMatrix(
       role.titleEn,
       weight,
       row.member.name,
-      row.member.hasPassport ? mandatoryText(row, 'en') : 'Awaiting Work Passport',
+      !row.member.hasPassport
+        ? 'Awaiting Work Passport'
+        : [
+            mandatoryText(row, 'en'),
+            row.evaluation && !row.mandatory.reviewed ? 'suggestion, not reviewed' : '',
+            row.changes.includes('access_lost') ? 'access withdrawn' : row.stale || row.changes.length ? 'changed: evaluate again' : '',
+          ]
+            .filter(Boolean)
+            .join('; '),
       evidenceText(row, 'en'),
       row.score === null ? '' : String(row.score),
       row.weightedScore === null ? '' : String(row.weightedScore),

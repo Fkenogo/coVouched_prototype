@@ -855,6 +855,8 @@ export function revokeInstitutionalShortlistShare(
 ): EvaluationResult {
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   if (!hasInstitutionalPermission(state, actor, assignment.buyerOrgId, 'share.client')) {
     return { nextState: state, error: 'institutional_permission_required' };
   }

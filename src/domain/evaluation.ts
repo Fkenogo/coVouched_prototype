@@ -658,6 +658,16 @@ export function updateAssignmentDraft(
 ): EvaluationResult {
   const conflicted = conflictBlock(state, actor, assignmentId);
   if (conflicted) return { nextState: state, error: conflicted };
+  // A system-generated reference is permanent, and no reference may repeat.
+  const current = findAssignment(state, assignmentId);
+  if (
+    patch.reference !== undefined &&
+    current &&
+    patch.reference !== current.reference &&
+    (current.teamAudit || getEvaluationState(state).assignments.some((a) => a.reference === patch.reference))
+  ) {
+    return { nextState: state, error: 'reference_not_editable' };
+  }
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   if (assignment.status !== 'draft') return { nextState: state, error: 'assignment_locked' };
@@ -2336,6 +2346,8 @@ export function closeClarification(
   for (const assignment of evaluation.assignments) {
     const clarification = assignment.clarifications.find((c) => c.id === clarificationId);
     if (!clarification) continue;
+    const conflicted = conflictBlock(state, actor, assignment.id);
+    if (conflicted) return { nextState: state, error: conflicted };
     const role = getAssignmentRole(state, actor, assignment);
     if (role !== 'owner' && role !== 'chair') return { nextState: state, error: 'assignment_not_authorized' };
     if (clarification.status === 'closed') return { nextState: state, error: 'unchanged' };

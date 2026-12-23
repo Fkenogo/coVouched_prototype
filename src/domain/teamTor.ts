@@ -59,19 +59,48 @@ const UNCLEAR_LEVEL = /\b(advanced|higher|terminal|second|graduate) (university 
 /** A criterion with no specific subject needs a reviewer, unless it is plainly "N years of experience". */
 export function needsReview(kind: TeamCriterionKind, text: string, keywords: string[], months: number | null): boolean {
   // A degree of no readable level cannot be told apart from a short course.
-  if (kind === 'qualification' && (UNCLEAR_LEVEL.test(text) || (/\b(degree|diploma|dipl[ôo]me|university|universitaire)/i.test(text) && !degreeLevel(text)))) return true;
+  if (kind === 'qualification' && (UNCLEAR_LEVEL.test(text) || (LEVEL_WORD.test(text) && !degreeLevel(text)))) return true;
+  // A duration that is written but cannot be read must not pass on subject alone.
+  if (kind === 'experience' && !months && /\b(years?|yrs|ans?|années?)\b/i.test(text)) return true;
   if (keywords.length) return false;
   if (kind !== 'experience' || !months) return true;
   return text.toLowerCase().split(/[^a-zà-ÿ]+/).some((w) => w && !PLAIN_EXPERIENCE.has(w));
 }
 
-// Only academic degree forms count. "Scrum Master", "Master Electrician" or a driving licence name no degree.
-// Short abbreviations are case-sensitive so ordinary words are not read as degrees.
+// Only academic degree forms count, so job titles, licences and proficiency words name no degree.
+// Anything else using a level word is left to a reviewer (see needsReview).
+// "master" counts only where a degree can start: the head of the text or after these words.
+const LEAD = String.raw`(?<=(?:^|[:;,(/–-])\s*|\b(?:a|an|the|un|une|le|or|ou|and|et|executive|international|european|university|research|minimum|least|required|mandatory)\s+)`;
+const FIELDS = String.raw`(?:arts|science|public|business|laws?|engineering|education|philosophy|social|communications?|health|management|economics|development|letters|architecture|fine|nursing|medicine|finance|commerce|journalism|information|technology)`;
+const SUBJECTS_FR = String.raw`(?:droit|communications?|santé|gestion|sciences?|économie|lettres|journalisme|ingénierie|logistique|informatique)`;
+const END = String.raw`(?=\s*(?:$|[,(]))`;
+const rx = (source: string) => new RegExp(source, 'i');
+
 const DEGREES: [RegExp[], number][] = [
-  [[/\bbachelor(?:[’']?s)?(?:\s+(?:degree|of|in)\b|\s+or\b)/i, /\b(bsc|b\.sc|beng|b\.eng|undergraduate degree)\b/i, /\blicence\s+(?:en\b|universitaire|acad[ée]mique)/i, /\b(BA|B\.A\.|BBA|LLB)(?![a-z])/], 1],
-  [[/(?<!scrum )\bmaster(?:[’']?s)?\s+(?:degree|of|in|en)\b/i, /\bmaster[’']s\b/i, /(?<!scrum )\bmasters\b/i, /\b(msc|m\.sc|mba|mph|meng|m\.eng|llm|postgraduate degree|ma[îi]trise)\b/i, /\b(MA|M\.A\.)(?![a-z])/], 2],
+  [
+    [
+      rx(String.raw`\bbachelor(?:[’']?s)?(?:\s+(?:degree|of|in|or)\b|${END})`),
+      /\b(bsc|b\.sc|beng|b\.eng|undergraduate degree)\b/i,
+      rx(String.raw`\blicence\s+(?:en\b|universitaire|acad[ée]mique|professionnelle\s+en\b|de\s+${SUBJECTS_FR})`),
+      /\bdipl[ôo]me\s+de\s+licence\b/i,
+      /\b(BA|B\.A\.|BBA|LLB)(?![a-z])/,
+    ],
+    1,
+  ],
+  [
+    [
+      rx(String.raw`${LEAD}master(?:[’']?s)?(?:\s+(?:degree|in|en|or)\b|\s+of\s+${FIELDS}\b|\s+(?:de|du)\s+${SUBJECTS_FR}|\s+[12]\b|${END})`),
+      rx(String.raw`(?:${LEAD}|\bdipl[ôo]me\s+de\s+)ma[îi]trise\s+(?:en\b|universitaire|(?:de|du)\s+${SUBJECTS_FR})`),
+      /\b(msc|m\.sc|mba|mph|meng|m\.eng|llm|postgraduate degree)\b/i,
+      /\b(MA|M\.A\.)(?![a-z])/,
+    ],
+    2,
+  ],
   [[/\b(phd\b|ph\.d|doctorate|doctoral degree|doctorat|doctor of)/i], 3],
 ];
+
+/** A word that may state a level. "Scrum Master" is a job title, not a level. */
+const LEVEL_WORD = /(?<!scrum )\b(masters?|bachelors?|degree|diploma)\b|ma[îi]trise|dipl[ôo]me|\b(university|universitaire)\b/i;
 
 /** The lowest degree level the text names, or the level a title states. */
 export function degreeLevel(text: string): number | undefined {
@@ -81,7 +110,7 @@ export function degreeLevel(text: string): number | undefined {
 const NUMBER_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, un: 1, deux: 2, trois: 3, quatre: 4, cinq: 5, sept: 7, huit: 8, neuf: 9, dix: 10 };
 
 const NUMBER = String.raw`(\d{1,3}(?:[.,]\d+)?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|un|deux|trois|quatre|cinq|sept|huit|neuf|dix)`;
-const DURATION = new RegExp(String.raw`(?<![\d.,])\b${NUMBER}\s*\+?\s*(?:\(\w+\)\s*)?(years?|ans?\b|années?|months?|mois)\b(?:\s*(?:,|and|et)?\s*${NUMBER}\s*(months?|mois)\b)?`, 'i');
+const DURATION = new RegExp(String.raw`(?<![\d.,\-])\b${NUMBER}\s*[+-]?\s*(?:\(\w+\)\s*)?(years?|yrs|ans?\b|années?|months?|mois)\b(?:\s*(?:,|and|et)?\s*${NUMBER}\s*(months?|mois)\b)?`, 'i');
 const toNumber = (v: string) => NUMBER_WORDS[v.toLowerCase()] ?? Number(v.replace(',', '.'));
 
 /** The minimum duration a requirement states, in whole months. */

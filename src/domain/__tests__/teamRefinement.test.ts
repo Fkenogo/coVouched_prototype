@@ -37,6 +37,11 @@ import {
   transitionAssignment,
   yearsToMonths,
   searchInstitutionalCandidates,
+  closeClarification,
+  needsReview,
+  parseMonths,
+  revokeInstitutionalShortlistShare,
+  updateAssignmentDraft,
   type DemoState,
   type EvaluationResult,
   type PersonaId,
@@ -276,4 +281,82 @@ test('institutional search never exposes or matches skills the owner has hidden'
   assert.equal(search(hidden).length, 0);
   assert.ok(search('Jeanne').length === 1);
   assert.ok(!JSON.stringify(search('Jeanne')).includes(hidden));
+});
+
+test('R2: only academic forms of master, maîtrise, bachelor and licence count as degrees', () => {
+  for (const title of [
+    'Attestation de maîtrise des outils de communications',
+    'Masters Swimming communications volunteer certificate',
+    'Master of Ceremonies and communications certificate',
+    'Station Master in Bujumbura',
+    'Web Master en chef',
+    'Quiz Master’s award',
+    'Grand Master of Chess',
+    "maîtrise de l'anglais",
+    'Licence de conduire',
+    'Bachelor party planning',
+  ])
+    assert.equal(degreeLevel(title), undefined, title);
+  const levels: [string, number][] = [
+    ['Master 2 in communications', 2],
+    ['Master de communications', 2],
+    ['Master, Public Health', 2],
+    ['Master de droit', 2],
+    ["At least a Master's degree in law", 2],
+    ['Master of Public Health', 2],
+    ['Maîtrise en santé publique', 2],
+    ['Bachelor', 1],
+    ['Bachelor (Honours) in Law', 1],
+    ['Degree: Bachelor', 1],
+    ['Licence de droit', 1],
+    ['Diplôme de licence', 1],
+    ['Licence professionnelle en logistique', 1],
+  ];
+  for (const [title, level] of levels) assert.equal(degreeLevel(title), level, title);
+});
+
+test('R2: a level word that cannot be read goes to review, and compound durations are never misread', () => {
+  for (const text of ['Master Trainer in communications', 'Maîtrise des communications', 'Bachelor standing in law'])
+    assert.equal(needsReview('qualification', text, ['communication'], null), true, text);
+  assert.equal(parseMonths('twenty-five years of experience'), null);
+  assert.equal(parseMonths('vingt-cinq ans d’expérience'), null);
+  assert.equal(parseMonths('10 yrs'), 120);
+  assert.equal(parseMonths('five-year experience'), 60);
+  assert.equal(needsReview('experience', 'Twenty-five years of experience in logistics', ['logistic'], null), true);
+});
+
+test('R2: the exported summary keeps the screen caveats and a permanent reference cannot be overwritten', () => {
+  let { state, id } = evaluated('Bachelor degree in communications', 'olivier');
+  const open = exportTeamMatrix(state, 'buyer', id, 'csv').content!;
+  assert.match(open, /suggestion, not reviewed/i);
+  const share = state.evaluation!.candidateShares.find((s) => s.assignmentId === id && s.personId === 'olivier')!;
+  state = ok(revokeCandidateShare(state, 'olivier', share.id));
+  assert.match(exportTeamMatrix(state, 'buyer', id, 'csv').content!.split('Requirement detail')[0], /access withdrawn/);
+  const before = findAssignment(state, id)!.reference;
+  assert.equal(updateAssignmentDraft(state, 'buyer', id, { reference: 'GLPA-2026-014' }).error, 'reference_not_editable');
+  assert.equal(findAssignment(state, id)!.reference, before);
+});
+
+test('R2: unrelated records are not counted as evidence for an unmet requirement', () => {
+  const { state, id } = evaluated('Bachelor degree in veterinary surgery', 'olivier');
+  const row = (getTeamMatrix(state, 'buyer', id) as Extract<ReturnType<typeof getTeamMatrix>, { authorized: true }>).roles[0].rows[0];
+  assert.equal(row.cells[0].status === 'not_met' || row.cells[0].status === 'not_evidenced', true, row.cells[0].status);
+  assert.equal(row.evidenceCount, 0);
+});
+
+test('R2: an owner blocked by a conflict cannot close clarifications or revoke shortlist shares', () => {
+  let { state, id } = evaluated('Bachelor degree in communications', 'olivier');
+  state = ok(assignPanelMember(state, 'buyer', id, 'buyer', 'chair'));
+  state = ok(declareConflict(state, 'buyer', id, true, 'Synthetic conflict'));
+  const withItems = {
+    ...state,
+    evaluation: {
+      ...state.evaluation!,
+      assignments: state.evaluation!.assignments.map((a) =>
+        a.id === id ? { ...a, clarifications: [{ id: 'clar-r2', status: 'open' } as never], shortlistShares: [{ id: 'share-r2' } as never] } : a
+      ),
+    },
+  };
+  assert.equal(closeClarification(withItems, 'buyer', 'clar-r2').error, 'reviewer_conflict');
+  assert.equal(revokeInstitutionalShortlistShare(withItems, 'buyer', id, 'share-r2').error, 'reviewer_conflict');
 });
