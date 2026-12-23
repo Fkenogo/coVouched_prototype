@@ -123,6 +123,10 @@ test('suspending a membership removes representative authority; only that suspen
   const on = ok(setMemberAccess(off, 'buyer', 'mem-glpa-evaluator', { suspended: false }) as EvaluationResult);
   assert.ok(hasOrgVerificationAuthority(on, 'org-glpa', 'buyer-evaluator'));
   assert.ok(on.attestations.find((a) => a.id === 'att-x')!.authorityLostAt);
+  // A separate suspension made while the membership is suspended survives its restoration.
+  const separately = toggleRepAuthority(off, 'org-glpa', 'buyer-evaluator', 'suspended');
+  const back = ok(setMemberAccess(separately, 'buyer', 'mem-glpa-evaluator', { suspended: false }) as EvaluationResult);
+  assert.ok(!hasOrgVerificationAuthority(back, 'org-glpa', 'buyer-evaluator'));
   // A saved state suspended before confirmations carried the mark.
   const old = { ...off, attestations: withRep.attestations };
   assert.ok(reconcileAuthority(old).attestations.find((a) => a.id === 'att-x')!.authorityLostAt);

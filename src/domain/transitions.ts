@@ -540,7 +540,7 @@ export function toggleRepAuthority(
             ...org,
             representatives: org.representatives.map((r) =>
               r.personId === repPersonId
-                ? { ...r, authorityStatus: nextStatus, updatedAt: state.currentReferenceDate }
+                ? { ...r, authorityStatus: nextStatus, suspendedWithMembership: false, updatedAt: state.currentReferenceDate }
                 : r
             ),
           }

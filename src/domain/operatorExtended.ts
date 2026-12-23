@@ -725,7 +725,8 @@ export function applyExtendedCommand(
     if (!org || !rep || !['active', 'suspended', 'revoked'].includes(command.status)) {
       return { nextState: state, error: 'target' };
     }
-    if (rep.authorityStatus === command.status) return { nextState: state, error: 'unchanged' };
+    // Repeating a status is still a decision when it replaces one that came from a membership suspension.
+    if (rep.authorityStatus === command.status && !rep.suspendedWithMembership) return { nextState: state, error: 'unchanged' };
     target = org.id;
     targetLabel = org.name;
     scope = 'organisation:authority';
@@ -738,7 +739,7 @@ export function applyExtendedCommand(
               ...o,
               representatives: o.representatives.map((r) =>
                 r.personId === command.personId
-                  ? { ...r, authorityStatus: command.status, updatedAt: state.currentReferenceDate }
+                  ? { ...r, authorityStatus: command.status, suspendedWithMembership: false, updatedAt: state.currentReferenceDate }
                   : r
               ),
             }
