@@ -360,3 +360,19 @@ test('R2: an owner blocked by a conflict cannot close clarifications or revoke s
   assert.equal(closeClarification(withItems, 'buyer', 'clar-r2').error, 'reviewer_conflict');
   assert.equal(revokeInstitutionalShortlistShare(withItems, 'buyer', id, 'share-r2').error, 'reviewer_conflict');
 });
+
+test('R2: ranged durations read as the lower bound and unreadable ones never pass on subject alone', () => {
+  for (const [text, months] of [
+    ['3-5 years of experience', 36],
+    ['Minimum 5-7 years in logistics', 60],
+    ['3 to 5 years', 36],
+    ['3 - 5 years', 36],
+    ['three to five years', 36],
+    ['3 à 5 ans', 36],
+  ] as const)
+    assert.equal(parseMonths(text), months, text);
+  assert.equal(parseMonths('twenty-five years'), null);
+  assert.equal(needsReview('qualification', 'dix-huit mois en logistique', ['logistique'], null), true);
+  assert.equal(needsReview('qualification', 'twenty-five years in logistics', ['logistic'], null), true);
+  assert.equal(degreeLevel('Licence en cours de validité'), undefined);
+});

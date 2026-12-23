@@ -60,8 +60,8 @@ const UNCLEAR_LEVEL = /\b(advanced|higher|terminal|second|graduate) (university 
 export function needsReview(kind: TeamCriterionKind, text: string, keywords: string[], months: number | null): boolean {
   // A degree of no readable level cannot be told apart from a short course.
   if (kind === 'qualification' && (UNCLEAR_LEVEL.test(text) || (LEVEL_WORD.test(text) && !degreeLevel(text)))) return true;
-  // A duration that is written but cannot be read must not pass on subject alone.
-  if (kind === 'experience' && !months && /\b(years?|yrs|ans?|années?)\b/i.test(text)) return true;
+  // A duration that is written but cannot be read must not pass on subject alone, whatever the kind.
+  if (!months && /\b(years?|yrs|ans?|années?|months?|mois)\b/i.test(text)) return true;
   if (keywords.length) return false;
   if (kind !== 'experience' || !months) return true;
   return text.toLowerCase().split(/[^a-zà-ÿ]+/).some((w) => w && !PLAIN_EXPERIENCE.has(w));
@@ -81,7 +81,7 @@ const DEGREES: [RegExp[], number][] = [
     [
       rx(String.raw`\bbachelor(?:[’']?s)?(?:\s+(?:degree|of|in|or)\b|${END})`),
       /\b(bsc|b\.sc|beng|b\.eng|undergraduate degree)\b/i,
-      rx(String.raw`\blicence\s+(?:en\b|universitaire|acad[ée]mique|professionnelle\s+en\b|de\s+${SUBJECTS_FR})`),
+      rx(String.raw`\blicence\s+(?:en\b(?!\s+cours)|universitaire|acad[ée]mique|professionnelle\s+en\b|de\s+${SUBJECTS_FR})`),
       /\bdipl[ôo]me\s+de\s+licence\b/i,
       /\b(BA|B\.A\.|BBA|LLB)(?![a-z])/,
     ],
@@ -113,9 +113,13 @@ const NUMBER = String.raw`(\d{1,3}(?:[.,]\d+)?|one|two|three|four|five|six|seven
 const DURATION = new RegExp(String.raw`(?<![\d.,\-])\b${NUMBER}\s*[+-]?\s*(?:\(\w+\)\s*)?(years?|yrs|ans?\b|années?|months?|mois)\b(?:\s*(?:,|and|et)?\s*${NUMBER}\s*(months?|mois)\b)?`, 'i');
 const toNumber = (v: string) => NUMBER_WORDS[v.toLowerCase()] ?? Number(v.replace(',', '.'));
 
+// "3-5 years" or "three to five years" asks for at least the first figure.
+// A bare hyphen joins a range only between digits: "twenty-five" is one number.
+const RANGE = new RegExp(String.raw`\b(?:(\d{1,3})\s*-\s*\d{1,3}|${NUMBER}(?:\s*[–—]\s*|\s+(?:to|à)\s+)${NUMBER})(?=\s*\+?\s*(?:years?|yrs|ans?\b|années?|months?|mois)\b)`, 'gi');
+
 /** The minimum duration a requirement states, in whole months. */
 export function parseMonths(text: string): number | null {
-  const m = text.match(DURATION);
+  const m = text.replace(RANGE, (_all, digits, first) => digits ?? first).match(DURATION);
   if (!m) return null;
   const main = /^(y|a)/i.test(m[2]) ? toNumber(m[1]) * 12 : toNumber(m[1]);
   return Math.round(main + (m[3] ? toNumber(m[3]) : 0)) || null;
