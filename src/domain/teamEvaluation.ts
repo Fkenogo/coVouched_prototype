@@ -934,7 +934,7 @@ function redactedAssignment(state: DemoState, assignment: AssignmentRecord, with
     shortlist: assignment.shortlist?.map((e) => ({ ...e, snapshot: { ...e.snapshot, items: [] }, snapshotHistory: [], evidenceDecisions: [] })),
     relatedExperience: assignment.relatedExperience?.filter((a) => !refs.has(a.recordId)),
     teamAudit: assignment.teamAudit?.map((a) => {
-      if (a.dependsOn?.length) {
+      if (a.dependsOn) {
         const held = textWithheld(state, assignment.id, a.dependsOn, () => false);
         return held ? { ...a, detail: WITHHELD, dependsOn: undefined } : { ...a, dependsOn: undefined };
       }
@@ -967,6 +967,7 @@ function evidenceChanges(state: DemoState, assignment: AssignmentRecord, member:
         .filter((i) => {
           if (i.evidenceType !== 'credential') return false;
           // Upgrades count too; a certificate that can no longer be read is handled as a withdrawal.
+          if (!dependencyReadable(state, assignment.id, dependency(i, member.personId!, member.roleId, !member.submitted))) return false;
           const seen = run.standingSeen?.[i.refId];
           const live = currentStanding(state, i);
           return (seen !== undefined && live !== 'gone' && live !== seen) || now.some((n) => n.key === i.key && standingOf(n) !== standingOf(i));
@@ -982,7 +983,7 @@ function evidenceChanges(state: DemoState, assignment: AssignmentRecord, member:
       // The label of a withdrawn item is not repeated.
       changes: [...new Set([
         ...changed.filter((c) => isWithdrawn(c) || !run.acknowledged?.includes(changeKey(c))).map((c) => (isWithdrawn(c) ? 'withheld' : c.label)),
-        ...run.snapshot.items.filter((i) => restood.has(i.refId)).map((i) => i.label),
+        ...run.snapshot.items.filter((i) => restood.has(i.refId) && !changed.some((c) => isWithdrawn(c) && c.recordId === i.refId)).map((i) => i.label),
       ])],
       withheld: new Set(changed.filter(isWithdrawn).map((c) => c.recordId ?? '')),
       restood,
@@ -1121,6 +1122,7 @@ export function getTeamMatrix(
               ...run,
               reason: affected ? undefined : run.reason,
               acknowledged: undefined,
+              standingSeen: undefined,
               results: run.results.filter((r) => cells.some((c) => c.criterion.id === r.criterionId && c.result)),
               snapshot: {
                 ...run.snapshot,

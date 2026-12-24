@@ -223,3 +223,42 @@ test('notes written after a shortlist entry is removed are withheld when its evi
   s = { ...s, workRecords: s.workRecords.map((r) => (records.includes(r.id) ? { ...r, visibility: 'private' as const, sharedWithOrgIds: [] } : r)) };
   assert.ok(!read().includes('SENTINEL-'));
 });
+
+test('a clean decision with no evidence left is shown, and the new standing field is not handed out', () => {
+  const t = team();
+  const { s, key, criterion } = assessed(t);
+  const stored = getEvaluationState(s);
+  let bare: DemoState = {
+    ...s,
+    workRecords: s.workRecords.map((r) => (r.ownerId === 'aline' ? { ...r, visibility: 'private' as const, sharedWithOrgIds: [] } : r)),
+    credentials: s.credentials.map((c) => (c.ownerId === 'aline' ? { ...c, visibility: 'private' as const } : c)),
+    evaluation: { ...stored, candidateShares: stored.candidateShares.map((x) => (x.assignmentId === t.id ? { ...x, recordIds: [], credentialIds: [] } : x)) },
+  };
+  bare = ok(evaluateTeamMember(bare, 'buyer', t.id, key, 'Withdrawn'));
+  bare = ok(recordTeamDecision(bare, 'buyer', t.id, key, criterion.id, { status: 'not_evidenced', rationale: 'CLEAN-EMPTY' }));
+  const out = JSON.stringify(getTeamMatrix(bare, 'buyer', t.id));
+  assert.ok(out.includes('CLEAN-EMPTY'));
+  assert.ok(!out.includes('SENTINEL-WHY'));
+  assert.ok(!out.includes('"standingSeen"'));
+});
+
+test('a withdrawn certificate is not named when its standing later changes', () => {
+  let s = createInitialDemoState();
+  const id = 'asg-glpa-feasibility';
+  for (const actor of ['buyer-evaluator', 'buyer'] as const) {
+    const declared = declareConflict(s, actor, id, false, '');
+    if (!declared.error) s = declared.nextState;
+  }
+  const submission = getEvaluationState(s).submissions.find((x) => x.assignmentId === id && x.snapshot.items.some((i) => i.refId === 'cred-kevin-degree'))!;
+  const key = `${submission.id}:${submission.nominees.find((n) => n.personId === 'kevin')!.id}`;
+  s = ok(evaluateTeamMember(s, 'buyer-evaluator', id, key));
+  const after: DemoState = {
+    ...s,
+    credentials: s.credentials.map((c) => (c.id === 'cred-kevin-degree' ? { ...c, visibility: 'private' as const, authenticity: 'issuer_signed' as const } : c)),
+    evaluation: { ...getEvaluationState(s), candidateShares: getEvaluationState(s).candidateShares.map((x) => (x.personId === 'kevin' ? { ...x, credentialIds: [] } : x)) },
+  };
+  const matrix = getTeamMatrix(after, 'buyer', id, submission.id);
+  assert.ok(matrix.authorized);
+  const row = matrix.roles.flatMap((r) => r.rows).find((r) => r.member.key === key)!;
+  assert.ok(!row.changes.some((c) => c.includes('BSc')));
+});

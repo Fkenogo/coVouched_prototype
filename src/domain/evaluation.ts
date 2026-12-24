@@ -2240,9 +2240,6 @@ export const dependency = (item: EvidenceSnapshotItem, personId: string, roleId:
   contribution: Boolean(item.fields.contributionRoles?.length || item.fields.contributionDescription),
 });
 
-const readableDependencies = (state: DemoState, assignmentId: string, list: EvidenceDependency[]) =>
-  list.filter((d) => dependencyReadable(state, assignmentId, d));
-
 /**
  * Everything the text could rest on, including items that can no longer be read: text written before a
  * reassessment may repeat them, so it stays withheld. A fresh snapshot leaves them out.
@@ -2261,11 +2258,15 @@ export function retiredDependencies(state: DemoState, assignmentId: string): Evi
     )
   );
   const removed = [...(assignment?.removedShortlist ?? []), ...(assignment?.shortlist ?? []).filter((e) => e.status === 'withdrawn')].flatMap((e) =>
-    [...e.snapshot.items, ...(assignment?.teamEvaluations ?? []).filter((t) => t.memberKey === e.id).flatMap((t) => t.snapshot.items)].map((i) =>
+    [...[e.snapshot, ...(e.snapshotHistory ?? [])].flatMap((snap) => snap.items), ...(assignment?.teamEvaluations ?? []).filter((t) => t.memberKey === e.id).flatMap((t) => t.snapshot.items)].map((i) =>
       dependency(i, e.personId as string, e.roleId, true)
     )
   );
-  return readableDependencies(state, assignmentId, [...superseded, ...removed]);
+  return [...superseded, ...removed].flatMap((d) => {
+    if (dependencyReadable(state, assignmentId, d)) return [d];
+    const withoutContribution = { ...d, contribution: false };
+    return d.contribution && dependencyReadable(state, assignmentId, withoutContribution) ? [withoutContribution] : [];
+  });
 }
 
 export function evidenceDependencies(state: DemoState, assignmentId: string, submissionId?: string, subjectId?: string): EvidenceDependency[] {
@@ -2278,7 +2279,7 @@ export function evidenceDependencies(state: DemoState, assignmentId: string, sub
  * older text falls back to the coarser check by person and bid version.
  */
 export const textWithheld = (state: DemoState, assignmentId: string, dependsOn: EvidenceDependency[] | undefined, legacy: () => boolean) =>
-  dependsOn?.length ? !dependsOn.every((d) => dependencyReadable(state, assignmentId, d)) : legacy();
+  dependsOn ? !dependsOn.every((d) => dependencyReadable(state, assignmentId, d)) : legacy();
 
 function standingSeen(state: DemoState, assignmentId: string, submissionId: string, subjectId: string) {
   const seen: Record<string, string> = {};
