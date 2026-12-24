@@ -8,6 +8,7 @@ import {
   dependencyReadable,
   currentStanding,
   standingOf,
+  restsOnEarlierRule,
   textWithheld,
   captureInstitutionalSnapshot, contributionPermitted, withdrawnKeys,
   conflictBlock,
@@ -732,16 +733,17 @@ function materiallyEdited(state: DemoState, personId: string, item: EvidenceSnap
   return (['issuerName', 'issuedDate'] as const).some((k) => item.fields[k] !== undefined && credential[k] !== item.fields[k]) || (credential.expiryDate || '') !== (item.fields.expiryDate || '');
 }
 
-/**
- * Education evidence an older run cannot vouch for: either its state was not captured (the snapshot
- * holds no start date, kind or field), or its standing may have come from a private attached file.
- */
+/** Reasons for reassessment that come from the rules an evaluation was saved under, not from the holder. */
+export const RULE_HOLDS = ['baseline_unknown', 'earlier_rule'];
+export const onlyRuleHold = (changes: string[]) => changes.length > 0 && changes.every((c) => RULE_HOLDS.includes(c));
+
+/** Education evidence an older run cannot vouch for: its state was not captured (the snapshot holds no start date, kind or field). */
 function unrebuildable(state: DemoState, personId: string, run: TeamEvaluation): string[] {
   if (run.evidenceRules || state.passportDraft?.ownerId !== personId) return [];
   const education = new Set(state.passportDraft.qualifications.map((q) => q.id));
   return run.snapshot.items
     .filter((i) => i.evidenceType === 'credential' && education.has(i.refId) && !state.credentials.some((c) => c.ownerId === personId && c.id === i.refId))
-    .filter((i) => !run.evidenceSeen || i.verificationSource === 'document_supplied')
+    .filter(() => !run.evidenceSeen)
     .map((i) => i.refId);
 }
 
@@ -787,7 +789,8 @@ export function evidenceNotice(state: DemoState, assignmentId: string, memberKey
       seen.set(key, '');
       continue;
     }
-    const change = detectChangesInSnapshot(state, { capturedAt: u.item.capturedAt, items: [u.item] } as EvidenceSnapshot, assignmentId, u.roleId)[0];
+    // A change of rule alone is not something that happened to the evidence, so there is nothing to acknowledge.
+    const change = detectChangesInSnapshot(state, { capturedAt: u.item.capturedAt, items: [u.item] } as EvidenceSnapshot, assignmentId, u.roleId).find((c) => !c.ruleOnly);
     const replaced = u.earlierBid && !sent.has(id);
     const edited = materiallyEdited(state, u.personId, u.item, u.seen);
     if (!change && !replaced && !edited) continue;
@@ -900,7 +903,7 @@ export function recordTeamDecision(
   const run = evaluationsFor(assignment, key).filter((e) => e.rubricVersionId === rubric.id).at(-1);
   if (!run) return fail(state, 'evaluate_first');
   // The matrix would not count a decision on a run that has to be repeated, so it is not accepted.
-  if (member.personId && unrebuildable(state, member.personId, run).length) return fail(state, 'reassessment_required');
+  if (member.personId && (unrebuildable(state, member.personId, run).length || run.snapshot.items.some((i) => restsOnEarlierRule(state, i)))) return fail(state, 'reassessment_required');
   const access = memberAccess(state, assignment, member);
   if (access !== 'submitted' && (access === 'no_passport' || !canRead(access))) return fail(state, 'passport_access_required');
   let score: number | null = null;
@@ -1114,7 +1117,7 @@ function evidenceChanges(state: DemoState, assignment: AssignmentRecord, member:
       // Re-evaluating acknowledges a change to a submitted bid; withdrawn evidence still needs attention.
       // The label of a withdrawn item is not repeated.
       changes: [...new Set([
-        ...changed.filter((c) => isWithdrawn(c) || !run.acknowledged?.includes(changeKey(c))).map((c) => (isWithdrawn(c) ? 'withheld' : c.label)),
+        ...changed.filter((c) => isWithdrawn(c) || !c.ruleOnly && !run.acknowledged?.includes(changeKey(c))).map((c) => (isWithdrawn(c) ? 'withheld' : c.label)),
         ...run.snapshot.items.filter((i) => restood.has(i.refId) && !changed.some((c) => isWithdrawn(c) && c.recordId === i.refId)).map((i) => i.label),
       ])],
       withheld: new Set(changed.filter(isWithdrawn).map((c) => c.recordId ?? '')),
@@ -1195,12 +1198,14 @@ export function getTeamMatrix(
           const found = run ? evidenceChanges(state, assignment, member, run) : { changes: [], withheld: new Set<string>(), restood: new Set<string>() };
           // Unverifiable evidence is not relied on: it is treated like a certificate whose standing changed.
           const unknown = run && member.personId ? unrebuildable(state, member.personId, run).filter((id) => !found.withheld.has(id)) : [];
-          if (unknown.length) {
-            unknown.forEach((id) => found.restood.add(id));
-            // A standing that may have rested on a private file is not reported as a change to the record.
-            const unexplained = new Set(run!.snapshot.items.filter((i) => unknown.includes(i.refId) && i.verificationSource === 'document_supplied').map((i) => i.label));
-            found.changes = found.changes.filter((c) => !unexplained.has(c));
-            found.changes.push('baseline_unknown');
+          const earlier = run ? run.snapshot.items.filter((i) => restsOnEarlierRule(state, i) && !found.withheld.has(i.refId)) : [];
+          if (unknown.length || earlier.length) {
+            [...unknown, ...earlier.map((i) => i.refId)].forEach((id) => found.restood.add(id));
+            // The standing moved because the rule did, so it is not listed as a changed record.
+            const relabelled = new Set(earlier.map((i) => i.label));
+            found.changes = found.changes.filter((c) => !relabelled.has(c));
+            if (unknown.length) found.changes.push('baseline_unknown');
+            if (earlier.length) found.changes.push('earlier_rule');
           }
           const gone = withdrawn.get(`${member.personId}:${member.roleId}`);
           const used = (version: number | undefined) => Boolean(gone?.runs.has(`${member.key}#${version}`));
@@ -1381,7 +1386,7 @@ export function exportTeamMatrix(
     if (!rows.length) lines.push([role.titleEn, '', 'vacant role', '', '', '', '', '', '', '', '', '', '', '']);
     for (const row of rows) {
       const stateLabel =
-        row.access === 'no_passport' ? 'awaiting Work Passport' : row.changes.includes('access_lost') ? 'access withdrawn' : row.stale ? 'requirements changed: evaluate again' : row.changes.length === 1 && row.changes[0] === 'baseline_unknown' ? 'older evaluation cannot be checked: reassessment needed' : row.changes.length ? 'evidence changed: reassessment needed' : row.evaluation ? 'evaluated' : 'not evaluated';
+        row.access === 'no_passport' ? 'awaiting Work Passport' : row.changes.includes('access_lost') ? 'access withdrawn' : row.stale ? 'requirements changed: evaluate again' : onlyRuleHold(row.changes) ? (row.changes.includes('baseline_unknown') ? 'older evaluation cannot be checked: reassessment needed' : 'saved under an earlier evidence rule: reassessment needed') : row.changes.length ? 'evidence changed: reassessment needed' : row.evaluation ? 'evaluated' : 'not evaluated';
       for (const cell of row.cells) {
         lines.push([
           role.titleEn,
@@ -1415,7 +1420,7 @@ export function exportTeamMatrix(
         : [
             mandatoryText(row, 'en'),
             row.evaluation && !row.mandatory.reviewed ? 'suggestion, not reviewed' : '',
-            row.changes.includes('access_lost') ? 'access withdrawn' : !row.stale && row.changes.length === 1 && row.changes[0] === 'baseline_unknown' ? 'older evaluation cannot be checked: evaluate again' : row.stale || row.changes.length ? 'changed: evaluate again' : '',
+            row.changes.includes('access_lost') ? 'access withdrawn' : !row.stale && onlyRuleHold(row.changes) ? (row.changes.includes('baseline_unknown') ? 'older evaluation cannot be checked: evaluate again' : 'saved under an earlier evidence rule: evaluate again') : row.stale || row.changes.length ? 'changed: evaluate again' : '',
           ]
             .filter(Boolean)
             .join('; '),

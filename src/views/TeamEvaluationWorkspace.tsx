@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useLayoutEffect, useState } from 'react';
 import { Download, FileText, Plus, Trash2 } from 'lucide-react';
 import {
+  RULE_HOLDS,
+  onlyRuleHold,
   TEAM_SAMPLE_TORS,
   DEMO_CANDIDATES,
   addAwaitingPassport,
@@ -1182,11 +1184,16 @@ const MatrixStep: React.FC<StepProps> = (props) => {
               {L(lang, 'This evaluation was saved under earlier rules and its education evidence cannot be checked. Evaluate again before relying on it. The earlier results are kept.', 'Cette évaluation a été enregistrée selon des règles antérieures et ses preuves de formation ne peuvent pas être vérifiées. Réévaluez avant de vous y appuyer. Les résultats antérieurs sont conservés.')}
             </p>
           )}
-          {open.row.changes.some((c) => c !== 'baseline_unknown') && (
+          {open.row.changes.includes('earlier_rule') && (
+            <p role="status" data-testid="earlier-rule" className="rounded border border-[#FEDF89] bg-[#FFFAEB] p-2 text-xs text-[#93370D]">
+              {L(lang, 'This evaluation used an earlier evidence rule for education standing. The rule changed; that is not a change made by the holder. Evaluate again before relying on it. The earlier results are kept.', 'Cette évaluation a appliqué une ancienne règle de preuve au statut de la formation. La règle a changé ; ce n’est pas une modification faite par le titulaire. Réévaluez avant de vous y appuyer. Les résultats antérieurs sont conservés.')}
+            </p>
+          )}
+          {open.row.changes.some((c) => !RULE_HOLDS.includes(c)) && (
             <p role="status" className="rounded border border-[#FEDF89] bg-[#FFFAEB] p-2 text-xs text-[#93370D]">
               {open.row.changes.includes('access_lost')
                 ? L(lang, 'Permission was withdrawn. Earlier results are kept; the evidence can no longer be opened.', 'L’autorisation a été retirée. Les résultats antérieurs sont conservés ; les preuves ne peuvent plus être ouvertes.')
-                : `${L(lang, 'Records changed since this evaluation:', 'Des éléments ont changé depuis cette évaluation :')} ${open.row.changes.filter((c) => c !== 'baseline_unknown').map((c) => (c === 'withheld' ? L(lang, 'one item no longer shared', 'un élément n’est plus partagé') : c)).join('; ')}`}
+                : `${L(lang, 'Records changed since this evaluation:', 'Des éléments ont changé depuis cette évaluation :')} ${open.row.changes.filter((c) => !RULE_HOLDS.includes(c)).map((c) => (c === 'withheld' ? L(lang, 'one item no longer shared', 'un élément n’est plus partagé') : c)).join('; ')}`}
             </p>
           )}
             {open.row.access === 'no_passport' ? (
@@ -1320,7 +1327,7 @@ const MatrixStep: React.FC<StepProps> = (props) => {
                         <>
                           <Badge tone={TONE_BY_MANDATORY[row.mandatory.status]}>{mandatoryText(row, lang)}</Badge>
                           {row.evaluation && !row.mandatory.reviewed && row.mandatory.status !== 'not_evaluated' && <span className="block text-[11px] text-[#52616B]">{L(lang, 'Suggestion, not reviewed', 'Suggestion, non revue')}</span>}
-                          {(row.stale || row.changes.length > 0) && <span className="block text-[11px] text-[#93370D]">{L(lang, 'Changed: evaluate again', 'Modifié : réévaluer')}</span>}
+                          {(row.stale || row.changes.length > 0) && <span className="block text-[11px] text-[#93370D]">{!row.stale && onlyRuleHold(row.changes) ? L(lang, 'Evaluate again', 'Réévaluer') : L(lang, 'Changed: evaluate again', 'Modifié : réévaluer')}</span>}
                         </>
                       )}
                     </td>
@@ -1544,6 +1551,7 @@ const OUTSTANDING_TEXT: Record<OutstandingItem['kind'], [string, string]> = {
   no_passport: ['Awaiting Work Passport', 'En attente d’un Passeport de travail'],
   not_evaluated: ['Not evaluated', 'Non évalué'],
   reassess: ['Evidence or requirements changed: evaluate again', 'Preuves ou exigences modifiées : réévaluer'],
+  earlier_rules: ['Saved under earlier evidence rules: evaluate again', 'Enregistrée selon d’anciennes règles de preuve : réévaluer'],
   undecided_mandatory: ['Mandatory requirement awaiting a reviewer decision', 'Exigence obligatoire en attente d’une décision'],
   pending_verification: ['Waiting for verification', 'En attente de vérification'],
 };
@@ -1614,8 +1622,10 @@ const ReportAuditStep: React.FC<StepProps> = (props) => {
               ? L(lang, 'Requirements changed: evaluate again', 'Exigences modifiées : réévaluer')
               : row.changes.includes('access_lost')
                 ? L(lang, 'Permission withdrawn: earlier results kept, evidence closed', 'Autorisation retirée : résultats conservés, preuves fermées')
-                : row.changes.length === 1 && row.changes[0] === 'baseline_unknown'
-                  ? L(lang, 'Older evaluation cannot be checked: evaluate again', 'Ancienne évaluation non vérifiable : réévaluer')
+                : onlyRuleHold(row.changes)
+                  ? row.changes.includes('baseline_unknown')
+                    ? L(lang, 'Older evaluation cannot be checked: evaluate again', 'Ancienne évaluation non vérifiable : réévaluer')
+                    : L(lang, 'Saved under an earlier evidence rule: evaluate again', 'Enregistrée selon une ancienne règle de preuve : réévaluer')
                 : row.changes.length
                   ? L(lang, 'Evidence changed: evaluate again', 'Preuves modifiées : réévaluer')
                   : row.evaluation

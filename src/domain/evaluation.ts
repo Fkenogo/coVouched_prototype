@@ -3233,6 +3233,31 @@ export function submitBidExercise(
   };
 }
 
+/**
+ * An education standing saved as "document supplied" with no confirmed review behind it, which today's rule
+ * reads as self-declared while the entry itself is as it was. It reads review history, never attached files.
+ */
+export function restsOnEarlierRule(state: DemoState, item: EvidenceSnapshotItem): boolean {
+  const draft = state.passportDraft;
+  if (item.evidenceType !== 'credential' || item.verificationSource !== 'document_supplied' || !draft || draft.ownerId !== item.ownerPersonId) return false;
+  if (state.credentials.some((c) => c.id === item.refId)) return false;
+  // A review that was confirmed and later lost is a real loss of standing.
+  if (draft.certificateReviews.some((r) => r.qualificationId === item.refId && r.method === 'document_review' && r.outcome === 'confirmed')) return false;
+  const now = authorisedCredentials(state, draft.ownerId, [item.refId]).find((c) => c.id === item.refId);
+  return (
+    !!now &&
+    now.verificationSource === 'self_declared' &&
+    now.validity === item.fields.validity &&
+    now.title === item.fields.title &&
+    (['issuerName', 'issuedDate'] as const).every((k) => item.fields[k] === undefined || now[k] === item.fields[k]) &&
+    (now.expiryDate || '') === (item.fields.expiryDate || '')
+  );
+}
+
+/** True once this position has been evaluated again under the current evidence rule. */
+export const reassessedUnderCurrentRule = (assignment: AssignmentRecord | undefined, memberKey: string) =>
+  Boolean(assignment?.teamEvaluations?.some((r) => r.memberKey === memberKey && r.evidenceRules));
+
 export function detectChangesInSnapshot(
   state: DemoState,
   snapshot: EvidenceSnapshot,
@@ -3316,12 +3341,14 @@ export function detectChangesInSnapshot(
         credential.expiryDate !== item.fields.expiryDate ||
         credential.verificationSource !== item.verificationSource
       ) {
+        const ruleOnly = restsOnEarlierRule(state, item);
         changes.push({
           key: item.key,
           label: item.label,
-          oldSummary: `${item.fields.title}; validity ${item.fields.validity}; ${item.verificationSource}`,
-          newSummary: `${credential.title}; validity ${credential.validity}; ${credential.verificationSource}`,
+          oldSummary: ruleOnly ? 'Saved under an earlier evidence rule' : `${item.fields.title}; validity ${item.fields.validity}; ${item.verificationSource}`,
+          newSummary: ruleOnly ? 'Reassessment needed under the current rule' : `${credential.title}; validity ${credential.validity}; ${credential.verificationSource}`,
           holdsApproval: true,
+          ...(ruleOnly ? { ruleOnly, recordId: item.refId } : {}),
         });
       }
     }
@@ -4355,10 +4382,16 @@ export function approveReport(
   if (!assignment.decisions.length) return { nextState: state, error: 'final_decision_required' };
   // The draft must still describe the current bids and shortlist, and nothing under them may have lapsed.
   if (report.basis !== reportBasis(state, assignment)) return { nextState: state, error: 'report_outdated' };
-  const held =
-    getCurrentSubmissions(evaluation.submissions, assignment.id).some((x) => detectEvidenceChanges(state, x.id).some((c) => c.holdsApproval)) ||
-    (assignment.shortlist ?? []).some((e) => e.status !== 'withdrawn' && detectShortlistEvidenceChanges(state, e).some((c) => c.holdsApproval));
-  if (held) return { nextState: state, error: 'evidence_changed_reassessment_required' };
+  const held = [
+    ...getCurrentSubmissions(evaluation.submissions, assignment.id).flatMap((x) =>
+      detectEvidenceChanges(state, x.id).map((change) => ({ change, member: `${x.id}:${change.key.split(':')[0]}` }))
+    ),
+    ...(assignment.shortlist ?? [])
+      .filter((e) => e.status !== 'withdrawn')
+      .flatMap((e) => detectShortlistEvidenceChanges(state, e).map((change) => ({ change, member: e.id }))),
+  ].filter((h) => h.change.holdsApproval);
+  if (held.some((h) => !h.change.ruleOnly)) return { nextState: state, error: 'evidence_changed_reassessment_required' };
+  if (held.some((h) => !reassessedUnderCurrentRule(assignment, h.member))) return { nextState: state, error: 'earlier_evidence_rule_reassessment_required' };
   const approvedAt = state.currentReferenceDate;
   const nextReports = evaluation.reports.map((r) => {
     if (r.id === reportId) {

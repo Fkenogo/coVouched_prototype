@@ -243,6 +243,8 @@ export interface InstitutionalEvidenceReview {
   evidenceBasisNoteEn: string;
   evidenceBasisNoteFr: string;
   evidenceChangeCount: number;
+  /** Items saved under an earlier evidence rule and not yet reassessed. Not changes made by the holder. */
+  earlierRuleCount: number;
   snapshotHistoryCount: number;
   criteria: InstitutionalEvidenceCriterion[];
   canIncludeExcludeEvidence: boolean;

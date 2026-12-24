@@ -1094,6 +1094,8 @@ export interface EvidenceChange {
   scope?: string;
   /** A lapsed confirmation, a changed credential, or evidence that can no longer be read: report approval waits. */
   holdsApproval?: boolean;
+  /** Only the evidence rule changed since the snapshot. The holder changed nothing; a reassessment is still needed. */
+  ruleOnly?: boolean;
 }
 
 export interface QualifyingMonthsResult {

@@ -168,6 +168,7 @@ function actionLabel(lang: Language, code: string): string {
     vacant_role: ['Vacant position', 'Poste vacant'],
     clarification_open: ['Clarification open', 'Précision en cours'],
     evidence_changed: ['Evidence changed — reassess', 'Preuve modifiée — réévaluer'],
+    earlier_evidence_rule: ['Earlier evidence rule — reassess', 'Ancienne règle de preuve — réévaluer'],
   };
   const entry = map[code];
   return entry ? L(lang, entry[0], entry[1]) : code;
@@ -1002,6 +1003,16 @@ export const CandidateEvidencePanel: React.FC<
               lang,
               `${review.evidenceChangeCount} live field(s) changed since this snapshot. Prior snapshot is retained until formal reassessment.`,
               `${review.evidenceChangeCount} champ(s) en direct ont changé depuis cet instantané. L’instantané précédent est conservé jusqu’à réévaluation formelle.`
+            )}
+          </p>
+        )}
+        {review.earlierRuleCount > 0 && (
+          <p data-testid="earlier-rule-review" className="mt-1.5 rounded border border-[#F2D3A8] bg-[#FDF4E7] px-2 py-1.5 text-[11px] text-[#8A4B00]">
+            <AlertTriangle className="mr-1 inline h-3 w-3" aria-hidden="true" />
+            {L(
+              lang,
+              `${review.earlierRuleCount} item(s) were saved under an earlier evidence rule. The holder did not change them. Reassess before relying on them.`,
+              `${review.earlierRuleCount} élément(s) ont été enregistrés selon une ancienne règle de preuve. Le titulaire ne les a pas modifiés. Réévaluez avant de vous y appuyer.`
             )}
           </p>
         )}

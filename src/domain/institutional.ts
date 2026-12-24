@@ -54,6 +54,7 @@ import {
   calculateSubmission,
   captureInstitutionalSnapshot,
   detectShortlistEvidenceChanges,
+  reassessedUnderCurrentRule,
   detectEvidenceChanges,
   findAssignment,
   getActiveRubric,
@@ -1551,8 +1552,12 @@ export function getInstitutionalMatrix(
         (criterion) => suggestShortlistCriterion(state, assignment, current, criterion, rubric.id)
       );
       const actions = new Set(counts.outstandingActions);
-      if (detectShortlistEvidenceChanges(state, current).length > 0) {
+      const moved = detectShortlistEvidenceChanges(state, current);
+      if (moved.some((c) => !c.ruleOnly)) {
         actions.add('evidence_changed');
+      }
+      if (moved.some((c) => c.ruleOnly) && !reassessedUnderCurrentRule(assignment, current.id)) {
+        actions.add('earlier_evidence_rule');
       }
       if (
         getEvaluationState(state).evidenceRequests.some(
@@ -1782,7 +1787,8 @@ export function getInstitutionalEvidenceReview(
       snapshotCapturedAt: submission.snapshot.capturedAt,
       evidenceBasisNoteEn: `Authorised submission snapshot ${submission.submissionRef} (v${submission.versionNumber}) captured ${submission.snapshot.capturedAt}. Financial envelopes stay sealed until the opening stage.`,
       evidenceBasisNoteFr: `Instantané autorisé de la soumission ${submission.submissionRef} (v${submission.versionNumber}) capturé le ${submission.snapshot.capturedAt}. Les enveloppes financières restent scellées jusqu’à l’étape d’ouverture.`,
-      evidenceChangeCount: detectEvidenceChanges(state, submission.id).length,
+      evidenceChangeCount: detectEvidenceChanges(state, submission.id).filter((c) => !c.ruleOnly).length,
+      earlierRuleCount: detectEvidenceChanges(state, submission.id).filter((c) => c.ruleOnly && !reassessedUnderCurrentRule(assignment, `${submission.id}:${c.key.split(':')[0]}`)).length,
       snapshotHistoryCount: 0,
       criteria,
       canIncludeExcludeEvidence: false,
@@ -1869,7 +1875,8 @@ export function getInstitutionalEvidenceReview(
     snapshotCapturedAt: entry.snapshot.capturedAt,
     evidenceBasisNoteEn: `Authorised public Work Passport fields and public credentials captured in an assignment snapshot on ${entry.snapshot.capturedAt}. Private records, contacts and notes are excluded.`,
     evidenceBasisNoteFr: `Champs publics autorisés du passeport professionnel et titres publics capturés dans un instantané de mission le ${entry.snapshot.capturedAt}. Les dossiers privés, contacts et notes sont exclus.`,
-    evidenceChangeCount: detectShortlistEvidenceChanges(state, entry).length,
+    evidenceChangeCount: detectShortlistEvidenceChanges(state, entry).filter((c) => !c.ruleOnly).length,
+    earlierRuleCount: reassessedUnderCurrentRule(assignment, entry.id) ? 0 : detectShortlistEvidenceChanges(state, entry).filter((c) => c.ruleOnly).length,
     snapshotHistoryCount: entry.snapshotHistory.length,
     criteria,
     canIncludeExcludeEvidence: hasInstitutionalPermission(

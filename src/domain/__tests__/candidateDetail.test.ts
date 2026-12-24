@@ -47,6 +47,8 @@ import {
   addTeamMember,
   exportTeamMatrix,
   withoutSavedFileDetails,
+  requestCertificateReview,
+  recordCertificateReview,
 } from '../index';
 import { DATA_REVISION, staleSave } from '../../services/persistence';
 import { PROTOTYPE_VERSION } from '../fixtures';
@@ -492,7 +494,7 @@ const degree = { kind: 'degree' as const, institutionName: 'University A', title
 const FILE = 'sample-degree-certificate.pdf (fictional)';
 
 /** Jeanne evaluated on an education entry with a certificate file, plus a second entry with its own file that is not shared. */
-const educated = () => {
+const educated = (reviewed = false) => {
   const fresh = createInitialDemoState();
   let s: DemoState = { ...fresh, passports: [...fresh.passports.filter((p) => p.ownerId !== 'jeanne'), { ...fresh.passports[0], id: 'pp-jeanne', ownerId: 'jeanne', status: 'active', visibility: 'public' }] };
   s = addQualification(s, degree).nextState;
@@ -504,6 +506,13 @@ const educated = () => {
     const added = addEvidence(s, { kind: 'certificate', name: 'Scan', fileLabel: FILE, linkedType: 'qualification', linkedId });
     assert.equal(added.errors, undefined);
     s = added.nextState;
+  }
+  if (reviewed) {
+    const scan = s.passportDraft!.evidence.find((e) => e.linkedId === id)!.id;
+    s = requestCertificateReview(s, scan, 'org-horizon').nextState;
+    const done = recordCertificateReview(s, 'hr', s.passportDraft!.certificateReviews.at(-1)!.id, { method: 'document_review', outcome: 'confirmed', scope: 'Document checked.' });
+    assert.equal(done.error, undefined);
+    s = done.nextState;
   }
   const t = team(1, 'jeanne', s);
   const stored = getEvaluationState(t.state);
@@ -661,6 +670,127 @@ test('an older run whose education standing came from a private file must be rea
     for (const item of run.snapshot.items) if (item.refId === id) item.verificationSource = 'document_supplied';
   }
   const row = t.matrix(old).roles[0].rows[0];
-  assert.deepEqual(row.changes, ['baseline_unknown']);
+  assert.deepEqual(row.changes, ['earlier_rule']);
   assert.equal(row.score, null);
+});
+
+/** As saved while an attached file alone made an education entry "Document supplied". */
+const underOldRule = (s: DemoState, id: string, refId: string, keepBaseline = true) => {
+  const old = structuredClone(s);
+  for (const run of findAssignment(old, id)!.teamEvaluations!) {
+    delete run.evidenceRules;
+    if (!keepBaseline) delete run.evidenceSeen;
+    run.standingSeen![refId] = 'document_supplied:current';
+    for (const item of run.snapshot.items) if (item.refId === refId) item.verificationSource = 'document_supplied';
+  }
+  return old;
+};
+
+test('a change of rule alone holds an older run but is never reported as a change to the evidence', () => {
+  const { t, s, key, criterion, id, file } = educated();
+  const old = underOldRule(s, t.id, id);
+  // Whether the private file is still there makes no difference to anything shown.
+  for (const state of [old, removeEvidence(old, file)]) {
+    assert.deepEqual(t.matrix(state).roles[0].rows[0].changes, ['earlier_rule']);
+    assert.equal(evidenceNotice(state, t.id, key), null);
+    assert.equal(evidenceNotice(state, t.id), null);
+    const csvOut = exportTeamMatrix(state, 'buyer', t.id, 'csv');
+    assert.ok(csvOut.ok && csvOut.content!.includes('earlier evidence rule'));
+    assert.ok(!/evidence changed|changed: evaluate again/.test(csvOut.content!));
+  }
+  const again = ok(evaluateTeamMember(old, 'buyer', t.id, key, 'Earlier rule.'));
+  assert.equal(t.matrix(again).roles[0].rows[0].changes.length, 0);
+  assert.equal(evidenceNotice(again, t.id, key), null);
+  const saved = ok(recordTeamDecision(again, 'buyer', t.id, key, criterion.id, { status: 'met', rationale: 'Degree held.', score: criterion.maxPoints }));
+  assert.equal(findAssignment(saved, t.id)!.teamAudit!.at(-1)!.evidenceAcknowledged, undefined);
+});
+
+test('an older run without its captured state says both that it cannot be checked and that the rule changed', () => {
+  const { t, s, key, id } = educated();
+  const old = underOldRule(s, t.id, id, false);
+  assert.deepEqual(t.matrix(old).roles[0].rows[0].changes, ['baseline_unknown', 'earlier_rule']);
+  assert.equal(evidenceNotice(old, t.id, key), null);
+});
+
+test('a real change to permitted education evidence still warns on an older run', () => {
+  const { t, s, key, id } = educated();
+  const old = underOldRule(s, t.id, id);
+  assert.equal(evidenceNotice(updateQualification(old, id, { ...degree, institutionName: 'University B' }).nextState, t.id, key)?.superseded, 1);
+  assert.equal(evidenceNotice(updateQualification(old, id, { ...degree, status: 'in_progress', endDate: '' }).nextState, t.id, key)?.superseded, 1);
+});
+
+test('losing a confirmed review is a real loss of standing, on current and older runs alike', () => {
+  const { t, s, key, criterion, id, file } = educated(true);
+  assert.equal(findAssignment(s, t.id)!.teamEvaluations!.at(-1)!.snapshot.items.find((i) => i.refId === id)!.verificationSource, 'document_supplied');
+  const old = structuredClone(s);
+  for (const run of findAssignment(old, t.id)!.teamEvaluations!) delete run.evidenceRules;
+  for (const state of [s, old]) {
+    assert.equal(t.matrix(state).roles[0].rows[0].changes.length, 0);
+    const gone = removeEvidence(state, file);
+    assert.equal(evidenceNotice(gone, t.id, key)?.superseded, 1);
+    assert.ok(t.matrix(gone).roles[0].rows[0].changes.some((c) => c.includes('Bachelor') || c.includes('Public Health')));
+    assert.ok(!t.matrix(gone).roles[0].rows[0].changes.includes('earlier_rule'));
+    assert.equal(recordTeamDecision(gone, 'buyer', t.id, key, criterion.id, { status: 'met', rationale: 'Degree held.', score: criterion.maxPoints }).error, 'evidence_acknowledgement_required');
+  }
+});
+
+const conflictFree = (s: DemoState, assignmentId: string) => {
+  const declared = declareConflict(s, 'buyer', assignmentId, false, '');
+  return declared.error ? s : declared.nextState;
+};
+
+/** A seeded bid whose first nominee is Jeanne, sent with an education entry under the old rule. */
+const oldBid = () => {
+  const base = educated();
+  const assignmentId = 'asg-glpa-feasibility';
+  const s = base.s;
+  const e = getEvaluationState(s);
+  const submission = e.submissions.filter((x) => x.assignmentId === assignmentId).at(-1)!;
+  const nominee = submission.nominees[0];
+  const held = base.s.evaluation!.assignments.find((a) => a.id === base.t.id)!.teamEvaluations!.at(-1)!.snapshot.items.find((i) => i.refId === base.id)!;
+  const item = { ...held, key: `${nominee.id}:credential:${base.id}`, verificationSource: 'document_supplied' as const };
+  const next = { ...submission, nominees: submission.nominees.map((n) => (n.id === nominee.id ? { ...n, personId: 'jeanne' as const, hasWorkPassport: true } : n)), snapshot: { ...submission.snapshot, items: [item] } };
+  // The education entry is on her public passport, which is how the bid was allowed to read it.
+  const state: DemoState = {
+    ...s,
+    passports: [...s.passports.filter((p) => p.ownerId !== 'jeanne'), { ...s.passports[0], id: 'pp-jeanne', ownerId: 'jeanne', status: 'active', visibility: 'public' }],
+    passportDraft: { ...s.passportDraft!, qualifications: s.passportDraft!.qualifications.map((q) => ({ ...q, visibility: 'public' as const })) },
+    evaluation: { ...e, submissions: e.submissions.map((x) => (x.id === submission.id ? next : x)) },
+  };
+  return { ...base, state, assignmentId, submissionId: submission.id, key: `${submission.id}:${nominee.id}` };
+};
+
+test('an older submitted bid: the rule change is marked as such, and a real removal is still a removal', () => {
+  const { state, assignmentId, submissionId, key, id, file } = oldBid();
+  for (const s of [state, removeEvidence(state, file)]) {
+    assert.deepEqual(detectEvidenceChanges(s, submissionId).map((c) => [c.recordId, c.ruleOnly, c.holdsApproval]), [[id, true, true]]);
+    assert.equal(evidenceNotice(s, assignmentId), null);
+    const run = ok(evaluateTeamMember(conflictFree(s, assignmentId), 'buyer', assignmentId, key));
+    assert.equal(evidenceNotice(run, assignmentId), null);
+    const m = getTeamMatrix(run, 'buyer', assignmentId, submissionId);
+    assert.ok(m.authorized);
+    assert.equal(m.roles.flatMap((r) => r.rows).find((r) => r.member.key === key)!.changes.length, 0);
+  }
+  const hidden = { ...state, passportDraft: { ...state.passportDraft!, qualifications: state.passportDraft!.qualifications.filter((q) => q.id !== id) } };
+  assert.deepEqual(detectEvidenceChanges(hidden, submissionId).map((c) => [c.newSummary, c.ruleOnly]), [['No longer shared', undefined]]);
+  assert.equal(evidenceNotice(hidden, assignmentId)?.withdrawn, 1);
+});
+
+test('report approval held only by the rule change does not say the evidence changed', () => {
+  const { state, assignmentId } = oldBid();
+  const made = createReportDraft(state, 'buyer', assignmentId);
+  assert.equal(made.error, undefined);
+  const e = getEvaluationState(made.nextState);
+  const ready: DemoState = { ...made.nextState, evaluation: { ...e, assignments: e.assignments.map((a) => (a.id === assignmentId ? { ...a, status: 'approval' as const, decisions: [{} as never] } : a)) } };
+  assert.equal(approveReport(ready, 'buyer-approver', e.reports.at(-1)!.id).error, 'earlier_evidence_rule_reassessment_required');
+  const nominee = e.submissions.filter((x) => x.assignmentId === assignmentId).flatMap((x) => x.nominees.map((n) => ({ key: `${x.id}:${n.id}`, n }))).find((x) => x.n.personId === 'jeanne')!;
+  const declared = conflictFree(ready, assignmentId);
+  const reassessed = ok(evaluateTeamMember(declared, 'buyer', assignmentId, nominee.key));
+  const redrafted = createReportDraft({ ...reassessed, evaluation: { ...getEvaluationState(reassessed), assignments: getEvaluationState(reassessed).assignments.map((a) => (a.id === assignmentId ? { ...a, status: 'evaluation' as const } : a)) } }, 'buyer', assignmentId);
+  assert.equal(redrafted.error, undefined);
+  const again = getEvaluationState(redrafted.nextState);
+  const readyAgain: DemoState = { ...redrafted.nextState, evaluation: { ...again, assignments: again.assignments.map((a) => (a.id === assignmentId ? { ...a, status: 'approval' as const, decisions: [{} as never] } : a)) } };
+  const result = approveReport(readyAgain, 'buyer-approver', again.reports.at(-1)!.id).error;
+  assert.notEqual(result, 'earlier_evidence_rule_reassessment_required');
+  assert.notEqual(result, 'evidence_changed_reassessment_required');
 });

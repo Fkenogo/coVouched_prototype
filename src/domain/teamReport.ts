@@ -8,18 +8,18 @@ import { captureInstitutionalSnapshot, conflictBlock, contributionPermitted, dep
 import { hasInstitutionalPermission } from './institutional';
 import { fieldLabel, roleLabel, sourceLabel } from './contribution';
 import { getCandidateDashboard } from './candidateDashboard';
-import { csv, exportTeamMatrix, canRead, getTeamMatrix, evidenceNotice, mdTable, passportAccess, putTeamAssignment, teamMembers, type TeamMatrix } from './teamEvaluation';
+import { csv, onlyRuleHold, exportTeamMatrix, canRead, getTeamMatrix, evidenceNotice, mdTable, passportAccess, putTeamAssignment, teamMembers, type TeamMatrix } from './teamEvaluation';
 import { formatYears } from './teamTor';
 
 export interface OutstandingItem {
   memberKey?: string;
   nameOrRole: string;
   /** vacant and pending_verification are shown; the others also block approval. */
-  kind: 'vacant' | 'no_passport' | 'not_evaluated' | 'reassess' | 'undecided_mandatory' | 'pending_verification';
+  kind: 'vacant' | 'no_passport' | 'not_evaluated' | 'reassess' | 'earlier_rules' | 'undecided_mandatory' | 'pending_verification';
   detail: string;
 }
 
-export const OUTSTANDING_BLOCKS: OutstandingItem['kind'][] = ['not_evaluated', 'reassess', 'undecided_mandatory'];
+export const OUTSTANDING_BLOCKS: OutstandingItem['kind'][] = ['not_evaluated', 'reassess', 'earlier_rules', 'undecided_mandatory'];
 
 export function outstandingItems(matrix: TeamMatrix): OutstandingItem[] {
   const items: OutstandingItem[] = [];
@@ -31,7 +31,8 @@ export function outstandingItems(matrix: TeamMatrix): OutstandingItem[] {
         add('no_passport');
         continue;
       }
-      if (row.stale || row.changes.length) add('reassess');
+      if (!row.stale && onlyRuleHold(row.changes)) add('earlier_rules');
+      else if (row.stale || row.changes.length) add('reassess');
       else if (!row.evaluation) add('not_evaluated');
       else {
         for (const c of row.cells) {

@@ -247,7 +247,11 @@ const EarlierProcurementView: React.FC<ProcurementWorkspaceViewProps> = ({
 
   const handleAction = (res: { nextState: DemoState; error?: string }, successMsg: string) => {
     if (res.error) {
-      setErrorMsg(res.error);
+      setErrorMsg(
+        res.error === 'earlier_evidence_rule_reassessment_required'
+          ? L(lang, 'Approval waits: a bid was saved under an earlier evidence rule. Evaluate the affected people again.', 'Approbation en attente : une offre a été enregistrée selon une ancienne règle de preuve. Réévaluez les personnes concernées.')
+          : res.error
+      );
       return false;
     }
     setErrorMsg(null);
@@ -1397,7 +1401,9 @@ const EarlierProcurementView: React.FC<ProcurementWorkspaceViewProps> = ({
                       <span className="ml-2 text-[#52616B]">
                         {changes.length === 0
                           ? L(lang, 'Matches captured snapshot', 'Conforme à l’instantané')
-                          : `${changes.length} ${L(lang, 'record change(s) detected', 'changement(s) détecté(s)')}`}
+                          : changes.every((c) => c.ruleOnly)
+                            ? L(lang, 'Saved under an earlier evidence rule: reassessment needed', 'Enregistré selon une ancienne règle de preuve : réévaluation requise')
+                            : `${changes.filter((c) => !c.ruleOnly).length} ${L(lang, 'record change(s) detected', 'changement(s) détecté(s)')}`}
                       </span>
                     </div>
                     {changes.length > 0 && (
@@ -1405,7 +1411,7 @@ const EarlierProcurementView: React.FC<ProcurementWorkspaceViewProps> = ({
                         type="button"
                         onClick={() =>
                           handleAction(
-                            requestReassessment(state, actor, sub.id, 'Material record update detected after snapshot.'),
+                            requestReassessment(state, actor, sub.id, changes.every((c) => c.ruleOnly) ? 'Evidence rule changed after the snapshot was saved.' : 'Material record update detected after snapshot.'),
                             L(lang, 'Reassessment option created.', 'Option de réévaluation créée.')
                           )
                         }
