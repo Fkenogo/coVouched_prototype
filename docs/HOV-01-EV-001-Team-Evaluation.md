@@ -1,4 +1,70 @@
-# HOV-01 — EV-001 Candidate Detail View and Remaining Evidence Gaps
+# HOV-01 — EV-001 Work Passport Source Links and Withdrawal-Aware Notes
+
+Synthetic prototype only. **Next owner: Technical Lead** (assessment, then the Founder walkthrough).
+
+| Status | |
+| --- | --- |
+| Implementation SHA | `194a5ba174fd2f1784274eb5b2a8edba2b4e717c` (`9d24f70` plus review fixes) |
+| Independent review | R2 (a separate agent that wrote no code): `9d24f70` accepted with conditions; `194a5ba` **accepted** |
+| Founder acceptance | Not given, not claimed |
+| Merge / deployment | Not merged, not deployed |
+| PR #9, #10, D14 | Not touched |
+
+## START-01 receipt
+Observed 2026-12-24 before editing. Result: **pass.**
+
+| Item | Observed |
+| --- | --- |
+| Starting SHA | `e2b70f22ed97438295e3dab3d01db3b28719630b`: local, remote branch and PR #8 head (as stated) |
+| `origin/main` and merge base | `fa8ba041d208e36e70809a8cc43f9eb45fd1fbf8` (as stated) |
+| PR #8 | open, mergeable, base `main` |
+| Worktrees / stash | one / none |
+| Protected dirty files | `dev-dist/sw.js`, `package-lock.json`, `.claude/` (left uncommitted) |
+| Project instructions | no AGENTS.md or CLAUDE.md |
+
+## What changed
+- **Source links.** In the Work Passport tab each snapshot record names its record and version, and **View source record** opens it. Permission is re-derived from the capture rules when it is opened. The view shows the record as shared now, labelled apart from the snapshot; a newer version is marked superseded. A record no longer permitted shows only the evaluation version and date, its position and record version, with no identifier, link or content.
+- **Note warning.** The evaluate-again reason, requirement decision reason, related-experience reason and approval note are saved only after acknowledging that evidence was withdrawn or superseded. This includes revoked certificates and lapsed confirmations. The domain refuses the save without it. The acknowledgement is tied to the evidence as it stands, clears after each save, and is written to the audit entry (counts only) and the matrix export.
+- **Scope.** A note on a person uses that person's evidence for that position. The approval note uses the whole evaluation, including removed members and earlier bid versions.
+
+Scoring, matrix totals, stored snapshots, withholding and reassessment rules are unchanged. **View details** remains the single matrix action.
+
+Changed files: `src/domain/sourceRecords.ts` (new), `src/components/SourceAction.tsx` (new), `src/components/EvidenceWarning.tsx` (new), `src/components/CandidateEvidenceDashboard.tsx`, `src/views/TeamEvaluationWorkspace.tsx`, `src/domain/{evaluation,evaluationTypes,index,teamEvaluation,teamReport}.ts`, and tests in `src/domain/__tests__/{candidateDetail,teamEvaluation,trustCorrections}.test.ts`.
+
+## Verification on `194a5ba`
+| Command or check | Result |
+| --- | --- |
+| `npm run lint` (`tsc --noEmit` only) | pass |
+| `npx tsx --test src/domain/__tests__/*.test.ts` | 288 passed, 0 failed |
+| `npm run build` | pass, bundle `index-BF23v1yz.js` |
+| Scripted Chromium, EN and FR, 1360 px and 390 px | Source record opens by keyboard with focus on its heading; Escape closes and returns focus; superseded and withheld states correct; withdrawn identifier absent; save disabled until the box is ticked with Space; Tab reaches the save button; box unticked for the next note; no horizontal overflow; no page errors |
+| Scripted Chromium, EN desktop | Approval note warning, acknowledgement and audit line |
+
+Some tests that save a note after evidence changes now pass an acknowledgement; their other assertions are unchanged. Browser withdrawals and new versions were made by editing saved demo data, not through the holder's screens. Screenshots: `screenshots/ev-001-source-links/`.
+
+## Limitations and decisions for the Technical Lead
+1. **Reasons not covered:** conflict declarations, recusal and reassignment, requirement amendments, and the older institutional and procurement workspaces.
+2. **Current version, not snapshot version:** the source view opens the record as it is now, including new wording after supersession. The snapshot keeps the evaluated version. Confirm this is what "open the source record" should mean.
+3. The warning persists on later notes after reassessment, because earlier runs still count.
+4. "Superseded" covers any detected difference, including a certificate whose verification went up.
+5. Editing a used certificate's expiry date a second time does not void an earlier acknowledgement.
+6. A certificate already expired or revoked when captured, then retitled, is counted as withdrawn rather than superseded.
+7. Changed evidence of a nominee without a Work Passport, and firm-level bid items, are not counted. In a multi-bidder case a row could warn because of another bid's snapshot of the same person.
+8. A reviewer who has declared a conflict can still read the source record, matching the existing read-only rule. If access goes while a source view is open, the row disappears and focus is not restored.
+9. No screen reader, real device, Safari or Firefox testing.
+
+## Founder walkthrough
+All data is fictional. Open `http://localhost:4191`; if the stale-data notice appears, select **Reset demo data**.
+
+1. As **Diane Uwase**, choose the Procurement Agency, select `DEMO-WALKTHROUGH`, open **Evaluation matrix**, then **View details** for Aline and the **Work Passport** tab. Select **View source record**.
+2. As **Aline**, in **Requests**, withdraw sharing for `EV-2026-0001`.
+3. As Diane, reopen Aline and type a reason for evaluating again. The warning appears and must be ticked before saving.
+
+---
+
+# Earlier handover: EV-001 Candidate Detail View and Remaining Evidence Gaps
+
+Accepted by R2 at `d853b2b`. Its limitation 1 is now partly addressed by the warning above (the withholding rule itself is unchanged); limitation 3 is addressed for the team flow.
 
 Synthetic prototype only. **Next owner: Technical Lead** (assessment, then the Founder walkthrough).
 
