@@ -344,7 +344,8 @@ test('a note on changed evidence is saved only with a current acknowledgement, w
   const notice = evidenceNotice(after, t.id, key)!;
   assert.deepEqual([notice.withdrawn, notice.superseded], [1, 0]);
   const saved = ok(recordTeamDecision(after, 'buyer', t.id, key, criterion.id, { ...input, acknowledged: notice.token }));
-  assert.deepEqual(findAssignment(saved, t.id)!.teamAudit!.at(-1)!.evidenceAcknowledged, { withdrawn: 1, superseded: 0 });
+  const { withdrawn, superseded } = findAssignment(saved, t.id)!.teamAudit!.at(-1)!.evidenceAcknowledged!;
+  assert.deepEqual([withdrawn, superseded], [1, 0]);
   assert.equal(evaluateTeamMember(after, 'buyer', t.id, key, 'Again').error, 'evidence_acknowledgement_required');
   // Something else changing afterwards voids the earlier acknowledgement.
   const credential = after.credentials.find((c) => c.ownerId === 'aline')!.id;
@@ -380,4 +381,52 @@ test('a revoked certificate or confirmation is warned about', () => {
   assert.ok(evidenceNotice(revoked, t.id, key)!.withdrawn >= 1);
   const unconfirmed: DemoState = { ...s, attestations: s.attestations.map((a) => ({ ...a, status: 'revoked' as const, revokedAt: s.currentReferenceDate })) };
   assert.ok(evidenceNotice(unconfirmed, t.id, key)!.withdrawn >= 1);
+});
+
+const editCredential = (s: DemoState, id: string, patch: Partial<DemoState['credentials'][number]>): DemoState => ({
+  ...s,
+  credentials: s.credentials.map((c) => (c.id === id ? { ...c, ...patch } : c)),
+});
+const usedCredential = (s: DemoState, assignmentId: string) =>
+  findAssignment(s, assignmentId)!.teamEvaluations![0].snapshot.items.find((i) => i.evidenceType === 'credential')!.refId;
+
+test('each certificate expiry edit needs its own acknowledgement, recorded with the state it covers', () => {
+  const { t, s, key, criterion } = sourced();
+  const cred = usedCredential(s, t.id);
+  const input = { status: 'met' as const, rationale: 'Degree held.', score: criterion.maxPoints };
+  const once = editCredential(s, cred, { expiryDate: '2031-01-01' });
+  const first = evidenceNotice(once, t.id, key)!;
+  const saved = ok(recordTeamDecision(once, 'buyer', t.id, key, criterion.id, { ...input, acknowledged: first.token }));
+  const covered = findAssignment(saved, t.id)!.teamAudit!.at(-1)!.evidenceAcknowledged!;
+  assert.equal(covered.superseded, 1);
+  assert.ok(covered.state);
+
+  const twice = editCredential(saved, cred, { expiryDate: '2032-01-01' });
+  const second = evidenceNotice(twice, t.id, key)!;
+  assert.notEqual(second.token, first.token);
+  const refused = recordTeamDecision(twice, 'buyer', t.id, key, criterion.id, { ...input, acknowledged: first.token });
+  assert.equal(refused.error, 'evidence_acknowledgement_required');
+  assert.equal(refused.nextState, twice);
+  assert.equal(evaluateTeamMember(twice, 'buyer', t.id, key, 'Again', first.token).error, 'evidence_acknowledgement_required');
+  assert.equal(evidenceNotice(twice, t.id)!.superseded, 1);
+  const again = ok(recordTeamDecision(twice, 'buyer', t.id, key, criterion.id, { ...input, acknowledged: second.token }));
+  const now = findAssignment(again, t.id)!.teamAudit!.at(-1)!.evidenceAcknowledged!;
+  assert.notEqual(now.state, covered.state);
+  // The audit identifies the state without keeping any of its content.
+  assert.ok(!JSON.stringify(now).includes('2032'));
+});
+
+test('any later change to an affected certificate voids the acknowledgement; unrelated changes do not', () => {
+  const { t, s, key } = sourced();
+  const cred = usedCredential(s, t.id);
+  const once = editCredential(s, cred, { expiryDate: '2031-01-01' });
+  const token = evidenceNotice(once, t.id, key)!.token;
+  for (const patch of [{ issuerName: 'Another issuer' }, { issuedDate: '2011-01-01' }, { title: 'Bachelor of Arts' }]) {
+    assert.notEqual(evidenceNotice(editCredential(once, cred, patch), t.id, key)!.token, token, JSON.stringify(patch));
+  }
+  const revoked = editCredential(s, cred, { validity: 'revoked' });
+  assert.notEqual(evidenceNotice(editCredential(revoked, cred, { expiryDate: '2033-01-01' }), t.id, key)!.token, evidenceNotice(revoked, t.id, key)!.token);
+  const someoneElses = once.credentials.find((c) => c.ownerId !== 'aline')!.id;
+  assert.equal(evidenceNotice(editCredential(once, someoneElses, { expiryDate: '2032-01-01' }), t.id, key)!.token, token);
+  assert.equal(evidenceNotice(editCredential(once, cred, { notes: 'Holder note' }), t.id, key)!.token, token);
 });

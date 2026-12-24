@@ -162,7 +162,8 @@ export interface TeamAuditEntry {
   action: string;
   detail: string;
   /** The reviewer acknowledged, before saving, that evidence had been withdrawn or superseded. */
-  evidenceAcknowledged?: { withdrawn: number; superseded: number };
+  /** `state` identifies the evidence state the acknowledgement covered. Entries saved before 2026-12-24 have none. */
+  evidenceAcknowledged?: { withdrawn: number; superseded: number; state?: string };
 }
 
 export interface RubricRole {

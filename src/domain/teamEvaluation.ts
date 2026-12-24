@@ -64,12 +64,15 @@ import type { DemoState, InstitutionWorkspaceType, PersonaId } from './types';
 type Person = Exclude<PersonaId, 'visitor'>;
 const fail = (state: DemoState, error: string): EvaluationResult => ({ nextState: state, error });
 
+/** Identifies an acknowledged evidence state in the audit without keeping what it said (32-bit FNV-1a). */
+const digest = (token: string) => [...token].reduce((h, ch) => Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0, 0x811c9dc5).toString(16).padStart(8, '0');
+
 export function putTeamAssignment(state: DemoState, assignment: AssignmentRecord, by: PersonaId, action: string, detail: string, dependsOn?: EvidenceDependency[], acknowledged?: EvidenceNotice | null): DemoState {
   const evaluation = getEvaluationState(state);
   const next: AssignmentRecord = {
     ...assignment,
     updatedAt: state.currentReferenceDate,
-    teamAudit: [...(assignment.teamAudit ?? []), { at: state.currentReferenceDate, byPersonId: by, action, detail, dependsOn, evidenceAcknowledged: acknowledged ? { withdrawn: acknowledged.withdrawn, superseded: acknowledged.superseded } : undefined }],
+    teamAudit: [...(assignment.teamAudit ?? []), { at: state.currentReferenceDate, byPersonId: by, action, detail, dependsOn, evidenceAcknowledged: acknowledged ? { withdrawn: acknowledged.withdrawn, superseded: acknowledged.superseded, state: digest(acknowledged.token) } : undefined }],
   };
   return { ...state, evaluation: { ...evaluation, assignments: evaluation.assignments.map((a) => (a.id === next.id ? next : a)) } };
 }
@@ -749,7 +752,10 @@ export function evidenceNotice(state: DemoState, assignmentId: string, memberKey
     // A lapsed confirmation or a certificate that is no longer valid has been withdrawn, not replaced.
     const lapsed = change?.holdsApproval && (u.item.evidenceType !== 'credential' || /:(revoked|expired|suspended)/.test(currentStanding(state, u.item)));
     found.set(key, lapsed ? 'withdrawn' : 'superseded');
-    seen.set(key, `${change?.newSummary ?? ''}${change?.scope ?? ''}${replaced ? current.map((c) => c.id).join() : ''}`);
+    // The change summary leaves out fields such as the expiry date, so an affected certificate is read in full.
+    const c = u.item.evidenceType === 'credential' ? state.credentials.find((x) => x.id === u.item.refId) : undefined;
+    const certificate = c ? JSON.stringify([c.title, c.issuerName, c.issuedDate, c.expiryDate, c.validity, c.authenticity]) : '';
+    seen.set(key, `${change?.newSummary ?? ''}${change?.scope ?? ''}${certificate}${replaced ? current.map((c) => c.id).join() : ''}`);
   }
   if (!found.size) return null;
   // Counted once per record version, however many positions rest on it.
