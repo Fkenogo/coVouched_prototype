@@ -295,13 +295,31 @@ test('an older report withholds reviewer text once the evidence behind it is wit
   };
   const read = JSON.stringify(projectEvaluationAssignment(reassessed, 'buyer', assignmentId));
   assert.ok(!read.includes('SENTINEL-OLD') && read.includes('KEPT-NEW'), 'per version');
+  // A report drafted after reassessment may still carry the old panel reason; it stays withheld.
+  for (const submissionId of [BID, undefined]) {
+    const drafted: DemoState = { ...reassessed, evaluation: { ...getEvaluationState(reassessed), reports: [{ ...(report as object), rows: [], submissionVersions: [{ submissionId: 'bid-v2' }], panelDecisions: [{ submissionId, subjectId: nomineeId, rationale: 'SENTINEL-CARRIED' }] } as never] } };
+    assert.ok(!JSON.stringify(previewReport(drafted, 'buyer', 'rep-old')).includes('SENTINEL-CARRIED'), `panel ${submissionId}`);
+  }
 
   // A removed shortlist entry can no longer be checked, so its reviewer text stays withheld.
   const orphan: DemoState = {
     ...t.state,
-    evaluation: { ...stored, reports: [...stored.reports, { ...(report as object), rows: [{ submissionId: 'shortlist-x', subjectId: 'eric', rationale: 'SENTINEL-ORPHAN', evidenceRefs: [] }], panelDecisions: [] } as never] },
+    evaluation: { ...stored, reports: [...stored.reports, { ...(report as object), rows: [{ submissionId: 'shortlist-x', subjectId: 'claire', rationale: 'SENTINEL-ORPHAN', evidenceRefs: [] }], panelDecisions: [] } as never] },
   };
   assert.ok(!JSON.stringify(previewReport(orphan, 'buyer', 'rep-old')).includes('SENTINEL-ORPHAN'));
+  const readded: DemoState = {
+    ...orphan,
+    evaluation: {
+      ...getEvaluationState(orphan),
+      assignments: getEvaluationState(orphan).assignments.map((x) => (x.id !== assignmentId ? x : {
+        ...x,
+        shortlist: [{ id: 'new', personId: 'claire', roleId: 'r', status: 'selected', snapshot: { capturedAt: '', items: [] } } as never],
+        removedShortlist: [{ id: 'old', personId: 'claire', roleId: 'r', snapshot: { capturedAt: '', items: [{ key: 'k', refId: item.refId, evidenceType: 'work_passport_record', ownerPersonId: 'claire', label: '', scope: '', fields: {} }] } } as never],
+      })),
+    },
+    workRecords: orphan.workRecords.map((r) => (r.id === item.refId ? { ...r, ownerId: 'claire' as const, visibility: 'private' as const } : r)),
+  };
+  assert.ok(!JSON.stringify(previewReport(readded, 'buyer', 'rep-old')).includes('SENTINEL-ORPHAN'), 'remove and re-add');
 });
 
 const evaluated = () => {

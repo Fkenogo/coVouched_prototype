@@ -502,6 +502,7 @@ export function removeInstitutionalShortlistCandidate(
   return withAssignmentUpdate(state, assignmentId, (a) => ({
     ...a,
     shortlist: nextEntries,
+    removedShortlist: [...(a.removedShortlist ?? []), target],
   }));
 }
 

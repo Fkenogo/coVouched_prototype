@@ -3312,7 +3312,7 @@ function withdrawnSubjects(state: DemoState, assignmentId: string) {
       names.add(`${s.id}:${n.displayName}`);
     }
   }
-  for (const e of assignment?.shortlist ?? []) {
+  for (const e of [...(assignment?.shortlist ?? []), ...(assignment?.removedShortlist ?? [])]) {
     if ([e.snapshot, ...(e.snapshotHistory ?? [])].some((snap) => gone(e.roleId, snap.items))) people.add(e.personId);
   }
   const stored = getEvaluationState(state);
@@ -3331,6 +3331,8 @@ function withdrawnSubjects(state: DemoState, assignmentId: string) {
     covers: (submissionId: string, subjectId: string) => versions.has(`${submissionId}:${subjectId}`) || people.has(subjectId),
     coversName: (submissionId: string, name: string) =>
       names.has(`${submissionId}:${name}`) || [...people].some((id) => getPerson(state, id as PersonaId)?.fullName === name),
+    /** For text that names no version: withheld if any version of this subject's evidence is withdrawn. */
+    coversAnyVersion: (subjectId: string) => people.has(subjectId) || [...versions].some((v) => v.endsWith(`:${subjectId}`)),
   };
 }
 
@@ -3349,9 +3351,8 @@ function reportAsReadable(state: DemoState, report: EvaluationReport): Evaluatio
     ...report,
     rows: report.rows.map((r) => (hidden.covers(r.submissionId, r.subjectId) ? { ...r, rationale: WITHHELD, evidenceRefs: [] } : r)),
     compliance: report.compliance.map((c) => (c.nomineeName && hidden.coversName(c.submissionId, c.nomineeName) ? { ...c, noteEn: WITHHELD, noteFr: WITHHELD } : c)),
-    // A panel decision names no version, so any version this report lists can withhold it.
     panelDecisions: report.panelDecisions.map((p) =>
-      [...report.submissionVersions, ...report.rows].map((v) => v.submissionId).some((id) => hidden.covers(id, p.subjectId)) ? withheldAssessment(p) : p
+      (p.submissionId ? hidden.covers(p.submissionId, p.subjectId) : hidden.coversAnyVersion(p.subjectId)) ? withheldAssessment(p) : p
     ),
     finalDecision: report.finalDecision ? { ...report.finalDecision, reason: WITHHELD } : undefined,
   };
@@ -4087,6 +4088,7 @@ function buildReportContent(
     const latest = later[later.length - 1];
     seenPanel.add(key);
     panelDecisions.push({
+      submissionId: latest.submissionId,
       reviewerName: latest.reviewerName,
       reviewerRole: latest.reviewerRole,
       subjectId: latest.subjectId,
@@ -4543,6 +4545,7 @@ const withoutTeamWorkspace = (assignment: AssignmentRecord): AssignmentRecord =>
   privateInvitations: undefined,
   awaitingPassport: undefined,
   shortlistShares: undefined,
+  removedShortlist: undefined,
   shortlist: assignment.shortlist?.map((e) => ({ ...e, snapshot: { ...e.snapshot, items: [] }, snapshotHistory: [], evidenceDecisions: [] })),
 });
 

@@ -685,6 +685,8 @@ export interface ReportComplianceRow {
 }
 
 export interface ReportPanelDecision {
+  /** Absent on drafts made before versions were recorded. */
+  submissionId?: string;
   reviewerName: string;
   reviewerRole: string;
   subjectId: string;
@@ -985,6 +987,8 @@ export interface AssignmentRecord {
   instrumentDraft?: GeneratedInstrumentDraft;
   shortlist?: AssignmentShortlistEntry[];
   shortlistShares?: ShortlistShare[];
+  /** Removed entries, kept so text written about their evidence can still be checked. */
+  removedShortlist?: AssignmentShortlistEntry[];
   teamDraft?: TeamRequirementDraft;
   teamEvaluations?: TeamEvaluation[];
   awaitingPassport?: AwaitingPassportMember[];
