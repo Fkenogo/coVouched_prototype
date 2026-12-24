@@ -2189,7 +2189,7 @@ export function resolveAssessment(...args: Parameters<typeof storedAssessment>):
   const [state, submissionId, subjectId] = args;
   const found = storedAssessment(...args);
   const assignmentId = found?.assignmentId;
-  if (!found || !assignmentId || !withdrawnSubjects(state, assignmentId, [{ submissionId, subjectId }]).subjects.has(subjectId)) return found;
+  if (!found || !assignmentId || !withdrawnSubjects(state, assignmentId).covers(submissionId, subjectId)) return found;
   return withheldAssessment(found);
 }
 
@@ -3290,12 +3290,14 @@ export const WITHHELD = 'Withheld: evidence no longer available · Masqué : pre
 
 /**
  * Who in an assignment has had evidence, or contribution detail, withdrawn since it was captured.
- * A shortlisted person named in `listed` whose entry is gone can no longer be checked, so counts too.
+ * A shortlisted person with stored reviewer text but no entry can no longer be checked, so counts too.
  */
-function withdrawnSubjects(state: DemoState, assignmentId: string, listed: { submissionId: string; subjectId: string }[] = []) {
+function withdrawnSubjects(state: DemoState, assignmentId: string) {
   const assignment = findAssignment(state, assignmentId);
-  const subjects = new Set<string>();
+  // Each bid version is judged on its own snapshot, so a clean reassessment reads normally.
+  const versions = new Set<string>();
   const names = new Set<string>();
+  const people = new Set<string>();
   const gone = (roleId: string, items: EvidenceSnapshotItem[]) =>
     withdrawnKeys(state, assignmentId, roleId, items).size > 0 ||
     items.some(
@@ -3303,42 +3305,54 @@ function withdrawnSubjects(state: DemoState, assignmentId: string, listed: { sub
         Boolean(i.ownerPersonId && (i.fields.contributionRoles?.length || i.fields.contributionDescription)) &&
         !contributionPermitted(state, assignmentId, i.ownerPersonId as Exclude<PersonaId, 'visitor'>, roleId, i.refId)
     );
-  const add = (id: string, name: string) => {
-    subjects.add(id);
-    names.add(name);
-  };
-  const nameOf = (personId: PersonaId) => getPerson(state, personId)?.fullName ?? personId;
   for (const s of getEvaluationState(state).submissions.filter((x) => x.assignmentId === assignmentId)) {
     for (const n of s.nominees) {
-      if (gone(n.roleId, s.snapshot.items.filter((i) => i.key.startsWith(`${n.id}:`)))) add(n.id, n.displayName);
+      if (!gone(n.roleId, s.snapshot.items.filter((i) => i.key.startsWith(`${n.id}:`)))) continue;
+      versions.add(`${s.id}:${n.id}`);
+      names.add(`${s.id}:${n.displayName}`);
     }
   }
   for (const e of assignment?.shortlist ?? []) {
-    if ([e.snapshot, ...(e.snapshotHistory ?? [])].some((snap) => gone(e.roleId, snap.items))) add(e.personId, nameOf(e.personId));
+    if ([e.snapshot, ...(e.snapshotHistory ?? [])].some((snap) => gone(e.roleId, snap.items))) people.add(e.personId);
   }
-  for (const l of listed) {
+  const stored = getEvaluationState(state);
+  const written = [
+    ...stored.assessments.filter((a) => a.assignmentId === assignmentId && !a.memberKey),
+    ...stored.reports.filter((r) => r.assignmentId === assignmentId).flatMap((r) => r.rows),
+  ];
+  for (const l of written) {
     if (l.submissionId.startsWith('shortlist-') && !assignment?.shortlist?.some((e) => e.personId === l.subjectId)) {
-      add(l.subjectId, nameOf(l.subjectId as PersonaId));
+      people.add(l.subjectId);
     }
   }
-  return { subjects, names };
+  return {
+    any: versions.size > 0 || people.size > 0,
+    /** Whether text about this subject, written against this submission, is to be withheld. */
+    covers: (submissionId: string, subjectId: string) => versions.has(`${submissionId}:${subjectId}`) || people.has(subjectId),
+    coversName: (submissionId: string, name: string) =>
+      names.has(`${submissionId}:${name}`) || [...people].some((id) => getPerson(state, id as PersonaId)?.fullName === name),
+  };
 }
 
 const withheldAssessment = <T extends { rationale: string; overrideReason?: string }>(a: T): T => ({
   ...a,
   rationale: WITHHELD,
   overrideReason: a.overrideReason ? WITHHELD : undefined,
+  ...('evidenceRefs' in a ? { evidenceRefs: [] } : {}),
 });
 
 /** A report as it may be read today. The stored report is not changed. */
 function reportAsReadable(state: DemoState, report: EvaluationReport): EvaluationReport {
-  const { subjects, names } = withdrawnSubjects(state, report.assignmentId, report.rows);
-  if (!subjects.size) return report;
+  const hidden = withdrawnSubjects(state, report.assignmentId);
+  if (!hidden.any) return report;
   return {
     ...report,
-    rows: report.rows.map((r) => (subjects.has(r.subjectId) ? { ...r, rationale: WITHHELD, evidenceRefs: [] } : r)),
-    compliance: report.compliance.map((c) => (c.nomineeName && names.has(c.nomineeName) ? { ...c, noteEn: WITHHELD, noteFr: WITHHELD } : c)),
-    panelDecisions: report.panelDecisions.map((p) => (subjects.has(p.subjectId) ? withheldAssessment(p) : p)),
+    rows: report.rows.map((r) => (hidden.covers(r.submissionId, r.subjectId) ? { ...r, rationale: WITHHELD, evidenceRefs: [] } : r)),
+    compliance: report.compliance.map((c) => (c.nomineeName && hidden.coversName(c.submissionId, c.nomineeName) ? { ...c, noteEn: WITHHELD, noteFr: WITHHELD } : c)),
+    // A panel decision names no version, so any version this report lists can withhold it.
+    panelDecisions: report.panelDecisions.map((p) =>
+      [...report.submissionVersions, ...report.rows].map((v) => v.submissionId).some((id) => hidden.covers(id, p.subjectId)) ? withheldAssessment(p) : p
+    ),
     finalDecision: report.finalDecision ? { ...report.finalDecision, reason: WITHHELD } : undefined,
   };
 }
@@ -3350,8 +3364,7 @@ export function assignmentReports(state: DemoState, assignmentId: string): Evalu
 /** Decision reasons speak about the field as a whole, so any withdrawal in the assignment withholds them. */
 export function assignmentDecisions(state: DemoState, assignmentId: string): FinalDecision[] {
   const decisions = findAssignment(state, assignmentId)?.decisions ?? [];
-  const rows = getEvaluationState(state).reports.filter((r) => r.assignmentId === assignmentId).flatMap((r) => r.rows);
-  if (!withdrawnSubjects(state, assignmentId, rows).subjects.size) return decisions;
+  if (!withdrawnSubjects(state, assignmentId).any) return decisions;
   return decisions.map((d) => ({ ...d, reason: WITHHELD }));
 }
 
@@ -4589,7 +4602,7 @@ export function projectEvaluationAssignment(
     clarifications: assignment.clarifications.map((c) => ({ ...c, question: c.question })),
     decisions: assignmentDecisions(state, assignmentId),
   };
-  const hidden = withdrawnSubjects(state, assignmentId, assessments).subjects;
+  const hidden = withdrawnSubjects(state, assignmentId);
   return {
     authorized: true,
     role,
@@ -4597,7 +4610,7 @@ export function projectEvaluationAssignment(
     rubric: getActiveRubric(assignment),
     draftRubric: getLatestDraftRubric(assignment),
     submissions,
-    assessments: assessments.map((a) => (hidden.has(a.subjectId) ? withheldAssessment(a) : a)),
+    assessments: assessments.map((a) => (hidden.covers(a.submissionId, a.subjectId) ? withheldAssessment(a) : a)),
     // The draft's fingerprint holds stored snapshots, so it stays behind.
     reports: evaluation.reports.filter((r) => r.assignmentId === assignmentId).map(({ basis: _basis, ...r }) => reportAsReadable(state, r)),
     reassessments: evaluation.reassessments.filter((r) => r.assignmentId === assignmentId),

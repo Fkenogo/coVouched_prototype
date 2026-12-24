@@ -281,6 +281,21 @@ test('an older report withholds reviewer text once the evidence behind it is wit
   const shown = JSON.stringify(projectEvaluationAssignment(detailed, 'buyer', assignmentId));
   assert.ok(!shown.includes('SENTINEL-ASSESSMENT') && !shown.includes('SENTINEL-DECISION'), 'assessments and decisions');
 
+  // A new bid version built without the withdrawn record reads normally; the old version stays withheld.
+  const before = getEvaluationState(hidden);
+  const filed = before.submissions.find((x) => x.id === BID)!;
+  const assess = (id: string, submissionId: string, text: string) => ({ id, assignmentId, submissionId, subjectId: nomineeId, criterionId: id, reviewerId: 'consensus', rationale: text, evidenceRefs: [{ refId: `${text}-REF` }] }) as never;
+  const reassessed: DemoState = {
+    ...hidden,
+    evaluation: {
+      ...before,
+      submissions: [...before.submissions, { ...filed, id: 'bid-v2', snapshot: { ...filed.snapshot, items: filed.snapshot.items.filter((i) => i.refId !== item.refId) } }],
+      assessments: [...before.assessments, assess('old', BID, 'SENTINEL-OLD'), assess('new', 'bid-v2', 'KEPT-NEW')],
+    },
+  };
+  const read = JSON.stringify(projectEvaluationAssignment(reassessed, 'buyer', assignmentId));
+  assert.ok(!read.includes('SENTINEL-OLD') && read.includes('KEPT-NEW'), 'per version');
+
   // A removed shortlist entry can no longer be checked, so its reviewer text stays withheld.
   const orphan: DemoState = {
     ...t.state,
