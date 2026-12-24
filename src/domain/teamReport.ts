@@ -4,7 +4,7 @@
  */
 import type { DemoState, PersonaId } from './types';
 import type { AssignmentRecord, ReportPerson, TeamReportRecord } from './evaluationTypes';
-import { captureInstitutionalSnapshot, conflictBlock, contributionPermitted, dependency, detectEvidenceChanges, findAssignment, getPanelMember, type EvaluationResult, isWithdrawn } from './evaluation';
+import { captureInstitutionalSnapshot, conflictBlock, contributionPermitted, dependency, retiredDependencies, detectEvidenceChanges, findAssignment, getPanelMember, type EvaluationResult, isWithdrawn } from './evaluation';
 import { hasInstitutionalPermission } from './institutional';
 import { fieldLabel, roleLabel, sourceLabel } from './contribution';
 import { getCandidateDashboard } from './candidateDashboard';
@@ -166,9 +166,12 @@ export function approveTeamEvaluation(state: DemoState, actor: PersonaId, assign
     approvedAt: state.currentReferenceDate,
     approvedBy: actor,
     note: note.trim(),
-    dependsOn: matrix.roles.flatMap((r) => r.rows).flatMap(({ member, evaluation }) =>
-      member.personId && evaluation ? evaluation.snapshot.items.map((i) => dependency(i, member.personId!, member.roleId, !member.submitted)) : []
-    ),
+    dependsOn: [
+      ...matrix.roles.flatMap((r) => r.rows).flatMap(({ member, evaluation }) =>
+        member.personId && evaluation ? evaluation.snapshot.items.map((i) => dependency(i, member.personId!, member.roleId, !member.submitted)) : []
+      ),
+      ...retiredDependencies(state, assignmentId),
+    ],
     submissionId: submissionId ?? teamMembers(state, assignment, submissionId).find((m) => m.submitted)?.submissionId,
     memberKeys: teamMembers(state, assignment, submissionId).map((m) => m.key),
     people,

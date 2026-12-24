@@ -225,6 +225,7 @@ export const CandidateDetail: React.FC<
         </div>
         {back}
       </div>
+      {banners}
       <div role="tablist" aria-label={L(lang, 'Candidate detail', 'Détail de la candidature')} className="flex gap-1 overflow-x-auto border-b border-[#D9E0E3]">
         {TABS.map(([id, en, fr], i) => (
           <button
@@ -247,7 +248,6 @@ export const CandidateDetail: React.FC<
 
       {panel('summary', (
         <>
-          {banners}
           <p className={muted}>
             {row.evaluation
               ? L(lang, `Evidence snapshot: evaluation v${row.evaluation.version}, taken ${row.evaluation.snapshot.capturedAt}, requirements v${data.rubricVersion}`, `Instantané des preuves : évaluation v${row.evaluation.version} du ${row.evaluation.snapshot.capturedAt}, exigences v${data.rubricVersion}`)

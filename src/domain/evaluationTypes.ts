@@ -141,6 +141,8 @@ export interface TeamEvaluation {
   reason?: string;
   snapshot: EvidenceSnapshot;
   results: TeamCriterionResult[];
+  /** Certificate standing when this run was made. */
+  standingSeen?: Record<string, string>;
   /** Changes since a submitted bid that this run was made in knowledge of. */
   acknowledged?: string[];
 }

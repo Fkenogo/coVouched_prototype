@@ -5,7 +5,8 @@
  */
 import {
   dependency,
-  readableDependencies,
+  dependencyReadable,
+  currentStanding,
   standingOf,
   textWithheld,
   captureInstitutionalSnapshot, contributionPermitted, withdrawnKeys,
@@ -731,9 +732,10 @@ export function evaluateTeamMember(state: DemoState, actor: PersonaId, assignmen
     reason: reason.trim() || undefined,
     snapshot,
     results,
+    standingSeen: Object.fromEntries(snapshot.items.filter((i) => i.evidenceType === 'credential').map((i) => [i.refId, currentStanding(state, i)])),
   };
   if (member.submitted) run.acknowledged = detectEvidenceChanges(state, member.submissionId!).map(changeKey);
-  const dependsOn = readableDependencies(state, assignmentId, run.snapshot.items.map((i) => dependency(i, member.personId!, member.roleId, !member.submitted)));
+  const dependsOn = run.snapshot.items.map((i) => dependency(i, member.personId!, member.roleId, !member.submitted));
   const next: AssignmentRecord = {
     ...assignment,
     teamEvaluations: [...(assignment.teamEvaluations ?? []), run],
@@ -781,7 +783,7 @@ export function recordTeamDecision(
   const prior = decisionsFor(state, member, criterionId).at(-1);
   const result = run.results.find((r) => r.criterionId === criterionId);
   const panel = getPanelMember(assignment, actor);
-  const dependsOn = readableDependencies(state, assignmentId, run.snapshot.items.map((i) => dependency(i, member.personId!, member.roleId, !member.submitted)));
+  const dependsOn = run.snapshot.items.map((i) => dependency(i, member.personId!, member.roleId, !member.submitted));
   const assessment: CriterionAssessment = {
     dependsOn,
     id: `assess-${assignmentId}-${evaluation.assessments.length + 1}`,
@@ -794,7 +796,7 @@ export function recordTeamDecision(
     reviewerName: state.people[actor as Person]?.fullName ?? actor,
     reviewerRole: panel?.panelRole ?? 'evaluator',
     status: input.status,
-    evidenceRefs: result?.evidenceRefs ?? [],
+    evidenceRefs: (result?.evidenceRefs ?? []).filter((r) => dependsOn.every((d) => d.refId !== r.refId || dependencyReadable(state, assignmentId, d))),
     rationale: input.rationale.trim(),
     score,
     updatedAt: state.currentReferenceDate,
@@ -932,7 +934,7 @@ function redactedAssignment(state: DemoState, assignment: AssignmentRecord, with
     shortlist: assignment.shortlist?.map((e) => ({ ...e, snapshot: { ...e.snapshot, items: [] }, snapshotHistory: [], evidenceDecisions: [] })),
     relatedExperience: assignment.relatedExperience?.filter((a) => !refs.has(a.recordId)),
     teamAudit: assignment.teamAudit?.map((a) => {
-      if (a.dependsOn) {
+      if (a.dependsOn?.length) {
         const held = textWithheld(state, assignment.id, a.dependsOn, () => false);
         return held ? { ...a, detail: WITHHELD, dependsOn: undefined } : { ...a, dependsOn: undefined };
       }
@@ -962,7 +964,13 @@ function evidenceChanges(state: DemoState, assignment: AssignmentRecord, member:
   const restoodIn = (now: EvidenceSnapshotItem[]) =>
     new Set(
       run.snapshot.items
-        .filter((i) => i.evidenceType === 'credential' && now.some((n) => n.key === i.key && standingOf(n) !== standingOf(i)))
+        .filter((i) => {
+          if (i.evidenceType !== 'credential') return false;
+          // Upgrades count too; a certificate that can no longer be read is handled as a withdrawal.
+          const seen = run.standingSeen?.[i.refId];
+          const live = currentStanding(state, i);
+          return (seen !== undefined && live !== 'gone' && live !== seen) || now.some((n) => n.key === i.key && standingOf(n) !== standingOf(i));
+        })
         .map((i) => i.refId)
     );
   if (member.submitted) {
@@ -1071,13 +1079,13 @@ export function getTeamMatrix(
               // Restricted history stays stored; what is handed on carries no withheld explanation.
               const history = allHistory
                 .filter((d) => !(criterion.contributionRoles?.length && used(d.evaluationVersion)))
+                .map((d) => ({ ...d, evidenceRefs: d.evidenceRefs.filter((r) => !withheld.has(r.refId) && !gone?.refs.has(r.refId) && !gone?.contribution.has(r.refId)) }))
                 .map((d) =>
                   textWithheld(state, assignmentId, d.dependsOn, () => Boolean(gone))
                     ? {
                         ...d,
                         rationale: WITHHELD,
                         overrideReason: d.overrideReason ? WITHHELD : undefined,
-                        evidenceRefs: d.evidenceRefs.filter((r) => !gone?.refs.has(r.refId) && !gone?.contribution.has(r.refId)),
                       }
                     : d
                 );
@@ -1361,5 +1369,5 @@ export function acceptRelatedExperience(
   if (!item) return fail(state, 'evaluate_first');
   const others = (assignment.relatedExperience ?? []).filter((r) => !(r.memberKey === key && r.criterionId === criterionId && r.recordId === recordId));
   const relatedExperience = [...others, { memberKey: key, criterionId, recordId, versionId: item.versionId, reason: reason.trim(), byPersonId: actor, at: state.currentReferenceDate }];
-  return { nextState: putTeamAssignment(state, { ...assignment, relatedExperience }, actor, 'related_experience_accepted', `${member.name}: ${criterion.titleEn} — ${reason.trim()}`, readableDependencies(state, assignmentId, [dependency(item, member.personId!, member.roleId, !member.submitted)])) };
+  return { nextState: putTeamAssignment(state, { ...assignment, relatedExperience }, actor, 'related_experience_accepted', `${member.name}: ${criterion.titleEn} — ${reason.trim()}`, [dependency(item, member.personId!, member.roleId, !member.submitted)]) };
 }

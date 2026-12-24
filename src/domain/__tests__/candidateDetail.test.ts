@@ -25,6 +25,14 @@ import {
   saveTeamDraft,
   type DemoState,
   type EvaluationResult,
+  addInstitutionalShortlistCandidate,
+  removeInstitutionalShortlistCandidate,
+  recordInstitutionalAssessment,
+  openInstitutionalApproval,
+  recordFinalDecision,
+  assignmentDecisions,
+  assignmentReports,
+  getActiveRubric,
 } from '../index';
 import { DATA_REVISION, staleSave } from '../../services/persistence';
 import { PROTOTYPE_VERSION } from '../fixtures';
@@ -166,4 +174,52 @@ test('withdrawing access withholds earlier reasons even though the records stay 
   const { s, key } = assessed(t);
   const after = ok(respondToTeamShare(s, 'aline', t.shares[0], 'revoked'));
   assert.ok(!JSON.stringify([getTeamMatrix(after, 'buyer', t.id), getCandidateDashboard(after, 'buyer', t.id, key)]).includes('SENTINEL-WHY'));
+});
+
+test('a reason typed after withdrawal but before reassessment is not shown', () => {
+  const t = team();
+  const { s, key, criterion } = assessed(t);
+  const used = getEvaluationState(s).assessments.at(-1)!.dependsOn!.find((d) => s.workRecords.some((r) => r.id === d.refId))!;
+  const stored = getEvaluationState(s);
+  const hidden: DemoState = {
+    ...s,
+    workRecords: s.workRecords.map((r) => (r.id === used.refId ? { ...r, visibility: 'private' as const, sharedWithOrgIds: [] } : r)),
+    evaluation: { ...stored, candidateShares: stored.candidateShares.map((x) => (x.assignmentId === t.id ? { ...x, recordIds: x.recordIds.filter((r) => r !== used.refId) } : x)) },
+  };
+  const late = ok(recordTeamDecision(hidden, 'buyer', t.id, key, criterion.id, { status: 'met', rationale: 'SENTINEL-LATE', score: criterion.maxPoints }));
+  assert.ok(!JSON.stringify([getTeamMatrix(late, 'buyer', t.id), getCandidateDashboard(late, 'buyer', t.id, key)]).includes('SENTINEL-LATE'));
+  const refs = getTeamMatrix(late, 'buyer', t.id);
+  assert.ok(refs.authorized);
+  assert.ok(!refs.roles[0].rows[0].cells.flatMap((c) => c.history).some((d) => d.evidenceRefs.some((r) => r.refId === used.refId)));
+});
+
+test('a certificate upgrade on an evaluated team member also removes the score', () => {
+  const t = team();
+  const { s, key } = assessed(t);
+  const lowered = restand(s);
+  const redone = ok(evaluateTeamMember(lowered, 'buyer', t.id, key, 'Standing lowered'));
+  const raised = restand(redone);
+  assert.ok(t.matrix(raised).roles[0].rows[0].changes.length);
+  assert.equal(t.matrix(raised).roles[0].rows[0].score, null);
+});
+
+test('notes written after a shortlist entry is removed are withheld when its evidence is withdrawn', () => {
+  let s = createInitialDemoState();
+  const id = 'asg-cedar-hr-001';
+  const assignment = () => findAssignment(s, id)!;
+  s = ok(addInstitutionalShortlistCandidate(s, 'hr', id, getActiveRubric(assignment())!.roles[0].id, 'kevin'));
+  const entry = assignment().shortlist!.find((e) => e.personId === 'kevin')!;
+  s = ok(removeInstitutionalShortlistCandidate(s, 'hr', id, entry.id));
+  for (const c of getActiveRubric(assignment())!.criteria) {
+    s = ok(recordInstitutionalAssessment(s, 'hr', { assignmentId: id, subjectId: 'aline', criterionId: c.id, status: 'met', rationale: 'x', score: c.mandatory ? undefined : 1 }));
+  }
+  s = ok(openInstitutionalApproval(s, 'hr', id));
+  s = ok(recordFinalDecision(s, 'hr', id, 'shortlist_recommendation', 'SENTINEL-DECISION', 'authority'));
+  s = ok(createReportDraft(s, 'hr', id, 'SENTINEL-NOTE'));
+  const read = () => JSON.stringify([assignmentDecisions(s, id), assignmentReports(s, id)]);
+  assert.ok(read().includes('SENTINEL-NOTE'));
+  const records = entry.snapshot.items.filter((i) => s.workRecords.some((r) => r.id === i.refId)).map((i) => i.refId);
+  assert.ok(records.length);
+  s = { ...s, workRecords: s.workRecords.map((r) => (records.includes(r.id) ? { ...r, visibility: 'private' as const, sharedWithOrgIds: [] } : r)) };
+  assert.ok(!read().includes('SENTINEL-'));
 });

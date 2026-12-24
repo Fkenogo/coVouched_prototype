@@ -2192,7 +2192,7 @@ export function getAssessmentsFor(
 /** A certificate as evidence relies on it: who has verified it, and whether it is still valid. */
 export const standingOf = (item: EvidenceSnapshotItem) => `${item.verificationSource}:${item.fields.validity}`;
 
-function currentStanding(state: DemoState, item: EvidenceSnapshotItem): string {
+export function currentStanding(state: DemoState, item: EvidenceSnapshotItem): string {
   const now = authorisedCredentials(state, item.ownerPersonId as Exclude<PersonaId, 'visitor'>, [item.refId]).find((c) => c.id === item.refId);
   return now ? `${now.verificationSource}:${now.validity}` : 'gone';
 }
@@ -2215,7 +2215,7 @@ function subjectItems(state: DemoState, assignmentId: string, submissionId?: str
   return own.length ? own : found;
 }
 
-const dependencyReadable = (state: DemoState, assignmentId: string, d: EvidenceDependency) => {
+export const dependencyReadable = (state: DemoState, assignmentId: string, d: EvidenceDependency) => {
   const item = { key: d.key, refId: d.refId, evidenceType: d.evidenceType, ownerPersonId: d.ownerPersonId, fields: {}, label: '', verificationSource: 'self_declared' } as unknown as EvidenceSnapshotItem;
   if (withdrawnKeys(state, assignmentId, d.roleId, [item]).size) return false;
   if (d.viaPassport) {
@@ -2240,12 +2240,37 @@ export const dependency = (item: EvidenceSnapshotItem, personId: string, roleId:
   contribution: Boolean(item.fields.contributionRoles?.length || item.fields.contributionDescription),
 });
 
-/** Only what may be read at the time of writing, so later text is not withheld for an earlier withdrawal. */
-export const readableDependencies = (state: DemoState, assignmentId: string, list: EvidenceDependency[]) =>
+const readableDependencies = (state: DemoState, assignmentId: string, list: EvidenceDependency[]) =>
   list.filter((d) => dependencyReadable(state, assignmentId, d));
 
+/**
+ * Everything the text could rest on, including items that can no longer be read: text written before a
+ * reassessment may repeat them, so it stays withheld. A fresh snapshot leaves them out.
+ */
+/**
+ * Evidence behind removed entries and superseded bid versions. Assignment-wide text may speak of it,
+ * so what is still readable when the text is written is recorded too, and withholds it if withdrawn later.
+ */
+export function retiredDependencies(state: DemoState, assignmentId: string): EvidenceDependency[] {
+  const assignment = findAssignment(state, assignmentId);
+  const submissions = getEvaluationState(state).submissions.filter((s) => s.assignmentId === assignmentId);
+  const current = new Set(getCurrentSubmissions(submissions, assignmentId).map((s) => s.id));
+  const superseded = submissions.filter((s) => !current.has(s.id)).flatMap((s) =>
+    s.nominees.flatMap((n) =>
+      s.snapshot.items.filter((i) => i.key.startsWith(`${n.id}:`)).map((i) => dependency(i, (n.personId ?? '') as string, n.roleId, false))
+    )
+  );
+  const removed = [...(assignment?.removedShortlist ?? []), ...(assignment?.shortlist ?? []).filter((e) => e.status === 'withdrawn')].flatMap((e) =>
+    [...e.snapshot.items, ...(assignment?.teamEvaluations ?? []).filter((t) => t.memberKey === e.id).flatMap((t) => t.snapshot.items)].map((i) =>
+      dependency(i, e.personId as string, e.roleId, true)
+    )
+  );
+  return readableDependencies(state, assignmentId, [...superseded, ...removed]);
+}
+
 export function evidenceDependencies(state: DemoState, assignmentId: string, submissionId?: string, subjectId?: string): EvidenceDependency[] {
-  return readableDependencies(state, assignmentId, subjectItems(state, assignmentId, submissionId, subjectId).map((x) => dependency(x.item, x.personId, x.roleId, x.viaPassport)));
+  const own = subjectItems(state, assignmentId, submissionId, subjectId).map((x) => dependency(x.item, x.personId, x.roleId, x.viaPassport));
+  return submissionId || subjectId ? own : [...own, ...retiredDependencies(state, assignmentId)];
 }
 
 /**
@@ -2253,7 +2278,7 @@ export function evidenceDependencies(state: DemoState, assignmentId: string, sub
  * older text falls back to the coarser check by person and bid version.
  */
 export const textWithheld = (state: DemoState, assignmentId: string, dependsOn: EvidenceDependency[] | undefined, legacy: () => boolean) =>
-  dependsOn ? !dependsOn.every((d) => dependencyReadable(state, assignmentId, d)) : legacy();
+  dependsOn?.length ? !dependsOn.every((d) => dependencyReadable(state, assignmentId, d)) : legacy();
 
 function standingSeen(state: DemoState, assignmentId: string, submissionId: string, subjectId: string) {
   const seen: Record<string, string> = {};
@@ -3451,7 +3476,7 @@ function reportAsReadable(state: DemoState, report: EvaluationReport): Evaluatio
     note: report.note && held(report.noteDependsOn, () => hidden.any) ? WITHHELD : report.note,
     rows: report.rows.map((r) => (held(r.dependsOn, () => hidden.covers(r.submissionId, r.subjectId)) ? { ...r, rationale: WITHHELD, evidenceRefs: [] } : r)),
     compliance: report.compliance.map((c) =>
-      c.nomineeName && held(c.dependsOn, () => hidden.coversName(c.submissionId, c.nomineeName!)) ? { ...c, noteEn: WITHHELD, noteFr: WITHHELD } : c
+      held(c.dependsOn, () => Boolean(c.nomineeName && hidden.coversName(c.submissionId, c.nomineeName))) ? { ...c, noteEn: WITHHELD, noteFr: WITHHELD } : c
     ),
     panelDecisions: report.panelDecisions.map((p) =>
       held(p.dependsOn, () => (p.submissionId ? hidden.covers(p.submissionId, p.subjectId) : hidden.coversAnyVersion(p.subjectId))) ? withheldAssessment(p) : p
@@ -4194,6 +4219,7 @@ function buildReportContent(
     );
     const latest = later[later.length - 1];
     seenPanel.add(key);
+    if (restsOnChangedStanding(state, latest)) continue;
     panelDecisions.push({
       submissionId: latest.submissionId,
       reviewerName: latest.reviewerName,
