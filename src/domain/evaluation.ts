@@ -2099,10 +2099,11 @@ export function recordAssessment(
   }
   if (assignment.status !== 'evaluation') return { nextState: state, error: 'evaluation_not_open' };
   if (!input.rationale.trim()) return { nextState: state, error: 'assessment_rationale_required' };
-  // A subject whose evidence was saved under an earlier rule is evaluated again before anyone assesses it.
+  // Whoever's evidence the text rests on is evaluated again first. The firm and vacant roles rest on the whole bid.
   if (
-    submission.snapshot.items.some((i) => i.key.startsWith(`${input.subjectId}:`) && restsOnEarlierRule(state, i)) &&
-    !reassessedUnderCurrentRule(assignment, `${submission.id}:${input.subjectId}`)
+    subjectItems(state, assignment.id, submission.id, input.subjectId).some(
+      (x) => restsOnEarlierRule(state, x.item) && !reassessedUnderCurrentRule(assignment, `${submission.id}:${x.subject}`)
+    )
   ) {
     return { nextState: state, error: 'reassessment_required' };
   }
@@ -2409,6 +2410,9 @@ export function recordInstitutionalAssessment(
     (e) => e.personId === input.subjectId && e.status !== 'withdrawn'
   );
   if (!entry) return { nextState: state, error: 'shortlist_candidate_not_found' };
+  if (entry.snapshot.items.some((i) => restsOnEarlierRule(state, i)) && !reassessedUnderCurrentRule(assignment, entry.id)) {
+    return { nextState: state, error: 'reassessment_required' };
+  }
   if (input.status === 'not_applicable' && !criterion.allowNotApplicable) {
     return { nextState: state, error: 'not_applicable_not_allowed' };
   }

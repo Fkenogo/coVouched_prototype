@@ -860,3 +860,28 @@ test('a draft made before a shortlist entry was reassessed under the new rule ha
   const ready: DemoState = { ...again, evaluation: { ...e, assignments: e.assignments.map((a) => (a.id === t.id ? { ...a, status: 'approval' as const, decisions: [{} as never] } : a)) } };
   assert.equal(approveReport(ready, 'buyer-approver', e.reports.at(-1)!.id).error, 'report_outdated');
 });
+
+test('text about the whole bid waits until every older nominee has been evaluated again', () => {
+  const { state, assignmentId, submissionId, key } = oldBid();
+  const e = getEvaluationState(state);
+  const criterion = findAssignment(state, assignmentId)!.rubricVersions.at(-1)!.criteria[0];
+  const open: DemoState = { ...state, evaluation: { ...e, assignments: e.assignments.map((a) => (a.id === assignmentId ? { ...a, status: 'evaluation' as const } : a)) } };
+  const input = { assignmentId, submissionId, subjectId: 'firm', criterionId: criterion.id, status: 'met' as const, rationale: 'Firm text.' };
+  const declared = conflictFree(open, assignmentId);
+  assert.equal(recordAssessment(declared, 'buyer', input).error, 'reassessment_required');
+  assert.equal(recordAssessment(ok(evaluateTeamMember(declared, 'buyer', assignmentId, key)), 'buyer', input).error, undefined);
+});
+
+test('an institutional shortlist assessment on an older entry waits for reassessment', () => {
+  const { t, s, key, criterion, id } = educated();
+  const old = underOldRule(s, t.id, id);
+  const assignment = findAssignment(old, t.id)!;
+  const captured = assignment.teamEvaluations!.at(-1)!.snapshot.items.find((i) => i.refId === id)!;
+  assignment.shortlist!.at(-1)!.snapshot.items.push({ ...captured });
+  assignment.workspaceType = 'organisation' as never;
+  assignment.status = 'evaluation';
+  const input = { assignmentId: t.id, subjectId: 'jeanne', criterionId: criterion.id, status: 'met' as const, rationale: 'Held.' };
+  assert.equal(recordInstitutionalAssessment(old, 'buyer', input).error, 'reassessment_required');
+  const again = ok(evaluateTeamMember(old, 'buyer', t.id, key, 'Earlier rule.'));
+  assert.notEqual(recordInstitutionalAssessment(again, 'buyer', input).error, 'reassessment_required');
+});
