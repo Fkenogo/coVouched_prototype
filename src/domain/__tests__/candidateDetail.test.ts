@@ -30,6 +30,8 @@ import {
   saveTeamDraft,
   type DemoState,
   type EvaluationResult,
+  addQualification,
+  updateQualification,
   addInstitutionalShortlistCandidate,
   removeInstitutionalShortlistCandidate,
   recordInstitutionalAssessment,
@@ -48,8 +50,8 @@ const ok = (r: EvaluationResult): DemoState => {
 };
 
 /** A team evaluation of Aline, who holds a current degree, in one role or two. */
-const team = (roles = 1) => {
-  let s = createInitialDemoState();
+const team = (roles = 1, person: 'aline' | 'jeanne' = 'aline', start = createInitialDemoState()) => {
+  let s = start;
   const created = createTeamEvaluation(s, 'buyer', { orgId: 'org-glpa', workspaceType: 'procurement', title: 'Detail test' });
   s = ok(created);
   const id = (created.data as { assignmentId: string }).assignmentId;
@@ -66,10 +68,10 @@ const team = (roles = 1) => {
   };
   const shares: string[] = [];
   for (const role of findAssignment(s, id)!.rubricVersions.at(-1)!.roles) {
-    s = ok(requestPassportAccess(s, 'buyer', id, 'aline', role.id));
+    s = ok(requestPassportAccess(s, 'buyer', id, person, role.id));
     const share = getEvaluationState(s).candidateShares.filter((x) => x.assignmentId === id).at(-1)!;
-    const credentialIds = s.credentials.filter((c) => c.ownerId === 'aline').map((c) => c.id);
-    s = ok(respondToTeamShare(s, 'aline', share.id, 'granted', { recordIds: [], credentialIds, includeContribution: true }));
+    const credentialIds = [...s.credentials.filter((c) => c.ownerId === person), ...(s.passportDraft?.ownerId === person ? s.passportDraft.qualifications : [])].map((c) => c.id);
+    s = ok(respondToTeamShare(s, person, share.id, 'granted', { recordIds: [], credentialIds, includeContribution: true }));
     shares.push(share.id);
   }
   return { state: s, id, matrix, shares };
@@ -429,4 +431,30 @@ test('any later change to an affected certificate voids the acknowledgement; unr
   const someoneElses = once.credentials.find((c) => c.ownerId !== 'aline')!.id;
   assert.equal(evidenceNotice(editCredential(once, someoneElses, { expiryDate: '2032-01-01' }), t.id, key)!.token, token);
   assert.equal(evidenceNotice(editCredential(once, cred, { notes: 'Holder note' }), t.id, key)!.token, token);
+});
+
+test('a later edit to an education certificate voids the acknowledgement', () => {
+  const input = { kind: 'degree' as const, institutionName: 'University A', title: 'Master of Public Health', field: 'Public health', startDate: '2014-09', endDate: '2016-06', status: 'completed' as const, skills: [] };
+  const fresh = createInitialDemoState();
+  const added = addQualification({ ...fresh, passports: [...fresh.passports.filter((p) => p.ownerId !== 'jeanne'), { ...fresh.passports[0], id: 'pp-jeanne', ownerId: 'jeanne', status: 'active', visibility: 'public' }] }, input);
+  assert.equal(added.errors, undefined);
+  const id = added.nextState.passportDraft!.qualifications.at(-1)!.id;
+  const t = team(1, 'jeanne', added.nextState);
+  // The share response names stored credentials only, so the education entry is added to the grant here.
+  const stored = getEvaluationState(t.state);
+  t.state = { ...t.state, evaluation: { ...stored, candidateShares: stored.candidateShares.map((x) => (x.assignmentId === t.id ? { ...x, credentialIds: [...(x.credentialIds ?? []), id] } : x)) } };
+  const first = t.matrix(t.state).roles[0].rows[0];
+  if (first.evaluation) t.state = ok(evaluateTeamMember(t.state, 'buyer', t.id, first.member.key, 'Include education.'));
+  const { s, key, criterion } = assessed(t);
+  assert.ok(findAssignment(s, t.id)!.teamEvaluations!.at(-1)!.snapshot.items.some((i) => i.refId === id), 'the education entry is evidence');
+  const base = { ...input, title: 'Master of Public Health (Epidemiology)' };
+  const once = updateQualification(s, id, base).nextState;
+  const { token } = evidenceNotice(once, t.id, key)!;
+  for (const patch of [{ endDate: '2018-06' }, { startDate: '2010-01' }, { institutionName: 'University B' }, { kind: 'diploma' as const }]) {
+    const twice = updateQualification(once, id, { ...base, ...patch }).nextState;
+    const refused = recordTeamDecision(twice, 'buyer', t.id, key, criterion.id, { status: 'met', rationale: 'Degree held.', score: criterion.maxPoints, acknowledged: token });
+    assert.equal(refused.error, 'evidence_acknowledgement_required', JSON.stringify(patch));
+  }
+  // Skills are not part of the certificate evidence.
+  assert.equal(evidenceNotice(updateQualification(once, id, { ...base, skills: ['Surveys'] }).nextState, t.id, key)!.token, token);
 });

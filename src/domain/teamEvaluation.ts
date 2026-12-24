@@ -704,6 +704,14 @@ export interface EvidenceNotice {
   token: string;
 }
 
+/** A certificate as stored: a credential, or else an education entry from the holder's passport. */
+function certificateState(state: DemoState, personId: string, id: string): string {
+  const c = state.credentials.find((x) => x.ownerId === personId && x.id === id);
+  if (c) return JSON.stringify([c.title, c.issuerName, c.issuedDate, c.expiryDate, c.validity, c.authenticity]);
+  const q = state.passportDraft?.ownerId === personId ? state.passportDraft.qualifications.find((x) => x.id === id) : undefined;
+  return q ? JSON.stringify([q.kind, q.title, q.field, q.institutionName, q.startDate, q.endDate, q.startMonthUnknown, q.endMonthUnknown, q.status]) : '';
+}
+
 /**
  * Evidence this evaluation has used or been sent that has since been withdrawn or superseded, including
  * revoked certificates and lapsed confirmations. With a member
@@ -753,8 +761,7 @@ export function evidenceNotice(state: DemoState, assignmentId: string, memberKey
     const lapsed = change?.holdsApproval && (u.item.evidenceType !== 'credential' || /:(revoked|expired|suspended)/.test(currentStanding(state, u.item)));
     found.set(key, lapsed ? 'withdrawn' : 'superseded');
     // The change summary leaves out fields such as the expiry date, so an affected certificate is read in full.
-    const c = u.item.evidenceType === 'credential' ? state.credentials.find((x) => x.id === u.item.refId) : undefined;
-    const certificate = c ? JSON.stringify([c.title, c.issuerName, c.issuedDate, c.expiryDate, c.validity, c.authenticity]) : '';
+    const certificate = u.item.evidenceType === 'credential' ? certificateState(state, u.personId, u.item.refId) : '';
     seen.set(key, `${change?.newSummary ?? ''}${change?.scope ?? ''}${certificate}${replaced ? current.map((c) => c.id).join() : ''}`);
   }
   if (!found.size) return null;
