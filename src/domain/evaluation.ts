@@ -2269,9 +2269,11 @@ export function retiredDependencies(state: DemoState, assignmentId: string): Evi
   });
 }
 
-export function evidenceDependencies(state: DemoState, assignmentId: string, submissionId?: string, subjectId?: string): EvidenceDependency[] {
+export function evidenceDependencies(state: DemoState, assignmentId: string, submissionId?: string, subjectId?: string): EvidenceDependency[] | undefined {
   const own = subjectItems(state, assignmentId, submissionId, subjectId).map((x) => dependency(x.item, x.personId, x.roleId, x.viaPassport));
-  return submissionId || subjectId ? own : [...own, ...retiredDependencies(state, assignmentId)];
+  const all = submissionId || subjectId ? own : [...own, ...retiredDependencies(state, assignmentId)];
+  // Finding no items here does not show the text rested on none: the coarser check still applies.
+  return all.length ? all : undefined;
 }
 
 /**

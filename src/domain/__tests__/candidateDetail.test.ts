@@ -240,6 +240,7 @@ test('a clean decision with no evidence left is shown, and the new standing fiel
   assert.ok(out.includes('CLEAN-EMPTY'));
   assert.ok(!out.includes('SENTINEL-WHY'));
   assert.ok(!out.includes('"standingSeen"'));
+  assert.ok(!out.includes('"dependsOn"'));
 });
 
 test('a withdrawn certificate is not named when its standing later changes', () => {

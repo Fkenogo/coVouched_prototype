@@ -1088,8 +1088,9 @@ export function getTeamMatrix(
                         rationale: WITHHELD,
                         overrideReason: d.overrideReason ? WITHHELD : undefined,
                       }
-                    : d
-                );
+                    : d)
+                // What a decision rested on is for judging it here, not for handing on.
+                .map((d) => ({ ...d, dependsOn: undefined, standingSeen: undefined }));
               // A decision counts only for the evaluation run it was made on.
               // Only a decision made for this member entry, run and requirements version counts.
               const decision = !run || lost ? undefined : history.filter((d) => d.memberKey === member.key && d.evaluationVersion === run.version && d.rubricVersionId === approved!.id).at(-1);
