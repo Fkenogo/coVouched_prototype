@@ -1,4 +1,65 @@
-# HOV-01 — EV-001 Acknowledgement Invalidation When Evidence Changes
+# HOV-01 — EV-001 Material Evidence Change Detection
+
+Synthetic prototype only. **Next owner: Technical Lead** (two decisions below, then assessment and the Founder walkthrough).
+
+| Status | |
+| --- | --- |
+| Implementation | Done: `75f7b72702ae491317cc39b8203524fee18890a7` |
+| Testing | Automated checks passed on `75f7b72`; limited browser check |
+| Independent review | R2 (a separate agent that wrote no code): `75f7b72` **accepted with conditions** |
+| Founder acceptance | Not given, not claimed |
+| Merge | Not merged |
+| Deployment | Not deployed |
+| PR #9, #10 | Not touched |
+
+## START-01 receipt
+Observed 2026-12-24 before editing. Result: **pass.**
+
+| Item | Observed |
+| --- | --- |
+| Starting SHA | `5db001ff9d280f8427eb164b2a57501496cd9419`: local, remote branch and PR #8 head (as stated) |
+| `origin/main` / PR base | `fa8ba041d208e36e70809a8cc43f9eb45fd1fbf8` (as stated) |
+| PR #8 | open, base `main` |
+| Protected dirty files | `dev-dist/sw.js`, `package-lock.json`, `.claude/` (left uncommitted) |
+| Project instructions | no AGENTS.md or CLAUDE.md |
+
+## What changed
+- **Cause.** A warning depended on the change summary already noticing a difference (title, validity, expiry, verification level), so a first edit to anything else was missed.
+- **Fix.** Each evaluation run now keeps, per record, the stored certificate or education entry and the files linked to it (`evidenceSeen`). Current evidence is compared with that in full. Issuer and issue date are also compared with the snapshot, which covers submitted bids and older runs.
+- **Files.** A captured file that is replaced or removed raises the warning. This includes files linked to work records.
+- **Unchanged.** Warning wording and controls, audit format, snapshot format, scoring, access rules, withdrawal, supersession, reassessment, approval holds. `evidenceSeen` is not handed to viewers or exports.
+- **Scope.** As before: the person in that position, not the single requirement. The model does not reliably tie a record to one requirement, so no narrower rule was invented.
+
+Changed files: `src/domain/teamEvaluation.ts`, `src/domain/evaluationTypes.ts`, `src/domain/__tests__/candidateDetail.test.ts`.
+
+## Verification on `75f7b72`
+| Command or check | Result |
+| --- | --- |
+| `npm run lint` (`tsc --noEmit`) | pass |
+| `npx tsx --test src/domain/__tests__/*.test.ts` | 296 passed, 0 failed (R2 got the same) |
+| `npm run build` | pass, bundle `index-DsJCRkN3.js` |
+| Fresh seeded data | no warning on any seeded assignment |
+| Browser (app pane, `localhost:4192`) | First edit of a stored certificate issuer, made in saved data then reloaded: warning shown, box unticked, EN and FR; at 375 px no horizontal overflow; no console errors |
+
+No UI code changed. The browser check did not cover education entries, file replacement, saving a note or keyboard use.
+
+## Decisions for the Technical Lead
+1. **Evaluations saved before this change.** They have no `evidenceSeen`, so a first edit to an education start date or kind, or a file replacement, raises nothing. Institution, end date, field, issuer and issue date are still caught. Reassessing makes the edited state the new baseline. Raising `DATA_REVISION` would close this by making older saved demo data require a reset. Not done.
+2. **Private files.** Replacing a private file linked to a used record warns the buyer, although the file was never sent to them. Only a count is shown. Confirm this is wanted.
+
+## Limitations
+1. New content under the same file label cannot be identified: a file is only a label or link here, and the screen offers sample labels only.
+2. Files added after a run are not tracked until the next evaluation.
+3. Submitted bids: the state is captured when the evaluation runs, not at submission. Before any run, education start date, kind and files cannot be compared.
+4. Seeded stored credentials have no files in the model.
+5. The warning persists after reassessment, because earlier runs still count.
+6. Conflict declarations, recusal, reassignment and requirement amendments remain out of scope.
+7. Not verified by R2: drafts in the older pre-upgrade format (could plausibly show a false "superseded"), and report preview and read functions for leaks (not changed here).
+8. Limitations 1–2, 4 and 5 of the handover below still apply. Its limitations 1 and 3 are addressed, subject to the above.
+
+---
+
+# Earlier handover: EV-001 Acknowledgement Invalidation When Evidence Changes
 
 Synthetic prototype only. **Next owner: Technical Lead** (assessment, then the Founder walkthrough).
 
