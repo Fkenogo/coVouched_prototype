@@ -3275,11 +3275,14 @@ export function submittedItemsAsNow(state: DemoState, assignmentId: string, nomi
   );
 }
 
+/** Evidence that may no longer be read, whether the holder stopped sharing it or the record is gone. */
+export const isWithdrawn = (c: EvidenceChange) => c.newSummary === 'No longer shared' || c.newSummary === 'Record unavailable';
+
 /** Keys of snapshot items the holder no longer shares for this position. */
 export function withdrawnKeys(state: DemoState, assignmentId: string, roleId: string | undefined, items: EvidenceSnapshotItem[]): Set<string> {
   return new Set(
     detectChangesInSnapshot(state, { capturedAt: '', items } as unknown as EvidenceSnapshot, assignmentId, roleId)
-      .filter((c) => c.newSummary === 'No longer shared')
+      .filter(isWithdrawn)
       .map((c) => c.key)
   );
 }
@@ -4445,6 +4448,10 @@ const withoutTeamWorkspace = (assignment: AssignmentRecord): AssignmentRecord =>
   teamReports: undefined,
   teamDraft: undefined,
   relatedExperience: undefined,
+  // Invited addresses, awaited names and shortlist grants are the buyer's working data.
+  privateInvitations: undefined,
+  awaitingPassport: undefined,
+  shortlistShares: undefined,
   shortlist: assignment.shortlist?.map((e) => ({ ...e, snapshot: { ...e.snapshot, items: [] }, snapshotHistory: [], evidenceDecisions: [] })),
 });
 
@@ -4467,9 +4474,20 @@ export function projectEvaluationAssignment(
         const { internalNote: _ignored, ...rest } = n as Nominee & { internalNote?: string };
         return rest;
       });
-      if (!financialRestricted) return { ...s, nominees: sanitizedNominees };
+      // Nominee evidence is handed on as it may be read today; the stored snapshot is untouched.
+      const permitted = new Map(
+        s.nominees
+          .flatMap((n) => submittedItemsAsNow(state, assignmentId, n, s.snapshot.items.filter((i) => i.key.startsWith(`${n.id}:`))))
+          .map((i) => [i.key, i])
+      );
+      const snapshot = {
+        ...s.snapshot,
+        items: s.snapshot.items.flatMap((i) => (s.nominees.some((n) => i.key.startsWith(`${n.id}:`)) ? permitted.get(i.key) ?? [] : [i])),
+      };
+      if (!financialRestricted) return { ...s, snapshot, nominees: sanitizedNominees };
       return {
         ...s,
+        snapshot,
         nominees: sanitizedNominees,
         financial: {
           sealed: true,
@@ -4500,7 +4518,8 @@ export function projectEvaluationAssignment(
     draftRubric: getLatestDraftRubric(assignment),
     submissions,
     assessments,
-    reports: evaluation.reports.filter((r) => r.assignmentId === assignmentId),
+    // The draft's fingerprint holds stored snapshots, so it stays behind.
+    reports: evaluation.reports.filter((r) => r.assignmentId === assignmentId).map(({ basis: _basis, ...r }) => r),
     reassessments: evaluation.reassessments.filter((r) => r.assignmentId === assignmentId),
     evidenceRequests: evaluation.evidenceRequests.filter((r) => r.assignmentId === assignmentId),
     // An unanswered private request would reveal that the address belongs to a passport.
@@ -4537,6 +4556,8 @@ export function projectBidExercise(
     exercise,
     assignment: {
       ...withoutTeamWorkspace(assignment),
+      // A bidder gets no shortlist at all.
+      shortlist: undefined,
       clarifications: [],
       decisions: [],
       panel: [],

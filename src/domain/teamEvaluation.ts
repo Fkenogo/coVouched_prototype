@@ -9,6 +9,7 @@ import {
   createAssignmentDraft,
   detectShortlistEvidenceChanges,
   detectEvidenceChanges,
+  isWithdrawn,
   submittedItemsAsNow,
   withPermittedContribution,
   findAssignment,
@@ -943,8 +944,8 @@ function evidenceChanges(state: DemoState, assignment: AssignmentRecord, member:
     return {
       // Re-evaluating acknowledges a change to a submitted bid; withdrawn evidence still needs attention.
       // The label of a withdrawn item is not repeated.
-      changes: changed.filter((c) => c.newSummary === 'No longer shared' || !run.acknowledged?.includes(changeKey(c))).map((c) => (c.newSummary === 'No longer shared' ? 'withheld' : c.label)),
-      withheld: new Set(changed.filter((c) => c.newSummary === 'No longer shared').map((c) => c.recordId ?? '')),
+      changes: changed.filter((c) => isWithdrawn(c) || !run.acknowledged?.includes(changeKey(c))).map((c) => (isWithdrawn(c) ? 'withheld' : c.label)),
+      withheld: new Set(changed.filter(isWithdrawn).map((c) => c.recordId ?? '')),
     };
   }
   const access = memberAccess(state, assignment, member);
@@ -961,7 +962,7 @@ function evidenceChanges(state: DemoState, assignment: AssignmentRecord, member:
   const withheld = new Set(run.snapshot.items.filter((i) => !permitted.has(i.refId)).map((i) => i.refId));
   // Labels of withheld items are not repeated.
   const changed = new Set([
-    ...detected.filter((c) => !withheld.has(c.recordId ?? '') && c.newSummary !== 'No longer shared').map((c) => c.label),
+    ...detected.filter((c) => !withheld.has(c.recordId ?? '') && !isWithdrawn(c)).map((c) => c.label),
     ...reverified.map((i) => i.label),
   ]);
   const changes = [...changed, ...added.map((i) => `+ ${i.label}`), ...Array.from(withheld, () => 'withheld')];

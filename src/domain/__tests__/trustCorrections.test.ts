@@ -15,6 +15,7 @@ import {
   createReportDraft,
   approveReport,
   projectEvaluationAssignment,
+  projectBidExercise,
   issueOrgRecordOffer,
   exportTeamReport,
   findAssignment,
@@ -184,6 +185,58 @@ test('the earlier report approval is held, and a draft lapses when what it was b
   for (const next of [[entry('r2', 'd1')], [entry('r1', 'd2'), entry('r2', 'd1')], [entry('r1', 'd1', 'withdrawn'), entry('r1', 'd2'), entry('r2', 'd1')]]) {
     assert.equal(two.error(patch(two.ready, (a) => ({ ...a, shortlist: next }))), 'report_outdated');
   }
+});
+
+test('the earlier projection hands on neither withdrawn submitted evidence nor draft fingerprints', () => {
+  const t = bid(false);
+  const assignmentId = 'asg-glpa-feasibility';
+  const stored = getEvaluationState(t.state);
+  const item = stored.submissions.find((s) => s.id === BID)!.snapshot.items.find((i) => i.key === t.key)!;
+  const marked: DemoState = {
+    ...t.state,
+    evaluation: {
+      ...stored,
+      submissions: stored.submissions.map((s) => (s.id !== BID ? s : { ...s, snapshot: { ...s.snapshot, items: s.snapshot.items.map((i) => (i.key === t.key ? { ...i, fields: { ...i.fields, contributionDescription: 'SENTINEL-SUBMITTED' } } : i)) } })),
+      reports: [...stored.reports, { id: 'rep-basis', assignmentId, status: 'draft', basis: 'SENTINEL-BASIS' } as never],
+    },
+  };
+  const hidden: DemoState = {
+    ...marked,
+    workRecords: marked.workRecords.map((r) => (r.id === item.refId ? { ...r, visibility: 'private' as const, sharedWithOrgIds: [] } : r)),
+    evaluation: { ...getEvaluationState(marked), candidateShares: [] },
+  };
+  const projection = projectEvaluationAssignment(hidden, 'buyer', assignmentId);
+  assert.ok(projection.authorized);
+  assert.ok(!JSON.stringify(projection).includes('SENTINEL'));
+  assert.ok(JSON.stringify(getEvaluationState(hidden)).includes('SENTINEL-SUBMITTED'), 'the filed submission is kept');
+});
+
+test('a deleted record is withheld from submitted evidence, and a bidder gets no invited address or shortlist', () => {
+  const t = bid(false);
+  const assignmentId = 'asg-glpa-feasibility';
+  const stored = getEvaluationState(t.state);
+  const item = stored.submissions.find((s) => s.id === BID)!.snapshot.items.find((i) => i.key === t.key)!;
+  const marked: DemoState = {
+    ...t.state,
+    workRecords: t.state.workRecords.filter((r) => r.id !== item.refId),
+    evaluation: {
+      ...stored,
+      submissions: stored.submissions.map((s) => (s.id !== BID ? s : { ...s, snapshot: { ...s.snapshot, items: s.snapshot.items.map((i) => (i.key === t.key ? { ...i, label: 'SENTINEL-DELETED' } : i)) } })),
+      assignments: stored.assignments.map((a) => ({
+        ...a,
+        privateInvitations: [{ email: 'SENTINEL@example.test', roleId: 'r', sentAt: '' }],
+        awaitingPassport: [{ id: 'w', name: 'SENTINEL-AWAITED' } as never],
+      })),
+    },
+  };
+  const buyer = projectEvaluationAssignment(marked, 'buyer', assignmentId);
+  assert.ok(buyer.authorized);
+  assert.ok(!JSON.stringify(buyer).includes('SENTINEL'));
+  const exercise = getEvaluationState(marked).bidExercises[0];
+  const bidder = projectBidExercise(marked, exercise.ownerPersonId, exercise.id);
+  assert.ok(bidder.authorized);
+  assert.ok(!JSON.stringify(bidder.assignment).includes('SENTINEL'));
+  assert.equal(bidder.assignment.shortlist, undefined);
 });
 
 const evaluated = () => {

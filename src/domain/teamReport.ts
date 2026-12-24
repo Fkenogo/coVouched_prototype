@@ -4,7 +4,7 @@
  */
 import type { DemoState, PersonaId } from './types';
 import type { AssignmentRecord, ReportPerson, TeamReportRecord } from './evaluationTypes';
-import { captureInstitutionalSnapshot, conflictBlock, contributionPermitted, detectEvidenceChanges, findAssignment, getPanelMember, type EvaluationResult } from './evaluation';
+import { captureInstitutionalSnapshot, conflictBlock, contributionPermitted, detectEvidenceChanges, findAssignment, getPanelMember, type EvaluationResult, isWithdrawn } from './evaluation';
 import { hasInstitutionalPermission } from './institutional';
 import { fieldLabel, roleLabel, sourceLabel } from './contribution';
 import { getCandidateDashboard } from './candidateDashboard';
@@ -181,7 +181,7 @@ export function approveTeamEvaluation(state: DemoState, actor: PersonaId, assign
 function stillPermitted(state: DemoState, assignment: AssignmentRecord, submissionId: string | undefined, p: ReportPerson): boolean {
   if (p.nomineeId) {
     const gone = detectEvidenceChanges(state, submissionId!).filter(
-      (c) => c.key.startsWith(`${p.nomineeId}:`) && (c.newSummary === 'No longer shared' || c.newSummary === 'Record unavailable')
+      (c) => c.key.startsWith(`${p.nomineeId}:`) && isWithdrawn(c)
     );
     return (
       !gone.some((c) => p.refs.some((r) => r.refId === c.recordId)) &&
