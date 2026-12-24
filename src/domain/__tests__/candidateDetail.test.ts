@@ -962,3 +962,23 @@ test('a person shortlisted twice is held while either older entry awaits reasses
   const input = { assignmentId: t.id, subjectId: 'jeanne', criterionId: criterion.id, status: 'met' as const, rationale: 'Held.' };
   assert.equal(recordInstitutionalAssessment(old, 'buyer', input).error, 'reassessment_required');
 });
+
+test('a review lost after the new baseline is a real change, on an older bid and an older entry alike', () => {
+  const { state, assignmentId, submissionId, key, file } = oldBid(true);
+  const baseline = ok(evaluateTeamMember(conflictFree(state, assignmentId), 'buyer', assignmentId, key, 'Older bid.'));
+  const lost = removeEvidence(baseline, file);
+  assert.deepEqual(detectEvidenceChanges(lost, submissionId).map((c) => [c.unproven, c.holdsApproval]), [[undefined, true]]);
+  const made = createReportDraft(lost, 'buyer', assignmentId);
+  assert.equal(made.error, undefined);
+  const e = getEvaluationState(made.nextState);
+  const ready: DemoState = { ...made.nextState, evaluation: { ...e, assignments: e.assignments.map((a) => (a.id === assignmentId ? { ...a, status: 'approval' as const, decisions: [{} as never] } : a)) } };
+  assert.equal(approveReport(ready, 'buyer-approver', e.reports.at(-1)!.id).error, 'evidence_changed_reassessment_required');
+
+  const team = educated(true);
+  const old = underOldRule(team.s, team.t.id, team.id);
+  const captured = findAssignment(old, team.t.id)!.teamEvaluations!.at(-1)!.snapshot.items.find((i) => i.refId === team.id)!;
+  findAssignment(old, team.t.id)!.shortlist!.at(-1)!.snapshot.items.push({ ...captured });
+  const again = ok(evaluateTeamMember(old, 'buyer', team.t.id, team.key, 'Older entry.'));
+  const entry = findAssignment(removeEvidence(again, team.file), team.t.id)!.shortlist!.at(-1)!;
+  assert.deepEqual(detectShortlistEvidenceChanges(removeEvidence(again, team.file), entry).map((c) => c.unproven), [undefined]);
+});

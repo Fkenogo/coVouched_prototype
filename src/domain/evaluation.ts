@@ -3552,13 +3552,31 @@ export function withdrawnKeys(state: DemoState, assignmentId: string, roleId: st
   );
 }
 
+/**
+ * Once a position has been evaluated under the current rule with a confirmed review, losing that review is a
+ * loss after a known baseline, even where the older snapshot alone could not have shown it.
+ */
+function sinceBaseline(assignment: AssignmentRecord | undefined, memberKey: string, changes: EvidenceChange[]): EvidenceChange[] {
+  return changes.map((change) => {
+    const confirmed =
+      change.unproven === 'history' &&
+      assignment?.teamEvaluations?.some(
+        (r) => r.memberKey === memberKey && r.evidenceRules && r.snapshot.items.some((i) => i.refId === change.recordId && i.verificationSource === 'document_supplied')
+      );
+    if (!confirmed) return change;
+    const { unproven: _, ...proven } = change;
+    return { ...proven, oldSummary: 'Review confirmed at a later evaluation', newSummary: 'Review no longer confirmed' };
+  });
+}
+
 export function detectEvidenceChanges(state: DemoState, submissionId: string): EvidenceChange[] {
   const evaluation = getEvaluationState(state);
   const submission = evaluation.submissions.find((s) => s.id === submissionId);
   if (!submission) return [];
+  const assignment = findAssignment(state, submission.assignmentId);
   return submission.nominees.flatMap((nominee) => {
     const items = submission.snapshot.items.filter((i) => i.key.startsWith(`${nominee.id}:`));
-    return detectChangesInSnapshot(state, { ...submission.snapshot, items }, submission.assignmentId, nominee.roleId);
+    return sinceBaseline(assignment, `${submission.id}:${nominee.id}`, detectChangesInSnapshot(state, { ...submission.snapshot, items }, submission.assignmentId, nominee.roleId));
   }).concat(
     detectChangesInSnapshot(state, { ...submission.snapshot, items: submission.snapshot.items.filter((i) => !i.key.includes(':')) }, submission.assignmentId)
   );
@@ -3568,7 +3586,7 @@ export function detectShortlistEvidenceChanges(
   state: DemoState,
   entry: AssignmentShortlistEntry
 ): EvidenceChange[] {
-  return detectChangesInSnapshot(state, entry.snapshot, entry.assignmentId, entry.roleId);
+  return sinceBaseline(findAssignment(state, entry.assignmentId), entry.id, detectChangesInSnapshot(state, entry.snapshot, entry.assignmentId, entry.roleId));
 }
 
 export function requestReassessment(
