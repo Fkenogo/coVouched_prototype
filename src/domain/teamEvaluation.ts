@@ -10,6 +10,7 @@ import {
   detectShortlistEvidenceChanges,
   detectEvidenceChanges,
   isWithdrawn,
+  WITHHELD,
   submittedItemsAsNow,
   withPermittedContribution,
   findAssignment,
@@ -852,7 +853,7 @@ function mandatorySummary(cells: TeamCell[]): TeamMatrixRow['mandatory'] {
 
 export type MatrixSubmission = Pick<BidSubmission, 'id' | 'submissionRef' | 'versionNumber' | 'bidderOrgId' | 'bidderNameEn' | 'bidderNameFr' | 'status'>;
 
-export const WITHHELD = 'Withheld: evidence no longer available · Masqué : preuve indisponible';
+export { WITHHELD };
 
 /** Stored reasons are shown as written; the withheld notice is shown in one language. */
 export const reasonText = (text: string, lang: 'en' | 'fr') => (text === WITHHELD ? WITHHELD.split(' · ')[lang === 'fr' ? 1 : 0] : text);

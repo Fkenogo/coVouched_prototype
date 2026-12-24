@@ -16,6 +16,8 @@ import {
   approveReport,
   projectEvaluationAssignment,
   projectBidExercise,
+  previewReport,
+  exportEvaluationReport,
   issueOrgRecordOffer,
   exportTeamReport,
   findAssignment,
@@ -197,7 +199,7 @@ test('the earlier projection hands on neither withdrawn submitted evidence nor d
     evaluation: {
       ...stored,
       submissions: stored.submissions.map((s) => (s.id !== BID ? s : { ...s, snapshot: { ...s.snapshot, items: s.snapshot.items.map((i) => (i.key === t.key ? { ...i, fields: { ...i.fields, contributionDescription: 'SENTINEL-SUBMITTED' } } : i)) } })),
-      reports: [...stored.reports, { id: 'rep-basis', assignmentId, status: 'draft', basis: 'SENTINEL-BASIS' } as never],
+      reports: [...stored.reports, { id: 'rep-basis', assignmentId, status: 'draft', basis: 'SENTINEL-BASIS', rows: [], compliance: [], panelDecisions: [] } as never],
     },
   };
   const hidden: DemoState = {
@@ -237,6 +239,30 @@ test('a deleted record is withheld from submitted evidence, and a bidder gets no
   assert.ok(bidder.authorized);
   assert.ok(!JSON.stringify(bidder.assignment).includes('SENTINEL'));
   assert.equal(bidder.assignment.shortlist, undefined);
+});
+
+test('an older report withholds reviewer text once the evidence behind it is withdrawn', () => {
+  const t = bid(false);
+  const assignmentId = 'asg-glpa-feasibility';
+  const stored = getEvaluationState(t.state);
+  const nomineeId = t.key.split(':')[0];
+  const item = stored.submissions.find((s) => s.id === BID)!.snapshot.items.find((i) => i.key === t.key)!;
+  const report = {
+    id: 'rep-old', assignmentId, status: 'approved', versionNumber: 1, rubricVersionNumber: 1, rubricVersionId: 'x', createdAt: '', createdByPersonId: 'buyer', note: '',
+    rows: [{ submissionId: BID, subjectId: nomineeId, subjectName: 'n', rationale: 'SENTINEL-ROW', evidenceRefs: ['SENTINEL-REF'], bidderNameEn: '', bidderNameFr: '', submissionVersion: 1, roleTitleEn: '', roleTitleFr: '', criterionTitleEn: '' }],
+    compliance: [], submissionVersions: [], clarifications: [], approvals: [],
+    panelDecisions: [{ reviewerName: '', reviewerRole: '', subjectId: nomineeId, criterionId: 'c', status: 'met', score: 1, rationale: 'SENTINEL-PANEL', updatedAt: '' }],
+  } as never;
+  const withReport: DemoState = { ...t.state, evaluation: { ...stored, reports: [...stored.reports, report], candidateShares: [] } };
+  const hidden: DemoState = { ...withReport, workRecords: withReport.workRecords.map((r) => (r.id === item.refId ? { ...r, visibility: 'private' as const, sharedWithOrgIds: [] } : r)) };
+  for (const format of ['csv', 'markdown'] as const) {
+    const out = exportEvaluationReport(hidden, 'buyer', 'rep-old', format);
+    assert.ok(out.ok, out.error);
+    assert.ok(!out.content!.includes('SENTINEL'), format);
+  }
+  assert.ok(!JSON.stringify(previewReport(hidden, 'buyer', 'rep-old')).includes('SENTINEL'));
+  assert.ok(!JSON.stringify(projectEvaluationAssignment(hidden, 'buyer', assignmentId)).includes('SENTINEL'));
+  assert.ok(JSON.stringify(getEvaluationState(hidden).reports).includes('SENTINEL-PANEL'), 'the filed report is kept');
 });
 
 const evaluated = () => {

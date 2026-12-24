@@ -3278,6 +3278,42 @@ export function submittedItemsAsNow(state: DemoState, assignmentId: string, nomi
 /** Evidence that may no longer be read, whether the holder stopped sharing it or the record is gone. */
 export const isWithdrawn = (c: EvidenceChange) => c.newSummary === 'No longer shared' || c.newSummary === 'Record unavailable';
 
+export const WITHHELD = 'Withheld: evidence no longer available · Masqué : preuve indisponible';
+
+/**
+ * A report as it may be read today: reviewer text about anyone whose evidence has been withdrawn is withheld.
+ * The stored report is not changed.
+ */
+function reportAsReadable(state: DemoState, report: EvaluationReport): EvaluationReport {
+  const assignment = findAssignment(state, report.assignmentId);
+  const subjects = new Set<string>();
+  const names = new Set<string>();
+  const gone = (roleId: string | undefined, items: EvidenceSnapshotItem[]) =>
+    withdrawnKeys(state, report.assignmentId, roleId, items).size > 0;
+  for (const s of getEvaluationState(state).submissions.filter((x) => x.assignmentId === report.assignmentId)) {
+    for (const n of s.nominees) {
+      if (!gone(n.roleId, s.snapshot.items.filter((i) => i.key.startsWith(`${n.id}:`)))) continue;
+      subjects.add(n.id);
+      names.add(n.displayName);
+    }
+  }
+  for (const e of assignment?.shortlist ?? []) {
+    if (![e.snapshot, ...(e.snapshotHistory ?? [])].some((snap) => gone(e.roleId, snap.items))) continue;
+    subjects.add(e.personId);
+    names.add(getPerson(state, e.personId)?.fullName ?? e.personId);
+  }
+  if (!subjects.size) return report;
+  return {
+    ...report,
+    rows: report.rows.map((r) => (subjects.has(r.subjectId) ? { ...r, rationale: WITHHELD, evidenceRefs: [] } : r)),
+    compliance: report.compliance.map((c) => (c.nomineeName && names.has(c.nomineeName) ? { ...c, noteEn: WITHHELD, noteFr: WITHHELD } : c)),
+    panelDecisions: report.panelDecisions.map((p) =>
+      subjects.has(p.subjectId) ? { ...p, rationale: WITHHELD, overrideReason: p.overrideReason ? WITHHELD : undefined } : p
+    ),
+    finalDecision: report.finalDecision ? { ...report.finalDecision, reason: WITHHELD } : undefined,
+  };
+}
+
 /** Keys of snapshot items the holder no longer shares for this position. */
 export function withdrawnKeys(state: DemoState, assignmentId: string, roleId: string | undefined, items: EvidenceSnapshotItem[]): Set<string> {
   return new Set(
@@ -4198,7 +4234,7 @@ export function previewReport(
   if (!role) return { authorized: false, reason: 'report_permission_required' };
   const canExport =
     ['owner', 'chair', 'approver'].includes(role) && report.status !== 'draft';
-  return { authorized: true, report, canExport };
+  return { authorized: true, report: reportAsReadable(state, report), canExport };
 }
 
 function csvCell(value: string | number | null | undefined): string {
@@ -4216,8 +4252,9 @@ export function exportEvaluationReport(
   const conflicted = conflictBlock(state, viewerId, getEvaluationState(state).reports.find((r) => r.id === reportId)?.assignmentId ?? '');
   if (conflicted) return { ok: false, error: conflicted };
   const evaluation = getEvaluationState(state);
-  const report = evaluation.reports.find((r) => r.id === reportId);
-  if (!report) return { ok: false, error: 'report_not_found' };
+  const stored = evaluation.reports.find((r) => r.id === reportId);
+  if (!stored) return { ok: false, error: 'report_not_found' };
+  const report = reportAsReadable(state, stored);
   const assignment = findAssignment(state, report.assignmentId);
   if (!assignment) return { ok: false, error: 'assignment_not_found' };
   const role = getAssignmentRole(state, viewerId, assignment);
@@ -4519,7 +4556,7 @@ export function projectEvaluationAssignment(
     submissions,
     assessments,
     // The draft's fingerprint holds stored snapshots, so it stays behind.
-    reports: evaluation.reports.filter((r) => r.assignmentId === assignmentId).map(({ basis: _basis, ...r }) => r),
+    reports: evaluation.reports.filter((r) => r.assignmentId === assignmentId).map(({ basis: _basis, ...r }) => reportAsReadable(state, r)),
     reassessments: evaluation.reassessments.filter((r) => r.assignmentId === assignmentId),
     evidenceRequests: evaluation.evidenceRequests.filter((r) => r.assignmentId === assignmentId),
     // An unanswered private request would reveal that the address belongs to a passport.
