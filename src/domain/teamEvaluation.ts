@@ -733,14 +733,15 @@ function materiallyEdited(state: DemoState, personId: string, item: EvidenceSnap
 }
 
 /**
- * Education entries behind a run saved before their state was captured. The snapshot does not hold
- * their start date, kind or field, so the run cannot show whether they have changed.
+ * Education evidence an older run cannot vouch for: either its state was not captured (the snapshot
+ * holds no start date, kind or field), or its standing may have come from a private attached file.
  */
 function unrebuildable(state: DemoState, personId: string, run: TeamEvaluation): string[] {
-  if (run.evidenceSeen || state.passportDraft?.ownerId !== personId) return [];
+  if (run.evidenceRules || state.passportDraft?.ownerId !== personId) return [];
   const education = new Set(state.passportDraft.qualifications.map((q) => q.id));
   return run.snapshot.items
     .filter((i) => i.evidenceType === 'credential' && education.has(i.refId) && !state.credentials.some((c) => c.ownerId === personId && c.id === i.refId))
+    .filter((i) => !run.evidenceSeen || i.verificationSource === 'document_supplied')
     .map((i) => i.refId);
 }
 
@@ -859,6 +860,7 @@ export function evaluateTeamMember(state: DemoState, actor: PersonaId, assignmen
     results,
     standingSeen: Object.fromEntries(snapshot.items.filter((i) => i.evidenceType === 'credential').map((i) => [i.refId, currentStanding(state, i)])),
   };
+  run.evidenceRules = 2;
   run.evidenceSeen = Object.fromEntries(snapshot.items.map((i) => [i.refId, evidenceState(state, member.personId!, i)]));
   if (member.submitted) run.acknowledged = detectEvidenceChanges(state, member.submissionId!).map(changeKey);
   const dependsOn = run.snapshot.items.map((i) => dependency(i, member.personId!, member.roleId, !member.submitted));
@@ -897,6 +899,8 @@ export function recordTeamDecision(
   if (!rubric || !criterion || !member || criterion.roleId !== member.roleId) return fail(state, 'criterion_not_found');
   const run = evaluationsFor(assignment, key).filter((e) => e.rubricVersionId === rubric.id).at(-1);
   if (!run) return fail(state, 'evaluate_first');
+  // The matrix would not count a decision on a run that has to be repeated, so it is not accepted.
+  if (member.personId && unrebuildable(state, member.personId, run).length) return fail(state, 'reassessment_required');
   const access = memberAccess(state, assignment, member);
   if (access !== 'submitted' && (access === 'no_passport' || !canRead(access))) return fail(state, 'passport_access_required');
   let score: number | null = null;
@@ -1193,6 +1197,9 @@ export function getTeamMatrix(
           const unknown = run && member.personId ? unrebuildable(state, member.personId, run).filter((id) => !found.withheld.has(id)) : [];
           if (unknown.length) {
             unknown.forEach((id) => found.restood.add(id));
+            // A standing that may have rested on a private file is not reported as a change to the record.
+            const unexplained = new Set(run!.snapshot.items.filter((i) => unknown.includes(i.refId) && i.verificationSource === 'document_supplied').map((i) => i.label));
+            found.changes = found.changes.filter((c) => !unexplained.has(c));
             found.changes.push('baseline_unknown');
           }
           const gone = withdrawn.get(`${member.personId}:${member.roleId}`);
@@ -1408,7 +1415,7 @@ export function exportTeamMatrix(
         : [
             mandatoryText(row, 'en'),
             row.evaluation && !row.mandatory.reviewed ? 'suggestion, not reviewed' : '',
-            row.changes.includes('access_lost') ? 'access withdrawn' : row.stale || row.changes.length ? 'changed: evaluate again' : '',
+            row.changes.includes('access_lost') ? 'access withdrawn' : !row.stale && row.changes.length === 1 && row.changes[0] === 'baseline_unknown' ? 'older evaluation cannot be checked: evaluate again' : row.stale || row.changes.length ? 'changed: evaluate again' : '',
           ]
             .filter(Boolean)
             .join('; '),

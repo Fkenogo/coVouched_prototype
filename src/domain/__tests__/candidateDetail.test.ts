@@ -566,9 +566,15 @@ test('a private file change leaves an acknowledgement of permitted evidence vali
   ok(recordTeamDecision(swapped, 'buyer', t.id, key, criterion.id, { status: 'met', rationale: 'Degree held.', score: criterion.maxPoints, acknowledged: token }));
 });
 
-test('removing the only certificate file still warns, because the permitted certificate loses its standing', () => {
-  const { t, s, key, file } = educated();
-  assert.equal(evidenceNotice(removeEvidence(s, file), t.id, key)?.superseded, 1);
+test('a private file never sets the standing of education evidence, so adding or removing one shows nothing', () => {
+  const { t, s, key, id, file } = educated();
+  const standing = (x: DemoState) => findAssignment(x, t.id)!.teamEvaluations!.at(-1)!.snapshot.items.find((i) => i.refId === id)!.verificationSource;
+  assert.equal(standing(s), 'self_declared');
+  for (const changed of [removeEvidence(s, file), addEvidence(s, { kind: 'certificate', name: 'Extra', fileLabel: 'extra.pdf', linkedType: 'qualification', linkedId: id }).nextState]) {
+    assert.equal(evidenceNotice(changed, t.id, key), null);
+    assert.equal(t.matrix(changed).roles[0].rows[0].changes.length, 0);
+    assert.equal(standing(ok(evaluateTeamMember(changed, 'buyer', t.id, key, 'Again.'))), 'self_declared');
+  }
 });
 
 test('a private letter behind a used work record can be replaced or removed without a trace', () => {
@@ -601,7 +607,10 @@ test('a pending access request stays outside the evaluation', () => {
 /** As saved before the evidence state was captured. */
 const withoutBaseline = (s: DemoState, id: string) => {
   const legacy = structuredClone(s);
-  for (const run of findAssignment(legacy, id)!.teamEvaluations!) delete run.evidenceSeen;
+  for (const run of findAssignment(legacy, id)!.teamEvaluations!) {
+    delete run.evidenceSeen;
+    delete run.evidenceRules;
+  }
   return legacy;
 };
 
@@ -615,6 +624,9 @@ test('an older run whose education evidence cannot be rebuilt must be reassessed
   assert.ok(row.cells.every((c) => !c.result || !c.result.evidenceRefs.some((r) => r.refId === id)));
   const csvOut = exportTeamMatrix(legacy, 'buyer', t.id, 'csv');
   assert.ok(csvOut.ok && !csvOut.content!.includes('baseline_unknown'));
+  assert.ok(!csvOut.content!.includes('changed: evaluate again'));
+  const cell = row.cells[0].criterion;
+  assert.equal(recordTeamDecision(legacy, 'buyer', t.id, key, cell.id, { status: 'met', rationale: 'Degree held.', score: cell.maxPoints }).error, 'reassessment_required');
   assert.equal(JSON.stringify(findAssignment(legacy, t.id)), kept);
   const again = ok(evaluateTeamMember(legacy, 'buyer', t.id, key, 'Older evaluation.'));
   assert.equal(t.matrix(again).roles[0].rows[0].changes.length, 0);
@@ -639,4 +651,16 @@ test('file details saved by the earlier build are ignored and removed on load, k
   const cleaned = withoutSavedFileDetails(old);
   assert.ok(!JSON.stringify(cleaned).includes('SECRET-NAME'));
   assert.deepEqual(findAssignment(cleaned, t.id), findAssignment(s, t.id));
+});
+
+test('an older run whose education standing came from a private file must be reassessed, without saying why', () => {
+  const { t, s, id } = educated();
+  const old = structuredClone(s);
+  for (const run of findAssignment(old, t.id)!.teamEvaluations!) {
+    delete run.evidenceRules;
+    for (const item of run.snapshot.items) if (item.refId === id) item.verificationSource = 'document_supplied';
+  }
+  const row = t.matrix(old).roles[0].rows[0];
+  assert.deepEqual(row.changes, ['baseline_unknown']);
+  assert.equal(row.score, null);
 });

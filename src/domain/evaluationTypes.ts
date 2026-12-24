@@ -145,6 +145,8 @@ export interface TeamEvaluation {
   standingSeen?: Record<string, string>;
   /** Stored certificate fields behind each record when this run was made, by record id. Runs saved before 2026-12-24 have none. */
   evidenceSeen?: Record<string, { stored: string }>;
+  /** Set on runs made since attached files stopped affecting evidence. */
+  evidenceRules?: 2;
   /** Changes since a submitted bid that this run was made in knowledge of. */
   acknowledged?: string[];
 }

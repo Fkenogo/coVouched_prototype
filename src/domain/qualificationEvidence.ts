@@ -58,7 +58,9 @@ export function authorisedCredentials(
   const draft = state.passportDraft?.ownerId === personId ? state.passportDraft : undefined;
   for (const q of draft?.qualifications ?? []) {
     if (byId.has(q.id) || !allowed(q.id, q.visibility)) continue;
-    const { trust } = qualificationTrust(state, q.id);
+    // Only a completed review counts here. An attached file is private to the holder, so its
+    // presence must not set the standing an evaluator sees.
+    const { trust, review } = qualificationTrust(state, q.id);
     const completed = q.status === 'completed';
     byId.set(q.id, {
       id: q.id,
@@ -70,9 +72,9 @@ export function authorisedCredentials(
         ? 'self_declared'
         : trust === 'certificate_verified'
           ? 'independently_confirmed'
-          : trust === 'self_declared'
-            ? 'self_declared'
-            : 'document_supplied',
+          : review?.method === 'document_review' && review.outcome === 'confirmed'
+            ? 'document_supplied'
+            : 'self_declared',
       inProgress: !completed,
       academic: q.kind === 'degree' || q.kind === 'diploma',
       scope: scope(q.id),

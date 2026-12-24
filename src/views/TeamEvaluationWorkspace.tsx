@@ -125,6 +125,7 @@ const MESSAGES: Record<string, [string, string]> = {
   approval_reason_required: ['Give a reason for the approval.', 'Indiquez le motif de l’approbation.'],
   evaluation_incomplete: ['Approval is blocked until every candidate is evaluated, current and has a decision on each mandatory requirement.', 'L’approbation est bloquée tant que chaque candidat n’est pas évalué, à jour et doté d’une décision sur chaque exigence obligatoire.'],
   evaluate_first: ['Evaluate this person first.', 'Évaluez d’abord cette personne.'],
+  reassessment_required: ['Evaluate this person again before recording a decision.', 'Réévaluez cette personne avant d’enregistrer une décision.'],
   criterion_weights_not_100: ['Criterion weights must total 100 for each role, or approve as compliance-only.', 'Les pondérations des critères doivent totaliser 100 par rôle, sinon approuvez en conformité seule.'],
   months_invalid: ['Minimum months must be above zero, or blank.', 'Le nombre de mois doit être supérieur à zéro, ou vide.'],
   weight_out_of_range: ['Weights must be between 0 and 100.', 'Les pondérations doivent être comprises entre 0 et 100.'],
@@ -1178,7 +1179,7 @@ const MatrixStep: React.FC<StepProps> = (props) => {
           {open.row.stale && <p className="text-xs text-[#93370D]">{L(lang, 'Requirements changed after the last evaluation. Evaluate again.', 'Les exigences ont changé depuis la dernière évaluation. Réévaluez.')}</p>}
           {open.row.changes.includes('baseline_unknown') && (
             <p role="status" data-testid="baseline-unknown" className="rounded border border-[#FEDF89] bg-[#FFFAEB] p-2 text-xs text-[#93370D]">
-              {L(lang, 'This evaluation was saved before education details were recorded with it, so changes to them cannot be checked. Evaluate again before relying on that evidence. The earlier results are kept.', 'Cette évaluation a été enregistrée avant que les détails de formation y soient conservés : leurs modifications ne peuvent pas être vérifiées. Réévaluez avant de vous appuyer sur ces preuves. Les résultats antérieurs sont conservés.')}
+              {L(lang, 'This evaluation was saved under earlier rules and its education evidence cannot be checked. Evaluate again before relying on it. The earlier results are kept.', 'Cette évaluation a été enregistrée selon des règles antérieures et ses preuves de formation ne peuvent pas être vérifiées. Réévaluez avant de vous y appuyer. Les résultats antérieurs sont conservés.')}
             </p>
           )}
           {open.row.changes.some((c) => c !== 'baseline_unknown') && (
