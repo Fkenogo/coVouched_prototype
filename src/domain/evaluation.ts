@@ -2410,7 +2410,9 @@ export function recordInstitutionalAssessment(
     (e) => e.personId === input.subjectId && e.status !== 'withdrawn'
   );
   if (!entry) return { nextState: state, error: 'shortlist_candidate_not_found' };
-  if (entry.snapshot.items.some((i) => restsOnEarlierRule(state, i)) && !reassessedUnderCurrentRule(assignment, entry.id)) {
+  // The person may hold more than one position, so every active entry of theirs is checked.
+  const entries = (assignment.shortlist ?? []).filter((e) => e.personId === input.subjectId && e.status !== 'withdrawn');
+  if (entries.some((e) => e.snapshot.items.some((i) => restsOnEarlierRule(state, i)) && !reassessedUnderCurrentRule(assignment, e.id))) {
     return { nextState: state, error: 'reassessment_required' };
   }
   if (input.status === 'not_applicable' && !criterion.allowNotApplicable) {

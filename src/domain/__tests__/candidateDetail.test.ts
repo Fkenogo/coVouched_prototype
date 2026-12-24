@@ -885,3 +885,16 @@ test('an institutional shortlist assessment on an older entry waits for reassess
   const again = ok(evaluateTeamMember(old, 'buyer', t.id, key, 'Earlier rule.'));
   assert.notEqual(recordInstitutionalAssessment(again, 'buyer', input).error, 'reassessment_required');
 });
+
+test('a person shortlisted twice is held while either older entry awaits reassessment', () => {
+  const { t, s, criterion, id } = educated();
+  const old = underOldRule(s, t.id, id);
+  const assignment = findAssignment(old, t.id)!;
+  const captured = assignment.teamEvaluations!.at(-1)!.snapshot.items.find((i) => i.refId === id)!;
+  const first = assignment.shortlist!.at(-1)!;
+  assignment.shortlist!.push({ ...structuredClone(first), id: `${first.id}-second`, snapshot: { ...structuredClone(first.snapshot), items: [{ ...captured }] } });
+  assignment.workspaceType = 'organisation' as never;
+  assignment.status = 'evaluation';
+  const input = { assignmentId: t.id, subjectId: 'jeanne', criterionId: criterion.id, status: 'met' as const, rationale: 'Held.' };
+  assert.equal(recordInstitutionalAssessment(old, 'buyer', input).error, 'reassessment_required');
+});
