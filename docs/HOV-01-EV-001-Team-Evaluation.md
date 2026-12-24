@@ -1,4 +1,90 @@
-# HOV-01 — EV-001 Material Evidence Change Detection
+# HOV-01 — EV-001 Ineligible Evidence Kept Out of Evaluations
+
+Synthetic prototype only. **Next owner: Technical Lead** (assessment, the points under "To decide", then the Founder walkthrough).
+
+| Status | |
+| --- | --- |
+| Implementation | Done: `ebff5764a8ecf5812a28844eb186b51c1c769918`, then `f960d7a6e8e4b93e98035cd1639a6a90f26186ac` (final) |
+| Testing | Automated checks passed on `f960d7a`; browser checks as listed below |
+| Independent review | R2 (a separate agent that wrote no code): `ebff576` accepted with conditions (rule not yet met); `f960d7a` **accepted with conditions**, documentation only |
+| Founder acceptance | Not given, not claimed |
+| Merge | Not merged |
+| Deployment | Not deployed |
+| PR #9, #10 | Not touched |
+
+## START-01 receipt
+Observed 2026-12-24 before editing. Result: **pass.**
+
+| Item | Observed |
+| --- | --- |
+| Starting SHA | `c9dae8a2d79b470ed741f35eeb7bc6fb111f34fd`: local, remote branch and PR #8 head (as stated) |
+| `origin/main` / PR base | `fa8ba041d208e36e70809a8cc43f9eb45fd1fbf8` (as stated) |
+| PR #8 | open, base `main` |
+| Protected dirty files | `dev-dist/sw.js`, `package-lock.json`, `.claude/` (left uncommitted) |
+| Project instructions | no AGENTS.md or CLAUDE.md |
+
+## Founder decision
+Only Work Passports and evidence files eligible for evaluation are included from the start. Content the evaluator has no permission to use does not enter the evaluation. A passport request still awaiting a response does not enter the evaluation stage.
+
+This resolves the earlier handover's decision 2 (private files raising a count-only warning): they are outside the evidence set.
+
+## How it is enforced
+- **Attached files.** Every attached file is private and there is no way to share one with an evaluator. Runs no longer read, store or compare anything about them: no identifier, label, link, count or digest. Replacing or renaming one raises nothing.
+- **Standing.** An attached file no longer raises an education entry to "Document supplied". Only a completed review does. **This changes suggested results:** an entry with an unreviewed certificate is now evaluated as self-declared. Rubric and score arithmetic are unchanged.
+- **Permitted evidence.** Records, certificates and education entries that were shared or public still warn when changed or removed, and void an earlier acknowledgement. Saving is still checked against the full state.
+- **Pending requests.** No change in code. A test shows a pending request produces no member row, run or snapshot item.
+
+## Older saved evaluations
+Nothing is reset. Runs, decisions and history stay stored.
+
+| Saved run | Behaviour |
+| --- | --- |
+| File details saved by the earlier build | Removed from `evidenceSeen` when the app loads saved data |
+| Records and stored certificates, no captured state | Compared with the run's own snapshot, now including expiry date |
+| Education entry, no captured state | Flagged for reassessment with an explanation; score cleared; approval held; new decisions on that run refused |
+| Education entry recorded as "Document supplied" under the earlier rule | Same |
+
+New runs carry `evidenceRules: 2`. `DATA_REVISION` is unchanged.
+
+Changed files: `src/domain/teamEvaluation.ts`, `src/domain/qualificationEvidence.ts`, `src/domain/evaluationTypes.ts`, `src/services/persistence.ts`, `src/views/TeamEvaluationWorkspace.tsx`, `src/domain/__tests__/candidateDetail.test.ts`.
+
+## Verification on `f960d7a`
+| Command | Result |
+| --- | --- |
+| `npm run lint` (`tsc --noEmit`) | pass |
+| `npx tsx --test src/domain/__tests__/*.test.ts` | 302 passed, 0 failed (R2 got the same) |
+| `npm run build` | pass, bundle `index-DGyXvBqO.js` |
+
+**Browser** (app pane, local preview on 4191). The starting state was generated with the domain functions and loaded into saved data, because only one fictional person can attach files. Changes marked "screen" were then made through the app's own screens, driven mostly by scripted clicks.
+
+| Check | SHA | Result |
+| --- | --- | --- |
+| Private letter replaced (screen), EN desktop | `ebff576` | No warning, no file name in the page |
+| Private letter removed (screen), FR mobile width | `ebff576` | No warning, no overflow |
+| Shared work record edited (screen), EN desktop | `ebff576` | Warning; save disabled; Tab, Space, Tab reaches save with visible focus |
+| Same warning, FR desktop and 375 px | `ebff576` | Shown, no overflow |
+| Access requested (screen), EN desktop | `ebff576` | No row for that person in the matrix |
+| Education entry with a private certificate, EN desktop | `f960d7a` | Shows "Self-declared" |
+| Older-run notice (saved data edited to look old), EN and FR desktop, FR 375 px | `f960d7a` | Shown, no overflow, no console errors |
+| Reassessing an older run by keyboard, FR 375 px | `ebff576` | Version 2 saved, notice cleared; focus then falls to the page body |
+
+Not checked in the browser: private **certificate** replacement or removal (domain tests only), a permitted certificate or education change, removal of a shared record, the refused-decision message, screen readers, real devices, Safari, Firefox. The preview already held older demo data; it was backed up and restored unchanged.
+
+## To decide
+1. **A reviewed file still reaches the buyer as a warning.** If a holder removes (or, by code reading, replaces) a certificate that a reviewing organisation confirmed, the review is withdrawn, standing falls and the buyer is warned. The buyer never sees the file, but relied on the reviewed standing. Confirm this is wanted.
+2. **Older runs can show "superseded" when only the rules changed.** Where an old run or submitted bid recorded "Document supplied" from a file, notes and approval may ask for acknowledgement of a change the holder did not make, including after reassessment. It does not depend on whether the file is still there. Left as the cautious behaviour; an automated security review also flagged the wording.
+3. **The public Work Passport still shows "Certificate provided"** from an attached file. That is outside evaluation and unchanged.
+
+## Limitations
+1. Older runs backed by a real document review cannot be told apart from file-derived ones, so they must be repeated too.
+2. Audit entries written by the earlier build may keep acknowledgement counts and a short digest that a private-file change caused. History is not rewritten.
+3. Older **submitted-bid** runs resting on education entries were read in code only, not tested.
+4. Whether older approved reports still display a stored "Document supplied" was not checked.
+5. In the next handover, limitations 1 and 2 (about files) no longer apply; its file-replacement statements are superseded.
+
+---
+
+# Earlier handover: EV-001 Material Evidence Change Detection
 
 Synthetic prototype only. **Next owner: Technical Lead** (two decisions below, then assessment and the Founder walkthrough).
 
