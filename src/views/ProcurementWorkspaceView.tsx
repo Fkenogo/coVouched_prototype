@@ -249,7 +249,9 @@ const EarlierProcurementView: React.FC<ProcurementWorkspaceViewProps> = ({
   const handleAction = (res: { nextState: DemoState; error?: string }, successMsg: string) => {
     if (res.error) {
       setErrorMsg(
-        res.error === 'earlier_evidence_rule_reassessment_required'
+        res.error === 'unconfirmed_history_reassessment_required'
+          ? L(lang, 'Approval waits: we can’t confirm the review status for an older evaluation. Evaluate the affected people again.', 'Approbation en attente : le statut de vérification d’une ancienne évaluation ne peut pas être confirmé. Réévaluez les personnes concernées.')
+        : res.error === 'earlier_evidence_rule_reassessment_required'
           ? L(lang, 'Approval waits: a bid was saved under an earlier evidence rule. Evaluate the affected people again.', 'Approbation en attente : une offre a été enregistrée selon une ancienne règle de preuve. Réévaluez les personnes concernées.')
           : res.error
       );
@@ -1395,7 +1397,7 @@ const EarlierProcurementView: React.FC<ProcurementWorkspaceViewProps> = ({
             <div className="space-y-2">
               {submissions.map((sub) => {
                 const changes = detectEvidenceChanges(state, sub.id).filter(
-                  (c) => !c.ruleOnly || !reassessedUnderCurrentRule(activeAssignment, `${sub.id}:${c.key.split(':')[0]}`)
+                  (c) => !c.unproven || !reassessedUnderCurrentRule(activeAssignment, `${sub.id}:${c.key.split(':')[0]}`)
                 );
                 return (
                   <div key={sub.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#D9E0E3] p-2.5 text-xs">
@@ -1404,9 +1406,11 @@ const EarlierProcurementView: React.FC<ProcurementWorkspaceViewProps> = ({
                       <span className="ml-2 text-[#52616B]">
                         {changes.length === 0
                           ? L(lang, 'Matches captured snapshot', 'Conforme à l’instantané')
-                          : changes.every((c) => c.ruleOnly)
-                            ? L(lang, 'Saved under an earlier evidence rule: reassessment needed', 'Enregistré selon une ancienne règle de preuve : réévaluation requise')
-                            : `${changes.filter((c) => !c.ruleOnly).length} ${L(lang, 'record change(s) detected', 'changement(s) détecté(s)')}`}
+                          : changes.every((c) => c.unproven)
+                            ? changes.some((c) => c.unproven === 'history')
+                              ? L(lang, 'We can’t confirm the review status for this older evaluation: reassessment needed', 'Statut de vérification non confirmable pour cette ancienne évaluation : réévaluation requise')
+                              : L(lang, 'Saved under an earlier evidence rule: reassessment needed', 'Enregistré selon une ancienne règle de preuve : réévaluation requise')
+                            : `${changes.filter((c) => !c.unproven).length} ${L(lang, 'record change(s) detected', 'changement(s) détecté(s)')}`}
                       </span>
                     </div>
                     {changes.length > 0 && (
@@ -1414,7 +1418,7 @@ const EarlierProcurementView: React.FC<ProcurementWorkspaceViewProps> = ({
                         type="button"
                         onClick={() =>
                           handleAction(
-                            requestReassessment(state, actor, sub.id, changes.every((c) => c.ruleOnly) ? 'Evidence rule changed after the snapshot was saved.' : 'Material record update detected after snapshot.'),
+                            requestReassessment(state, actor, sub.id, changes.some((c) => c.unproven === 'history') && changes.every((c) => c.unproven) ? 'Review status of older evidence cannot be confirmed.' : changes.every((c) => c.unproven) ? 'Evidence rule changed after the snapshot was saved.' : 'Material record update detected after snapshot.'),
                             L(lang, 'Reassessment option created.', 'Option de réévaluation créée.')
                           )
                         }

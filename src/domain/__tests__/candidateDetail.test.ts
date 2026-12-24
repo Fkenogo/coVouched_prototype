@@ -41,6 +41,8 @@ import {
   assignmentReports,
   getActiveRubric,
   addEvidence,
+  amendTeamRequirements,
+  getInstitutionalEvidenceReview,
   replaceEvidence,
   removeEvidence,
   ensurePassportDraft,
@@ -670,11 +672,15 @@ test('an older run whose education standing came from a private file must be rea
   for (const run of findAssignment(old, t.id)!.teamEvaluations!) {
     delete run.evidenceRules;
     for (const item of run.snapshot.items) if (item.refId === id) item.verificationSource = 'document_supplied';
+    unmarked(run.snapshot.items);
   }
   const row = t.matrix(old).roles[0].rows[0];
   assert.deepEqual(row.changes, ['earlier_rule']);
   assert.equal(row.score, null);
 });
+
+/** Snapshot items as saved before they recorded which standing rule captured them. */
+const unmarked = (items: { fields: object }[]) => items.forEach((i) => delete (i.fields as { standingRule?: number }).standingRule);
 
 /** As saved while an attached file alone made an education entry "Document supplied". */
 const underOldRule = (s: DemoState, id: string, refId: string, keepBaseline = true) => {
@@ -684,6 +690,7 @@ const underOldRule = (s: DemoState, id: string, refId: string, keepBaseline = tr
     if (!keepBaseline) delete run.evidenceSeen;
     run.standingSeen![refId] = 'document_supplied:current';
     for (const item of run.snapshot.items) if (item.refId === refId) item.verificationSource = 'document_supplied';
+    unmarked(run.snapshot.items);
   }
   return old;
 };
@@ -721,12 +728,13 @@ test('a real change to permitted education evidence still warns on an older run'
   assert.equal(evidenceNotice(updateQualification(old, id, { ...degree, status: 'in_progress', endDate: '' }).nextState, t.id, key)?.superseded, 1);
 });
 
-test('losing a confirmed review is a real loss of standing, on current and older runs alike', () => {
+test('losing a confirmed review is a real loss of standing, when the run was saved under the current rule', () => {
   const { t, s, key, criterion, id, file } = educated(true);
   assert.equal(findAssignment(s, t.id)!.teamEvaluations!.at(-1)!.snapshot.items.find((i) => i.refId === id)!.verificationSource, 'document_supplied');
-  const old = structuredClone(s);
-  for (const run of findAssignment(old, t.id)!.teamEvaluations!) delete run.evidenceRules;
-  for (const state of [s, old]) {
+  // A run saved by the previous build marks itself but not its items.
+  const previousBuild = structuredClone(s);
+  for (const run of findAssignment(previousBuild, t.id)!.teamEvaluations!) unmarked(run.snapshot.items);
+  for (const state of [s, previousBuild]) {
     assert.equal(t.matrix(state).roles[0].rows[0].changes.length, 0);
     const gone = removeEvidence(state, file);
     assert.equal(evidenceNotice(gone, t.id, key)?.superseded, 1);
@@ -736,21 +744,77 @@ test('losing a confirmed review is a real loss of standing, on current and older
   }
 });
 
+/** An older run with a review confirmed at some point and since lost: nothing says which came first. */
+const unknownHistory = () => {
+  const base = educated(true);
+  const old = underOldRule(base.s, base.t.id, base.id);
+  return { ...base, old: removeEvidence(old, base.file) };
+};
+
+test('an older run whose review history cannot be ordered is held without claiming anything changed', () => {
+  const { t, old, key, criterion, file, otherFile } = unknownHistory();
+  const row = t.matrix(old).roles[0].rows[0];
+  assert.deepEqual(row.changes, ['history_unknown']);
+  assert.equal(row.score, null);
+  assert.equal(evidenceNotice(old, t.id, key), null);
+  assert.equal(evidenceNotice(old, t.id), null);
+  const csvOut = exportTeamMatrix(old, 'buyer', t.id, 'csv');
+  assert.ok(csvOut.ok && csvOut.content!.includes('review status cannot be confirmed'));
+  assert.ok(!/evidence changed|changed: evaluate again|earlier evidence rule|withdrawn|superseded/.test(csvOut.content!));
+  const input = { status: 'met' as const, rationale: 'Degree held.', score: criterion.maxPoints };
+  assert.equal(recordTeamDecision(old, 'buyer', t.id, key, criterion.id, input).error, 'reassessment_required');
+  noFileData(outputs(t, old), file, otherFile);
+  const again = ok(evaluateTeamMember(old, 'buyer', t.id, key, 'Older evaluation.'));
+  assert.equal(t.matrix(again).roles[0].rows[0].changes.length, 0);
+  const saved = ok(recordTeamDecision(again, 'buyer', t.id, key, criterion.id, input));
+  assert.equal(findAssignment(saved, t.id)!.teamAudit!.at(-1)!.evidenceAcknowledged, undefined);
+});
+
+test('changing the requirements does not drop the unconfirmed-history hold', () => {
+  const { t, old } = unknownHistory();
+  let s = ok(amendTeamRequirements(old, 'buyer', t.id));
+  s = ok(approveTeamRequirements(s, 'buyer', t.id, { complianceOnly: true, amendmentReason: 'Clarified' }));
+  const row = t.matrix(s).roles[0].rows[0];
+  assert.equal(row.stale, true);
+  assert.ok(row.changes.includes('history_unknown'));
+});
+
+test('an older bid with unordered review history holds approval with its own reason', () => {
+  const { state, assignmentId, submissionId, key, file } = oldBid(true);
+  const lost = removeEvidence(state, file);
+  assert.deepEqual(detectEvidenceChanges(lost, submissionId).map((c) => [c.unproven, c.holdsApproval]), [['history', true]]);
+  assert.equal(evidenceNotice(lost, assignmentId), null);
+  const made = createReportDraft(lost, 'buyer', assignmentId);
+  assert.equal(made.error, undefined);
+  const e = getEvaluationState(made.nextState);
+  const ready: DemoState = { ...made.nextState, evaluation: { ...e, assignments: e.assignments.map((a) => (a.id === assignmentId ? { ...a, status: 'approval' as const, decisions: [{} as never] } : a)) } };
+  assert.equal(approveReport(ready, 'buyer-approver', e.reports.at(-1)!.id).error, 'unconfirmed_history_reassessment_required');
+  const review = getInstitutionalEvidenceReview(lost, 'buyer', assignmentId, { submissionId, subjectId: key.split(':')[1], roleId: getEvaluationState(lost).submissions.find((x) => x.id === submissionId)!.nominees[0].roleId });
+  assert.ok(review.authorized);
+  assert.deepEqual([review.evidenceChangeCount, review.earlierRuleCount, review.unknownHistoryCount], [0, 0, 1]);
+});
+
+test('a bid captured under the current rule still reports a lost review as a real change', () => {
+  const { state, submissionId, file } = oldBid(true, true);
+  assert.deepEqual(detectEvidenceChanges(removeEvidence(state, file), submissionId).map((c) => [c.unproven, c.holdsApproval]), [[undefined, true]]);
+});
+
 const conflictFree = (s: DemoState, assignmentId: string) => {
   const declared = declareConflict(s, 'buyer', assignmentId, false, '');
   return declared.error ? s : declared.nextState;
 };
 
 /** A seeded bid whose first nominee is Jeanne, sent with an education entry under the old rule. */
-const oldBid = () => {
-  const base = educated();
+const oldBid = (reviewed = false, currentRule = false) => {
+  const base = educated(reviewed);
   const assignmentId = 'asg-glpa-feasibility';
   const s = base.s;
   const e = getEvaluationState(s);
   const submission = e.submissions.filter((x) => x.assignmentId === assignmentId).at(-1)!;
   const nominee = submission.nominees[0];
   const held = base.s.evaluation!.assignments.find((a) => a.id === base.t.id)!.teamEvaluations!.at(-1)!.snapshot.items.find((i) => i.refId === base.id)!;
-  const item = { ...held, key: `${nominee.id}:credential:${base.id}`, verificationSource: 'document_supplied' as const };
+  const item = { ...structuredClone(held), key: `${nominee.id}:credential:${base.id}`, verificationSource: 'document_supplied' as const };
+  if (!currentRule) unmarked([item]);
   const next = { ...submission, nominees: submission.nominees.map((n) => (n.id === nominee.id ? { ...n, personId: 'jeanne' as const, hasWorkPassport: true } : n)), snapshot: { ...submission.snapshot, items: [item] } };
   // The education entry is on her public passport, which is how the bid was allowed to read it.
   const state: DemoState = {
@@ -765,7 +829,7 @@ const oldBid = () => {
 test('an older submitted bid: the rule change is marked as such, and a real removal is still a removal', () => {
   const { state, assignmentId, submissionId, key, id, file } = oldBid();
   for (const s of [state, removeEvidence(state, file)]) {
-    assert.deepEqual(detectEvidenceChanges(s, submissionId).map((c) => [c.recordId, c.ruleOnly, c.holdsApproval]), [[id, true, true]]);
+    assert.deepEqual(detectEvidenceChanges(s, submissionId).map((c) => [c.recordId, c.unproven, c.holdsApproval]), [[id, 'rule', true]]);
     assert.equal(evidenceNotice(s, assignmentId), null);
     const run = ok(evaluateTeamMember(conflictFree(s, assignmentId), 'buyer', assignmentId, key));
     assert.equal(evidenceNotice(run, assignmentId), null);
@@ -774,7 +838,7 @@ test('an older submitted bid: the rule change is marked as such, and a real remo
     assert.equal(m.roles.flatMap((r) => r.rows).find((r) => r.member.key === key)!.changes.length, 0);
   }
   const hidden = { ...state, passportDraft: { ...state.passportDraft!, qualifications: state.passportDraft!.qualifications.filter((q) => q.id !== id) } };
-  assert.deepEqual(detectEvidenceChanges(hidden, submissionId).map((c) => [c.newSummary, c.ruleOnly]), [['No longer shared', undefined]]);
+  assert.deepEqual(detectEvidenceChanges(hidden, submissionId).map((c) => [c.newSummary, c.unproven]), [['No longer shared', undefined]]);
   assert.equal(evidenceNotice(hidden, assignmentId)?.withdrawn, 1);
 });
 

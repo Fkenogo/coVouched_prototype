@@ -453,6 +453,8 @@ export interface EvidenceSnapshotField {
   skills?: string[];
   inProgress?: boolean;
   academic?: boolean;
+  /** Set on credential items captured since attached files stopped setting a standing. */
+  standingRule?: 2;
   roleTitle?: string;
   organisationName?: string;
   startDate?: string;
@@ -1095,7 +1097,8 @@ export interface EvidenceChange {
   /** A lapsed confirmation, a changed credential, or evidence that can no longer be read: report approval waits. */
   holdsApproval?: boolean;
   /** Only the evidence rule changed since the snapshot. The holder changed nothing; a reassessment is still needed. */
-  ruleOnly?: boolean;
+  /** Why a difference is not a proven change: the rule moved, or the saved history cannot say what happened. */
+  unproven?: 'rule' | 'history';
 }
 
 export interface QualifyingMonthsResult {

@@ -1184,6 +1184,11 @@ const MatrixStep: React.FC<StepProps> = (props) => {
               {L(lang, 'This evaluation was saved under earlier rules and its education evidence cannot be checked. Evaluate again before relying on it. The earlier results are kept.', 'Cette évaluation a été enregistrée selon des règles antérieures et ses preuves de formation ne peuvent pas être vérifiées. Réévaluez avant de vous y appuyer. Les résultats antérieurs sont conservés.')}
             </p>
           )}
+          {open.row.changes.includes('history_unknown') && (
+            <p role="status" data-testid="unknown-history" className="rounded border border-[#FEDF89] bg-[#FFFAEB] p-2 text-xs text-[#93370D]">
+              {L(lang, 'We can’t confirm the review status for this older evaluation. Evaluate again to record a new baseline before relying on it. The earlier results are kept.', 'Nous ne pouvons pas confirmer le statut de vérification pour cette ancienne évaluation. Réévaluez pour établir une nouvelle référence avant de vous y appuyer. Les résultats antérieurs sont conservés.')}
+            </p>
+          )}
           {open.row.changes.includes('earlier_rule') && (
             <p role="status" data-testid="earlier-rule" className="rounded border border-[#FEDF89] bg-[#FFFAEB] p-2 text-xs text-[#93370D]">
               {L(lang, 'This evaluation used an earlier evidence rule for education standing. The rule changed; that is not a change made by the holder. Evaluate again before relying on it. The earlier results are kept.', 'Cette évaluation a appliqué une ancienne règle de preuve au statut de la formation. La règle a changé ; ce n’est pas une modification faite par le titulaire. Réévaluez avant de vous y appuyer. Les résultats antérieurs sont conservés.')}
@@ -1552,6 +1557,7 @@ const OUTSTANDING_TEXT: Record<OutstandingItem['kind'], [string, string]> = {
   not_evaluated: ['Not evaluated', 'Non évalué'],
   reassess: ['Evidence or requirements changed: evaluate again', 'Preuves ou exigences modifiées : réévaluer'],
   earlier_rules: ['Saved under earlier evidence rules: evaluate again', 'Enregistrée selon d’anciennes règles de preuve : réévaluer'],
+  unknown_history: ['Review status of an older evaluation can’t be confirmed: evaluate again', 'Statut de vérification d’une ancienne évaluation non confirmable : réévaluer'],
   undecided_mandatory: ['Mandatory requirement awaiting a reviewer decision', 'Exigence obligatoire en attente d’une décision'],
   pending_verification: ['Waiting for verification', 'En attente de vérification'],
 };

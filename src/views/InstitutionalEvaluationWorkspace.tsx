@@ -169,6 +169,7 @@ function actionLabel(lang: Language, code: string): string {
     clarification_open: ['Clarification open', 'Précision en cours'],
     evidence_changed: ['Evidence changed — reassess', 'Preuve modifiée — réévaluer'],
     earlier_evidence_rule: ['Earlier evidence rule — reassess', 'Ancienne règle de preuve — réévaluer'],
+    unconfirmed_evidence_history: ['Review status unconfirmed — reassess', 'Statut de vérification non confirmé — réévaluer'],
   };
   const entry = map[code];
   return entry ? L(lang, entry[0], entry[1]) : code;
@@ -1006,6 +1007,15 @@ export const CandidateEvidencePanel: React.FC<
             )}
           </p>
         )}
+        {review.unknownHistoryCount > 0 && (
+          <p data-testid="unknown-history-review" className="mt-1.5 rounded border border-[#F2D3A8] bg-[#FDF4E7] px-2 py-1.5 text-[11px] text-[#8A4B00]">
+            {L(
+              lang,
+              `We can’t confirm the review status of ${review.unknownHistoryCount} older item(s). Reassess before relying on them.`,
+              `Nous ne pouvons pas confirmer le statut de vérification de ${review.unknownHistoryCount} élément(s) anciens. Réévaluez avant de vous y appuyer.`
+            )}
+          </p>
+        )}
         {review.earlierRuleCount > 0 && (
           <p data-testid="earlier-rule-review" className="mt-1.5 rounded border border-[#F2D3A8] bg-[#FDF4E7] px-2 py-1.5 text-[11px] text-[#8A4B00]">
             <AlertTriangle className="mr-1 inline h-3 w-3" aria-hidden="true" />
@@ -1783,7 +1793,9 @@ const EarlierInstitutionalWorkspace: React.FC<InstitutionalWorkspaceProps> = ({ 
   const handleResult = (res: { nextState: DemoState; error?: string; data?: unknown }, successEn: string, successFr: string) => {
     if (res.error) {
       setFeedback(
-        res.error === 'earlier_evidence_rule_reassessment_required'
+        res.error === 'unconfirmed_history_reassessment_required'
+          ? L(lang, 'Approval waits: we can’t confirm the review status for an older evaluation. Evaluate the affected people again.', 'Approbation en attente : le statut de vérification d’une ancienne évaluation ne peut pas être confirmé. Réévaluez les personnes concernées.')
+        : res.error === 'earlier_evidence_rule_reassessment_required'
           ? L(lang, 'Approval waits: a bid was saved under an earlier evidence rule. Evaluate the affected people again.', 'Approbation en attente : une offre a été enregistrée selon une ancienne règle de preuve. Réévaluez les personnes concernées.')
           : res.error
       );

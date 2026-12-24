@@ -616,7 +616,7 @@ export function reassessInstitutionalShortlistSnapshot(
   const entry = entries.find((e) => e.id === entryId && e.status !== 'withdrawn');
   if (!entry) return { nextState: state, error: 'shortlist_entry_not_found' };
   // A difference made by the rule alone is not a change to report.
-  const changes = detectShortlistEvidenceChanges(state, entry).filter((c) => !c.ruleOnly);
+  const changes = detectShortlistEvidenceChanges(state, entry).filter((c) => !c.unproven);
   const nextSnapshot = captureInstitutionalSnapshot(state, assignment.id, entry.personId, rubric.id, entry.roleId);
   const nextEntry: AssignmentShortlistEntry = {
     ...entry,
@@ -1554,11 +1554,12 @@ export function getInstitutionalMatrix(
       );
       const actions = new Set(counts.outstandingActions);
       const moved = detectShortlistEvidenceChanges(state, current);
-      if (moved.some((c) => !c.ruleOnly)) {
+      if (moved.some((c) => !c.unproven)) {
         actions.add('evidence_changed');
       }
-      if (moved.some((c) => c.ruleOnly) && !reassessedUnderCurrentRule(assignment, current.id)) {
-        actions.add('earlier_evidence_rule');
+      if (!reassessedUnderCurrentRule(assignment, current.id)) {
+        if (moved.some((c) => c.unproven === 'rule')) actions.add('earlier_evidence_rule');
+        if (moved.some((c) => c.unproven === 'history')) actions.add('unconfirmed_evidence_history');
       }
       if (
         getEvaluationState(state).evidenceRequests.some(
@@ -1788,8 +1789,9 @@ export function getInstitutionalEvidenceReview(
       snapshotCapturedAt: submission.snapshot.capturedAt,
       evidenceBasisNoteEn: `Authorised submission snapshot ${submission.submissionRef} (v${submission.versionNumber}) captured ${submission.snapshot.capturedAt}. Financial envelopes stay sealed until the opening stage.`,
       evidenceBasisNoteFr: `Instantané autorisé de la soumission ${submission.submissionRef} (v${submission.versionNumber}) capturé le ${submission.snapshot.capturedAt}. Les enveloppes financières restent scellées jusqu’à l’étape d’ouverture.`,
-      evidenceChangeCount: detectEvidenceChanges(state, submission.id).filter((c) => !c.ruleOnly).length,
-      earlierRuleCount: detectEvidenceChanges(state, submission.id).filter((c) => c.ruleOnly && !reassessedUnderCurrentRule(assignment, `${submission.id}:${c.key.split(':')[0]}`)).length,
+      evidenceChangeCount: detectEvidenceChanges(state, submission.id).filter((c) => !c.unproven).length,
+      earlierRuleCount: detectEvidenceChanges(state, submission.id).filter((c) => c.unproven === 'rule' && !reassessedUnderCurrentRule(assignment, `${submission.id}:${c.key.split(':')[0]}`)).length,
+      unknownHistoryCount: detectEvidenceChanges(state, submission.id).filter((c) => c.unproven === 'history' && !reassessedUnderCurrentRule(assignment, `${submission.id}:${c.key.split(':')[0]}`)).length,
       snapshotHistoryCount: 0,
       criteria,
       canIncludeExcludeEvidence: false,
@@ -1876,8 +1878,9 @@ export function getInstitutionalEvidenceReview(
     snapshotCapturedAt: entry.snapshot.capturedAt,
     evidenceBasisNoteEn: `Authorised public Work Passport fields and public credentials captured in an assignment snapshot on ${entry.snapshot.capturedAt}. Private records, contacts and notes are excluded.`,
     evidenceBasisNoteFr: `Champs publics autorisés du passeport professionnel et titres publics capturés dans un instantané de mission le ${entry.snapshot.capturedAt}. Les dossiers privés, contacts et notes sont exclus.`,
-    evidenceChangeCount: detectShortlistEvidenceChanges(state, entry).filter((c) => !c.ruleOnly).length,
-    earlierRuleCount: reassessedUnderCurrentRule(assignment, entry.id) ? 0 : detectShortlistEvidenceChanges(state, entry).filter((c) => c.ruleOnly).length,
+    evidenceChangeCount: detectShortlistEvidenceChanges(state, entry).filter((c) => !c.unproven).length,
+    earlierRuleCount: reassessedUnderCurrentRule(assignment, entry.id) ? 0 : detectShortlistEvidenceChanges(state, entry).filter((c) => c.unproven === 'rule').length,
+    unknownHistoryCount: reassessedUnderCurrentRule(assignment, entry.id) ? 0 : detectShortlistEvidenceChanges(state, entry).filter((c) => c.unproven === 'history').length,
     snapshotHistoryCount: entry.snapshotHistory.length,
     criteria,
     canIncludeExcludeEvidence: hasInstitutionalPermission(

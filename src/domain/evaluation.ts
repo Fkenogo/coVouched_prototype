@@ -1210,6 +1210,7 @@ function credentialSnapshotItem(
       expiryDate: credential.expiryDate,
       inProgress: credential.inProgress,
       academic: credential.academic,
+      standingRule: 2,
     },
   };
 }
@@ -2102,7 +2103,7 @@ export function recordAssessment(
   // Whoever's evidence the text rests on is evaluated again first. The firm and vacant roles rest on the whole bid.
   if (
     subjectItems(state, assignment.id, submission.id, input.subjectId).some(
-      (x) => restsOnEarlierRule(state, x.item) && !reassessedUnderCurrentRule(assignment, `${submission.id}:${x.subject}`)
+      (x) => unprovenStanding(state, x.item) && !reassessedUnderCurrentRule(assignment, `${submission.id}:${x.subject}`)
     )
   ) {
     return { nextState: state, error: 'reassessment_required' };
@@ -2412,7 +2413,7 @@ export function recordInstitutionalAssessment(
   if (!entry) return { nextState: state, error: 'shortlist_candidate_not_found' };
   // The person may hold more than one position, so every active entry of theirs is checked.
   const entries = (assignment.shortlist ?? []).filter((e) => e.personId === input.subjectId && e.status !== 'withdrawn');
-  if (entries.some((e) => e.snapshot.items.some((i) => restsOnEarlierRule(state, i)) && !reassessedUnderCurrentRule(assignment, e.id))) {
+  if (entries.some((e) => e.snapshot.items.some((i) => unprovenStanding(state, i)) && !reassessedUnderCurrentRule(assignment, e.id))) {
     return { nextState: state, error: 'reassessment_required' };
   }
   if (input.status === 'not_applicable' && !criterion.allowNotApplicable) {
@@ -3247,24 +3248,26 @@ export function submitBidExercise(
 }
 
 /**
- * An education standing saved as "document supplied" with no confirmed review behind it, which today's rule
- * reads as self-declared while the entry itself is as it was. It reads review history, never attached files.
+ * Why an education standing saved as "document supplied", and reading as self-declared today with the entry
+ * itself unaltered, is not a proven change. With no confirmed review ever, only the rule moved. With one on
+ * file, nothing shows whether it was there when the snapshot was taken. Attached files are never read.
  */
-export function restsOnEarlierRule(state: DemoState, item: EvidenceSnapshotItem): boolean {
+export function unprovenStanding(state: DemoState, item: EvidenceSnapshotItem): EvidenceChange['unproven'] {
   const draft = state.passportDraft;
-  if (item.evidenceType !== 'credential' || item.verificationSource !== 'document_supplied' || !draft || draft.ownerId !== item.ownerPersonId) return false;
-  if (state.credentials.some((c) => c.id === item.refId)) return false;
-  // A review that was confirmed and later lost is a real loss of standing.
-  if (draft.certificateReviews.some((r) => r.qualificationId === item.refId && r.method === 'document_review' && r.outcome === 'confirmed')) return false;
+  if (item.evidenceType !== 'credential' || item.verificationSource !== 'document_supplied' || !draft || draft.ownerId !== item.ownerPersonId) return undefined;
+  // Captured under the current rule, "document supplied" can only have come from a confirmed review.
+  if (item.fields.standingRule || state.credentials.some((c) => c.id === item.refId)) return undefined;
   const now = authorisedCredentials(state, draft.ownerId, [item.refId]).find((c) => c.id === item.refId);
-  return (
+  const unaltered =
     !!now &&
     now.verificationSource === 'self_declared' &&
     now.validity === item.fields.validity &&
     now.title === item.fields.title &&
     (['issuerName', 'issuedDate'] as const).every((k) => item.fields[k] === undefined || now[k] === item.fields[k]) &&
-    (now.expiryDate || '') === (item.fields.expiryDate || '')
-  );
+    (now.expiryDate || '') === (item.fields.expiryDate || '');
+  if (!unaltered) return undefined;
+  const reviewed = draft.certificateReviews.some((r) => r.qualificationId === item.refId && r.method === 'document_review' && r.outcome === 'confirmed');
+  return reviewed ? 'history' : 'rule';
 }
 
 /** True once this position has been evaluated again under the current evidence rule. */
@@ -3354,14 +3357,14 @@ export function detectChangesInSnapshot(
         credential.expiryDate !== item.fields.expiryDate ||
         credential.verificationSource !== item.verificationSource
       ) {
-        const ruleOnly = restsOnEarlierRule(state, item);
+        const unproven = unprovenStanding(state, item);
         changes.push({
           key: item.key,
           label: item.label,
-          oldSummary: ruleOnly ? 'Saved under an earlier evidence rule' : `${item.fields.title}; validity ${item.fields.validity}; ${item.verificationSource}`,
-          newSummary: ruleOnly ? 'Reassessment needed under the current rule' : `${credential.title}; validity ${credential.validity}; ${credential.verificationSource}`,
+          oldSummary: unproven === 'history' ? 'Saved before review history was recorded' : unproven ? 'Saved under an earlier evidence rule' : `${item.fields.title}; validity ${item.fields.validity}; ${item.verificationSource}`,
+          newSummary: unproven === 'history' ? 'Review status cannot be confirmed: reassessment needed' : unproven ? 'Reassessment needed under the current rule' : `${credential.title}; validity ${credential.validity}; ${credential.verificationSource}`,
           holdsApproval: true,
-          ...(ruleOnly ? { ruleOnly, recordId: item.refId } : {}),
+          ...(unproven ? { unproven, recordId: item.refId } : {}),
         });
       }
     }
@@ -4324,7 +4327,7 @@ function reportBasis(state: DemoState, assignment: AssignmentRecord) {
     ...submissions.flatMap((s) => detectEvidenceChanges(state, s.id).map((c) => ({ c, member: `${s.id}:${c.key.split(':')[0]}` }))),
     ...entries.flatMap((e) => detectShortlistEvidenceChanges(state, e).map((c) => ({ c, member: e.id }))),
   ]
-    .filter(({ c, member }) => c.ruleOnly && reassessedUnderCurrentRule(assignment, member))
+    .filter(({ c, member }) => c.unproven && reassessedUnderCurrentRule(assignment, member))
     .map(({ c, member }) => `${member}:${c.key}`);
   return JSON.stringify([
     ...(rulesReassessed.length ? [rulesReassessed.sort()] : []),
@@ -4411,8 +4414,12 @@ export function approveReport(
       .filter((e) => e.status !== 'withdrawn')
       .flatMap((e) => detectShortlistEvidenceChanges(state, e).map((change) => ({ change, member: e.id }))),
   ].filter((h) => h.change.holdsApproval);
-  if (held.some((h) => !h.change.ruleOnly)) return { nextState: state, error: 'evidence_changed_reassessment_required' };
-  if (held.some((h) => !reassessedUnderCurrentRule(assignment, h.member))) return { nextState: state, error: 'earlier_evidence_rule_reassessment_required' };
+  if (held.some((h) => !h.change.unproven)) return { nextState: state, error: 'evidence_changed_reassessment_required' };
+  if (held.some((h) => !reassessedUnderCurrentRule(assignment, h.member))) {
+    const waiting = held.filter((h) => !reassessedUnderCurrentRule(assignment, h.member));
+    const error = waiting.some((h) => h.change.unproven === 'history') ? 'unconfirmed_history_reassessment_required' : 'earlier_evidence_rule_reassessment_required';
+    return { nextState: state, error };
+  }
   const approvedAt = state.currentReferenceDate;
   const nextReports = evaluation.reports.map((r) => {
     if (r.id === reportId) {
