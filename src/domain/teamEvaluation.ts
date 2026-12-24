@@ -1198,11 +1198,17 @@ export function getTeamMatrix(
           const found = run ? evidenceChanges(state, assignment, member, run) : { changes: [], withheld: new Set<string>(), restood: new Set<string>() };
           // Unverifiable evidence is not relied on: it is treated like a certificate whose standing changed.
           const unknown = run && member.personId ? unrebuildable(state, member.personId, run).filter((id) => !found.withheld.has(id)) : [];
-          const earlier = run ? run.snapshot.items.filter((i) => restsOnEarlierRule(state, i) && !found.withheld.has(i.refId)) : [];
+          // An entry the holder has also edited since is a real change, and stays listed as one.
+          const earlier = run
+            ? run.snapshot.items.filter(
+                (i) => restsOnEarlierRule(state, i) && !found.withheld.has(i.refId) && !materiallyEdited(state, member.personId!, i, run.evidenceSeen?.[i.refId])
+              )
+            : [];
           if (unknown.length || earlier.length) {
             [...unknown, ...earlier.map((i) => i.refId)].forEach((id) => found.restood.add(id));
             // The standing moved because the rule did, so it is not listed as a changed record.
-            const relabelled = new Set(earlier.map((i) => i.label));
+            const stillChanged = new Set(run!.snapshot.items.filter((i) => found.restood.has(i.refId) && !earlier.includes(i) && !unknown.includes(i.refId)).map((i) => i.label));
+            const relabelled = new Set(earlier.map((i) => i.label).filter((label) => !stillChanged.has(label)));
             found.changes = found.changes.filter((c) => !relabelled.has(c));
             if (unknown.length) found.changes.push('baseline_unknown');
             if (earlier.length) found.changes.push('earlier_rule');

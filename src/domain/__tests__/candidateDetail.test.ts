@@ -49,6 +49,7 @@ import {
   withoutSavedFileDetails,
   requestCertificateReview,
   recordCertificateReview,
+  reassessInstitutionalShortlistSnapshot,
 } from '../index';
 import { DATA_REVISION, staleSave } from '../../services/persistence';
 import { PROTOTYPE_VERSION } from '../fixtures';
@@ -793,4 +794,34 @@ test('report approval held only by the rule change does not say the evidence cha
   const result = approveReport(readyAgain, 'buyer-approver', again.reports.at(-1)!.id).error;
   assert.notEqual(result, 'earlier_evidence_rule_reassessment_required');
   assert.notEqual(result, 'evidence_changed_reassessment_required');
+});
+
+test('a draft made before a rule-only reassessment has to be made again before approval', () => {
+  const { state, assignmentId } = oldBid();
+  const made = createReportDraft(state, 'buyer', assignmentId);
+  const e = getEvaluationState(made.nextState);
+  const ready: DemoState = { ...made.nextState, evaluation: { ...e, assignments: e.assignments.map((a) => (a.id === assignmentId ? { ...a, status: 'approval' as const, decisions: [{} as never] } : a)) } };
+  const nominee = e.submissions.filter((x) => x.assignmentId === assignmentId).flatMap((x) => x.nominees.map((n) => ({ key: `${x.id}:${n.id}`, n }))).find((x) => x.n.personId === 'jeanne')!;
+  const reassessed = ok(evaluateTeamMember(conflictFree(ready, assignmentId), 'buyer', assignmentId, nominee.key));
+  assert.equal(approveReport(reassessed, 'buyer-approver', e.reports.at(-1)!.id).error, 'report_outdated');
+});
+
+test('a holder edit on an older run is listed as a change, not explained away as the rule', () => {
+  const { t, s, id } = educated();
+  const edited = updateQualification(underOldRule(s, t.id, id), id, { ...degree, startDate: '2011-09' }).nextState;
+  const changes = t.matrix(edited).roles[0].rows[0].changes;
+  assert.ok(changes.some((c) => c.includes('Public Health')));
+  assert.ok(!changes.includes('earlier_rule'));
+});
+
+test('recapturing a shortlist entry does not count a rule-only difference as a change', () => {
+  const { t, s, id } = educated();
+  const old = structuredClone(s);
+  const assignment = findAssignment(old, t.id)!;
+  // Only non-procurement assignments recapture a shortlist entry this way.
+  assignment.workspaceType = 'organisation' as never;
+  for (const entry of assignment.shortlist!) for (const item of entry.snapshot.items) if (item.refId === id) item.verificationSource = 'document_supplied';
+  const done = reassessInstitutionalShortlistSnapshot(old, 'buyer', t.id, assignment.shortlist!.at(-1)!.id);
+  assert.equal(done.error, undefined);
+  assert.equal((done.data as { changeCount: number }).changeCount, 0);
 });

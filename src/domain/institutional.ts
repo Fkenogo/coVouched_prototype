@@ -615,7 +615,8 @@ export function reassessInstitutionalShortlistSnapshot(
   const entries = assignment.shortlist ?? [];
   const entry = entries.find((e) => e.id === entryId && e.status !== 'withdrawn');
   if (!entry) return { nextState: state, error: 'shortlist_entry_not_found' };
-  const changes = detectShortlistEvidenceChanges(state, entry);
+  // A difference made by the rule alone is not a change to report.
+  const changes = detectShortlistEvidenceChanges(state, entry).filter((c) => !c.ruleOnly);
   const nextSnapshot = captureInstitutionalSnapshot(state, assignment.id, entry.personId, rubric.id, entry.roleId);
   const nextEntry: AssignmentShortlistEntry = {
     ...entry,

@@ -4306,7 +4306,14 @@ function reportBasis(state: DemoState, assignment: AssignmentRecord) {
       return `${i.refId}:${now?.verificationSource}:${now?.validity}`;
     })
     .sort();
+  // A bid keeps its old snapshot after a reassessment, so a draft made before one must be made again.
+  const rulesReassessed = submissions.flatMap((s) =>
+    detectEvidenceChanges(state, s.id)
+      .filter((c) => c.ruleOnly && reassessedUnderCurrentRule(assignment, `${s.id}:${c.key.split(':')[0]}`))
+      .map((c) => c.key)
+  );
   return JSON.stringify([
+    ...(rulesReassessed.length ? [rulesReassessed.sort()] : []),
     submissions.map((s) => s.id).sort(),
     entries.map((e) => JSON.stringify([e.personId, e.roleId, e.snapshot])).sort(),
     certificates,

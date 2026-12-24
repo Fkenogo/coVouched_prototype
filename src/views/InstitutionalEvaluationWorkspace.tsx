@@ -1782,7 +1782,11 @@ const EarlierInstitutionalWorkspace: React.FC<InstitutionalWorkspaceProps> = ({ 
 
   const handleResult = (res: { nextState: DemoState; error?: string; data?: unknown }, successEn: string, successFr: string) => {
     if (res.error) {
-      setFeedback(res.error);
+      setFeedback(
+        res.error === 'earlier_evidence_rule_reassessment_required'
+          ? L(lang, 'Approval waits: a bid was saved under an earlier evidence rule. Evaluate the affected people again.', 'Approbation en attente : une offre a été enregistrée selon une ancienne règle de preuve. Réévaluez les personnes concernées.')
+          : res.error
+      );
       return false;
     }
     setFeedback(null);

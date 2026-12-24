@@ -47,6 +47,7 @@ import {
   requestCandidateEvidence,
   requestClarification,
   requestReassessment,
+  reassessedUnderCurrentRule,
   suggestEvidenceMatch,
   transitionAssignment,
   getInstitutionMemberships,
@@ -1393,7 +1394,9 @@ const EarlierProcurementView: React.FC<ProcurementWorkspaceViewProps> = ({
             </p>
             <div className="space-y-2">
               {submissions.map((sub) => {
-                const changes = detectEvidenceChanges(state, sub.id);
+                const changes = detectEvidenceChanges(state, sub.id).filter(
+                  (c) => !c.ruleOnly || !reassessedUnderCurrentRule(activeAssignment, `${sub.id}:${c.key.split(':')[0]}`)
+                );
                 return (
                   <div key={sub.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#D9E0E3] p-2.5 text-xs">
                     <div>
