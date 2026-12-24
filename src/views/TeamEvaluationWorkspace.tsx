@@ -774,7 +774,7 @@ const EvaluateControl: React.FC<StepProps & { row: TeamMatrixRow }> = ({ state, 
         type="button"
         className={primary}
         disabled={Boolean(notice) && ack !== notice!.token}
-        onClick={() => run(evaluateTeamMember(state, actor, assignment.id, row.member.key, reason, ack), L(lang, `${row.member.name} evaluated. Matrix updated.`, `${row.member.name} évalué. Matrice mise à jour.`)) && setReason('')}
+        onClick={() => run(evaluateTeamMember(state, actor, assignment.id, row.member.key, reason, ack), L(lang, `${row.member.name} evaluated. Matrix updated.`, `${row.member.name} évalué. Matrice mise à jour.`)) && (setReason(''), setAck(''))}
       >
         {again ? L(lang, 'Evaluate again', 'Réévaluer') : L(lang, 'Evaluate', 'Évaluer')} {row.member.name}
       </button>
@@ -1654,7 +1654,7 @@ const ReportAuditStep: React.FC<StepProps> = (props) => {
               <input className={input} value={note} onChange={(e) => setNote(e.target.value)} />
             </label>
             <EvidenceWarning lang={lang} notice={notice} ack={ack} onAck={setAck} />
-            <button type="button" className={primary} disabled={Boolean(notice) && ack !== notice!.token} onClick={() => run(approveTeamEvaluation(state, actor, assignment.id, note, submissionId || undefined, ack), L(lang, 'Evaluation approved.', 'Évaluation approuvée.')) && setNote('')}>
+            <button type="button" className={primary} disabled={Boolean(notice) && ack !== notice!.token} onClick={() => run(approveTeamEvaluation(state, actor, assignment.id, note, submissionId || undefined, ack), L(lang, 'Evaluation approved.', 'Évaluation approuvée.')) && (setNote(''), setAck(''))}>
               {L(lang, 'Approve evaluation', 'Approuver l’évaluation')}
             </button>
           </div>

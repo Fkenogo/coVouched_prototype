@@ -162,7 +162,7 @@ const Experience: React.FC<Props & { summary: ExperienceSummary }> = ({ state, l
                   type="button"
                   className="min-h-[38px] rounded border border-[#D9E0E3] px-3 text-xs font-medium text-[#176480] disabled:opacity-40"
                   disabled={!reasons[id]?.trim() || (Boolean(notice) && ack !== notice!.token)}
-                  onClick={() => run(acceptRelatedExperience(state, actor, assignment.id, memberKey, summary.criterion.id, id, reasons[id], ack), L(lang, 'Related experience accepted.', 'Expérience proche acceptée.'))}
+                  onClick={() => run(acceptRelatedExperience(state, actor, assignment.id, memberKey, summary.criterion.id, id, reasons[id], ack), L(lang, 'Related experience accepted.', 'Expérience proche acceptée.')) && setAck('')}
                 >
                   {L(lang, 'Accept', 'Accepter')}
                 </button>

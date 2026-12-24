@@ -3233,7 +3233,7 @@ export function submitBidExercise(
   };
 }
 
-function detectChangesInSnapshot(
+export function detectChangesInSnapshot(
   state: DemoState,
   snapshot: EvidenceSnapshot,
   assignmentId: string,

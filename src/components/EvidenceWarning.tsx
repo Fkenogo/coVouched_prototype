@@ -1,9 +1,13 @@
-import React, { useId } from 'react';
+import React, { useEffect, useId } from 'react';
 import type { EvidenceNotice, Language } from '../domain';
 
 /** Shown before a note is saved when evidence behind it has changed. It gives counts, never details. */
 export const EvidenceWarning: React.FC<{ lang: Language; notice: EvidenceNotice | null; ack: string; onAck: (token: string) => void }> = ({ lang, notice, ack, onAck }) => {
   const id = useId();
+  // An acknowledgement belongs to the note it was given for, not to the next one.
+  useEffect(() => {
+    if (!notice && ack) onAck('');
+  }, [notice, ack, onAck]);
   if (!notice) return null;
   const fr = lang === 'fr';
   return (

@@ -110,10 +110,10 @@ test('a certificate that changes standing after evaluation removes the score and
   assert.equal(approvalBlock(changed, 'buyer-approver', t.id) === null, false);
   assert.ok(approveTeamEvaluation(changed, 'buyer-approver', t.id, 'Go').error);
   assert.ok(row(changed).cells[0].history.some((d) => d.rationale === 'SENTINEL-WHY'), 'history is kept: nothing was withdrawn');
-  let again = ok(evaluateTeamMember(changed, 'buyer', t.id, key, 'Certificate changed.'));
+  let again = ok(evaluateTeamMember(changed, 'buyer', t.id, key, 'Certificate changed.', evidenceNotice(changed, t.id, key)!.token));
   assert.deepEqual(row(again).changes, []);
   assert.equal(row(again).score, null, 'the earlier decision does not carry over');
-  again = ok(recordTeamDecision(again, 'buyer', t.id, key, criterion.id, { status: 'met', rationale: 'Checked again', score: criterion.maxPoints }));
+  again = ok(recordTeamDecision(again, 'buyer', t.id, key, criterion.id, { status: 'met', rationale: 'Checked again', score: criterion.maxPoints, acknowledged: evidenceNotice(again, t.id, key)!.token }));
   assert.equal(row(again).score, 100);
 });
 
@@ -202,7 +202,7 @@ test('a certificate upgrade on an evaluated team member also removes the score',
   const t = team();
   const { s, key } = assessed(t);
   const lowered = restand(s);
-  const redone = ok(evaluateTeamMember(lowered, 'buyer', t.id, key, 'Standing lowered'));
+  const redone = ok(evaluateTeamMember(lowered, 'buyer', t.id, key, 'Standing lowered', evidenceNotice(lowered, t.id, key)!.token));
   const raised = restand(redone);
   assert.ok(t.matrix(raised).roles[0].rows[0].changes.length);
   assert.equal(t.matrix(raised).roles[0].rows[0].score, null);
@@ -286,10 +286,10 @@ const withdrawRecord = (s: DemoState, assignmentId: string, recordId: string): D
   };
 };
 
-const supersede = (s: DemoState, recordId: string): DemoState => {
+const supersede = (s: DemoState, recordId: string, description = 'SENTINEL-NEW'): DemoState => {
   const record = s.workRecords.find((r) => r.id === recordId)!;
   const version = record.versions.find((v) => v.versionId === record.activeVersionId)!;
-  return editWorkRecord(s, recordId, { ...version, visibility: 'public', startDate: '2023-06', description: 'SENTINEL-NEW' }).nextState;
+  return editWorkRecord(s, recordId, { ...version, visibility: 'public', startDate: '2023-06', description }).nextState;
 };
 
 test('each snapshot record names its source and version and opens that record', () => {
@@ -362,4 +362,22 @@ test('the approval note warns about evidence of a removed member; unrelated eval
   assert.equal(evidenceNotice(after, t.id)!.withdrawn, 1);
   assert.equal(evidenceNotice(other.state, other.id), null);
   assert.equal(evidenceNotice(createInitialDemoState(), 'asg-glpa-feasibility'), null);
+});
+
+test('a second edit voids the acknowledgement given for the first', () => {
+  const { t, s, key, criterion } = sourced();
+  const once = supersede(s, 'wr-aline-cedar');
+  const token = evidenceNotice(once, t.id, key)!.token;
+  const twice = supersede(once, 'wr-aline-cedar', 'Edited again');
+  assert.notEqual(evidenceNotice(twice, t.id, key)!.token, token);
+  assert.equal(recordTeamDecision(twice, 'buyer', t.id, key, criterion.id, { status: 'met', rationale: 'Degree held.', score: criterion.maxPoints, acknowledged: token }).error, 'evidence_acknowledgement_required');
+});
+
+test('a revoked certificate or confirmation is warned about', () => {
+  const { t, s, key } = sourced();
+  const used = new Set(findAssignment(s, t.id)!.teamEvaluations![0].snapshot.items.map((i) => i.refId));
+  const revoked: DemoState = { ...s, credentials: s.credentials.map((c) => (used.has(c.id) ? { ...c, validity: 'revoked' as const } : c)) };
+  assert.ok(evidenceNotice(revoked, t.id, key)!.withdrawn >= 1);
+  const unconfirmed: DemoState = { ...s, attestations: s.attestations.map((a) => ({ ...a, status: 'revoked' as const, revokedAt: s.currentReferenceDate })) };
+  assert.ok(evidenceNotice(unconfirmed, t.id, key)!.withdrawn >= 1);
 });

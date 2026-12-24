@@ -13,6 +13,7 @@ import {
   conflictBlock,
   createAssignmentDraft,
   detectShortlistEvidenceChanges,
+  detectChangesInSnapshot,
   detectEvidenceChanges,
   isWithdrawn,
   WITHHELD,
@@ -37,6 +38,7 @@ import { createInstitutionalAssignment } from './institutional';
 import { isListedPublicly } from './passportPublic';
 import { degreeLevel, keywordMinimum, needsReview, parseTeamRequirements, requiredContribution } from './teamTor';
 import type {
+  EvidenceSnapshot,
   EvidenceSnapshotItem,
   EvidenceDependency,
   EvidenceChange,
@@ -700,7 +702,8 @@ export interface EvidenceNotice {
 }
 
 /**
- * Evidence this evaluation has used or been sent that has since been withdrawn or superseded. With a member
+ * Evidence this evaluation has used or been sent that has since been withdrawn or superseded, including
+ * revoked certificates and lapsed confirmations. With a member
  * key, that person in that position; without one, the whole evaluation, removed members and earlier bid
  * versions included. It reports counts only.
  */
@@ -727,15 +730,26 @@ export function evidenceNotice(state: DemoState, assignmentId: string, memberKey
   const member = memberKey ? teamMembers(state, assignment, memberKey.split(':')[0]).find((m) => m.key === memberKey) : undefined;
   if (memberKey && !member) return null;
   const sent = new Set(used.filter((u) => u.submitted && !u.earlierBid).map((u) => `${u.personId}|${u.item.refId}|${u.item.versionId}`));
+  // Each entry also keeps what the evidence looks like now, so a later change voids an acknowledgement.
   const found = new Map<string, 'withdrawn' | 'superseded'>();
+  const seen = new Map<string, string>();
   for (const u of used) {
     if (!u.personId || (member && (u.personId !== member.personId || u.roleId !== member.roleId))) continue;
     const id = `${u.personId}|${u.item.refId}|${u.item.versionId}`;
     const key = `${u.roleId}|${id}`;
     if (found.get(key) === 'withdrawn') continue;
-    const record = u.item.evidenceType === 'work_passport_record' ? state.workRecords.find((r) => r.id === u.item.refId) : undefined;
-    if (!dependencyReadable(state, assignmentId, dependency(u.item, u.personId, u.roleId, !u.submitted))) found.set(key, 'withdrawn');
-    else if ((record && u.item.versionId && record.activeVersionId !== u.item.versionId) || (u.earlierBid && !sent.has(id))) found.set(key, 'superseded');
+    if (!dependencyReadable(state, assignmentId, dependency(u.item, u.personId, u.roleId, !u.submitted))) {
+      found.set(key, 'withdrawn');
+      seen.set(key, '');
+      continue;
+    }
+    const change = detectChangesInSnapshot(state, { capturedAt: u.item.capturedAt, items: [u.item] } as EvidenceSnapshot, assignmentId, u.roleId)[0];
+    const replaced = u.earlierBid && !sent.has(id);
+    if (!change && !replaced) continue;
+    // A lapsed confirmation or a certificate that is no longer valid has been withdrawn, not replaced.
+    const lapsed = change?.holdsApproval && (u.item.evidenceType !== 'credential' || /:(revoked|expired|suspended)/.test(currentStanding(state, u.item)));
+    found.set(key, lapsed ? 'withdrawn' : 'superseded');
+    seen.set(key, `${change?.newSummary ?? ''}${change?.scope ?? ''}${replaced ? current.map((c) => c.id).join() : ''}`);
   }
   if (!found.size) return null;
   // Counted once per record version, however many positions rest on it.
@@ -744,7 +758,7 @@ export function evidenceNotice(state: DemoState, assignmentId: string, memberKey
   return {
     withdrawn: withdrawn.size,
     superseded: [...ids('superseded')].filter((id) => !withdrawn.has(id)).length,
-    token: [...found].map(([k, v]) => `${v}:${k}`).sort().join(';'),
+    token: [...found].map(([k, v]) => `${v}:${k}:${seen.get(k)}`).sort().join(';'),
   };
 }
 
