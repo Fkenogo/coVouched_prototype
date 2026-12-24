@@ -40,6 +40,10 @@ import {
   assignmentDecisions,
   assignmentReports,
   getActiveRubric,
+  addEvidence,
+  replaceEvidence,
+  removeEvidence,
+  ensurePassportDraft,
 } from '../index';
 import { DATA_REVISION, staleSave } from '../../services/persistence';
 import { PROTOTYPE_VERSION } from '../fixtures';
@@ -457,4 +461,104 @@ test('a later edit to an education certificate voids the acknowledgement', () =>
   }
   // Skills are not part of the certificate evidence.
   assert.equal(evidenceNotice(updateQualification(once, id, { ...base, skills: ['Surveys'] }).nextState, t.id, key)!.token, token);
+});
+
+test('a first edit to any stored field of a used certificate needs acknowledgement', () => {
+  const { t, s, key, criterion } = sourced();
+  const cred = usedCredential(s, t.id);
+  assert.equal(evidenceNotice(s, t.id, key), null);
+  for (const patch of [{ issuerName: 'Another issuer' }, { issuedDate: '2011-01-01' }, { authenticity: 'self_uploaded' as const }]) {
+    const edited = editCredential(s, cred, patch);
+    assert.equal(evidenceNotice(edited, t.id, key)?.superseded, 1, JSON.stringify(patch));
+    assert.equal(evidenceNotice(edited, t.id)?.superseded, 1, JSON.stringify(patch));
+    const refused = recordTeamDecision(edited, 'buyer', t.id, key, criterion.id, { status: 'met', rationale: 'Degree held.', score: criterion.maxPoints });
+    assert.equal(refused.error, 'evidence_acknowledgement_required', JSON.stringify(patch));
+  }
+  // An evaluation saved before the evidence state was captured still compares what its snapshot holds.
+  const legacy = structuredClone(s);
+  for (const run of findAssignment(legacy, t.id)!.teamEvaluations!) delete run.evidenceSeen;
+  assert.equal(evidenceNotice(legacy, t.id, key), null);
+  assert.equal(evidenceNotice(editCredential(legacy, cred, { issuerName: 'Another issuer' }), t.id, key)?.superseded, 1);
+  assert.equal(evidenceNotice(editCredential(legacy, cred, { issuedDate: '2011-01-01' }), t.id, key)?.superseded, 1);
+  // Holder notes and another person's certificate are not this evidence.
+  assert.equal(evidenceNotice(editCredential(s, cred, { notes: 'Holder note' }), t.id, key), null);
+  assert.equal(evidenceNotice(editCredential(s, s.credentials.find((c) => c.ownerId !== 'aline')!.id, { issuerName: 'Else' }), t.id, key), null);
+});
+
+const degree = { kind: 'degree' as const, institutionName: 'University A', title: 'Master of Public Health', field: 'Public health', startDate: '2014-09', endDate: '2016-06', status: 'completed' as const, skills: [] };
+const FILE = 'sample-degree-certificate.pdf (fictional)';
+
+/** Jeanne evaluated on an education entry with a certificate file, plus a second entry with its own file that is not shared. */
+const educated = () => {
+  const fresh = createInitialDemoState();
+  let s: DemoState = { ...fresh, passports: [...fresh.passports.filter((p) => p.ownerId !== 'jeanne'), { ...fresh.passports[0], id: 'pp-jeanne', ownerId: 'jeanne', status: 'active', visibility: 'public' }] };
+  s = addQualification(s, degree).nextState;
+  const id = s.passportDraft!.qualifications.at(-1)!.id;
+  s = addQualification(s, { ...degree, title: 'Unshared course', kind: 'short_course' }).nextState;
+  const other = s.passportDraft!.qualifications.at(-1)!.id;
+  s = { ...s, passportDraft: { ...s.passportDraft!, qualifications: s.passportDraft!.qualifications.map((q) => (q.id === other ? { ...q, visibility: 'private' as const } : q)) } };
+  for (const linkedId of [id, other]) {
+    const added = addEvidence(s, { kind: 'certificate', name: 'Scan', fileLabel: FILE, linkedType: 'qualification', linkedId });
+    assert.equal(added.errors, undefined);
+    s = added.nextState;
+  }
+  const t = team(1, 'jeanne', s);
+  const stored = getEvaluationState(t.state);
+  t.state = { ...t.state, evaluation: { ...stored, candidateShares: stored.candidateShares.map((x) => (x.assignmentId === t.id ? { ...x, credentialIds: [...(x.credentialIds ?? []).filter((c) => c !== other), id] } : x)) } };
+  const first = t.matrix(t.state).roles[0].rows[0];
+  if (first.evaluation) t.state = ok(evaluateTeamMember(t.state, 'buyer', t.id, first.member.key, 'Include education.'));
+  const a = assessed(t);
+  const fileOf = (linkedId: string) => a.s.passportDraft!.evidence.find((e) => e.linkedId === linkedId)!.id;
+  return { t, ...a, id, other, file: fileOf(id), otherFile: fileOf(other) };
+};
+
+const replace = (s: DemoState, evidenceId: string, linkedId: string, fileLabel: string, name = 'Scan') => {
+  const r = replaceEvidence(s, evidenceId, { kind: 'certificate', name, fileLabel, linkedType: 'qualification', linkedId });
+  assert.equal(r.errors, undefined);
+  return r.nextState;
+};
+
+test('a first edit to an education institution, date or other field needs acknowledgement', () => {
+  const { t, s, key, id } = educated();
+  assert.equal(evidenceNotice(s, t.id, key), null);
+  for (const patch of [{ institutionName: 'University B' }, { startDate: '2010-01' }, { endDate: '2018-06' }, { kind: 'diploma' as const }, { field: 'Epidemiology' }]) {
+    assert.equal(evidenceNotice(updateQualification(s, id, { ...degree, ...patch }).nextState, t.id, key)?.superseded, 1, JSON.stringify(patch));
+  }
+  assert.equal(evidenceNotice(updateQualification(s, id, { ...degree, skills: ['Surveys'] }).nextState, t.id, key), null);
+});
+
+test('replacing or removing a certificate file needs acknowledgement, each time, without exposing the file', () => {
+  const { t, s, key, criterion, id, file } = educated();
+  const once = replace(s, file, id, 'second-scan.pdf');
+  const first = evidenceNotice(once, t.id, key)!;
+  assert.equal(first.superseded, 1);
+  assert.equal(evidenceNotice(removeEvidence(s, file), t.id, key)?.superseded, 1);
+  const input = { status: 'met' as const, rationale: 'Degree held.', score: criterion.maxPoints };
+  const saved = ok(recordTeamDecision(once, 'buyer', t.id, key, criterion.id, { ...input, acknowledged: first.token }));
+  assert.ok(!JSON.stringify(findAssignment(saved, t.id)!.teamAudit).includes('second-scan'));
+  const twice = replace(saved, file, id, 'third-scan.pdf');
+  assert.equal(recordTeamDecision(twice, 'buyer', t.id, key, criterion.id, { ...input, acknowledged: first.token }).error, 'evidence_acknowledgement_required');
+  // The captured file state is never handed to a viewer.
+  assert.ok(!JSON.stringify(t.matrix(twice)).includes('sample-degree-certificate'));
+});
+
+test('file changes that are not to the captured evidence raise nothing', () => {
+  const { t, s, key, id, other, file, otherFile } = educated();
+  assert.equal(evidenceNotice(replace(s, otherFile, other, 'other.pdf'), t.id, key), null);
+  assert.equal(evidenceNotice(replace(s, file, id, FILE, 'Renamed scan'), t.id, key), null);
+  const added = addEvidence(s, { kind: 'certificate', name: 'Extra', fileLabel: 'extra.pdf', linkedType: 'qualification', linkedId: id }).nextState;
+  assert.equal(evidenceNotice(added, t.id, key), null);
+  // Limitation: a file is only a label here, so new content under the same label cannot be identified.
+  assert.equal(evidenceNotice(replace(s, file, id, FILE), t.id, key), null);
+});
+
+test('replacing a file behind a used work record needs acknowledgement', () => {
+  const fresh = createInitialDemoState();
+  const draft = { ...ensurePassportDraft(fresh).passportDraft!, ownerId: 'aline' as const, qualifications: [], certificateReviews: [] };
+  const file = (fileLabel: string) => ({ id: 'ev-ref', kind: 'reference_letter' as const, name: 'Letter', fileLabel, linkedType: 'work_record' as const, linkedId: 'wr-aline-cedar', visibility: 'private' as const, simulated: true as const, addedAt: '2026-01-01' });
+  // The file is there before the grant, which runs the first evaluation.
+  const t = team(1, 'aline', { ...fresh, passportDraft: { ...draft, evidence: [file('letter.pdf')] } });
+  const { s, key } = assessed(t);
+  assert.equal(evidenceNotice(s, t.id, key), null);
+  assert.equal(evidenceNotice({ ...s, passportDraft: { ...s.passportDraft!, evidence: [file('letter-v2.pdf')] } }, t.id, key)?.superseded, 1);
 });

@@ -60,6 +60,7 @@ import type {
   TeamRequirementDraft,
 } from './evaluationTypes';
 import type { DemoState, InstitutionWorkspaceType, PersonaId } from './types';
+import { authorisedCredentials } from './qualificationEvidence';
 
 type Person = Exclude<PersonaId, 'visitor'>;
 const fail = (state: DemoState, error: string): EvaluationResult => ({ nextState: state, error });
@@ -712,6 +713,28 @@ function certificateState(state: DemoState, personId: string, id: string): strin
   return q ? JSON.stringify([q.kind, q.title, q.field, q.institutionName, q.startDate, q.endDate, q.startMonthUnknown, q.endMonthUnknown, q.status]) : '';
 }
 
+/** The files behind a record, one entry each. A file is only a label or link here; renaming it is not a replacement. */
+function evidenceFiles(state: DemoState, personId: string, id: string): string[] {
+  const draft = state.passportDraft?.ownerId === personId ? state.passportDraft : undefined;
+  return (draft?.evidence ?? []).filter((e) => e.linkedId === id).map((e) => JSON.stringify([e.id, e.kind, e.fileLabel, e.url])).sort();
+}
+
+/** What an evaluation run keeps about its evidence that the snapshot does not. It is never handed to a viewer. */
+function evidenceState(state: DemoState, personId: string, item: EvidenceSnapshotItem) {
+  return { stored: item.evidenceType === 'credential' ? certificateState(state, personId, item.refId) : '', files: evidenceFiles(state, personId, item.refId) };
+}
+
+/** Whether evidence differs from what was captured, including details that change no standing. */
+function materiallyEdited(state: DemoState, personId: string, item: EvidenceSnapshotItem, seen: ReturnType<typeof evidenceState> | undefined): boolean {
+  const now = evidenceState(state, personId, item);
+  // A captured file that is gone or different was replaced or removed. Files added since were not relied on.
+  if (seen && (seen.stored !== now.stored || seen.files.some((f) => !now.files.includes(f)))) return true;
+  if (item.evidenceType !== 'credential') return false;
+  // Submitted bids and runs saved without the captured state still hold these two in the snapshot.
+  const credential = authorisedCredentials(state, personId as Person, [item.refId]).find((c) => c.id === item.refId);
+  return (['issuerName', 'issuedDate'] as const).some((k) => item.fields[k] !== undefined && credential?.[k] !== item.fields[k]);
+}
+
 /**
  * Evidence this evaluation has used or been sent that has since been withdrawn or superseded, including
  * revoked certificates and lapsed confirmations. With a member
@@ -724,7 +747,7 @@ export function evidenceNotice(state: DemoState, assignmentId: string, memberKey
   const submissions = getEvaluationState(state).submissions.filter((s) => s.assignmentId === assignmentId);
   const current = submittedTeams(state, assignmentId);
   const entries = [...(assignment.shortlist ?? []), ...(assignment.removedShortlist ?? [])];
-  const used: { item: EvidenceSnapshotItem; personId: string; roleId: string; submitted: boolean; earlierBid: boolean }[] = [];
+  const used: { item: EvidenceSnapshotItem; personId: string; roleId: string; submitted: boolean; earlierBid: boolean; seen?: ReturnType<typeof evidenceState> }[] = [];
   for (const s of submissions) {
     const earlierBid = !current.some((c) => c.id === s.id);
     for (const n of s.nominees) {
@@ -736,7 +759,7 @@ export function evidenceNotice(state: DemoState, assignmentId: string, memberKey
     const nominee = submissions.flatMap((s) => s.nominees.map((n) => ({ key: `${s.id}:${n.id}`, n }))).find((x) => x.key === run.memberKey)?.n;
     const roleId = entry?.roleId ?? nominee?.roleId;
     if (!roleId) continue;
-    for (const item of run.snapshot.items) used.push({ item, personId: entry?.personId ?? nominee!.personId ?? '', roleId, submitted: Boolean(nominee), earlierBid: false });
+    for (const item of run.snapshot.items) used.push({ item, personId: entry?.personId ?? nominee!.personId ?? '', roleId, submitted: Boolean(nominee), earlierBid: false, seen: run.evidenceSeen?.[item.refId] });
   }
   const member = memberKey ? teamMembers(state, assignment, memberKey.split(':')[0]).find((m) => m.key === memberKey) : undefined;
   if (memberKey && !member) return null;
@@ -756,13 +779,14 @@ export function evidenceNotice(state: DemoState, assignmentId: string, memberKey
     }
     const change = detectChangesInSnapshot(state, { capturedAt: u.item.capturedAt, items: [u.item] } as EvidenceSnapshot, assignmentId, u.roleId)[0];
     const replaced = u.earlierBid && !sent.has(id);
-    if (!change && !replaced) continue;
+    const edited = materiallyEdited(state, u.personId, u.item, u.seen);
+    if (!change && !replaced && !edited) continue;
     // A lapsed confirmation or a certificate that is no longer valid has been withdrawn, not replaced.
     const lapsed = change?.holdsApproval && (u.item.evidenceType !== 'credential' || /:(revoked|expired|suspended)/.test(currentStanding(state, u.item)));
     found.set(key, lapsed ? 'withdrawn' : 'superseded');
-    // The change summary leaves out fields such as the expiry date, so an affected certificate is read in full.
-    const certificate = u.item.evidenceType === 'credential' ? certificateState(state, u.personId, u.item.refId) : '';
-    seen.set(key, `${change?.newSummary ?? ''}${change?.scope ?? ''}${certificate}${replaced ? current.map((c) => c.id).join() : ''}`);
+    // The change summary leaves out fields such as the expiry date, so affected evidence is read in full.
+    const full = evidenceState(state, u.personId, u.item);
+    seen.set(key, `${change?.newSummary ?? ''}${change?.scope ?? ''}${full.stored}${full.files.join()}${replaced ? current.map((c) => c.id).join() : ''}`);
   }
   if (!found.size) return null;
   // Counted once per record version, however many positions rest on it.
@@ -826,6 +850,7 @@ export function evaluateTeamMember(state: DemoState, actor: PersonaId, assignmen
     results,
     standingSeen: Object.fromEntries(snapshot.items.filter((i) => i.evidenceType === 'credential').map((i) => [i.refId, currentStanding(state, i)])),
   };
+  run.evidenceSeen = Object.fromEntries(snapshot.items.map((i) => [i.refId, evidenceState(state, member.personId!, i)]));
   if (member.submitted) run.acknowledged = detectEvidenceChanges(state, member.submissionId!).map(changeKey);
   const dependsOn = run.snapshot.items.map((i) => dependency(i, member.personId!, member.roleId, !member.submitted));
   const next: AssignmentRecord = {
@@ -1218,6 +1243,7 @@ export function getTeamMatrix(
               reason: affected ? undefined : run.reason,
               acknowledged: undefined,
               standingSeen: undefined,
+              evidenceSeen: undefined,
               results: run.results.filter((r) => cells.some((c) => c.criterion.id === r.criterionId && c.result)),
               snapshot: {
                 ...run.snapshot,

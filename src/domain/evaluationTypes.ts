@@ -143,6 +143,8 @@ export interface TeamEvaluation {
   results: TeamCriterionResult[];
   /** Certificate standing when this run was made. */
   standingSeen?: Record<string, string>;
+  /** Stored fields and files behind each record when this run was made, by record id. Runs saved before 2026-12-24 have none. */
+  evidenceSeen?: Record<string, { stored: string; files: string[] }>;
   /** Changes since a submitted bid that this run was made in knowledge of. */
   acknowledged?: string[];
 }
