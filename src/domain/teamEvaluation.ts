@@ -4,6 +4,10 @@
  * change detection are the shared evaluation functions; nothing here ranks or awards.
  */
 import {
+  dependency,
+  readableDependencies,
+  standingOf,
+  textWithheld,
   captureInstitutionalSnapshot, contributionPermitted, withdrawnKeys,
   conflictBlock,
   createAssignmentDraft,
@@ -32,6 +36,8 @@ import { createInstitutionalAssignment } from './institutional';
 import { isListedPublicly } from './passportPublic';
 import { degreeLevel, keywordMinimum, needsReview, parseTeamRequirements, requiredContribution } from './teamTor';
 import type {
+  EvidenceSnapshotItem,
+  EvidenceDependency,
   EvidenceChange,
   AssignmentRecord,
   AssignmentShortlistEntry,
@@ -55,12 +61,12 @@ import type { DemoState, InstitutionWorkspaceType, PersonaId } from './types';
 type Person = Exclude<PersonaId, 'visitor'>;
 const fail = (state: DemoState, error: string): EvaluationResult => ({ nextState: state, error });
 
-export function putTeamAssignment(state: DemoState, assignment: AssignmentRecord, by: PersonaId, action: string, detail: string): DemoState {
+export function putTeamAssignment(state: DemoState, assignment: AssignmentRecord, by: PersonaId, action: string, detail: string, dependsOn?: EvidenceDependency[]): DemoState {
   const evaluation = getEvaluationState(state);
   const next: AssignmentRecord = {
     ...assignment,
     updatedAt: state.currentReferenceDate,
-    teamAudit: [...(assignment.teamAudit ?? []), { at: state.currentReferenceDate, byPersonId: by, action, detail }],
+    teamAudit: [...(assignment.teamAudit ?? []), { at: state.currentReferenceDate, byPersonId: by, action, detail, dependsOn }],
   };
   return { ...state, evaluation: { ...evaluation, assignments: evaluation.assignments.map((a) => (a.id === next.id ? next : a)) } };
 }
@@ -82,6 +88,10 @@ function gate(state: DemoState, actor: PersonaId, assignmentId: string, ...permi
 }
 
 /** Why this reviewer may not evaluate or decide, if anything. Applies to people on the panel. */
+/** Whether the reviewer controls may be offered at all. The recording actions check the same things again. */
+export const mayReview = (state: DemoState, actor: PersonaId, assignmentId: string) =>
+  !gate(state, actor, assignmentId, 'assessment.record').error && !reviewerBlock(state, actor, assignmentId);
+
 export function reviewerBlock(state: DemoState, actor: PersonaId, assignmentId: string): string | null {
   const conflicted = conflictBlock(state, actor, assignmentId);
   if (conflicted) return conflicted;
@@ -723,11 +733,12 @@ export function evaluateTeamMember(state: DemoState, actor: PersonaId, assignmen
     results,
   };
   if (member.submitted) run.acknowledged = detectEvidenceChanges(state, member.submissionId!).map(changeKey);
+  const dependsOn = readableDependencies(state, assignmentId, run.snapshot.items.map((i) => dependency(i, member.personId!, member.roleId, !member.submitted)));
   const next: AssignmentRecord = {
     ...assignment,
     teamEvaluations: [...(assignment.teamEvaluations ?? []), run],
   };
-  return { nextState: putTeamAssignment(state, next, actor, previous.length ? 'reassessed' : 'evaluated', `${member.name} v${run.version}${run.reason ? `: ${run.reason}` : ''}`), data: { version: run.version } };
+  return { nextState: putTeamAssignment(state, next, actor, previous.length ? 'reassessed' : 'evaluated', `${member.name} v${run.version}${run.reason ? `: ${run.reason}` : ''}`, dependsOn), data: { version: run.version } };
 }
 
 function pick(s: ReturnType<typeof suggestEvidenceMatch>) {
@@ -770,7 +781,9 @@ export function recordTeamDecision(
   const prior = decisionsFor(state, member, criterionId).at(-1);
   const result = run.results.find((r) => r.criterionId === criterionId);
   const panel = getPanelMember(assignment, actor);
+  const dependsOn = readableDependencies(state, assignmentId, run.snapshot.items.map((i) => dependency(i, member.personId!, member.roleId, !member.submitted)));
   const assessment: CriterionAssessment = {
+    dependsOn,
     id: `assess-${assignmentId}-${evaluation.assessments.length + 1}`,
     assignmentId,
     submissionId: member.submissionId,
@@ -791,7 +804,7 @@ export function recordTeamDecision(
     memberKey: key,
   };
   const withDecision = { ...state, evaluation: { ...evaluation, assessments: [...evaluation.assessments, assessment] } };
-  return { nextState: putTeamAssignment(withDecision, assignment, actor, prior ? 'decision_corrected' : 'decision_recorded', `${member.name}: ${criterion.titleEn} = ${input.status}`) };
+  return { nextState: putTeamAssignment(withDecision, assignment, actor, prior ? 'decision_corrected' : 'decision_recorded', `${member.name}: ${criterion.titleEn} = ${input.status}`, dependsOn) };
 }
 
 export function decisionsFor(state: DemoState, member: TeamMember, criterionId: string): CriterionAssessment[] {
@@ -909,7 +922,7 @@ function withdrawnEvidence(state: DemoState, assignment: AssignmentRecord, rubri
 }
 
 /** The assignment as the matrix may hand it on: no stored snapshots, results or withheld free text. */
-function redactedAssignment(assignment: AssignmentRecord, withdrawn: Map<string, Withdrawn>): AssignmentRecord {
+function redactedAssignment(state: DemoState, assignment: AssignmentRecord, withdrawn: Map<string, Withdrawn>): AssignmentRecord {
   const names = [...withdrawn.values()].flatMap((w) => [...w.names]);
   const refs = new Set([...withdrawn.values()].flatMap((w) => [...w.refs]));
   return {
@@ -919,11 +932,15 @@ function redactedAssignment(assignment: AssignmentRecord, withdrawn: Map<string,
     shortlist: assignment.shortlist?.map((e) => ({ ...e, snapshot: { ...e.snapshot, items: [] }, snapshotHistory: [], evidenceDecisions: [] })),
     relatedExperience: assignment.relatedExperience?.filter((a) => !refs.has(a.recordId)),
     teamAudit: assignment.teamAudit?.map((a) => {
+      if (a.dependsOn) {
+        const held = textWithheld(state, assignment.id, a.dependsOn, () => false);
+        return held ? { ...a, detail: WITHHELD, dependsOn: undefined } : { ...a, dependsOn: undefined };
+      }
       const name = names.find((n) => a.detail.startsWith(`${n}:`) || a.detail.startsWith(`${n} v`));
       if (name) return { ...a, detail: `${name}: ${WITHHELD}` };
       return names.length && a.action === 'evaluation_approved' ? { ...a, detail: WITHHELD } : a;
     }),
-    teamReports: assignment.teamReports?.map((r) => ({ ...r, note: names.length ? WITHHELD : r.note, summary: '', detail: '', people: [] })),
+    teamReports: assignment.teamReports?.map((r) => ({ ...r, note: textWithheld(state, assignment.id, r.dependsOn, () => names.length > 0) ? WITHHELD : r.note, summary: '', detail: '', people: [], dependsOn: undefined })),
   };
 }
 
@@ -940,19 +957,32 @@ export interface TeamMatrix {
 const changeKey = (c: EvidenceChange) => JSON.stringify([c.key, c.newSummary, c.scope ?? '']);
 
 /** What a fresh capture would contain now, compared with what was evaluated. */
-function evidenceChanges(state: DemoState, assignment: AssignmentRecord, member: TeamMember, run: TeamEvaluation): { changes: string[]; withheld: Set<string> } {
+function evidenceChanges(state: DemoState, assignment: AssignmentRecord, member: TeamMember, run: TeamEvaluation): { changes: string[]; withheld: Set<string>; restood: Set<string> } {
+  // Certificates whose standing is no longer what this run used.
+  const restoodIn = (now: EvidenceSnapshotItem[]) =>
+    new Set(
+      run.snapshot.items
+        .filter((i) => i.evidenceType === 'credential' && now.some((n) => n.key === i.key && standingOf(n) !== standingOf(i)))
+        .map((i) => i.refId)
+    );
   if (member.submitted) {
+    const { submission, nominee } = submittedNominee(state, member);
+    const restood = restoodIn(submittedItemsAsNow(state, assignment.id, nominee, submission.snapshot.items.filter((i) => run.snapshot.items.some((r) => r.key === i.key))));
     const changed = detectEvidenceChanges(state, member.submissionId).filter((c) => run.snapshot.items.some((i) => i.key === c.key));
     return {
       // Re-evaluating acknowledges a change to a submitted bid; withdrawn evidence still needs attention.
       // The label of a withdrawn item is not repeated.
-      changes: changed.filter((c) => isWithdrawn(c) || !run.acknowledged?.includes(changeKey(c))).map((c) => (isWithdrawn(c) ? 'withheld' : c.label)),
+      changes: [...new Set([
+        ...changed.filter((c) => isWithdrawn(c) || !run.acknowledged?.includes(changeKey(c))).map((c) => (isWithdrawn(c) ? 'withheld' : c.label)),
+        ...run.snapshot.items.filter((i) => restood.has(i.refId)).map((i) => i.label),
+      ])],
       withheld: new Set(changed.filter(isWithdrawn).map((c) => c.recordId ?? '')),
+      restood,
     };
   }
   const access = memberAccess(state, assignment, member);
   if (access !== 'no_passport' && access !== 'submitted' && !canRead(access)) {
-    return { changes: ['access_lost'], withheld: new Set(run.snapshot.items.map((i) => i.refId)) };
+    return { changes: ['access_lost'], withheld: new Set(run.snapshot.items.map((i) => i.refId)), restood: new Set() };
   }
   const entry = (assignment.shortlist ?? []).find((e) => e.id === member.key)!;
   const detected = detectShortlistEvidenceChanges(state, { ...entry, snapshot: run.snapshot });
@@ -967,8 +997,10 @@ function evidenceChanges(state: DemoState, assignment: AssignmentRecord, member:
     ...detected.filter((c) => !withheld.has(c.recordId ?? '') && !isWithdrawn(c)).map((c) => c.label),
     ...reverified.map((i) => i.label),
   ]);
+  const restood = restoodIn(now.items);
+  for (const i of run.snapshot.items) if (restood.has(i.refId) && !withheld.has(i.refId)) changed.add(i.label);
   const changes = [...changed, ...added.map((i) => `+ ${i.label}`), ...Array.from(withheld, () => 'withheld')];
-  return { changes, withheld };
+  return { changes, withheld, restood };
 }
 
 function awaitingAccess(state: DemoState, assignment: AssignmentRecord, roleId: string): string[] {
@@ -1019,7 +1051,7 @@ export function getTeamMatrix(
           const latest = runs.at(-1);
           const stale = Boolean(latest && latest.rubricVersionId !== approved!.id);
           const run = stale ? undefined : latest;
-          const found = run ? evidenceChanges(state, assignment, member, run) : { changes: [], withheld: new Set<string>() };
+          const found = run ? evidenceChanges(state, assignment, member, run) : { changes: [], withheld: new Set<string>(), restood: new Set<string>() };
           const gone = withdrawn.get(`${member.personId}:${member.roleId}`);
           const used = (version: number | undefined) => Boolean(gone?.runs.has(`${member.key}#${version}`));
           const affected = Boolean(run && used(run.version));
@@ -1028,7 +1060,7 @@ export function getTeamMatrix(
           const changes = affected && !found.changes.length ? ['withheld'] : found.changes;
           /** Whether this requirement's result rested, or could have rested, on something withdrawn. */
           const tainted = (criterion: RubricCriterion, refs: { refId: string }[]) =>
-            found.changes.includes('access_lost') || (affected && (Boolean(criterion.contributionRoles?.length) || refs.some((r) => gone!.refs.has(r.refId) || gone!.contribution.has(r.refId))));
+            found.changes.includes('access_lost') || refs.some((r) => found.restood.has(r.refId)) || (affected && (Boolean(criterion.contributionRoles?.length) || refs.some((r) => gone!.refs.has(r.refId) || gone!.contribution.has(r.refId))));
           const cells = approved!.criteria
             .filter((c) => c.roleId === role.id)
             .map((criterion): TeamCell => {
@@ -1037,16 +1069,18 @@ export function getTeamMatrix(
               const result = lost ? undefined : stored;
               const allHistory = member.hasPassport ? decisionsFor(state, member, criterion.id) : [];
               // Restricted history stays stored; what is handed on carries no withheld explanation.
-              const history = !gone
-                ? allHistory
-                : allHistory
-                    .filter((d) => !(criterion.contributionRoles?.length && used(d.evaluationVersion)))
-                    .map((d) => ({
-                      ...d,
-                      rationale: WITHHELD,
-                      overrideReason: d.overrideReason ? WITHHELD : undefined,
-                      evidenceRefs: d.evidenceRefs.filter((r) => !gone.refs.has(r.refId) && !gone.contribution.has(r.refId)),
-                    }));
+              const history = allHistory
+                .filter((d) => !(criterion.contributionRoles?.length && used(d.evaluationVersion)))
+                .map((d) =>
+                  textWithheld(state, assignmentId, d.dependsOn, () => Boolean(gone))
+                    ? {
+                        ...d,
+                        rationale: WITHHELD,
+                        overrideReason: d.overrideReason ? WITHHELD : undefined,
+                        evidenceRefs: d.evidenceRefs.filter((r) => !gone?.refs.has(r.refId) && !gone?.contribution.has(r.refId)),
+                      }
+                    : d
+                );
               // A decision counts only for the evaluation run it was made on.
               // Only a decision made for this member entry, run and requirements version counts.
               const decision = !run || lost ? undefined : history.filter((d) => d.memberKey === member.key && d.evaluationVersion === run.version && d.rubricVersionId === approved!.id).at(-1);
@@ -1064,7 +1098,7 @@ export function getTeamMatrix(
             });
           const weighted = cells.filter((c) => c.criterion.weightPercent > 0);
           const score =
-            approved!.scoringMode !== 'compliance_only' && !(affected || found.changes.includes('access_lost')) && weighted.length && weighted.every((c) => c.decision && c.decision.score !== null)
+            approved!.scoringMode !== 'compliance_only' && !(affected || found.restood.size || found.changes.includes('access_lost')) && weighted.length && weighted.every((c) => c.decision && c.decision.score !== null)
               ? Math.round(weighted.reduce((s, c) => s + (c.decision!.score! / c.criterion.maxPoints) * c.criterion.weightPercent, 0) * 100) / 100
               : null;
           // Only what supports a requirement counts; refs listed against an unmet one are not evidence for it.
@@ -1077,6 +1111,7 @@ export function getTeamMatrix(
             // Whoever reads the matrix gets only what this position may still see.
             evaluation: run && {
               ...run,
+              reason: affected ? undefined : run.reason,
               acknowledged: undefined,
               results: run.results.filter((r) => cells.some((c) => c.criterion.id === r.criterionId && c.result)),
               snapshot: {
@@ -1097,7 +1132,7 @@ export function getTeamMatrix(
     }));
   return {
     authorized: true,
-    assignment: redactedAssignment(assignment, withdrawn),
+    assignment: redactedAssignment(state, assignment, withdrawn),
     rubric: approved,
     submissions: submittedTeams(state, assignmentId).map(({ id, submissionRef, versionNumber, bidderOrgId, bidderNameEn, bidderNameFr, status }) => ({ id, submissionRef, versionNumber, bidderOrgId, bidderNameEn, bidderNameFr, status })),
     roles,
@@ -1326,5 +1361,5 @@ export function acceptRelatedExperience(
   if (!item) return fail(state, 'evaluate_first');
   const others = (assignment.relatedExperience ?? []).filter((r) => !(r.memberKey === key && r.criterionId === criterionId && r.recordId === recordId));
   const relatedExperience = [...others, { memberKey: key, criterionId, recordId, versionId: item.versionId, reason: reason.trim(), byPersonId: actor, at: state.currentReferenceDate }];
-  return { nextState: putTeamAssignment(state, { ...assignment, relatedExperience }, actor, 'related_experience_accepted', `${member.name}: ${criterion.titleEn} — ${reason.trim()}`) };
+  return { nextState: putTeamAssignment(state, { ...assignment, relatedExperience }, actor, 'related_experience_accepted', `${member.name}: ${criterion.titleEn} — ${reason.trim()}`, readableDependencies(state, assignmentId, [dependency(item, member.personId!, member.roleId, !member.submitted)])) };
 }

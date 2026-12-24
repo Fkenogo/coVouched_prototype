@@ -154,6 +154,7 @@ export interface AwaitingPassportMember {
 }
 
 export interface TeamAuditEntry {
+  dependsOn?: EvidenceDependency[];
   at: string;
   byPersonId: PersonaId;
   action: string;
@@ -547,7 +548,24 @@ export interface EvidenceReference {
   snapshotSummary: string;
 }
 
+/** One piece of evidence a reviewer had in front of them when writing a note or decision. */
+export interface EvidenceDependency {
+  key: string;
+  refId: string;
+  evidenceType: EvidenceSnapshotItem['evidenceType'];
+  ownerPersonId?: string;
+  personId: string;
+  roleId: string;
+  /** Read from the person’s passport rather than from a submitted bid, so it also needs their permission to evaluate. */
+  viaPassport: boolean;
+  /** The item carried contribution detail. */
+  contribution: boolean;
+}
+
 export interface CriterionAssessment {
+  dependsOn?: EvidenceDependency[];
+  /** Certificate standing this decision was made on, by credential id. */
+  standingSeen?: Record<string, string>;
   id: string;
   assignmentId: string;
   submissionId: string;
@@ -644,6 +662,7 @@ export interface Reassessment {
 }
 
 export interface ReportMatrixRow {
+  dependsOn?: EvidenceDependency[];
   submissionId: string;
   bidderNameEn: string;
   bidderNameFr: string;
@@ -671,6 +690,7 @@ export interface ReportMatrixRow {
 }
 
 export interface ReportComplianceRow {
+  dependsOn?: EvidenceDependency[];
   submissionId: string;
   bidderNameEn: string;
   bidderNameFr: string;
@@ -685,6 +705,7 @@ export interface ReportComplianceRow {
 }
 
 export interface ReportPanelDecision {
+  dependsOn?: EvidenceDependency[];
   /** Absent on drafts made before versions were recorded. */
   submissionId?: string;
   reviewerName: string;
@@ -699,6 +720,7 @@ export interface ReportPanelDecision {
 }
 
 export interface FinalDecision {
+  dependsOn?: EvidenceDependency[];
   id: string;
   assignmentId: string;
   decision:
@@ -716,6 +738,7 @@ export interface FinalDecision {
 }
 
 export interface ReportApproval {
+  dependsOn?: EvidenceDependency[];
   role: ReviewerRole;
   personId: PersonaId;
   personName: string;
@@ -724,6 +747,7 @@ export interface ReportApproval {
 }
 
 export interface EvaluationReport {
+  noteDependsOn?: EvidenceDependency[];
   id: string;
   assignmentId: string;
   rubricVersionId: string;
@@ -928,6 +952,7 @@ export interface ReportPerson {
 }
 
 export interface TeamReportRecord {
+  dependsOn?: EvidenceDependency[];
   version: number;
   approvedAt: string;
   approvedBy: PersonaId;

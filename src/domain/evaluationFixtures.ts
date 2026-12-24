@@ -1025,7 +1025,8 @@ function captureSnapshot(
         ownerPersonId: cred.ownerId,
         label: `${nominee.displayName} — ${cred.title} (${cred.validity})`,
         capturedAt,
-        verificationSource: cred.validity === 'current' ? 'independently_confirmed' : 'unverified_registration',
+        // The standing the current record supports, so an unchanged certificate is never reported as changed.
+        verificationSource: cred.validity !== 'current' ? 'self_declared' : cred.authenticity === 'issuer_signed' ? 'independently_confirmed' : 'document_supplied',
         scope: 'Public credential record',
         fields: {
           title: cred.title,

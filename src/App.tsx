@@ -64,11 +64,13 @@ import {
 import { createTranslator } from './i18n/dictionary';
 import {
   loadDemoState,
+  readStaleSave,
   loadOfflineCachePref,
   resetDemoStorageOnly,
   saveDemoState,
   saveOfflineCachePref,
 } from './services/persistence';
+import { StaleDataNotice } from './components/StaleDataNotice';
 import {
   resetApplicationCachesAndReload,
   syncOfflineCachingMode,
@@ -169,6 +171,13 @@ function defaultTabForContext(
 }
 
 export default function App() {
+  // Older saved data is never opened or saved over: the app does not mount until it is reset.
+  const [stale, setStale] = useState(readStaleSave);
+  if (stale) return <StaleDataNotice saved={stale} onReset={() => { resetDemoStorageOnly(); setStale(null); }} />;
+  return <Prototype />;
+}
+
+function Prototype() {
   const [state, setState] = useState<DemoState>(() => ({
     ...loadDemoState(),
     offlineCachingEnabled: loadOfflineCachePref(),

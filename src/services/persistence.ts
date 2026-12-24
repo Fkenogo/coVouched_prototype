@@ -28,6 +28,28 @@ function withSeededScope(saved: DemoState, seed: DemoState): DemoState {
   return { ...saved, attestations: saved.attestations.map((a) => (a.confirmedFields || !scope.get(a.id) ? a : { ...a, confirmedFields: scope.get(a.id) })) };
 }
 
+/** Raised whenever the rules change in a way older saved data cannot be read under. */
+export const DATA_REVISION = 'ev-001-candidate-detail';
+
+/** The saved text when it predates the current rules. It is left exactly as it is until the reader resets. */
+export function staleSave(raw: string | null): string | null {
+  if (!raw) return null;
+  try {
+    const saved = JSON.parse(raw) as { schemaVersion?: string; dataRevision?: string };
+    return saved.schemaVersion === PROTOTYPE_VERSION && saved.dataRevision === DATA_REVISION ? null : raw;
+  } catch {
+    return raw;
+  }
+}
+
+export function readStaleSave(): string | null {
+  try {
+    return staleSave(window.localStorage.getItem(DEMO_STORAGE_KEY));
+  } catch {
+    return null;
+  }
+}
+
 export function loadDemoState(): DemoState {
   const seed = createInitialDemoState();
   try {
@@ -87,7 +109,7 @@ export function saveDemoState(state: DemoState): void {
   try {
     window.localStorage.setItem(
       DEMO_STORAGE_KEY,
-      JSON.stringify({ ...state, schemaVersion: PROTOTYPE_VERSION })
+      JSON.stringify({ ...state, schemaVersion: PROTOTYPE_VERSION, dataRevision: DATA_REVISION })
     );
   } catch {
     // Ignore storage quota errors in demo mode
@@ -97,7 +119,7 @@ export function saveDemoState(state: DemoState): void {
 export function resetDemoStorageOnly(): DemoState {
   const fresh = createInitialDemoState();
   try {
-    window.localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(fresh));
+    window.localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify({ ...fresh, schemaVersion: PROTOTYPE_VERSION, dataRevision: DATA_REVISION }));
   } catch {
     // Ignore
   }

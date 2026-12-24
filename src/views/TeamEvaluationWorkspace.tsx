@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useLayoutEffect, useState } from 'react';
 import { Download, FileText, Plus, Trash2 } from 'lucide-react';
 import {
   TEAM_SAMPLE_TORS,
@@ -53,6 +53,7 @@ import {
   removeTeamMember,
   requestPassportAccess,
   reviewerBlock,
+  mayReview,
   saveTeamDraft,
   teamDraftIssues,
   teamMembers,
@@ -69,7 +70,7 @@ import {
   type TeamMatrixRow,
   type TeamRequirementDraft,
 } from '../domain';
-import { CandidateEvidenceDashboard } from '../components/CandidateEvidenceDashboard';
+import { CandidateDetail } from '../components/CandidateEvidenceDashboard';
 import { labelAssessmentStatus, labelEvidenceConfidence, labelReviewerRole } from './evaluationLabels';
 
 const L = (lang: Language, en: string, fr: string) => (lang === 'fr' ? fr : en);
@@ -1017,19 +1018,10 @@ const MatrixCell: React.FC<StepProps & { row: TeamMatrixRow; cell: TeamCell; wei
           ))}
           {cell.withheld > 0 && <p className="text-[#B42318]">{L(lang, `${cell.withheld} reference(s) are no longer shared and cannot be opened.`, `${cell.withheld} référence(s) ne sont plus partagées et ne peuvent pas être ouvertes.`)}</p>}
 
-          {cell.history.length > 0 && (
-            <div>
-              <strong>{L(lang, 'Decision history', 'Historique des décisions')}</strong>
-              {cell.history.map((d) => (
-                <p key={d.id}>
-                  {d.updatedAt} · {who(d.reviewerId)} · {labelAssessmentStatus(lang, d.status)}
-                  {d.score !== null && ` · ${d.score}`} — {reasonText(d.rationale, lang)}
-                </p>
-              ))}
-            </div>
-          )}
-
-          <fieldset disabled={Boolean(reviewerBlock(state, actor, assignment.id))} className="min-w-0 space-y-2 disabled:opacity-60">
+          {!mayReview(state, actor, assignment.id) ? (
+            <p className="text-[#52616B]">{L(lang, 'Only an authorised reviewer can record a decision.', 'Seul un évaluateur autorisé peut enregistrer une décision.')}</p>
+          ) : (
+          <fieldset className="min-w-0 space-y-2">
           <div className="grid gap-2 sm:grid-cols-[200px_1fr]">
             <label>
               <span className={muted}>{L(lang, 'Your decision', 'Votre décision')}</span>
@@ -1068,6 +1060,7 @@ const MatrixCell: React.FC<StepProps & { row: TeamMatrixRow; cell: TeamCell; wei
             {cell.decided ? L(lang, 'Correct the decision', 'Corriger la décision') : L(lang, 'Record decision', 'Enregistrer la décision')}
           </button>
           </fieldset>
+          )}
         </div>
       )}
     </div>
@@ -1086,15 +1079,21 @@ const MatrixStep: React.FC<StepProps> = (props) => {
   const { state, lang, actor, assignment, run } = props;
   const [submissionId, setSubmissionId] = useState('');
   const [openKey, setOpenKey] = useState('');
-  const [dashboardKey, setDashboardKey] = useState('');
-  const dashboard = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (dashboardKey) dashboard.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, [dashboardKey]);
   const [filter, setFilter] = useState<MatrixFilter>('all');
-  const detail = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (openKey) detail.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const table = useRef<HTMLDivElement>(null);
+  // Where the reader was, so that "Back to matrix" returns there.
+  const place = useRef<{ y: number; x: number; key: string } | null>(null);
+  const openDetail = (key: string) => {
+    place.current = { y: window.scrollY, x: table.current?.scrollLeft ?? 0, key };
+    setOpenKey(key);
+  };
+  useLayoutEffect(() => {
+    const from = place.current;
+    if (openKey || !from) return;
+    place.current = null;
+    if (table.current) table.current.scrollLeft = from.x;
+    window.scrollTo({ top: from.y, behavior: 'instant' });
+    table.current?.querySelector<HTMLButtonElement>(`button[data-member="${CSS.escape(from.key)}"]`)?.focus({ preventScroll: true });
   }, [openKey]);
   const matrix = getTeamMatrix(state, actor, assignment.id, submissionId);
   if (!matrix.authorized) return <p role="alert">{teamMessage(lang, matrix.reason)}</p>;
@@ -1137,8 +1136,8 @@ const MatrixStep: React.FC<StepProps> = (props) => {
     : totals.assessedNominees < totals.nominees
       ? L(
           lang,
-          `${totals.nominees - totals.assessedNominees} nominee(s) have no current assessment and are left out of the totals. Open the row to see why, then evaluate.`,
-          `${totals.nominees - totals.assessedNominees} candidat(s) sans évaluation à jour, exclus des totaux. Ouvrez la ligne pour voir pourquoi, puis évaluez.`
+          `${totals.nominees - totals.assessedNominees} nominee(s) have no current assessment and are left out of the totals. View details to see why, then evaluate.`,
+          `${totals.nominees - totals.assessedNominees} candidat(s) sans évaluation à jour, exclus des totaux. Voyez les détails pour savoir pourquoi, puis évaluez.`
         )
       : '';
 
@@ -1148,6 +1147,55 @@ const MatrixStep: React.FC<StepProps> = (props) => {
     download(res.filename!, res.content!, res.mime!);
     return true;
   };
+
+  if (open) {
+    return (
+      <CandidateDetail
+        key={open.row.member.key}
+        state={state}
+        lang={lang}
+        actor={actor}
+        assignment={assignment}
+        memberKey={open.row.member.key}
+        submissionId={submissionId}
+        run={run}
+        onClose={() => setOpenKey('')}
+        banners={
+          <>
+            {block && <p role="status" className="rounded border border-[#FEDF89] bg-[#FFFAEB] p-2 text-xs text-[#93370D]">{teamMessage(lang, block)}</p>}
+          {open.row.stale && <p className="text-xs text-[#93370D]">{L(lang, 'Requirements changed after the last evaluation. Evaluate again.', 'Les exigences ont changé depuis la dernière évaluation. Réévaluez.')}</p>}
+          {open.row.changes.length > 0 && (
+            <p role="status" className="rounded border border-[#FEDF89] bg-[#FFFAEB] p-2 text-xs text-[#93370D]">
+              {open.row.changes.includes('access_lost')
+                ? L(lang, 'Permission was withdrawn. Earlier results are kept; the evidence can no longer be opened.', 'L’autorisation a été retirée. Les résultats antérieurs sont conservés ; les preuves ne peuvent plus être ouvertes.')
+                : `${L(lang, 'Records changed since this evaluation:', 'Des éléments ont changé depuis cette évaluation :')} ${open.row.changes.map((c) => (c === 'withheld' ? L(lang, 'one item no longer shared', 'un élément n’est plus partagé') : c)).join('; ')}`}
+            </p>
+          )}
+            {open.row.access === 'no_passport' ? (
+              <p className={muted}>{teamMessage(lang, 'work_passport_required')}</p>
+            ) : (
+              mayReview(state, actor, assignment.id) && (!open.row.evaluation || open.row.changes.length > 0) && <EvaluateControl {...props} row={open.row} />
+            )}
+          </>
+        }
+        requirements={
+          <div className={card}>
+            <div className="hidden grid-cols-[2fr_1fr_1fr_2fr_70px_90px] gap-3 pb-1 text-[11px] font-medium text-[#52616B] md:grid">
+              <span>{L(lang, 'Requirement', 'Exigence')}</span>
+              <span>{L(lang, 'Result', 'Résultat')}</span>
+              <span>{L(lang, 'Verification', 'Vérification')}</span>
+              <span>{L(lang, 'Evidence gaps', 'Écarts de preuve')}</span>
+              <span>{L(lang, 'Score', 'Note')}</span>
+              <span />
+            </div>
+            {open.row.cells.map((cell) => (
+              <MatrixCell key={`${open.row.member.key}-${cell.criterion.id}`} {...props} row={open.row} cell={cell} weighted={weighted} />
+            ))}
+          </div>
+        }
+      />
+    );
+  }
 
   return (
     <section className="space-y-3">
@@ -1170,7 +1218,7 @@ const MatrixStep: React.FC<StepProps> = (props) => {
         </div>
       </div>
       {block && !conflicted && <p role="status" className="rounded border border-[#FEDF89] bg-[#FFFAEB] p-3 text-xs text-[#93370D]">{teamMessage(lang, block)}</p>}
-      <SubmissionPicker lang={lang} list={matrix.submissions} value={submissionId} onChange={(id) => { setSubmissionId(id); setOpenKey(''); setDashboardKey(''); }} />
+      <SubmissionPicker lang={lang} list={matrix.submissions} value={submissionId} onChange={(id) => { setSubmissionId(id); setOpenKey(''); }} />
 
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-5" data-testid="matrix-summary">
         {cards.map(([title, value, note]) => (
@@ -1191,7 +1239,7 @@ const MatrixStep: React.FC<StepProps> = (props) => {
           ['pending', 'Pending verification', 'Vérification en attente'],
           ['compliant', 'Fully compliant', 'Entièrement conformes'],
         ] as const).map(([id, en, fr]) => (
-          <button key={id} type="button" className={filter === id ? primary : secondary} aria-pressed={filter === id} onClick={() => { setFilter(id); setOpenKey(''); }}>
+          <button key={id} type="button" className={filter === id ? primary : secondary} aria-pressed={filter === id} onClick={() => setFilter(id)}>
             {L(lang, en, fr)}
           </button>
         ))}
@@ -1199,7 +1247,7 @@ const MatrixStep: React.FC<StepProps> = (props) => {
       {filter !== 'all' && <p className={muted}>{L(lang, 'The filter changes only what is listed. Totals and exports cover the whole team.', 'Le filtre ne change que la liste. Les totaux et les exports couvrent toute l’équipe.')}</p>}
       {shown.length === 0 && <p className={card}>{L(lang, 'Nothing matches this filter.', 'Aucun élément ne correspond à ce filtre.')}</p>}
 
-      <div className="overflow-x-auto rounded-lg border border-[#D9E0E3] bg-white" data-testid="matrix-table" tabIndex={0} role="region" aria-label={L(lang, 'Evaluation matrix table', 'Tableau de la matrice d’évaluation')}>
+      <div ref={table} className="overflow-x-auto rounded-lg border border-[#D9E0E3] bg-white" data-testid="matrix-table" tabIndex={0} role="region" aria-label={L(lang, 'Evaluation matrix table', 'Tableau de la matrice d’évaluation')}>
         <table className="w-full min-w-[640px] border-collapse text-left text-xs">
           <thead className="bg-[#F2F4F5] text-[11px] text-[#52616B]">
             <tr>
@@ -1242,7 +1290,7 @@ const MatrixStep: React.FC<StepProps> = (props) => {
               return rows.map((row) => {
                 const [label, tone] = accessLabel(lang, row.access);
                 return (
-                  <tr key={row.member.key} className={openKey === row.member.key ? 'bg-[#EEF6FA]' : ''}>
+                  <tr key={row.member.key}>
                     <th scope="row" className={`${cellClass} font-semibold`}>{role.titleEn}</th>
                     <td className={cellClass}>{weight}</td>
                     <td className={cellClass}>
@@ -1253,7 +1301,7 @@ const MatrixStep: React.FC<StepProps> = (props) => {
                       {row.member.hasPassport && (
                         <>
                           <Badge tone={TONE_BY_MANDATORY[row.mandatory.status]}>{mandatoryText(row, lang)}</Badge>
-                          {row.evaluation && !row.mandatory.reviewed && <span className="block text-[11px] text-[#52616B]">{L(lang, 'Suggestion, not reviewed', 'Suggestion, non revue')}</span>}
+                          {row.evaluation && !row.mandatory.reviewed && row.mandatory.status !== 'not_evaluated' && <span className="block text-[11px] text-[#52616B]">{L(lang, 'Suggestion, not reviewed', 'Suggestion, non revue')}</span>}
                           {(row.stale || row.changes.length > 0) && <span className="block text-[11px] text-[#93370D]">{L(lang, 'Changed: evaluate again', 'Modifié : réévaluer')}</span>}
                         </>
                       )}
@@ -1268,23 +1316,12 @@ const MatrixStep: React.FC<StepProps> = (props) => {
                       <button
                         type="button"
                         className={secondary}
-                        aria-expanded={openKey === row.member.key}
-                        aria-label={`${openKey === row.member.key ? L(lang, 'Close', 'Fermer') : L(lang, 'Open', 'Ouvrir')} ${row.member.name} — ${role.titleEn}`}
-                        onClick={() => setOpenKey(openKey === row.member.key ? '' : row.member.key)}
+                        data-member={row.member.key}
+                        aria-label={`${L(lang, 'View details', 'Voir les détails')}: ${row.member.name} — ${role.titleEn}`}
+                        onClick={() => openDetail(row.member.key)}
                       >
-                        {openKey === row.member.key ? L(lang, 'Close', 'Fermer') : L(lang, 'Open', 'Ouvrir')}
+                        {L(lang, 'View details', 'Voir les détails')}
                       </button>
-                      {row.member.hasPassport && (
-                        <button
-                          type="button"
-                          className={`${secondary} mt-1`}
-                          aria-expanded={dashboardKey === row.member.key}
-                          aria-label={`${L(lang, 'Evidence dashboard', 'Tableau des preuves')}: ${row.member.name} — ${role.titleEn}`}
-                          onClick={() => setDashboardKey(dashboardKey === row.member.key ? '' : row.member.key)}
-                        >
-                          {L(lang, 'Dashboard', 'Tableau')}
-                        </button>
-                      )}
                     </td>
                   </tr>
                 );
@@ -1294,52 +1331,6 @@ const MatrixStep: React.FC<StepProps> = (props) => {
         </table>
       </div>
 
-      {open && (
-        <div ref={detail} className={`${card} space-y-2`} data-testid="matrix-detail">
-          <h3 className="text-sm font-semibold">
-            {open.row.member.name} — {open.role.titleEn}
-            {open.row.evaluation && <span className="font-normal text-[#52616B]"> · {L(lang, 'Evaluation', 'Évaluation')} v{open.row.evaluation.version}</span>}
-          </h3>
-          {open.row.stale && <p className="text-xs text-[#93370D]">{L(lang, 'Requirements changed after the last evaluation. Evaluate again.', 'Les exigences ont changé depuis la dernière évaluation. Réévaluez.')}</p>}
-          {open.row.changes.length > 0 && (
-            <p role="status" className="rounded border border-[#FEDF89] bg-[#FFFAEB] p-2 text-xs text-[#93370D]">
-              {open.row.changes.includes('access_lost')
-                ? L(lang, 'Permission was withdrawn. Earlier results are kept; the evidence can no longer be opened.', 'L’autorisation a été retirée. Les résultats antérieurs sont conservés ; les preuves ne peuvent plus être ouvertes.')
-                : `${L(lang, 'Records changed since this evaluation:', 'Des éléments ont changé depuis cette évaluation :')} ${open.row.changes.map((c) => (c === 'withheld' ? L(lang, 'one item no longer shared', 'un élément n’est plus partagé') : c)).join('; ')}`}
-            </p>
-          )}
-          {open.row.access === 'no_passport' ? (
-            <p className={muted}>{teamMessage(lang, 'work_passport_required')}</p>
-          ) : (
-            <>
-              {(!open.row.evaluation || open.row.changes.length > 0) && (
-                <fieldset disabled={Boolean(block)} className="min-w-0 disabled:opacity-60">
-                  <EvaluateControl {...props} row={open.row} />
-                </fieldset>
-              )}
-              <div>
-                <div className="hidden grid-cols-[2fr_1fr_1fr_2fr_70px_90px] gap-3 text-[11px] font-medium text-[#52616B] md:grid">
-                  <span>{L(lang, 'Requirement', 'Exigence')}</span>
-                  <span>{L(lang, 'Result', 'Résultat')}</span>
-                  <span>{L(lang, 'Verification', 'Vérification')}</span>
-                  <span>{L(lang, 'Evidence gaps', 'Écarts de preuve')}</span>
-                  <span>{L(lang, 'Score', 'Note')}</span>
-                  <span />
-                </div>
-                {open.row.cells.map((cell) => (
-                  <MatrixCell key={`${open.row.member.key}-${cell.criterion.id}`} {...props} row={open.row} cell={cell} weighted={weighted} />
-                ))}
-              </div>
-            </>
-          )}
-        </div>
-      )}
-
-      {dashboardKey && (
-        <div ref={dashboard}>
-          <CandidateEvidenceDashboard state={state} lang={lang} actor={actor} assignment={assignment} memberKey={dashboardKey} submissionId={submissionId} run={run} onClose={() => setDashboardKey('')} />
-        </div>
-      )}
 
       <details className={card}>
         <summary className="cursor-pointer text-sm font-semibold">{L(lang, 'Audit history', 'Historique d’audit')}</summary>

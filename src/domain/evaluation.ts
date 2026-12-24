@@ -1,4 +1,5 @@
 import { calculateMaxPossibleMonths } from './evidence';
+import { canRead, passportAccess } from './teamEvaluation';
 import { authorisedCredentials, type AuthorisedCredential } from './qualificationEvidence';
 import { isListedPublicly } from './passportPublic';
 import { isIndependent, confirmedFieldsOf, currentConfirmations, datesConfirmedOn, independentConfirmations, roleLabel, rolesOf, sourceOf, versionForViewer } from './contribution';
@@ -8,6 +9,7 @@ import { BROAD_WORD, degreeLevel, formatYears } from './teamTor';
 import { getInstitutionMemberships } from './institutional';
 import { hasOperatorPermission, isOperatorPersona, isPartnerAccessSuspended } from './operatorExtended';
 import type {
+  EvidenceDependency,
   AssignmentRecord,
   AssignmentShortlistEntry,
   AssignmentStatus,
@@ -2156,6 +2158,8 @@ export function recordAssessment(
     overrideOfAssessmentId: input.overrideOfAssessmentId,
     overrideReason: input.overrideReason?.trim(),
     authorityNote: input.overrideReason?.trim() ? 'Recorded override with reason; prior assessment preserved.' : undefined,
+    dependsOn: evidenceDependencies(state, assignment.id, input.submissionId, input.subjectId),
+    standingSeen: standingSeen(state, assignment.id, input.submissionId, input.subjectId),
   };
   return {
     nextState: withEvaluation(state, {
@@ -2185,11 +2189,101 @@ export function getAssessmentsFor(
   );
 }
 
+/** A certificate as evidence relies on it: who has verified it, and whether it is still valid. */
+export const standingOf = (item: EvidenceSnapshotItem) => `${item.verificationSource}:${item.fields.validity}`;
+
+function currentStanding(state: DemoState, item: EvidenceSnapshotItem): string {
+  const now = authorisedCredentials(state, item.ownerPersonId as Exclude<PersonaId, 'visitor'>, [item.refId]).find((c) => c.id === item.refId);
+  return now ? `${now.verificationSource}:${now.validity}` : 'gone';
+}
+
+/** The evidence a note or assessment about this subject was written on. No subject: the whole assignment. */
+function subjectItems(state: DemoState, assignmentId: string, submissionId?: string, subjectId?: string) {
+  const assignment = findAssignment(state, assignmentId);
+  const submissions = getEvaluationState(state).submissions.filter((s) => s.assignmentId === assignmentId);
+  const chosen = submissionId ? submissions.filter((s) => s.id === submissionId) : getCurrentSubmissions(submissions, assignmentId);
+  const entries = (assignment?.shortlist ?? []).filter(
+    (e) => e.status !== 'withdrawn' && (!submissionId || submissionId === `shortlist-${assignmentId}-${e.personId}`)
+  );
+  const found = chosen.flatMap((s) =>
+    s.nominees.flatMap((n) =>
+      s.snapshot.items.filter((i) => i.key.startsWith(`${n.id}:`)).map((item) => ({ item, subject: n.id as string, personId: (n.personId ?? '') as string, roleId: n.roleId, viaPassport: false }))
+    )
+  ).concat(entries.flatMap((e) => e.snapshot.items.map((item) => ({ item, subject: e.personId as string, personId: e.personId as string, roleId: e.roleId, viaPassport: true }))));
+  // The firm and vacant roles have no items of their own, so their text rests on the whole bid.
+  const own = found.filter((x) => x.subject === subjectId);
+  return own.length ? own : found;
+}
+
+const dependencyReadable = (state: DemoState, assignmentId: string, d: EvidenceDependency) => {
+  const item = { key: d.key, refId: d.refId, evidenceType: d.evidenceType, ownerPersonId: d.ownerPersonId, fields: {}, label: '', verificationSource: 'self_declared' } as unknown as EvidenceSnapshotItem;
+  if (withdrawnKeys(state, assignmentId, d.roleId, [item]).size) return false;
+  if (d.viaPassport) {
+    // A record staying public does not keep it readable for an evaluation the holder has left.
+    const assignment = findAssignment(state, assignmentId);
+    const person = d.personId as Exclude<PersonaId, 'visitor'>;
+    if (!assignment || !canRead(passportAccess(state, assignment, person, d.roleId))) return false;
+    const rubric = getActiveRubric(assignment);
+    if (rubric && !captureInstitutionalSnapshot(state, assignmentId, person, rubric.id, d.roleId).items.some((i) => i.refId === d.refId)) return false;
+  }
+  return !d.contribution || contributionPermitted(state, assignmentId, d.personId as Exclude<PersonaId, 'visitor'>, d.roleId, d.refId);
+};
+
+export const dependency = (item: EvidenceSnapshotItem, personId: string, roleId: string, viaPassport: boolean): EvidenceDependency => ({
+  viaPassport,
+  key: item.key,
+  refId: item.refId,
+  evidenceType: item.evidenceType,
+  ownerPersonId: item.ownerPersonId,
+  personId,
+  roleId,
+  contribution: Boolean(item.fields.contributionRoles?.length || item.fields.contributionDescription),
+});
+
+/** Only what may be read at the time of writing, so later text is not withheld for an earlier withdrawal. */
+export const readableDependencies = (state: DemoState, assignmentId: string, list: EvidenceDependency[]) =>
+  list.filter((d) => dependencyReadable(state, assignmentId, d));
+
+export function evidenceDependencies(state: DemoState, assignmentId: string, submissionId?: string, subjectId?: string): EvidenceDependency[] {
+  return readableDependencies(state, assignmentId, subjectItems(state, assignmentId, submissionId, subjectId).map((x) => dependency(x.item, x.personId, x.roleId, x.viaPassport)));
+}
+
+/**
+ * Whether stored text is to be withheld. Text that records what it rested on is judged on exactly that;
+ * older text falls back to the coarser check by person and bid version.
+ */
+export const textWithheld = (state: DemoState, assignmentId: string, dependsOn: EvidenceDependency[] | undefined, legacy: () => boolean) =>
+  dependsOn ? !dependsOn.every((d) => dependencyReadable(state, assignmentId, d)) : legacy();
+
+function standingSeen(state: DemoState, assignmentId: string, submissionId: string, subjectId: string) {
+  const seen: Record<string, string> = {};
+  for (const { item } of subjectItems(state, assignmentId, submissionId, subjectId)) {
+    if (item.evidenceType === 'credential') seen[item.refId] = currentStanding(state, item);
+  }
+  return seen;
+}
+
+/** True when a certificate this assessment rested on has changed standing since it was made. */
+function restsOnChangedStanding(state: DemoState, assessment: CriterionAssessment): boolean {
+  const credentials = subjectItems(state, assessment.assignmentId, assessment.submissionId, assessment.subjectId)
+    .map((x) => x.item)
+    .filter((i) => i.evidenceType === 'credential');
+  if (!credentials.length) return false;
+  const category = findAssignment(state, assessment.assignmentId)?.rubricVersions.flatMap((r) => r.criteria).find((c) => c.id === assessment.criterionId)?.category;
+  const named = credentials.filter((i) => assessment.evidenceRefs.some((r) => r.refId === i.refId));
+  // A qualification or registration decision that names no certificate may have rested on any of them.
+  const relied = named.length ? named : category === 'qualification' || category === 'registration' ? credentials : [];
+  return relied.some((i) => currentStanding(state, i) !== (assessment.standingSeen?.[i.refId] ?? standingOf(i)));
+}
+
 export function resolveAssessment(...args: Parameters<typeof storedAssessment>): ReturnType<typeof storedAssessment> {
   const [state, submissionId, subjectId] = args;
   const found = storedAssessment(...args);
   const assignmentId = found?.assignmentId;
-  if (!found || !assignmentId || !withdrawnSubjects(state, assignmentId).covers(submissionId, subjectId)) return found;
+  if (!found || !assignmentId) return found;
+  // A stale result carries no score until a reviewer assesses the subject again.
+  if (restsOnChangedStanding(state, found)) return undefined;
+  if (!textWithheld(state, assignmentId, found.dependsOn, () => withdrawnSubjects(state, assignmentId).covers(submissionId, subjectId))) return found;
   return withheldAssessment(found);
 }
 
@@ -2318,6 +2412,8 @@ export function recordInstitutionalAssessment(
     updatedAt: state.currentReferenceDate,
     overrideOfAssessmentId: input.overrideOfAssessmentId,
     overrideReason: input.overrideReason?.trim(),
+    dependsOn: evidenceDependencies(state, assignment.id, submissionId, entry.personId),
+    standingSeen: standingSeen(state, assignment.id, submissionId, entry.personId),
   };
   return {
     nextState: withEvaluation(state, {
@@ -2357,6 +2453,7 @@ export function recordFinalDecision(
     decidedByName: getPerson(state, actor)?.fullName ?? actor,
     decidedAt: state.currentReferenceDate,
     authorityNote: authorityNote.trim(),
+    dependsOn: evidenceDependencies(state, assignmentId),
     isHumanAction: true,
   };
   const nextAssignment: AssignmentRecord = {
@@ -3188,13 +3285,14 @@ function detectChangesInSnapshot(
       } else if (
         credential.validity !== item.fields.validity ||
         credential.title !== item.fields.title ||
-        credential.expiryDate !== item.fields.expiryDate
+        credential.expiryDate !== item.fields.expiryDate ||
+        credential.verificationSource !== item.verificationSource
       ) {
         changes.push({
           key: item.key,
           label: item.label,
-          oldSummary: `${item.fields.title}; validity ${item.fields.validity}`,
-          newSummary: `${credential.title}; validity ${credential.validity}`,
+          oldSummary: `${item.fields.title}; validity ${item.fields.validity}; ${item.verificationSource}`,
+          newSummary: `${credential.title}; validity ${credential.validity}; ${credential.verificationSource}`,
           holdsApproval: true,
         });
       }
@@ -3346,15 +3444,20 @@ const withheldAssessment = <T extends { rationale: string; overrideReason?: stri
 /** A report as it may be read today. The stored report is not changed. */
 function reportAsReadable(state: DemoState, report: EvaluationReport): EvaluationReport {
   const hidden = withdrawnSubjects(state, report.assignmentId);
-  if (!hidden.any) return report;
+  const held = (dependsOn: EvidenceDependency[] | undefined, legacy: () => boolean) => textWithheld(state, report.assignmentId, dependsOn, legacy);
+  const final = report.finalDecision;
   return {
     ...report,
-    rows: report.rows.map((r) => (hidden.covers(r.submissionId, r.subjectId) ? { ...r, rationale: WITHHELD, evidenceRefs: [] } : r)),
-    compliance: report.compliance.map((c) => (c.nomineeName && hidden.coversName(c.submissionId, c.nomineeName) ? { ...c, noteEn: WITHHELD, noteFr: WITHHELD } : c)),
-    panelDecisions: report.panelDecisions.map((p) =>
-      (p.submissionId ? hidden.covers(p.submissionId, p.subjectId) : hidden.coversAnyVersion(p.subjectId)) ? withheldAssessment(p) : p
+    note: report.note && held(report.noteDependsOn, () => hidden.any) ? WITHHELD : report.note,
+    rows: report.rows.map((r) => (held(r.dependsOn, () => hidden.covers(r.submissionId, r.subjectId)) ? { ...r, rationale: WITHHELD, evidenceRefs: [] } : r)),
+    compliance: report.compliance.map((c) =>
+      c.nomineeName && held(c.dependsOn, () => hidden.coversName(c.submissionId, c.nomineeName!)) ? { ...c, noteEn: WITHHELD, noteFr: WITHHELD } : c
     ),
-    finalDecision: report.finalDecision ? { ...report.finalDecision, reason: WITHHELD } : undefined,
+    panelDecisions: report.panelDecisions.map((p) =>
+      held(p.dependsOn, () => (p.submissionId ? hidden.covers(p.submissionId, p.subjectId) : hidden.coversAnyVersion(p.subjectId))) ? withheldAssessment(p) : p
+    ),
+    finalDecision: final && held(final.dependsOn, () => hidden.any) ? { ...final, reason: WITHHELD, authorityNote: WITHHELD } : final,
+    approvals: (report.approvals ?? []).map((a) => (held(a.dependsOn, () => hidden.any) ? { ...a, note: WITHHELD } : a)),
   };
 }
 
@@ -3364,9 +3467,9 @@ export function assignmentReports(state: DemoState, assignmentId: string): Evalu
 
 /** Decision reasons speak about the field as a whole, so any withdrawal in the assignment withholds them. */
 export function assignmentDecisions(state: DemoState, assignmentId: string): FinalDecision[] {
-  const decisions = findAssignment(state, assignmentId)?.decisions ?? [];
-  if (!withdrawnSubjects(state, assignmentId).any) return decisions;
-  return decisions.map((d) => ({ ...d, reason: WITHHELD }));
+  return (findAssignment(state, assignmentId)?.decisions ?? []).map((d) =>
+    textWithheld(state, assignmentId, d.dependsOn, () => withdrawnSubjects(state, assignmentId).any) ? { ...d, reason: WITHHELD, authorityNote: WITHHELD } : d
+  );
 }
 
 /** Keys of snapshot items the holder no longer shares for this position. */
@@ -3949,6 +4052,7 @@ function buildReportContent(
           evidenceStatus: refs[0]?.verificationSource ?? 'none',
           evidenceRefs: refs.map((r) => `${r.label} [${r.verificationSource}; ${r.scope}]`),
           rationale: assessment?.rationale ?? 'Not assessed.',
+          dependsOn: assessment?.dependsOn,
           score: assessment?.score ?? null,
           maxPoints: criterion.maxPoints,
           weightPercent: criterion.weightPercent,
@@ -3969,6 +4073,7 @@ function buildReportContent(
             criterionTitleEn: criterion.titleEn,
             status,
             mandatory: true,
+            dependsOn: assessment?.dependsOn,
             noteEn:
               status === 'not_evidenced'
                 ? 'Evidence gap — human reviewer applies the mandatory submission rule.'
@@ -4031,6 +4136,7 @@ function buildReportContent(
         evidenceStatus: refs[0]?.verificationSource ?? 'none',
         evidenceRefs: refs.map((r) => `${r.label} [${r.verificationSource}; ${r.scope}]`),
         rationale: assessment?.rationale ?? 'Not assessed.',
+        dependsOn: assessment?.dependsOn,
         score: assessment?.score ?? null,
         maxPoints: criterion.maxPoints,
         weightPercent: criterion.weightPercent,
@@ -4051,6 +4157,7 @@ function buildReportContent(
           criterionTitleEn: criterion.titleEn,
           status,
           mandatory: true,
+          dependsOn: assessment?.dependsOn,
           noteEn:
             status === 'not_evidenced'
               ? 'Evidence gap — human reviewer applies the mandatory requirement rule.'
@@ -4096,6 +4203,7 @@ function buildReportContent(
       status: latest.status,
       score: latest.score,
       rationale: latest.rationale,
+      dependsOn: latest.dependsOn,
       updatedAt: latest.updatedAt,
       overrideReason: latest.overrideReason,
     });
@@ -4177,6 +4285,7 @@ export function createReportDraft(
     versionNumber,
     status: 'draft',
     note: note.trim(),
+    noteDependsOn: evidenceDependencies(state, assignmentId),
     createdAt: state.currentReferenceDate,
     createdByPersonId: actor,
     rows: content.rows,
@@ -4237,6 +4346,7 @@ export function approveReport(
             personName: getPerson(state, actor)?.fullName ?? actor,
             approvedAt,
             note: note.trim() || 'Approved by authorised decision-maker.',
+            dependsOn: evidenceDependencies(state, report.assignmentId),
           },
         ],
       };
@@ -4613,7 +4723,7 @@ export function projectEvaluationAssignment(
     rubric: getActiveRubric(assignment),
     draftRubric: getLatestDraftRubric(assignment),
     submissions,
-    assessments: assessments.map((a) => (hidden.covers(a.submissionId, a.subjectId) ? withheldAssessment(a) : a)),
+    assessments: assessments.map((a) => (textWithheld(state, assignmentId, a.dependsOn, () => hidden.covers(a.submissionId, a.subjectId)) ? withheldAssessment(a) : a)),
     // The draft's fingerprint holds stored snapshots, so it stays behind.
     reports: evaluation.reports.filter((r) => r.assignmentId === assignmentId).map(({ basis: _basis, ...r }) => reportAsReadable(state, r)),
     reassessments: evaluation.reassessments.filter((r) => r.assignmentId === assignmentId),

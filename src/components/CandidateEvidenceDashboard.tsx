@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   acceptRelatedExperience,
   fieldLabel,
@@ -6,7 +6,8 @@ import {
   getCandidateDashboard,
   reasonText,
   mandatoryText,
-  reviewerBlock,
+  evidenceText,
+  mayReview,
   roleLabel,
   sourceLabel,
   type AssignmentRecord,
@@ -102,7 +103,7 @@ const Timeline: React.FC<{ lang: Language; periods: ExperiencePeriod[]; relatedA
 
 const Experience: React.FC<Props & { summary: ExperienceSummary }> = ({ state, lang, actor, assignment, memberKey, run, summary }) => {
   const [reasons, setReasons] = useState<Record<string, string>>({});
-  const blocked = Boolean(reviewerBlock(state, actor, assignment.id));
+  const allowed = mayReview(state, actor, assignment.id);
   const figures: [string, number][] = [
     [L(lang, 'Required duration', 'Durée requise'), summary.required],
     [L(lang, 'Documented qualifying', 'Durée admissible documentée'), summary.documented],
@@ -139,8 +140,8 @@ const Experience: React.FC<Props & { summary: ExperienceSummary }> = ({ state, l
       ) : (
         <Timeline lang={lang} periods={summary.periods} relatedAllowed={Boolean(summary.criterion.allowRelatedExperience)} />
       )}
-      {summary.criterion.allowRelatedExperience && awaiting.length > 0 && (
-        <fieldset disabled={blocked} className="min-w-0 space-y-2 disabled:opacity-60">
+      {allowed && summary.criterion.allowRelatedExperience && awaiting.length > 0 && (
+        <fieldset className="min-w-0 space-y-2">
           <legend className="text-xs font-semibold">{L(lang, 'Accept related experience (the approved requirements allow it)', 'Accepter une expérience proche (les exigences approuvées l’autorisent)')}</legend>
           {awaiting.map((p) => {
             const id = p.record.item.refId;
@@ -167,108 +168,126 @@ const Experience: React.FC<Props & { summary: ExperienceSummary }> = ({ state, l
   );
 };
 
-const ScoreChart: React.FC<{ lang: Language; data: CandidateDashboard }> = ({ lang, data }) => {
-  if (!data.weighted) return <p className={muted}>{L(lang, 'Compliance only: the approved requirements carry no weights, so there is no score to chart.', 'Conformité seule : les exigences approuvées n’ont pas de pondération, il n’y a donc pas de note à représenter.')}</p>;
-  return (
-    <div className="space-y-2" data-testid="score-chart">
-      {data.scores.map((bar) => (
-        <div key={bar.criterion.id} className="text-xs">
-          <div className="flex flex-wrap justify-between gap-x-2">
-            <span className="break-words">{bar.criterion.titleEn}</span>
-            <span className="text-[#52616B]">
-              {bar.score === null ? L(lang, 'not scored', 'non noté') : `${bar.score}/${bar.criterion.maxPoints}`} · {L(lang, 'weight', 'poids')} {bar.criterion.weightPercent}%
-              {bar.points !== null && ` · ${Math.round(bar.points * 100) / 100} ${L(lang, 'points', 'points')}`}
-            </span>
-          </div>
-          {/* The track is as wide as the weight; the fill is the recorded score within it. */}
-          <div className="mt-1 h-3 overflow-hidden rounded bg-[#E4EAEC]" style={{ width: `${bar.criterion.weightPercent}%` }} aria-hidden="true">
-            <div className="h-full bg-[#176480]" style={{ width: `${bar.score === null ? 0 : (bar.score / bar.criterion.maxPoints) * 100}%` }} />
-          </div>
-        </div>
-      ))}
-      <p className="text-xs">
-        {data.row.score === null
-          ? L(lang, 'No role score until every weighted requirement has a reviewer score.', 'Pas de note de rôle tant que chaque exigence pondérée n’a pas de note d’évaluateur.')
-          : `${L(lang, 'Role score', 'Note du rôle')}: ${data.row.score}/100${data.row.weightedScore === null ? '' : ` · ${L(lang, 'weighted', 'pondérée')}: ${data.row.weightedScore}/${data.role.weightPoints}`}`}
-      </p>
-    </div>
-  );
-};
+const TABS = [
+  ['summary', 'Summary', 'Résumé'],
+  ['requirements', 'Requirement assessment', 'Évaluation des exigences'],
+  ['passport', 'Work Passport', 'Passeport de travail'],
+  ['experience', 'Experience', 'Expérience'],
+  ['history', 'Review history', 'Historique d’examen'],
+] as const;
+type Tab = (typeof TABS)[number][0];
 
-/** Detail kept closed until the reader asks for it. */
-const Section: React.FC<{ title: string; testId: string; children: React.ReactNode }> = ({ title, testId, children }) => (
-  <details className={card} data-testid={testId}>
-    <summary className="min-h-[32px] cursor-pointer py-1 text-xs font-semibold uppercase tracking-wide text-[#52616B]">{title}</summary>
-    <div className="mt-2 space-y-2">{children}</div>
-  </details>
-);
-
-const CellLine: React.FC<{ lang: Language; cell: TeamCell }> = ({ lang, cell }) => (
-  <li className="text-xs">
-    <strong>{cell.criterion.titleEn}</strong> — {cell.status === 'not_evaluated' ? L(lang, 'Not evaluated', 'Non évalué') : labelAssessmentStatus(lang, cell.status)}
-    {cell.decided ? '' : ` (${L(lang, 'suggestion, not reviewed', 'suggestion, non revue')})`}
-    {((lang === 'fr' ? cell.result?.gapsFr : cell.result?.gapsEn) ?? []).map((g) => (
-      <span key={g} className="block text-[#93370D]">{g}</span>
-    ))}
-  </li>
-);
-
-export const CandidateEvidenceDashboard: React.FC<Props> = (props) => {
-  const { state, lang, actor, assignment, memberKey, submissionId, onClose } = props;
+/** One candidate in one role of one submission. Every panel stays mounted so typed text survives a tab change. */
+export const CandidateDetail: React.FC<
+  Props & { banners: React.ReactNode; requirements: React.ReactNode }
+> = (props) => {
+  const { state, lang, actor, assignment, memberKey, submissionId, onClose, banners, requirements } = props;
+  const [tab, setTab] = useState<Tab>('summary');
+  const heading = useRef<HTMLHeadingElement>(null);
+  const tabs = useRef<Partial<Record<Tab, HTMLButtonElement | null>>>({});
+  useEffect(() => {
+    heading.current?.focus();
+  }, []);
   const data = getCandidateDashboard(state, actor, assignment.id, memberKey, submissionId);
-  if (!data) return null;
+  const back = (
+    <button type="button" className="min-h-[38px] rounded border border-[#D9E0E3] bg-white px-3 text-xs font-medium text-[#176480] focus-visible:outline-2 focus-visible:outline-[#176480]" onClick={onClose}>
+      {L(lang, '← Back to matrix', '← Retour à la matrice')}
+    </button>
+  );
+  if (!data) return <div className={card}>{back}<p className={muted}>{L(lang, 'This candidate can no longer be shown.', 'Cette candidature ne peut plus être affichée.')}</p></div>;
   const { row } = data;
   const who = (id: string) => state.people[id as Exclude<PersonaId, 'visitor'>]?.fullName ?? id;
   const decisions = row.cells.flatMap((c) => c.history.map((d) => ({ d, title: c.criterion.titleEn }))).sort((a, b) => a.d.updatedAt.localeCompare(b.d.updatedAt));
-  const heading = 'mb-1 text-xs font-semibold uppercase tracking-wide text-[#52616B]';
+  const gaps = row.cells.filter((c) => c.criterion.mandatory && (c.status === 'not_met' || c.status === 'not_evidenced' || c.status === 'partly_met'));
+  const h4 = 'mb-1 text-xs font-semibold uppercase tracking-wide text-[#52616B]';
+  const titles = (cells: TeamCell[], none: string) =>
+    cells.length === 0 ? <p className={muted}>{none}</p> : <ul className="list-disc pl-5 text-xs">{cells.map((c) => <li key={c.criterion.id}>{c.criterion.titleEn}</li>)}</ul>;
+  const move = (e: React.KeyboardEvent, index: number) => {
+    const to = e.key === 'ArrowRight' ? index + 1 : e.key === 'ArrowLeft' ? index - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? TABS.length - 1 : null;
+    if (to === null) return;
+    e.preventDefault();
+    const next = TABS[(to + TABS.length) % TABS.length][0];
+    setTab(next);
+    tabs.current[next]?.focus();
+  };
+  const panel = (id: Tab, children: React.ReactNode) => (
+    <div role="tabpanel" id={`panel-${id}`} aria-labelledby={`tab-${id}`} hidden={tab !== id} tabIndex={0} className="space-y-3">
+      {children}
+    </div>
+  );
+
   return (
-    <div className="space-y-3 rounded-lg border border-[#176480] bg-[#F8F8F8] p-3" data-testid="candidate-dashboard">
+    <div className="space-y-3" data-testid="candidate-detail">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h3 className="text-base font-semibold">{L(lang, 'Evidence dashboard', 'Tableau des preuves')}: {row.member.name}</h3>
-          <p className={muted}>{L(lang, 'Proposed role', 'Poste proposé')}: {data.role.titleEn}</p>
+          <h3 ref={heading} tabIndex={-1} className="text-base font-semibold">{row.member.name} — {data.role.titleEn}</h3>
           <p className={muted}>{data.reference} · {lang === 'fr' ? data.assignmentTitleFr : data.assignmentTitleEn}</p>
+        </div>
+        {back}
+      </div>
+      <div role="tablist" aria-label={L(lang, 'Candidate detail', 'Détail de la candidature')} className="flex gap-1 overflow-x-auto border-b border-[#D9E0E3]">
+        {TABS.map(([id, en, fr], i) => (
+          <button
+            key={id}
+            ref={(el) => { tabs.current[id] = el; }}
+            type="button"
+            role="tab"
+            id={`tab-${id}`}
+            aria-selected={tab === id}
+            aria-controls={`panel-${id}`}
+            tabIndex={tab === id ? 0 : -1}
+            onClick={() => setTab(id)}
+            onKeyDown={(e) => move(e, i)}
+            className={`min-h-[40px] shrink-0 border-b-2 px-3 text-xs font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#176480] ${tab === id ? 'border-[#176480] text-[#176480]' : 'border-transparent text-[#52616B]'}`}
+          >
+            {L(lang, en, fr)}
+          </button>
+        ))}
+      </div>
+
+      {panel('summary', (
+        <>
+          {banners}
           <p className={muted}>
             {row.evaluation
               ? L(lang, `Evidence snapshot: evaluation v${row.evaluation.version}, taken ${row.evaluation.snapshot.capturedAt}, requirements v${data.rubricVersion}`, `Instantané des preuves : évaluation v${row.evaluation.version} du ${row.evaluation.snapshot.capturedAt}, exigences v${data.rubricVersion}`)
-              : L(lang, 'No current evidence snapshot. Evaluate this person to create one.', 'Aucun instantané à jour. Évaluez cette personne pour en créer un.')}
+              : L(lang, 'No current evidence snapshot.', 'Aucun instantané à jour.')}
           </p>
-        </div>
-        <button type="button" className="min-h-[38px] rounded border border-[#D9E0E3] bg-white px-3 text-xs font-medium text-[#176480]" onClick={onClose}>
-          {L(lang, '← Back to matrix', '← Retour à la matrice')}
-        </button>
-      </div>
-      {row.changes.length > 0 && (
-        <p role="status" className="rounded border border-[#FEDF89] bg-[#FFFAEB] p-2 text-xs text-[#93370D]">
-          {row.changes.includes('access_lost')
-            ? L(lang, 'Permission was withdrawn. Earlier results stay on record but no longer count; the evidence can no longer be opened.', 'L’autorisation a été retirée. Les résultats antérieurs restent consignés mais ne comptent plus ; les preuves ne peuvent plus être ouvertes.')
-            : L(lang, 'Records changed since this snapshot. Evaluate again before relying on it.', 'Des éléments ont changé depuis cet instantané. Réévaluez avant de vous y fier.')}
-        </p>
-      )}
+          <div className="grid gap-3 lg:grid-cols-2">
+            <section className={card}>
+              <h4 className={h4}>{L(lang, 'Mandatory compliance', 'Conformité obligatoire')}</h4>
+              <p className="text-sm font-semibold">{mandatoryText(row, lang)}</p>
+            </section>
+            <section className={card}>
+              <h4 className={h4}>{L(lang, 'Score', 'Note')}</h4>
+              <p className="text-sm font-semibold">
+                {!data.weighted
+                  ? L(lang, 'Compliance only: no score', 'Conformité seule : pas de note')
+                  : row.score === null
+                    ? L(lang, 'Not scored', 'Non noté')
+                    : `${row.score}/100${row.weightedScore === null ? '' : ` · ${L(lang, 'weighted', 'pondérée')} ${row.weightedScore}/${data.role.weightPoints}`}`}
+              </p>
+            </section>
+            <section className={card}>
+              <h4 className={h4}>{L(lang, 'Open gaps', 'Écarts ouverts')}</h4>
+              {titles(gaps, row.evaluation ? L(lang, 'No mandatory gap recorded.', 'Aucun écart obligatoire relevé.') : L(lang, 'Not evaluated yet.', 'Pas encore évalué.'))}
+            </section>
+            <section className={card}>
+              <h4 className={h4}>{L(lang, 'Pending verification', 'Vérifications en attente')}</h4>
+              {titles(data.needsVerification, L(lang, 'No requirement is waiting for verification.', 'Aucune exigence n’attend de vérification.'))}
+            </section>
+          </div>
+          <p className="text-xs">{L(lang, 'Evidence', 'Preuves')}: {evidenceText(row, lang)}</p>
+        </>
+      ))}
 
-      <div className="grid gap-3 lg:grid-cols-2">
-        <section className={card}>
-          <h4 className={heading}>{L(lang, 'Mandatory requirements', 'Exigences obligatoires')}</h4>
-          <p className="mb-1 text-sm font-semibold">{mandatoryText(row, lang)}</p>
-          <ul className="space-y-1">{data.mandatory.map((c) => <CellLine key={c.criterion.id} lang={lang} cell={c} />)}</ul>
-        </section>
-        <section className={card}>
-          <h4 className={heading}>{L(lang, 'Needs verification', 'À vérifier')}</h4>
-          {data.needsVerification.length === 0 ? (
-            <p className={muted}>{L(lang, 'No requirement is waiting for verification.', 'Aucune exigence n’attend de vérification.')}</p>
-          ) : (
-            <ul className="space-y-1">{data.needsVerification.map((c) => <CellLine key={c.criterion.id} lang={lang} cell={c} />)}</ul>
-          )}
-        </section>
-      </div>
+      {panel('requirements', requirements)}
 
-      <section className={card}>
-        <h4 className={heading}>{L(lang, 'Rubric scores', 'Notes de la grille')}</h4>
-        <ScoreChart lang={lang} data={data} />
-      </section>
-
-      <Section testId="section-contribution" title={L(lang, 'Contribution relevant to this role', 'Contribution pertinente pour ce poste')}>
-        {data.askedRoles.length === 0 ? (
+      {panel('passport', (
+        <>
+          <section className={card} data-testid="section-contribution">
+            <h4 className={h4}>{L(lang, 'Contribution relevant to this role', 'Contribution pertinente pour ce poste')}</h4>
+            {data.askedRoles.length === 0 ? (
           <p className={muted}>{L(lang, 'This position asks for no leadership or other contribution role, so none is scored or counted against the candidate.', 'Ce poste n’exige aucun rôle de direction ni autre contribution : rien n’est noté ni retenu contre la personne à ce titre.')}</p>
         ) : (
           data.askedRoles.map((asked) => {
@@ -289,10 +308,10 @@ export const CandidateEvidenceDashboard: React.FC<Props> = (props) => {
             );
           })
         )}
-      </Section>
-
-      <Section testId="section-records" title={L(lang, 'Supporting Passport records and confirmation scope', 'Expériences du Passeport et portée des confirmations')}>
-        {data.records.length === 0 && <p className={muted}>{L(lang, 'No permitted Passport record to show.', 'Aucune expérience autorisée à afficher.')}</p>}
+          </section>
+          <section className={card} data-testid="section-records">
+            <h4 className={h4}>{L(lang, 'Supporting Passport records and confirmation scope', 'Expériences du Passeport et portée des confirmations')}</h4>
+            {data.records.length === 0 && <p className={muted}>{L(lang, 'No permitted Passport record to show.', 'Aucune expérience autorisée à afficher.')}</p>}
         {data.records.map((r) => (
           <div key={r.item.key} className="border-t border-[#D9E0E3] py-2 text-xs first:border-0">
             <strong className="break-words">{r.item.label}</strong>
@@ -307,10 +326,13 @@ export const CandidateEvidenceDashboard: React.FC<Props> = (props) => {
             ))}
           </div>
         ))}
-      </Section>
+          </section>
+        </>
+      ))}
 
-      <Section testId="section-experience" title={L(lang, 'Experience calculator', 'Calcul de l’expérience')}>
-        {data.experience.length === 0 ? (
+      {panel('experience', (
+        <section className={`${card} space-y-2`} data-testid="section-experience">
+          {data.experience.length === 0 ? (
           <p className={muted}>{L(lang, 'This position sets no minimum duration, or there is no current snapshot.', 'Ce poste ne fixe aucune durée minimale, ou il n’y a pas d’instantané à jour.')}</p>
         ) : (
           <>
@@ -321,12 +343,13 @@ export const CandidateEvidenceDashboard: React.FC<Props> = (props) => {
             </ul>
           </>
         )}
-      </Section>
+        </section>
+      ))}
 
-
-      <Section testId="section-decisions" title={L(lang, 'Reviewer decisions and reasons', 'Décisions et motifs des évaluateurs')}>
-        {decisions.length === 0 ? (
-          <p className={muted}>{L(lang, 'No reviewer decision yet. Record one on a requirement in the matrix.', 'Aucune décision pour le moment. Enregistrez-en une sur une exigence dans la matrice.')}</p>
+      {panel('history', (
+        <section className={`${card} space-y-2`} data-testid="section-decisions">
+          {decisions.length === 0 ? (
+          <p className={muted}>{L(lang, 'No reviewer decision yet. Record one under Requirement assessment.', 'Aucune décision pour le moment. Enregistrez-en une sous Évaluation des exigences.')}</p>
         ) : (
           decisions.map(({ d, title }) => (
             <p key={d.id} className="text-xs">
@@ -335,7 +358,8 @@ export const CandidateEvidenceDashboard: React.FC<Props> = (props) => {
             </p>
           ))
         )}
-      </Section>
+        </section>
+      ))}
     </div>
   );
 };
