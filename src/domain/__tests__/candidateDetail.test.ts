@@ -983,10 +983,12 @@ test('a review lost after the new baseline is a real change, on an older bid and
   assert.deepEqual(detectShortlistEvidenceChanges(removeEvidence(again, team.file), entry).map((c) => c.unproven), [undefined]);
 });
 
-test('an issuer-confirmed review counts as history, and losing it after the new baseline is a real change', () => {
+test('an issuer confirmation seen by the new baseline and then lost is a real change', () => {
   const { state, assignmentId, submissionId, key, file } = oldBid(true, false, 'issuer_confirmation');
-  assert.deepEqual(detectEvidenceChanges(removeEvidence(state, file), submissionId).map((c) => c.unproven), ['history']);
-  const baseline = ok(evaluateTeamMember(conflictFree(state, assignmentId), 'buyer', assignmentId, key, 'Older bid.'));
+  // It would have read "independently confirmed" then, so it cannot have been behind this snapshot.
+  assert.deepEqual(detectEvidenceChanges(removeEvidence(state, file), submissionId).map((c) => c.unproven), ['rule']);
+  const declared = conflictFree(state, assignmentId);
+  const baseline = ok(evaluateTeamMember(declared, 'buyer', assignmentId, key, 'Older bid.', evidenceNotice(declared, assignmentId, key)!.token));
   const lost = removeEvidence(baseline, file);
   assert.deepEqual(detectEvidenceChanges(lost, submissionId).map((c) => [c.unproven, c.holdsApproval]), [[undefined, true]]);
   const made = createReportDraft(lost, 'buyer', assignmentId);

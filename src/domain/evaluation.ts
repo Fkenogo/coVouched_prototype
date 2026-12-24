@@ -3266,7 +3266,7 @@ export function unprovenStanding(state: DemoState, item: EvidenceSnapshotItem): 
     (['issuerName', 'issuedDate'] as const).every((k) => item.fields[k] === undefined || now[k] === item.fields[k]) &&
     (now.expiryDate || '') === (item.fields.expiryDate || '');
   if (!unaltered) return undefined;
-  const reviewed = draft.certificateReviews.some((r) => r.qualificationId === item.refId && r.outcome === 'confirmed');
+  const reviewed = draft.certificateReviews.some((r) => r.qualificationId === item.refId && r.method === 'document_review' && r.outcome === 'confirmed');
   return reviewed ? 'history' : 'rule';
 }
 
