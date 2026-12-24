@@ -9,6 +9,7 @@ import {
   normalisePassportDraft,
   withDemoPassports,
   withSeededTeamEvaluation,
+  withoutSavedFileDetails,
 } from '../domain';
 
 /**
@@ -74,7 +75,7 @@ export function loadDemoState(): DemoState {
       };
     }
 
-    return reconcileAuthority(withSeededScope(withSeededTeamEvaluation(withDemoPassports({
+    return withoutSavedFileDetails(reconcileAuthority(withSeededScope(withSeededTeamEvaluation(withDemoPassports({
       ...seed,
       ...parsed,
       passportDraft: parsed.passportDraft ? normalisePassportDraft(parsed.passportDraft) : undefined,
@@ -99,7 +100,7 @@ export function loadDemoState(): DemoState {
           }),
         };
       }),
-    })), seed));
+    })), seed)));
   } catch {
     return seed;
   }

@@ -713,26 +713,35 @@ function certificateState(state: DemoState, personId: string, id: string): strin
   return q ? JSON.stringify([q.kind, q.title, q.field, q.institutionName, q.startDate, q.endDate, q.startMonthUnknown, q.endMonthUnknown, q.status]) : '';
 }
 
-/** The files behind a record, one entry each. A file is only a label or link here; renaming it is not a replacement. */
-function evidenceFiles(state: DemoState, personId: string, id: string): string[] {
-  const draft = state.passportDraft?.ownerId === personId ? state.passportDraft : undefined;
-  return (draft?.evidence ?? []).filter((e) => e.linkedId === id).map((e) => JSON.stringify([e.id, e.kind, e.fileLabel, e.url])).sort();
-}
-
-/** What an evaluation run keeps about its evidence that the snapshot does not. It is never handed to a viewer. */
+/**
+ * What an evaluation run keeps about its evidence that the snapshot does not. It is never handed to a viewer.
+ * Attached files are private to the holder and cannot be shared, so nothing about them is read here.
+ */
 function evidenceState(state: DemoState, personId: string, item: EvidenceSnapshotItem) {
-  return { stored: item.evidenceType === 'credential' ? certificateState(state, personId, item.refId) : '', files: evidenceFiles(state, personId, item.refId) };
+  return { stored: item.evidenceType === 'credential' ? certificateState(state, personId, item.refId) : '' };
 }
 
 /** Whether evidence differs from what was captured, including details that change no standing. */
 function materiallyEdited(state: DemoState, personId: string, item: EvidenceSnapshotItem, seen: ReturnType<typeof evidenceState> | undefined): boolean {
-  const now = evidenceState(state, personId, item);
-  // A captured file that is gone or different was replaced or removed. Files added since were not relied on.
-  if (seen && (seen.stored !== now.stored || seen.files.some((f) => !now.files.includes(f)))) return true;
+  if (seen && seen.stored !== evidenceState(state, personId, item).stored) return true;
   if (item.evidenceType !== 'credential') return false;
-  // Submitted bids and runs saved without the captured state still hold these two in the snapshot.
+  // Submitted bids and runs saved without the captured state still hold these in the snapshot.
   const credential = authorisedCredentials(state, personId as Person, [item.refId]).find((c) => c.id === item.refId);
-  return (['issuerName', 'issuedDate'] as const).some((k) => item.fields[k] !== undefined && credential?.[k] !== item.fields[k]);
+  if (!credential) return false;
+  // An absent expiry date is not kept in saved data, so it is compared whether or not the key is there.
+  return (['issuerName', 'issuedDate'] as const).some((k) => item.fields[k] !== undefined && credential[k] !== item.fields[k]) || (credential.expiryDate || '') !== (item.fields.expiryDate || '');
+}
+
+/**
+ * Education entries behind a run saved before their state was captured. The snapshot does not hold
+ * their start date, kind or field, so the run cannot show whether they have changed.
+ */
+function unrebuildable(state: DemoState, personId: string, run: TeamEvaluation): string[] {
+  if (run.evidenceSeen || state.passportDraft?.ownerId !== personId) return [];
+  const education = new Set(state.passportDraft.qualifications.map((q) => q.id));
+  return run.snapshot.items
+    .filter((i) => i.evidenceType === 'credential' && education.has(i.refId) && !state.credentials.some((c) => c.ownerId === personId && c.id === i.refId))
+    .map((i) => i.refId);
 }
 
 /**
@@ -786,7 +795,7 @@ export function evidenceNotice(state: DemoState, assignmentId: string, memberKey
     found.set(key, lapsed ? 'withdrawn' : 'superseded');
     // The change summary leaves out fields such as the expiry date, so affected evidence is read in full.
     const full = evidenceState(state, u.personId, u.item);
-    seen.set(key, `${change?.newSummary ?? ''}${change?.scope ?? ''}${full.stored}${full.files.join()}${replaced ? current.map((c) => c.id).join() : ''}`);
+    seen.set(key, `${change?.newSummary ?? ''}${change?.scope ?? ''}${full.stored}${replaced ? current.map((c) => c.id).join() : ''}`);
   }
   if (!found.size) return null;
   // Counted once per record version, however many positions rest on it.
@@ -1180,6 +1189,12 @@ export function getTeamMatrix(
           const stale = Boolean(latest && latest.rubricVersionId !== approved!.id);
           const run = stale ? undefined : latest;
           const found = run ? evidenceChanges(state, assignment, member, run) : { changes: [], withheld: new Set<string>(), restood: new Set<string>() };
+          // Unverifiable evidence is not relied on: it is treated like a certificate whose standing changed.
+          const unknown = run && member.personId ? unrebuildable(state, member.personId, run).filter((id) => !found.withheld.has(id)) : [];
+          if (unknown.length) {
+            unknown.forEach((id) => found.restood.add(id));
+            found.changes.push('baseline_unknown');
+          }
           const gone = withdrawn.get(`${member.personId}:${member.roleId}`);
           const used = (version: number | undefined) => Boolean(gone?.runs.has(`${member.key}#${version}`));
           const affected = Boolean(run && used(run.version));
@@ -1359,7 +1374,7 @@ export function exportTeamMatrix(
     if (!rows.length) lines.push([role.titleEn, '', 'vacant role', '', '', '', '', '', '', '', '', '', '', '']);
     for (const row of rows) {
       const stateLabel =
-        row.access === 'no_passport' ? 'awaiting Work Passport' : row.changes.includes('access_lost') ? 'access withdrawn' : row.stale ? 'requirements changed: evaluate again' : row.changes.length ? 'evidence changed: reassessment needed' : row.evaluation ? 'evaluated' : 'not evaluated';
+        row.access === 'no_passport' ? 'awaiting Work Passport' : row.changes.includes('access_lost') ? 'access withdrawn' : row.stale ? 'requirements changed: evaluate again' : row.changes.length === 1 && row.changes[0] === 'baseline_unknown' ? 'older evaluation cannot be checked: reassessment needed' : row.changes.length ? 'evidence changed: reassessment needed' : row.evaluation ? 'evaluated' : 'not evaluated';
       for (const cell of row.cells) {
         lines.push([
           role.titleEn,
@@ -1496,4 +1511,31 @@ export function acceptRelatedExperience(
   if (noted.error) return fail(state, noted.error);
   const relatedExperience = [...others, { memberKey: key, criterionId, recordId, versionId: item.versionId, reason: reason.trim(), byPersonId: actor, at: state.currentReferenceDate }];
   return { nextState: putTeamAssignment(state, { ...assignment, relatedExperience }, actor, 'related_experience_accepted', `${member.name}: ${criterion.titleEn} — ${reason.trim()}`, [dependency(item, member.personId!, member.roleId, !member.submitted)], noted.notice) };
+}
+
+/**
+ * The earlier build also saved the holder's private files beside each run. They were never part of the
+ * evidence, so they are dropped from saved data; the runs, decisions and history stay as they are.
+ */
+export function withoutSavedFileDetails(state: DemoState): DemoState {
+  const evaluation = state.evaluation;
+  if (!evaluation) return state;
+  return {
+    ...state,
+    evaluation: {
+      ...evaluation,
+      assignments: evaluation.assignments.map((a) =>
+        a.teamEvaluations
+          ? {
+              ...a,
+              teamEvaluations: a.teamEvaluations.map((run) =>
+                run.evidenceSeen
+                  ? { ...run, evidenceSeen: Object.fromEntries(Object.entries(run.evidenceSeen).map(([id, { stored }]) => [id, { stored }])) }
+                  : run
+              ),
+            }
+          : a
+      ),
+    },
+  };
 }

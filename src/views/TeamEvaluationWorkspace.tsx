@@ -1176,11 +1176,16 @@ const MatrixStep: React.FC<StepProps> = (props) => {
           <>
             {block && <p role="status" className="rounded border border-[#FEDF89] bg-[#FFFAEB] p-2 text-xs text-[#93370D]">{teamMessage(lang, block)}</p>}
           {open.row.stale && <p className="text-xs text-[#93370D]">{L(lang, 'Requirements changed after the last evaluation. Evaluate again.', 'Les exigences ont changé depuis la dernière évaluation. Réévaluez.')}</p>}
-          {open.row.changes.length > 0 && (
+          {open.row.changes.includes('baseline_unknown') && (
+            <p role="status" data-testid="baseline-unknown" className="rounded border border-[#FEDF89] bg-[#FFFAEB] p-2 text-xs text-[#93370D]">
+              {L(lang, 'This evaluation was saved before education details were recorded with it, so changes to them cannot be checked. Evaluate again before relying on that evidence. The earlier results are kept.', 'Cette évaluation a été enregistrée avant que les détails de formation y soient conservés : leurs modifications ne peuvent pas être vérifiées. Réévaluez avant de vous appuyer sur ces preuves. Les résultats antérieurs sont conservés.')}
+            </p>
+          )}
+          {open.row.changes.some((c) => c !== 'baseline_unknown') && (
             <p role="status" className="rounded border border-[#FEDF89] bg-[#FFFAEB] p-2 text-xs text-[#93370D]">
               {open.row.changes.includes('access_lost')
                 ? L(lang, 'Permission was withdrawn. Earlier results are kept; the evidence can no longer be opened.', 'L’autorisation a été retirée. Les résultats antérieurs sont conservés ; les preuves ne peuvent plus être ouvertes.')
-                : `${L(lang, 'Records changed since this evaluation:', 'Des éléments ont changé depuis cette évaluation :')} ${open.row.changes.map((c) => (c === 'withheld' ? L(lang, 'one item no longer shared', 'un élément n’est plus partagé') : c)).join('; ')}`}
+                : `${L(lang, 'Records changed since this evaluation:', 'Des éléments ont changé depuis cette évaluation :')} ${open.row.changes.filter((c) => c !== 'baseline_unknown').map((c) => (c === 'withheld' ? L(lang, 'one item no longer shared', 'un élément n’est plus partagé') : c)).join('; ')}`}
             </p>
           )}
             {open.row.access === 'no_passport' ? (
@@ -1608,6 +1613,8 @@ const ReportAuditStep: React.FC<StepProps> = (props) => {
               ? L(lang, 'Requirements changed: evaluate again', 'Exigences modifiées : réévaluer')
               : row.changes.includes('access_lost')
                 ? L(lang, 'Permission withdrawn: earlier results kept, evidence closed', 'Autorisation retirée : résultats conservés, preuves fermées')
+                : row.changes.length === 1 && row.changes[0] === 'baseline_unknown'
+                  ? L(lang, 'Older evaluation cannot be checked: evaluate again', 'Ancienne évaluation non vérifiable : réévaluer')
                 : row.changes.length
                   ? L(lang, 'Evidence changed: evaluate again', 'Preuves modifiées : réévaluer')
                   : row.evaluation
