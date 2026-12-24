@@ -5,7 +5,7 @@ Synthetic prototype only. **Next owner: Technical Lead** (assessment, then the F
 | Status | |
 | --- | --- |
 | Implementation | Complete for this assignment, with the limitations below |
-| Independent review | R2 accepts `f9cc139` (static reading) |
+| Independent review | R2 accepts `508bc22` (static reading) |
 | Founder acceptance | Not given, not claimed |
 | Merge | Not merged |
 | Deployment | Not deployed |
@@ -30,16 +30,16 @@ Observed 2026-12-23 19:24 CAT. Result: **pass.**
 
 ## Candidate
 - **Starting SHA:** `807ba7ffd76291e53e5c9c4818ebdb541467fa79`
-- **Reviewed code SHA:** `f9cc139ead1f21f33ffeccecbaa896ef6cb9e2bc`
+- **Reviewed code SHA:** `508bc22e79abc6df846ce3325683266104a22ca0`
 - **Final branch HEAD:** the commit adding this handover and screenshots; no source change after the reviewed SHA
-- **Preview:** local, `http://localhost:4191` (`covouched-preview`), built from the reviewed code, bundle `assets/index-BWgS99Cm.js`
-- **History note:** `b404e17` fails three domain tests. `f9cc139` replaces it.
+- **Preview:** local, `http://localhost:4191` (`covouched-preview`), built from the reviewed code, bundle `assets/index-C-2tBEYn.js`
+- **History note:** `b404e17` fails three domain tests; `f9cc139` replaces it. The handover first pushed at `0a67a88` reviewed `f9cc139`; later security findings led to the fixes above it.
 
 ## The three recorded findings and suspension
 | Item | Resolution |
 | --- | --- |
 | Holder-chosen verifier relationship counted as independent | The verifier must state: supervised, client, or colleague. Only supervised and client count; colleague is stored as peer. Older confirmations with no statement count at peer level. No one can confirm their own record |
-| Withdrawn contribution recoverable | Matrix, dashboard, results, reasons, history, audit, submissions and exports are redacted. Affected scores are removed until re-evaluated. Stored history is unchanged. Earlier procurement projection and report no longer carry team decisions |
+| Withdrawn contribution recoverable | Matrix, dashboard, results, reasons, history, audit, submissions and exports are redacted. Affected scores are removed until re-evaluated. Stored history is unchanged. Earlier procurement projections carry no team-workspace fields, shortlist evidence, invitation data, draft fingerprints or withdrawn submitted evidence. Older reports, assessments and decision reasons withhold reviewer text about withdrawn evidence; stored copies are unchanged. A deleted record counts as withdrawn |
 | Older snapshots not flagging revocation | Revoked, expired or invalidated confirmations flag reassessment and hold approval, even when a peer confirmation survives. Submissions are not rewritten |
 | Suspension left verification authority | Membership and representative suspension both remove confirming and offer-issuing authority, including for earlier invitations. Earlier confirmations are marked and stay marked after restoration |
 
@@ -52,10 +52,10 @@ Domain: `contribution`, `evidence`, `evaluation`, `evaluationTypes`, `teamEvalua
 
 No URL route was added. Screens affected: Requests (verifier), team evaluation matrix, evidence dashboard, Report and Audit, and report approval in the earlier workspaces.
 
-## Verification on `f9cc139`
-**Automated:** `tsc --noEmit` (the lint and type check) clean; domain tests 264 / 264; `npm run build` OK.
+## Verification on `508bc22`
+**Automated:** `tsc --noEmit` (the lint and type check) clean; domain tests 269 / 269; `npm run build` OK.
 
-**Browser:** headless Chromium (Playwright 1.63), scripted, build `index-BWgS99Cm.js`.
+**Browser:** headless Chromium (Playwright 1.63), scripted, build `index-C-2tBEYn.js`.
 
 | Check | Viewport | Result |
 | --- | --- | --- |
@@ -71,12 +71,12 @@ No URL route was added. Screens affected: Requests (verifier), team evaluation m
 
 **Downloads checked:** CSV and report show 37.5 / 100 (2 of 5 positions) before withdrawal and 25.5 / 100 (1 of 5) in the withdrawal journey. The test reason marked for withdrawal is absent. Exports include the invitation address the buyer typed for an awaited person.
 
-**Domain tests only:** legacy submissions, the earlier report-approval hold, membership suspension, direct calls that bypass the screens.
+**Domain tests only:** the older report, assessment and decision withholding, removed shortlist entries, legacy submissions, the earlier report-approval hold, membership suspension, direct calls that bypass the screens.
 
-Screenshots: `screenshots/ev-001-trust/`.
+The main seeded procurement assignment projects in about 20 ms. Screenshots: `screenshots/ev-001-trust/`.
 
 ## Independent review
-R2 by a separate agent with no edit rights, static reading only. It rejected `d2c411c`, `6c45081`, `46f897e`, `1db857e` and `a4ea462`; accepted `87d3787` with a condition, then `ae4c2aa` and `68e00e4`, and **`f9cc139`: no blocker.** It covered authority boundaries, redaction, legacy approval gates and suspension with pending invitations.
+R2 by a separate agent with no edit rights, static reading only. It rejected `d2c411c`, `6c45081`, `46f897e`, `1db857e`, `a4ea462`, `77616c5`, `92d4e40`, `1372e1c`, `8ed3f2b` and `42ed737`; accepted `87d3787` with a condition, then `ae4c2aa`, `68e00e4`, `f9cc139`, `5f5d767`, `363cb82` and **`508bc22`: no defect.** It covered authority boundaries, redaction, legacy approval gates and suspension with pending invitations.
 
 ## Automated security review findings
 | Finding | Disposition |
@@ -89,18 +89,23 @@ R2 by a separate agent with no edit rights, static reading only. It rejected `d2
 | Draft record omits rubric, assessments, decisions and clarifications | **Not changed.** Approval did not track these before this work. For the Technical Lead |
 | (On `f9cc139`, high) Certificate standing comparison absent from change detection | **Not changed.** It was tried in `b404e17` and removed: seeded submitted certificates already sit below their recorded standing, so it held approvals that work today and failed three tests. See limitation 1 |
 | (Medium) An acknowledged certificate downgrade could hide a later one | Concerns the removed `b404e17` code. The older change summary still omits the expiry date |
+| Corrected decisions, submitted-change labels, earlier projections and draft fingerprints exposed withdrawn data | Fixed |
+| Bidder and buyer projections carried invitations or shortlist data; deleted records still shown | Fixed |
+| Older reports, assessments and decisions showed reviewer text after full or contribution-only withdrawal | Fixed, within limitations 4 to 6 |
+| Removed shortlist entries: re-adding unlocked old text; the entries were handed to buyer views | Fixed for entries removed from now on |
 
 ## Remaining risks and limitations
 1. **A certificate whose verification standing drops, with validity unchanged, is not flagged for reassessment.** It retires an existing report draft only; a later draft, or a team result already recorded, is not held. Fixing it needs the seeded certificate standings corrected first.
 2. Report drafts do not lapse when reviewers later change the rubric, assessments, decisions or clarifications.
 3. Earlier workspaces: no reassessment button outside procurement; a shortlist hold on a procurement assignment has no refresh action (remove the entry and redraft); the new errors show as raw keys.
-4. Text a reviewer wrote in an ordinary (non-team) assessment or published report is not redacted on withdrawal.
-5. Saved browser data is not backfilled. Self-confirmations already saved still count, and drafts saved before these fixes may keep team reasons. Drafts made before this work must be redrafted. **Reset demo data** before the walkthrough.
-6. A suspended person can still give a personal supervisor, client or peer confirmation. A pending invitation can be answered after restoration, as a new act.
-7. Peer-based eligibility and scoring rules are unchanged.
-8. Carried over: opening an approved report without export permission gives no message; passport activation preview does not summarise contributions.
-9. Not tested: screen readers, real devices, Safari, Firefox.
-10. One scripted browser run logged `ERR_NETWORK_IO_SUSPENDED` while the machine slept. The French and public-view checks were repeated cleanly on the same build after restarting the preview.
+4. **Reviewer text not tied to the affected person is not withheld:** report notes, approval notes, a decision's authority note, and remarks written under the firm or another subject. Reassessment entries keep the item labels and summaries captured when requested, and older institutional views still show stored snapshots.
+5. **Withholding can outlast the problem:** decision reasons recorded after a clean reassessment stay withheld, as do later reasons about the same person in shortlists and the team workspace. Drafts created during a withdrawal keep the notice.
+6. Shortlist entries removed before `42ed737` are gone from saved browser data, so re-adding that person can make earlier text readable again.
+7. Saved browser data is not backfilled. Self-confirmations already saved still count, and drafts saved before these fixes may keep team reasons. Drafts made before this work must be redrafted. **Reset demo data** before the walkthrough.
+8. A suspended person can still give a personal supervisor, client or peer confirmation. A pending invitation can be answered after restoration, as a new act.
+9. Peer-based eligibility and scoring rules are unchanged.
+10. Carried over: opening an approved report without export permission gives no message; passport activation preview does not summarise contributions.
+11. Not tested: screen readers, real devices, Safari, Firefox.
 
 ## Founder walkthrough
 All data is fictional. Open `http://localhost:4191` and select **Reset demo data** first.
