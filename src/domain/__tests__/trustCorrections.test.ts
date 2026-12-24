@@ -262,7 +262,17 @@ test('a corrected decision leaves no reason or reference behind after withdrawal
   const criterion = t.rows(t.state).roles[0].rows[0].cells[0].criterion;
   const corrected = ok(recordTeamDecision(t.state, 'buyer', t.id, t.key, criterion.id, { status: 'met', rationale: 'SENTINEL-CORRECTION', score: criterion.maxPoints }));
   const after = ok(respondToTeamShare(corrected, 'aline', t.shareId, 'revoked'));
-  const hidden = { ...after, workRecords: after.workRecords.map((r) => (r.id === t.recordId ? { ...r, visibility: 'private' as const } : r)) };
+  const kept = getEvaluationState(after);
+  // A requirement that asks for no contribution role keeps its history rows, so their text must be withheld.
+  const hidden: DemoState = {
+    ...after,
+    workRecords: after.workRecords.map((r) => (r.id === t.recordId ? { ...r, visibility: 'private' as const } : r)),
+    evaluation: {
+      ...kept,
+      assignments: kept.assignments.map((x) => (x.id !== t.id ? x : { ...x, rubricVersions: x.rubricVersions.map((v) => ({ ...v, criteria: v.criteria.map((c) => ({ ...c, contributionRoles: undefined })) })) })),
+    },
+  };
+  assert.equal(t.rows(hidden).roles[0].rows[0].cells[0].history.length, 2);
   assert.ok(!buyerView(hidden, t.id, t.key).includes('SENTINEL'));
   for (const d of t.rows(hidden).roles[0].rows[0].cells[0].history) assert.ok(!d.evidenceRefs.some((r) => r.refId === t.recordId));
 });
