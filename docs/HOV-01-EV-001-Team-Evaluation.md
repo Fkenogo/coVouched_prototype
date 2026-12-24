@@ -1,6 +1,89 @@
-# HOV-01 — EV-001 Rule Changes Separated From Evidence Changes
+# HOV-01 — EV-001 Uncertain Legacy Evidence History
 
-Synthetic prototype only. **Next owner: Technical Lead** (assessment and the limitations below), then the Founder, who is asked to accept or reject limitation 1 in particular.
+Synthetic prototype only. **Next owner: Technical Lead** (assessment and the limitations below), then the Founder.
+
+| Status | |
+| --- | --- |
+| Implementation | Done. Final code `bee053bb7b3daaf984b4b8e97c0a14f801fc8249` |
+| Testing | Automated and browser checks on `bee053b`, as listed below |
+| Independent review | R2 (a separate agent that wrote no code): `bee053b` **accepted with conditions** (record the limitations here and in PR #8) |
+| Founder acceptance | Not given, not claimed |
+| Merge | Not merged |
+| Deployment | Not deployed |
+| PR #9, #10 | Not touched |
+
+## START-01 receipt
+Observed 2026-12-24 before editing. Result: **pass.**
+
+| Item | Observed |
+| --- | --- |
+| Starting SHA | `55c49cb52f8ced5e66ffa44a00b787db101351bd`: local, remote branch and PR #8 head (as stated) |
+| `origin/main` / PR base | `fa8ba041d208e36e70809a8cc43f9eb45fd1fbf8` (as stated) |
+| PR #8 | open, base `main` |
+| Protected dirty files | `dev-dist/sw.js`, `package-lock.json`, `.claude/` (left uncommitted) |
+| Project instructions | no AGENTS.md or CLAUDE.md |
+
+## Founder boundary
+Only Work Passports and evidence files eligible for evaluation enter an evaluation. Content the evaluator has no permission to use, and a Passport request awaiting a response, stay outside. A shared credential record or its confirmed standing may be evaluation evidence even when its file was not shared.
+
+## The three states
+| State | When | Effect |
+| --- | --- | --- |
+| Confirmed change | The saved baseline shows permitted evidence that is now different or withdrawn, including a confirmed review lost after it was recorded | Warning; earlier acknowledgement is void; report approval blocked |
+| Rule-only reclassification | Education saved as "Document supplied", no document review ever confirmed, entry otherwise unaltered | Notice naming the earlier rule; held until evaluated again; nothing to acknowledge |
+| Historical state unknown | As above, but a document review was confirmed at some time and the saved snapshot cannot show whether it was there | "We can’t confirm the review status for this older evaluation"; held until evaluated again; nothing to acknowledge; not called changed, withdrawn or superseded |
+
+**What sets a new baseline:** **Evaluate again** for that person in that position. It saves a new snapshot and keeps the old one. Changing the requirements or saving a decision does not release the hold. New evidence snapshots record that they were captured under the current rule, so a later lost review on them is a confirmed change.
+
+A private attachment's addition, removal or replacement alone produces nothing. Saved evaluations and reports are not reset or rewritten.
+
+## What changed
+Code since `55c49cb`: `src/domain/evaluation.ts`, `teamEvaluation.ts`, `teamReport.ts`, `institutional.ts`, `evaluationTypes.ts`, `institutionalTypes.ts`, `src/views/TeamEvaluationWorkspace.tsx`, `ProcurementWorkspaceView.tsx`, `InstitutionalEvaluationWorkspace.tsx`, `src/domain/__tests__/candidateDetail.test.ts`.
+
+Commits: `5f3fb7d`, `37df90c`, `243974c`, `5e219a0`, `bee053b`.
+
+An automated commit security check found two faults in the first of these, both fixed: a review lost after a new baseline did not block approval of an older bid (`37df90c`), and an issuer confirmation recorded at a new baseline and then lost was ignored (`5e219a0`). Its suggestion to treat an issuer confirmation as older history was not taken: under the old rule it would have read "Independently confirmed", so it was not behind a "Document supplied" snapshot. `243974c` was committed with that test failing; `5e219a0` corrects it.
+
+## Verification on `bee053b`
+| Command | Result |
+| --- | --- |
+| `npm run lint` (`tsc --noEmit`) | pass |
+| `npx tsx --test src/domain/__tests__/*.test.ts` | 322 passed, 0 failed (R2 got the same) |
+| `npm run build` | pass, bundle `index-TtAVK2zp.js` |
+
+**Browser** (app pane, local preview, team evaluation screens). The data was generated with the domain functions and loaded into saved data, driven mostly by scripts. The preview's own data was backed up and restored unchanged.
+
+| Check | English and French, wide (1024 px) | English and French, 375 px |
+| --- | --- | --- |
+| Unknown history: neutral notice, no score | yes | yes |
+| Rule-only: earlier-rule notice | yes | yes |
+| Shared standing lost (confirmed review removed): "Records changed" | yes | yes |
+| Private attachment removed: no warning, no file name | yes | yes |
+
+- Keyboard, 375 px, English: unknown history reassessed with Tab and Enter; the genuine change kept save disabled until the box was ticked with Space. Focus then falls to the page body after saving.
+- Requirements changed on an unknown-history case (wide): row says "Evaluate again", the report lists the unconfirmed status.
+- No horizontal overflow and no console errors seen.
+
+Not checked in the browser: the older procurement and institutional screens (a member with an active institutional role does not reach them), submitted bids, the CSV download, screen readers, real devices, Safari, Firefox. The reviewer did no browser testing.
+
+## Limitations (open)
+1. Bids or shortlist entries captured by builds of this branch from `f960d7a` up to this change carry no rule marker. A lost review on one reads as unknown history (held, no warning) unless a later evaluation recorded a baseline.
+2. A review confirmed after an old evaluation and lost before any re-evaluation is also reported as unknown history.
+3. After a real loss, report approval on a bid waits for a formal reassessment even when the team matrix is clear.
+4. Some stored assessments can carry into new report drafts.
+5. Reports approved under the old rule are not flagged.
+6. "Save assessment" on the older screens can show the raw code `reassessment_required`.
+7. The older procurement row can read "Matches captured snapshot" after re-evaluation.
+8. A re-evaluation against any rubric version releases the hold.
+9. The public Work Passport still says "Certificate provided" for an attached file (out of scope).
+
+---
+
+# Earlier handover: EV-001 Rule Changes Separated From Evidence Changes
+
+Its Limitation 1 (unordered history reading as "changed") is resolved by the section above.
+
+Synthetic prototype only.
 
 | Status | |
 | --- | --- |
