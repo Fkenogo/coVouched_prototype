@@ -1332,7 +1332,7 @@ const MatrixStep: React.FC<StepProps> = (props) => {
                         <>
                           <Badge tone={TONE_BY_MANDATORY[row.mandatory.status]}>{mandatoryText(row, lang)}</Badge>
                           {row.evaluation && !row.mandatory.reviewed && row.mandatory.status !== 'not_evaluated' && <span className="block text-[11px] text-[#52616B]">{L(lang, 'Suggestion, not reviewed', 'Suggestion, non revue')}</span>}
-                          {(row.stale || row.changes.length > 0) && <span className="block text-[11px] text-[#93370D]">{!row.stale && onlyRuleHold(row.changes) ? L(lang, 'Evaluate again', 'Réévaluer') : L(lang, 'Changed: evaluate again', 'Modifié : réévaluer')}</span>}
+                          {(row.stale || row.changes.length > 0) && <span className="block text-[11px] text-[#93370D]">{onlyRuleHold(row.changes) ? L(lang, 'Evaluate again', 'Réévaluer') : L(lang, 'Changed: evaluate again', 'Modifié : réévaluer')}</span>}
                         </>
                       )}
                     </td>

@@ -1436,7 +1436,7 @@ export function exportTeamMatrix(
         : [
             mandatoryText(row, 'en'),
             row.evaluation && !row.mandatory.reviewed ? 'suggestion, not reviewed' : '',
-            row.changes.includes('access_lost') ? 'access withdrawn' : !row.stale && onlyRuleHold(row.changes) ? (row.changes.includes('baseline_unknown') ? 'older evaluation cannot be checked: evaluate again' : row.changes.includes('history_unknown') ? 'review status cannot be confirmed for this older evaluation: evaluate again' : 'saved under an earlier evidence rule: evaluate again') : row.stale || row.changes.length ? 'changed: evaluate again' : '',
+            row.changes.includes('access_lost') ? 'access withdrawn' : onlyRuleHold(row.changes) ? (row.changes.includes('baseline_unknown') ? 'older evaluation cannot be checked: evaluate again' : row.changes.includes('history_unknown') ? 'review status cannot be confirmed for this older evaluation: evaluate again' : 'saved under an earlier evidence rule: evaluate again') : row.stale || row.changes.length ? 'changed: evaluate again' : '',
           ]
             .filter(Boolean)
             .join('; '),

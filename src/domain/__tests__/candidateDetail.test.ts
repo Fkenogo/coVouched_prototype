@@ -24,6 +24,7 @@ import {
   getCandidateDashboard,
   getEvaluationState,
   getTeamMatrix,
+  outstandingItems,
   recordTeamDecision,
   requestPassportAccess,
   respondToTeamShare,
@@ -777,6 +778,11 @@ test('changing the requirements does not drop the unconfirmed-history hold', () 
   const row = t.matrix(s).roles[0].rows[0];
   assert.equal(row.stale, true);
   assert.ok(row.changes.includes('history_unknown'));
+  const csvOut = exportTeamMatrix(s, 'buyer', t.id, 'csv');
+  assert.ok(csvOut.ok && !/(?<!requirements )changed: evaluate again/.test(csvOut.content!));
+  const m = getTeamMatrix(s, 'buyer', t.id);
+  assert.ok(m.authorized);
+  assert.deepEqual(outstandingItems(m).filter((i) => i.memberKey === row.member.key).map((i) => i.kind), ['unknown_history']);
 });
 
 test('an older bid with unordered review history holds approval with its own reason', () => {

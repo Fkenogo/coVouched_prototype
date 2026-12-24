@@ -31,7 +31,7 @@ export function outstandingItems(matrix: TeamMatrix): OutstandingItem[] {
         add('no_passport');
         continue;
       }
-      if (!row.stale && onlyRuleHold(row.changes)) add(row.changes.includes('history_unknown') ? 'unknown_history' : 'earlier_rules');
+      if (onlyRuleHold(row.changes)) add(row.changes.includes('history_unknown') ? 'unknown_history' : 'earlier_rules');
       else if (row.stale || row.changes.length) add('reassess');
       else if (!row.evaluation) add('not_evaluated');
       else {
