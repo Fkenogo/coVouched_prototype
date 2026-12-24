@@ -1,6 +1,96 @@
-# HOV-01 — EV-001 Ineligible Evidence Kept Out of Evaluations
+# HOV-01 — EV-001 Rule Changes Separated From Evidence Changes
 
-Synthetic prototype only. **Next owner: Technical Lead** (assessment, the points under "To decide", then the Founder walkthrough).
+Synthetic prototype only. **Next owner: Technical Lead** (assessment and the limitations below), then the Founder, who is asked to accept or reject limitation 1 in particular.
+
+| Status | |
+| --- | --- |
+| Implementation | Done. Final code `a6942cb59fc1ed628315301747052884628c0043` |
+| Testing | Automated checks passed on `a6942cb`; browser checks ran on `5de6088` and are partial |
+| Independent review | R2 (a separate agent that wrote no code): `a6942cb` **accepted with conditions** (record the limitations here and in PR #8) |
+| Founder acceptance | Not given, not claimed |
+| Merge | Not merged |
+| Deployment | Not deployed |
+| PR #9, #10 | Not touched |
+
+## START-01 receipt
+Observed 2026-12-24 before editing. Result: **pass.**
+
+| Item | Observed |
+| --- | --- |
+| Starting SHA | `b01908821d4973aeb73a898fda1be2432100731a`: local, remote branch and PR #8 head (as stated) |
+| `origin/main` / PR base | `fa8ba041d208e36e70809a8cc43f9eb45fd1fbf8` (as stated) |
+| PR #8 | open, base `main` |
+| Protected dirty files | `dev-dist/sw.js`, `package-lock.json`, `.claude/` (left uncommitted) |
+| Project instructions | no AGENTS.md or CLAUDE.md |
+
+## Founder decision
+Files the evaluator has no permission to use are not evaluation evidence, and a pending access request is outside evaluation. A shared credential record or its confirmed standing **can** be evaluation evidence even when its file was never shared. So:
+
+| Holder action | Buyer sees |
+| --- | --- |
+| Removes or replaces a private attachment that no confirmed review rests on | Nothing |
+| Changes, removes or unshares a shared record or education entry | Warning; earlier acknowledgement is void |
+| Removes or replaces a file that a confirmed review rested on | Warning, because the **confirmed standing** is withdrawn. The file is never shown |
+| Nothing: only the evidence rule changed | A reassessment notice naming the earlier rule. No "changed", "withdrawn" or "superseded", nothing to acknowledge |
+
+## What changed
+- An item counts as rule-only when it is education saved as "Document supplied", no document review of it was ever confirmed, it now reads "Self-declared", and nothing else about it differs. Review history is read for this; attached files are not.
+- Such items are held: the score is cleared, team decisions and approval wait, and report approval waits with its own message. Once the person is evaluated again the notice clears, and a report draft made before that must be remade.
+- Panel and institutional assessments wait until the person is evaluated again. Text about the firm or a vacant role waits for every older nominee.
+- Saved evaluations are not reset or deleted.
+
+Changed files since `b019088`: `src/domain/evaluation.ts`, `teamEvaluation.ts`, `teamReport.ts`, `institutional.ts`, `evaluationTypes.ts`, `institutionalTypes.ts`, `src/views/TeamEvaluationWorkspace.tsx`, `ProcurementWorkspaceView.tsx`, `InstitutionalEvaluationWorkspace.tsx`, `src/domain/__tests__/candidateDetail.test.ts`.
+
+Commits: `5de6088`, `f6a9a4d`, `e18aba3`, `ead0c27`, `a6942cb`.
+
+## Verification
+Automated, on `a6942cb`:
+
+| Command | Result |
+| --- | --- |
+| `npm run lint` (`tsc --noEmit`) | pass |
+| `npx tsx --test src/domain/__tests__/*.test.ts` | 316 passed, 0 failed (R2 got the same) |
+| `npm run build` | pass |
+
+**Browser**, on `5de6088`, team evaluation screens in the app pane (local preview on 4191). Older data was generated with the domain functions and loaded into saved data; the preview's own data was backed up and restored unchanged.
+
+| Check | Result |
+| --- | --- |
+| Older run: notice, EN and FR, desktop and 375 px | Rule wording only; matrix says "Evaluate again"; no overflow |
+| Older run: reassessment by keyboard, EN desktop and FR 375 px | Saved, notice cleared, no acknowledgement asked; focus then falls to the page body |
+| Genuine institution change on an older run, EN desktop and FR | "Records changed" warning; save disabled until acknowledged (EN keyboard: Tab, Space, Tab) |
+| Older submitted bid: detail notice (FR) and report summary (EN and FR), desktop | Rule wording |
+| Console errors | None seen |
+
+Not checked in the browser: anything changed after `5de6088` (including a start-date edit on an older run and the assessment holds); the genuine-change warning at 375 px; the older procurement and institutional screens, which a member with an active institutional role does not reach; a private attachment removal (tests only here); screen readers, real devices, Safari, Firefox. The reviewer did no browser testing.
+
+## Review history
+| SHA | R2 verdict | Main finding, then addressed |
+| --- | --- | --- |
+| `5de6088` | changes required | A stale report draft could be approved; a holder's start-date edit read as rule-only |
+| `f6a9a4d` | changes required | Panel assessment on an older bid; shortlist draft still approvable |
+| `e18aba3` | accepted with conditions | Institutional assessments not held |
+| `ead0c27` | accepted with conditions | None blocking |
+| `a6942cb` | accepted with conditions | None blocking |
+
+An automated commit security check also raised the assessment holds. Its sibling-route, firm or vacant-role and two-position points were fixed. Its point about team-added entries with no stored items was not changed: the reviewer probed it and agreed that no old standing is read or shown.
+
+## Limitations
+1. **For the Founder.** A confirmed review that was lost before an older evaluation was saved, or confirmed after an older bid was submitted and then lost, can still read as "changed" or "superseded". It errs toward warning.
+2. Some stored assessments can carry into new report drafts: experience and sector assessments that do not cite the certificate, and ones saved on old snapshots by earlier builds of this branch.
+3. Reports already approved under the old rule stay as approved, with no flag.
+4. The assessment save actions on the older screens can show the raw code `reassessment_required`. The older procurement row can read "Matches captured snapshot" after re-evaluation.
+5. A re-evaluation against any rubric version releases the hold.
+6. A run saved without its captured state cannot show whether a start date changed. It is held as "cannot be checked".
+7. The public Work Passport still says "Certificate provided" for an attached file. Out of scope, unchanged.
+
+---
+
+# Earlier handover: EV-001 Ineligible Evidence Kept Out of Evaluations
+
+Its "To decide" points 1 and 2 and Limitation 1 are resolved or replaced by the section above.
+
+Synthetic prototype only.
 
 | Status | |
 | --- | --- |
