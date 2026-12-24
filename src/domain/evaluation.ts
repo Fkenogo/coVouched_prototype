@@ -2099,6 +2099,13 @@ export function recordAssessment(
   }
   if (assignment.status !== 'evaluation') return { nextState: state, error: 'evaluation_not_open' };
   if (!input.rationale.trim()) return { nextState: state, error: 'assessment_rationale_required' };
+  // A subject whose evidence was saved under an earlier rule is evaluated again before anyone assesses it.
+  if (
+    submission.snapshot.items.some((i) => i.key.startsWith(`${input.subjectId}:`) && restsOnEarlierRule(state, i)) &&
+    !reassessedUnderCurrentRule(assignment, `${submission.id}:${input.subjectId}`)
+  ) {
+    return { nextState: state, error: 'reassessment_required' };
+  }
   const rubric = getActiveRubric(assignment);
   if (!rubric || rubric.status !== 'approved') return { nextState: state, error: 'approved_rubric_required' };
   const criterion = rubric.criteria.find((c) => c.id === input.criterionId);
@@ -4306,12 +4313,13 @@ function reportBasis(state: DemoState, assignment: AssignmentRecord) {
       return `${i.refId}:${now?.verificationSource}:${now?.validity}`;
     })
     .sort();
-  // A bid keeps its old snapshot after a reassessment, so a draft made before one must be made again.
-  const rulesReassessed = submissions.flatMap((s) =>
-    detectEvidenceChanges(state, s.id)
-      .filter((c) => c.ruleOnly && reassessedUnderCurrentRule(assignment, `${s.id}:${c.key.split(':')[0]}`))
-      .map((c) => c.key)
-  );
+  // A bid or shortlist entry keeps its old snapshot after a reassessment, so a draft made before one must be made again.
+  const rulesReassessed = [
+    ...submissions.flatMap((s) => detectEvidenceChanges(state, s.id).map((c) => ({ c, member: `${s.id}:${c.key.split(':')[0]}` }))),
+    ...entries.flatMap((e) => detectShortlistEvidenceChanges(state, e).map((c) => ({ c, member: e.id }))),
+  ]
+    .filter(({ c, member }) => c.ruleOnly && reassessedUnderCurrentRule(assignment, member))
+    .map(({ c, member }) => `${member}:${c.key}`);
   return JSON.stringify([
     ...(rulesReassessed.length ? [rulesReassessed.sort()] : []),
     submissions.map((s) => s.id).sort(),

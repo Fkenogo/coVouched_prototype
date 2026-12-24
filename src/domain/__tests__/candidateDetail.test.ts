@@ -50,6 +50,7 @@ import {
   requestCertificateReview,
   recordCertificateReview,
   reassessInstitutionalShortlistSnapshot,
+  recordAssessment,
 } from '../index';
 import { DATA_REVISION, staleSave } from '../../services/persistence';
 import { PROTOTYPE_VERSION } from '../fixtures';
@@ -824,4 +825,38 @@ test('recapturing a shortlist entry does not count a rule-only difference as a c
   const done = reassessInstitutionalShortlistSnapshot(old, 'buyer', t.id, assignment.shortlist!.at(-1)!.id);
   assert.equal(done.error, undefined);
   assert.equal((done.data as { changeCount: number }).changeCount, 0);
+});
+
+test('a panel assessment on an older bid waits for reassessment, and one made under the old rule stays out of new reports', () => {
+  const { state, assignmentId, submissionId, key } = oldBid();
+  const e = getEvaluationState(state);
+  const assignment = findAssignment(state, assignmentId)!;
+  const criterion = assignment.rubricVersions.at(-1)!.criteria.find((c) => c.roleId === e.submissions.find((x) => x.id === submissionId)!.nominees[0].roleId && c.category === 'qualification')!;
+  const open: DemoState = { ...state, evaluation: { ...e, assignments: e.assignments.map((a) => (a.id === assignmentId ? { ...a, status: 'evaluation' as const } : a)) } };
+  const input = { assignmentId, submissionId, subjectId: key.split(':')[1], criterionId: criterion.id, status: 'met' as const, rationale: 'OLD-BASIS' };
+  const declared = conflictFree(open, assignmentId);
+  assert.equal(recordAssessment(declared, 'buyer', input).error, 'reassessment_required');
+  const reassessed = ok(evaluateTeamMember(declared, 'buyer', assignmentId, key));
+  const saved = ok(recordAssessment(reassessed, 'buyer', input));
+  // As stored before the upgrade: the standing seen was the old one.
+  const stored = structuredClone(saved);
+  const made = stored.evaluation!.assessments.at(-1)!;
+  made.standingSeen = Object.fromEntries(Object.keys(made.standingSeen!).map((id) => [id, 'document_supplied:current']));
+  assert.ok(!JSON.stringify(getEvaluationState(ok(createReportDraft(stored, 'buyer', assignmentId))).reports.at(-1)).includes('OLD-BASIS'));
+});
+
+test('a draft made before a shortlist entry was reassessed under the new rule has to be made again', () => {
+  const { t, s, key, id } = educated();
+  const old = underOldRule(s, t.id, id);
+  // An entry captured under the old rule; team entries otherwise carry no items of their own.
+  const captured = findAssignment(old, t.id)!.teamEvaluations!.at(-1)!.snapshot.items.find((i) => i.refId === id)!;
+  findAssignment(old, t.id)!.shortlist!.at(-1)!.snapshot.items.push({ ...captured });
+  let withApprover = ok(assignPanelMember(old, 'buyer', t.id, 'buyer-approver', 'approver'));
+  withApprover = ok(declareConflict(withApprover, 'buyer-approver', t.id, false, ''));
+  const made = createReportDraft(withApprover, 'buyer', t.id);
+  assert.equal(made.error, undefined);
+  const again = ok(evaluateTeamMember(made.nextState, 'buyer', t.id, key, 'Earlier rule.'));
+  const e = getEvaluationState(again);
+  const ready: DemoState = { ...again, evaluation: { ...e, assignments: e.assignments.map((a) => (a.id === t.id ? { ...a, status: 'approval' as const, decisions: [{} as never] } : a)) } };
+  assert.equal(approveReport(ready, 'buyer-approver', e.reports.at(-1)!.id).error, 'report_outdated');
 });
