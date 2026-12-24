@@ -261,11 +261,14 @@ export function listInstitutionAssignments(
   if (!hasActiveInstitutionalAccess(state, viewerId, orgId, workspaceType)) {
     return [];
   }
-  return getEvaluationState(state).assignments.filter((assignment) => {
-    if (assignment.buyerOrgId !== orgId) return false;
-    if (getAssignmentWorkspaceType(state, assignment) !== workspaceType) return false;
-    return getAssignmentRole(state, viewerId, assignment) !== null;
-  });
+  return getEvaluationState(state)
+    .assignments.filter((assignment) => {
+      if (assignment.buyerOrgId !== orgId) return false;
+      if (getAssignmentWorkspaceType(state, assignment) !== workspaceType) return false;
+      return getAssignmentRole(state, viewerId, assignment) !== null;
+    })
+    // Removed entries are kept for the withdrawal check only.
+    .map((assignment) => ({ ...assignment, removedShortlist: undefined }));
 }
 
 export interface CreateInstitutionalAssignmentInput {
