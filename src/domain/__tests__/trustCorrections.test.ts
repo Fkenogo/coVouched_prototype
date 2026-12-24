@@ -413,6 +413,17 @@ test('a corrected decision leaves no reason or reference behind after withdrawal
   for (const d of t.rows(hidden).roles[0].rows[0].cells[0].history) assert.ok(!d.evidenceRefs.some((r) => r.refId === t.recordId));
 });
 
+test('a removed entry and its captured evidence are not handed on with the team matrix', () => {
+  const t = evaluated();
+  const kept = getEvaluationState(t.state);
+  const state: DemoState = {
+    ...t.state,
+    evaluation: { ...kept, assignments: kept.assignments.map((x) => (x.id !== t.id ? x : { ...x, removedShortlist: [{ id: 'gone', label: 'SENTINEL-REMOVED' } as never] })) },
+  };
+  assert.ok(!buyerView(state, t.id, t.key).includes('SENTINEL-REMOVED'));
+  assert.equal(t.rows(state).assignment.removedShortlist, undefined);
+});
+
 test('withdrawing only the contribution fields restricts what rested on them', () => {
   const t = evaluated();
   const evaluation = getEvaluationState(t.state);
