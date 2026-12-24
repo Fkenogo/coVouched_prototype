@@ -247,7 +247,7 @@ test('withdrawing all access removes results, reasons and scores from every buye
   const draft = createReportDraft(hidden, 'buyer', t.id);
   assert.ok(projection.authorized);
   assert.ok(!draft.error, draft.error);
-  assert.ok(!JSON.stringify([projection.assessments, getEvaluationState(draft.nextState).reports.at(-1)]).includes('SENTINEL'));
+  assert.ok(!JSON.stringify([projection, getEvaluationState(draft.nextState).reports.at(-1)]).includes('SENTINEL'));
   // The same reviewer also holds an ordinary assessment on that criterion.
   const evaluation = getEvaluationState(hidden);
   const team = evaluation.assessments.find((a) => a.rationale.includes('SENTINEL'))!;
@@ -255,6 +255,16 @@ test('withdrawing all access removes results, reasons and scores from every buye
   const both = { ...hidden, evaluation: { ...evaluation, assessments: [ordinary, ...evaluation.assessments] } };
   const second = JSON.stringify(getEvaluationState(createReportDraft(both, 'buyer', t.id).nextState).reports.at(-1));
   assert.ok(second.includes('ORDINARY-NOTE') && !second.includes('SENTINEL'));
+});
+
+test('a corrected decision leaves no reason or reference behind after withdrawal', () => {
+  const t = evaluated();
+  const criterion = t.rows(t.state).roles[0].rows[0].cells[0].criterion;
+  const corrected = ok(recordTeamDecision(t.state, 'buyer', t.id, t.key, criterion.id, { status: 'met', rationale: 'SENTINEL-CORRECTION', score: criterion.maxPoints }));
+  const after = ok(respondToTeamShare(corrected, 'aline', t.shareId, 'revoked'));
+  const hidden = { ...after, workRecords: after.workRecords.map((r) => (r.id === t.recordId ? { ...r, visibility: 'private' as const } : r)) };
+  assert.ok(!buyerView(hidden, t.id, t.key).includes('SENTINEL'));
+  for (const d of t.rows(hidden).roles[0].rows[0].cells[0].history) assert.ok(!d.evidenceRefs.some((r) => r.refId === t.recordId));
 });
 
 test('withdrawing only the contribution fields restricts what rested on them', () => {

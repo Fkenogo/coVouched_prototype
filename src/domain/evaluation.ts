@@ -4437,6 +4437,17 @@ export interface AssignmentWorkspaceProjection {
   buyerOrgName: string;
 }
 
+/** The earlier screens get none of the team workspace's fields or stored shortlist evidence. */
+const withoutTeamWorkspace = (assignment: AssignmentRecord): AssignmentRecord => ({
+  ...assignment,
+  teamEvaluations: undefined,
+  teamAudit: undefined,
+  teamReports: undefined,
+  teamDraft: undefined,
+  relatedExperience: undefined,
+  shortlist: assignment.shortlist?.map((e) => ({ ...e, snapshot: { ...e.snapshot, items: [] }, snapshotHistory: [], evidenceDecisions: [] })),
+});
+
 export function projectEvaluationAssignment(
   state: DemoState,
   viewerId: PersonaId,
@@ -4478,7 +4489,7 @@ export function projectEvaluationAssignment(
     return a.reviewerId === viewerId || a.reviewerId === 'consensus';
   });
   const assignmentForView: AssignmentRecord = {
-    ...assignment,
+    ...withoutTeamWorkspace(assignment),
     clarifications: assignment.clarifications.map((c) => ({ ...c, question: c.question })),
   };
   return {
@@ -4525,7 +4536,7 @@ export function projectBidExercise(
     authorized: true,
     exercise,
     assignment: {
-      ...assignment,
+      ...withoutTeamWorkspace(assignment),
       clarifications: [],
       decisions: [],
       panel: [],

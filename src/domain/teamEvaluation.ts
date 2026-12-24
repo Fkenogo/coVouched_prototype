@@ -942,7 +942,8 @@ function evidenceChanges(state: DemoState, assignment: AssignmentRecord, member:
     const changed = detectEvidenceChanges(state, member.submissionId).filter((c) => run.snapshot.items.some((i) => i.key === c.key));
     return {
       // Re-evaluating acknowledges a change to a submitted bid; withdrawn evidence still needs attention.
-      changes: changed.filter((c) => c.newSummary === 'No longer shared' || !run.acknowledged?.includes(changeKey(c))).map((c) => c.label),
+      // The label of a withdrawn item is not repeated.
+      changes: changed.filter((c) => c.newSummary === 'No longer shared' || !run.acknowledged?.includes(changeKey(c))).map((c) => (c.newSummary === 'No longer shared' ? 'withheld' : c.label)),
       withheld: new Set(changed.filter((c) => c.newSummary === 'No longer shared').map((c) => c.recordId ?? '')),
     };
   }
@@ -1037,7 +1038,12 @@ export function getTeamMatrix(
                 ? allHistory
                 : allHistory
                     .filter((d) => !(criterion.contributionRoles?.length && used(d.evaluationVersion)))
-                    .map((d) => ({ ...d, rationale: WITHHELD }));
+                    .map((d) => ({
+                      ...d,
+                      rationale: WITHHELD,
+                      overrideReason: d.overrideReason ? WITHHELD : undefined,
+                      evidenceRefs: d.evidenceRefs.filter((r) => !gone.refs.has(r.refId) && !gone.contribution.has(r.refId)),
+                    }));
               // A decision counts only for the evaluation run it was made on.
               // Only a decision made for this member entry, run and requirements version counts.
               const decision = !run || lost ? undefined : history.filter((d) => d.memberKey === member.key && d.evaluationVersion === run.version && d.rubricVersionId === approved!.id).at(-1);
