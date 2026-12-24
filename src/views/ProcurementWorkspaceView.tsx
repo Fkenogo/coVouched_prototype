@@ -21,6 +21,8 @@ import {
   ReviewerRole,
   applyTorExtraction,
   approveReport,
+  assignmentDecisions,
+  WITHHELD,
   approveRubric,
   assignPanelMember,
   calculateSubmission,
@@ -1190,7 +1192,7 @@ const EarlierProcurementView: React.FC<ProcurementWorkspaceViewProps> = ({
                       )}
                       <input
                         type="text"
-                        value={draftRationales[key] ?? existing?.rationale ?? ''}
+                        value={draftRationales[key] ?? (existing?.rationale === WITHHELD ? '' : existing?.rationale ?? '')}
                         onChange={(e) => setDraftRationales((prev) => ({ ...prev, [key]: e.target.value }))}
                         placeholder={L(lang, 'Rationale required', 'Justification requise')}
                         className="min-h-[36px] rounded border border-[#D9E0E3] bg-white px-2 text-xs sm:col-span-2"
@@ -1213,7 +1215,7 @@ const EarlierProcurementView: React.FC<ProcurementWorkspaceViewProps> = ({
                               criterionId: criterion.id,
                               status: draftStatuses[key] ?? existing?.status ?? suggestion?.suggestedStatus ?? 'not_evidenced',
                               score,
-                              rationale: draftRationales[key] ?? existing?.rationale ?? '',
+                              rationale: draftRationales[key] ?? (existing?.rationale === WITHHELD ? '' : existing?.rationale ?? ''),
                               isConsensus: saveAsConsensus,
                             }),
                             L(lang, 'Assessment recorded.', 'Évaluation enregistrée.')
@@ -1444,7 +1446,7 @@ const EarlierProcurementView: React.FC<ProcurementWorkspaceViewProps> = ({
             <h2 className="text-sm font-semibold text-[#101820]">
               {L(lang, 'Reasoned human decision (no automatic award)', 'Décision humaine motivée (aucune attribution automatique)')}
             </h2>
-            {activeAssignment.decisions.map((d) => (
+            {assignmentDecisions(state, activeAssignment.id).map((d) => (
               <div key={d.id} className="rounded border border-[#C5DEC0] bg-[#EEF5EC] p-3 text-xs space-y-1">
                 <strong className="text-[#35642B]">{labelDecisionType(lang, d.decision)} — {d.decidedByName} ({d.decidedAt})</strong>
                 <p className="text-[#101820]">{d.reason}</p>

@@ -263,6 +263,30 @@ test('an older report withholds reviewer text once the evidence behind it is wit
   assert.ok(!JSON.stringify(previewReport(hidden, 'buyer', 'rep-old')).includes('SENTINEL'));
   assert.ok(!JSON.stringify(projectEvaluationAssignment(hidden, 'buyer', assignmentId)).includes('SENTINEL'));
   assert.ok(JSON.stringify(getEvaluationState(hidden).reports).includes('SENTINEL-PANEL'), 'the filed report is kept');
+
+  // Contribution detail alone withdrawn: the record stays shared, the reviewer's words about it do not.
+  const current = getEvaluationState(withReport);
+  const detailed: DemoState = {
+    ...withReport,
+    workRecords: withReport.workRecords.map((r) => (r.id === item.refId ? { ...r, visibility: 'private' as const } : r)),
+    evaluation: {
+      ...current,
+      submissions: current.submissions.map((x) => (x.id !== BID ? x : { ...x, snapshot: { ...x.snapshot, items: x.snapshot.items.map((i) => (i.key === t.key ? { ...i, fields: { ...i.fields, contributionDescription: 'd' } } : i)) } })),
+      assignments: current.assignments.map((x) => (x.id !== assignmentId ? x : { ...x, decisions: [{ id: 'd1', reason: 'SENTINEL-DECISION' } as never] })),
+      assessments: [...current.assessments, { id: 'as1', assignmentId, submissionId: BID, subjectId: nomineeId, criterionId: 'c', reviewerId: 'consensus', rationale: 'SENTINEL-ASSESSMENT', evidenceRefs: [] } as never],
+      candidateShares: [{ id: 'g', assignmentId, personId: item.ownerPersonId, roleId: getEvaluationState(withReport).submissions.find((x) => x.id === BID)!.nominees.find((n) => n.id === nomineeId)!.roleId, recordIds: [item.refId], status: 'granted', includesContribution: false } as never],
+    },
+  };
+  assert.ok(!JSON.stringify(previewReport(detailed, 'buyer', 'rep-old')).includes('SENTINEL-PANEL'), 'field-only withdrawal');
+  const shown = JSON.stringify(projectEvaluationAssignment(detailed, 'buyer', assignmentId));
+  assert.ok(!shown.includes('SENTINEL-ASSESSMENT') && !shown.includes('SENTINEL-DECISION'), 'assessments and decisions');
+
+  // A removed shortlist entry can no longer be checked, so its reviewer text stays withheld.
+  const orphan: DemoState = {
+    ...t.state,
+    evaluation: { ...stored, reports: [...stored.reports, { ...(report as object), rows: [{ submissionId: 'shortlist-x', subjectId: 'eric', rationale: 'SENTINEL-ORPHAN', evidenceRefs: [] }], panelDecisions: [] } as never] },
+  };
+  assert.ok(!JSON.stringify(previewReport(orphan, 'buyer', 'rep-old')).includes('SENTINEL-ORPHAN'));
 });
 
 const evaluated = () => {

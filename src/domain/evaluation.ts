@@ -2185,7 +2185,15 @@ export function getAssessmentsFor(
   );
 }
 
-export function resolveAssessment(
+export function resolveAssessment(...args: Parameters<typeof storedAssessment>): ReturnType<typeof storedAssessment> {
+  const [state, submissionId, subjectId] = args;
+  const found = storedAssessment(...args);
+  const assignmentId = found?.assignmentId;
+  if (!found || !assignmentId || !withdrawnSubjects(state, assignmentId, [{ submissionId, subjectId }]).subjects.has(subjectId)) return found;
+  return withheldAssessment(found);
+}
+
+function storedAssessment(
   state: DemoState,
   submissionId: string,
   subjectId: string,
@@ -3281,37 +3289,70 @@ export const isWithdrawn = (c: EvidenceChange) => c.newSummary === 'No longer sh
 export const WITHHELD = 'Withheld: evidence no longer available · Masqué : preuve indisponible';
 
 /**
- * A report as it may be read today: reviewer text about anyone whose evidence has been withdrawn is withheld.
- * The stored report is not changed.
+ * Who in an assignment has had evidence, or contribution detail, withdrawn since it was captured.
+ * A shortlisted person named in `listed` whose entry is gone can no longer be checked, so counts too.
  */
-function reportAsReadable(state: DemoState, report: EvaluationReport): EvaluationReport {
-  const assignment = findAssignment(state, report.assignmentId);
+function withdrawnSubjects(state: DemoState, assignmentId: string, listed: { submissionId: string; subjectId: string }[] = []) {
+  const assignment = findAssignment(state, assignmentId);
   const subjects = new Set<string>();
   const names = new Set<string>();
-  const gone = (roleId: string | undefined, items: EvidenceSnapshotItem[]) =>
-    withdrawnKeys(state, report.assignmentId, roleId, items).size > 0;
-  for (const s of getEvaluationState(state).submissions.filter((x) => x.assignmentId === report.assignmentId)) {
+  const gone = (roleId: string, items: EvidenceSnapshotItem[]) =>
+    withdrawnKeys(state, assignmentId, roleId, items).size > 0 ||
+    items.some(
+      (i) =>
+        Boolean(i.ownerPersonId && (i.fields.contributionRoles?.length || i.fields.contributionDescription)) &&
+        !contributionPermitted(state, assignmentId, i.ownerPersonId as Exclude<PersonaId, 'visitor'>, roleId, i.refId)
+    );
+  const add = (id: string, name: string) => {
+    subjects.add(id);
+    names.add(name);
+  };
+  const nameOf = (personId: PersonaId) => getPerson(state, personId)?.fullName ?? personId;
+  for (const s of getEvaluationState(state).submissions.filter((x) => x.assignmentId === assignmentId)) {
     for (const n of s.nominees) {
-      if (!gone(n.roleId, s.snapshot.items.filter((i) => i.key.startsWith(`${n.id}:`)))) continue;
-      subjects.add(n.id);
-      names.add(n.displayName);
+      if (gone(n.roleId, s.snapshot.items.filter((i) => i.key.startsWith(`${n.id}:`)))) add(n.id, n.displayName);
     }
   }
   for (const e of assignment?.shortlist ?? []) {
-    if (![e.snapshot, ...(e.snapshotHistory ?? [])].some((snap) => gone(e.roleId, snap.items))) continue;
-    subjects.add(e.personId);
-    names.add(getPerson(state, e.personId)?.fullName ?? e.personId);
+    if ([e.snapshot, ...(e.snapshotHistory ?? [])].some((snap) => gone(e.roleId, snap.items))) add(e.personId, nameOf(e.personId));
   }
+  for (const l of listed) {
+    if (l.submissionId.startsWith('shortlist-') && !assignment?.shortlist?.some((e) => e.personId === l.subjectId)) {
+      add(l.subjectId, nameOf(l.subjectId as PersonaId));
+    }
+  }
+  return { subjects, names };
+}
+
+const withheldAssessment = <T extends { rationale: string; overrideReason?: string }>(a: T): T => ({
+  ...a,
+  rationale: WITHHELD,
+  overrideReason: a.overrideReason ? WITHHELD : undefined,
+});
+
+/** A report as it may be read today. The stored report is not changed. */
+function reportAsReadable(state: DemoState, report: EvaluationReport): EvaluationReport {
+  const { subjects, names } = withdrawnSubjects(state, report.assignmentId, report.rows);
   if (!subjects.size) return report;
   return {
     ...report,
     rows: report.rows.map((r) => (subjects.has(r.subjectId) ? { ...r, rationale: WITHHELD, evidenceRefs: [] } : r)),
     compliance: report.compliance.map((c) => (c.nomineeName && names.has(c.nomineeName) ? { ...c, noteEn: WITHHELD, noteFr: WITHHELD } : c)),
-    panelDecisions: report.panelDecisions.map((p) =>
-      subjects.has(p.subjectId) ? { ...p, rationale: WITHHELD, overrideReason: p.overrideReason ? WITHHELD : undefined } : p
-    ),
+    panelDecisions: report.panelDecisions.map((p) => (subjects.has(p.subjectId) ? withheldAssessment(p) : p)),
     finalDecision: report.finalDecision ? { ...report.finalDecision, reason: WITHHELD } : undefined,
   };
+}
+
+export function assignmentReports(state: DemoState, assignmentId: string): EvaluationReport[] {
+  return getEvaluationState(state).reports.filter((r) => r.assignmentId === assignmentId).map((r) => reportAsReadable(state, r));
+}
+
+/** Decision reasons speak about the field as a whole, so any withdrawal in the assignment withholds them. */
+export function assignmentDecisions(state: DemoState, assignmentId: string): FinalDecision[] {
+  const decisions = findAssignment(state, assignmentId)?.decisions ?? [];
+  const rows = getEvaluationState(state).reports.filter((r) => r.assignmentId === assignmentId).flatMap((r) => r.rows);
+  if (!withdrawnSubjects(state, assignmentId, rows).subjects.size) return decisions;
+  return decisions.map((d) => ({ ...d, reason: WITHHELD }));
 }
 
 /** Keys of snapshot items the holder no longer shares for this position. */
@@ -4546,7 +4587,9 @@ export function projectEvaluationAssignment(
   const assignmentForView: AssignmentRecord = {
     ...withoutTeamWorkspace(assignment),
     clarifications: assignment.clarifications.map((c) => ({ ...c, question: c.question })),
+    decisions: assignmentDecisions(state, assignmentId),
   };
+  const hidden = withdrawnSubjects(state, assignmentId, assessments).subjects;
   return {
     authorized: true,
     role,
@@ -4554,7 +4597,7 @@ export function projectEvaluationAssignment(
     rubric: getActiveRubric(assignment),
     draftRubric: getLatestDraftRubric(assignment),
     submissions,
-    assessments,
+    assessments: assessments.map((a) => (hidden.has(a.subjectId) ? withheldAssessment(a) : a)),
     // The draft's fingerprint holds stored snapshots, so it stays behind.
     reports: evaluation.reports.filter((r) => r.assignmentId === assignmentId).map(({ basis: _basis, ...r }) => reportAsReadable(state, r)),
     reassessments: evaluation.reassessments.filter((r) => r.assignmentId === assignmentId),

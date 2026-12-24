@@ -69,6 +69,7 @@ import {
   resolveAssessment,
   suggestEvidenceMatch,
   suggestShortlistCriterion,
+  assignmentDecisions,
 } from './evaluation';
 import { resolveEffectiveEvidence } from './evidence';
 
@@ -2140,7 +2141,7 @@ export function getInstitutionAnalytics(
       weightedPointsAchieved += matrix.summary.weightedPointsAchieved;
       totalPossibleWeight += matrix.summary.totalPossibleWeight;
     }
-    for (const decision of assignment.decisions) {
+    for (const decision of assignmentDecisions(state, assignment.id)) {
       decisions.push({
         assignmentReference: assignment.reference,
         decision: decision.decision,

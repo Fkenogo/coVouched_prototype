@@ -29,6 +29,9 @@ import {
   PersonaId,
   addInstitutionalShortlistCandidate,
   approveReport,
+  assignmentDecisions,
+  assignmentReports,
+  WITHHELD,
   approveRubric,
   createInstitutionalAssignment,
   createInstitutionalPartnership,
@@ -546,7 +549,7 @@ const CriterionCard: React.FC<{
       ? String(assessment.score)
       : ''
   );
-  const [rationale, setRationale] = useState<string>(assessment?.rationale ?? '');
+  const [rationale, setRationale] = useState<string>(assessment?.rationale === WITHHELD ? '' : assessment?.rationale ?? '');
   const [reasonByRef, setReasonByRef] = useState<Record<string, string>>({});
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -2732,12 +2735,11 @@ const EarlierInstitutionalWorkspace: React.FC<InstitutionalWorkspaceProps> = ({ 
                   placeholder={L(lang, 'Approval note (used when approving a draft)', 'Note d’approbation (utilisée pour approuver un brouillon)')}
                   className="min-h-[36px] w-full rounded border border-[#D9E0E3] px-2"
                 />
-                {(state.evaluation?.reports ?? []).filter((r) => r.assignmentId === assignmentId).length === 0 ? (
+                {assignmentReports(state, assignmentId).length === 0 ? (
                   <p className="text-[11px] text-[#52616B]">{L(lang, 'No report versions yet.', 'Aucune version de rapport.')}</p>
                 ) : (
                   <ul className="space-y-2">
-                    {(state.evaluation?.reports ?? [])
-                      .filter((r) => r.assignmentId === assignmentId)
+                    {assignmentReports(state, assignmentId)
                       .map((report) => (
                         <li key={report.id} className="rounded border border-[#D9E0E3] p-3">
                           <div className="flex flex-wrap items-start justify-between gap-2">
@@ -2909,11 +2911,11 @@ const EarlierInstitutionalWorkspace: React.FC<InstitutionalWorkspaceProps> = ({ 
               <section className="grid gap-3 lg:grid-cols-2">
                 <div className="rounded-lg border border-[#D9E0E3] bg-white p-4 text-xs">
                   <h3 className="text-sm font-semibold text-[#101820]">{L(lang, 'Decision history', 'Historique des décisions')}</h3>
-                  {activeAssignment.decisions.length === 0 ? (
+                  {assignmentDecisions(state, activeAssignment.id).length === 0 ? (
                     <p className="mt-2 text-[11px] text-[#52616B]">{L(lang, 'No final decision recorded.', 'Aucune décision finale consignée.')}</p>
                   ) : (
                     <ul className="mt-2 space-y-2">
-                      {activeAssignment.decisions.map((d) => (
+                      {assignmentDecisions(state, activeAssignment.id).map((d) => (
                         <li key={d.id} className="rounded border border-[#D9E0E3] p-2">
                           <p className="font-medium">{labelDecisionType(lang, d.decision)} · {d.decidedByName} · {d.decidedAt}</p>
                           <p className="text-[11px] text-[#52616B]">{d.reason}</p>
