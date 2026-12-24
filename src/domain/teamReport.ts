@@ -8,7 +8,7 @@ import { captureInstitutionalSnapshot, conflictBlock, contributionPermitted, dep
 import { hasInstitutionalPermission } from './institutional';
 import { fieldLabel, roleLabel, sourceLabel } from './contribution';
 import { getCandidateDashboard } from './candidateDashboard';
-import { csv, exportTeamMatrix, canRead, getTeamMatrix, mdTable, passportAccess, putTeamAssignment, teamMembers, type TeamMatrix } from './teamEvaluation';
+import { csv, exportTeamMatrix, canRead, getTeamMatrix, evidenceNotice, mdTable, passportAccess, putTeamAssignment, teamMembers, type TeamMatrix } from './teamEvaluation';
 import { formatYears } from './teamTor';
 
 export interface OutstandingItem {
@@ -140,10 +140,13 @@ export function approvalBlock(state: DemoState, actor: PersonaId, assignmentId: 
   return outstandingItems(matrix).some((i) => OUTSTANDING_BLOCKS.includes(i.kind)) ? 'evaluation_incomplete' : null;
 }
 
-export function approveTeamEvaluation(state: DemoState, actor: PersonaId, assignmentId: string, note: string, submissionId?: string): EvaluationResult {
+export function approveTeamEvaluation(state: DemoState, actor: PersonaId, assignmentId: string, note: string, submissionId?: string, acknowledged?: string): EvaluationResult {
   const blocked = approvalBlock(state, actor, assignmentId, submissionId);
   if (blocked) return { nextState: state, error: blocked };
   if (!note.trim()) return { nextState: state, error: 'approval_reason_required' };
+  // The approval note speaks for the whole evaluation, so anything affected anywhere in it counts.
+  const notice = evidenceNotice(state, assignmentId);
+  if (notice && notice.token !== acknowledged) return { nextState: state, error: 'evidence_acknowledgement_required' };
   const report = exportTeamReport(state, actor, assignmentId, 'markdown', submissionId);
   if (!report.ok) return { nextState: state, error: report.error };
   const assignment = findAssignment(state, assignmentId)!;
@@ -179,7 +182,7 @@ export function approveTeamEvaluation(state: DemoState, actor: PersonaId, assign
     detail: report.content!,
   };
   return {
-    nextState: putTeamAssignment(state, { ...assignment, teamReports: [...(assignment.teamReports ?? []), record] }, actor, 'evaluation_approved', `Report v${record.version}: ${record.note}`, record.dependsOn),
+    nextState: putTeamAssignment(state, { ...assignment, teamReports: [...(assignment.teamReports ?? []), record] }, actor, 'evaluation_approved', `Report v${record.version}: ${record.note}`, record.dependsOn, notice),
   };
 }
 

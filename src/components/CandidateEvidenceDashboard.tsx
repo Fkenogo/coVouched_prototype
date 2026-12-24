@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   acceptRelatedExperience,
+  evidenceNotice,
   fieldLabel,
   formatYears,
   getCandidateDashboard,
   reasonText,
+  sourceLinks,
   mandatoryText,
   evidenceText,
   mayReview,
@@ -21,6 +23,8 @@ import {
   type PersonaId,
   type TeamCell,
 } from '../domain';
+import { EvidenceWarning } from './EvidenceWarning';
+import { SourceAction } from './SourceAction';
 import { labelAssessmentStatus } from '../views/evaluationLabels';
 
 const L = (lang: Language, en: string, fr: string) => (lang === 'fr' ? fr : en);
@@ -103,6 +107,8 @@ const Timeline: React.FC<{ lang: Language; periods: ExperiencePeriod[]; relatedA
 
 const Experience: React.FC<Props & { summary: ExperienceSummary }> = ({ state, lang, actor, assignment, memberKey, run, summary }) => {
   const [reasons, setReasons] = useState<Record<string, string>>({});
+  const [ack, setAck] = useState('');
+  const notice = Object.values(reasons).some((r) => r.trim()) ? evidenceNotice(state, assignment.id, memberKey) : null;
   const allowed = mayReview(state, actor, assignment.id);
   const figures: [string, number][] = [
     [L(lang, 'Required duration', 'Durée requise'), summary.required],
@@ -143,6 +149,7 @@ const Experience: React.FC<Props & { summary: ExperienceSummary }> = ({ state, l
       {allowed && summary.criterion.allowRelatedExperience && awaiting.length > 0 && (
         <fieldset className="min-w-0 space-y-2">
           <legend className="text-xs font-semibold">{L(lang, 'Accept related experience (the approved requirements allow it)', 'Accepter une expérience proche (les exigences approuvées l’autorisent)')}</legend>
+          <EvidenceWarning lang={lang} notice={notice} ack={ack} onAck={setAck} />
           {awaiting.map((p) => {
             const id = p.record.item.refId;
             return (
@@ -154,8 +161,8 @@ const Experience: React.FC<Props & { summary: ExperienceSummary }> = ({ state, l
                 <button
                   type="button"
                   className="min-h-[38px] rounded border border-[#D9E0E3] px-3 text-xs font-medium text-[#176480] disabled:opacity-40"
-                  disabled={!reasons[id]?.trim()}
-                  onClick={() => run(acceptRelatedExperience(state, actor, assignment.id, memberKey, summary.criterion.id, id, reasons[id]), L(lang, 'Related experience accepted.', 'Expérience proche acceptée.'))}
+                  disabled={!reasons[id]?.trim() || (Boolean(notice) && ack !== notice!.token)}
+                  onClick={() => run(acceptRelatedExperience(state, actor, assignment.id, memberKey, summary.criterion.id, id, reasons[id], ack), L(lang, 'Related experience accepted.', 'Expérience proche acceptée.'))}
                 >
                   {L(lang, 'Accept', 'Accepter')}
                 </button>
@@ -196,6 +203,7 @@ export const CandidateDetail: React.FC<
   );
   if (!data) return <div className={card}>{back}<p className={muted}>{L(lang, 'This candidate can no longer be shown.', 'Cette candidature ne peut plus être affichée.')}</p></div>;
   const { row } = data;
+  const links = sourceLinks(state, actor, assignment.id, memberKey, submissionId);
   const who = (id: string) => state.people[id as Exclude<PersonaId, 'visitor'>]?.fullName ?? id;
   const decisions = row.cells.flatMap((c) => c.history.map((d) => ({ d, title: c.criterion.titleEn }))).sort((a, b) => a.d.updatedAt.localeCompare(b.d.updatedAt));
   const gaps = row.cells.filter((c) => c.criterion.mandatory && (c.status === 'not_met' || c.status === 'not_evidenced' || c.status === 'partly_met'));
@@ -311,10 +319,17 @@ export const CandidateDetail: React.FC<
           </section>
           <section className={card} data-testid="section-records">
             <h4 className={h4}>{L(lang, 'Supporting Passport records and confirmation scope', 'Expériences du Passeport et portée des confirmations')}</h4>
+            {links.filter((x) => x.status === 'withheld').map((x) => (
+              <p key={x.item} className="border-b border-[#D9E0E3] py-2 text-xs text-[#93370D]" data-testid="source-withheld">
+                {L(lang, `Record ${x.item} of evaluation v${x.snapshotVersion} (${x.snapshotDate})`, `Pièce ${x.item} de l’évaluation v${x.snapshotVersion} (${x.snapshotDate})`)}
+                {x.recordVersion !== undefined && L(lang, `, record version ${x.recordVersion}`, `, version ${x.recordVersion} de l’expérience`)}: {L(lang, 'no longer available to this evaluation. Its content is hidden.', 'n’est plus accessible à cette évaluation. Son contenu est masqué.')}
+              </p>
+            ))}
             {data.records.length === 0 && <p className={muted}>{L(lang, 'No permitted Passport record to show.', 'Aucune expérience autorisée à afficher.')}</p>}
         {data.records.map((r) => (
           <div key={r.item.key} className="border-t border-[#D9E0E3] py-2 text-xs first:border-0">
             <strong className="break-words">{r.item.label}</strong>
+            <SourceAction {...props} link={links.find((x) => x.itemKey === r.item.key)} />
             <p className="text-[#52616B]">
               {(r.item.fields.sources ?? []).map((s) => sourceLabel(s, lang)).join(', ') || L(lang, 'Self-declared', 'Déclaré')}
               {r.item.fields.engagementType && ` · ${L(lang, ...ENGAGEMENT[r.item.fields.engagementType])}`}

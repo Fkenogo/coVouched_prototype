@@ -161,6 +161,8 @@ export interface TeamAuditEntry {
   byPersonId: PersonaId;
   action: string;
   detail: string;
+  /** The reviewer acknowledged, before saving, that evidence had been withdrawn or superseded. */
+  evidenceAcknowledged?: { withdrawn: number; superseded: number };
 }
 
 export interface RubricRole {

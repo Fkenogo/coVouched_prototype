@@ -2770,7 +2770,7 @@ export function listCandidateEvaluationRequests(state: DemoState, personId: Pers
 }
 
 /** The permitted Passport fields of one record, with what has been confirmed about them. */
-function snapshotRecordFields(state: DemoState, record: WorkRecord, includeContribution?: boolean): EvidenceSnapshotItem['fields'] {
+export function snapshotRecordFields(state: DemoState, record: WorkRecord, includeContribution?: boolean): EvidenceSnapshotItem['fields'] {
   const version = versionForViewer(state, record, includeContribution);
   const confirmations = currentConfirmations(state, record).filter((a) => sourceOf(a) !== 'document_supplied');
   const contributionShown = version.contributionRole !== undefined || version.contributionDescription !== undefined;

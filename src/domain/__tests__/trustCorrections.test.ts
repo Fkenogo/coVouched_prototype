@@ -2,6 +2,7 @@ import test from 'node:test';
 import type { AssignmentRecord } from '../evaluationTypes';
 import assert from 'node:assert/strict';
 import {
+  evidenceNotice,
   addManualDocumentText,
   addWorkRecord,
   approvalBlock,
@@ -434,7 +435,7 @@ test('withdrawing only the contribution fields restricts what rested on them', (
   };
   assertRestricted(t, after, after);
   assert.ok(t.rows(after).roles[0].rows[0].evaluation!.snapshot.items.some((i) => i.refId === t.recordId), 'the record itself is still shared');
-  const again = ok(evaluateTeamMember(after, 'buyer', t.id, t.key, 'Contribution withdrawn.'));
+  const again = ok(evaluateTeamMember(after, 'buyer', t.id, t.key, 'Contribution withdrawn.', evidenceNotice(after, t.id, t.key)!.token));
   assert.equal(t.rows(again).roles[0].rows[0].changes.length, 0);
   assert.ok(!buyerView(again, t.id, t.key).includes('SENTINEL'));
 });

@@ -35,6 +35,7 @@ import {
   draftTeamRequirements,
   evaluateTeamMember,
   approvalBlock,
+  evidenceNotice,
   approveTeamEvaluation,
   exportTeamReport,
   outstandingItems,
@@ -70,6 +71,7 @@ import {
   type TeamMatrixRow,
   type TeamRequirementDraft,
 } from '../domain';
+import { EvidenceWarning } from '../components/EvidenceWarning';
 import { CandidateDetail } from '../components/CandidateEvidenceDashboard';
 import { labelAssessmentStatus, labelEvidenceConfidence, labelReviewerRole } from './evaluationLabels';
 
@@ -118,6 +120,7 @@ const MESSAGES: Record<string, [string, string]> = {
   mandatory_contribution_applies: ['A mandatory contribution requirement cannot be marked “not applicable”.', 'Une exigence de contribution obligatoire ne peut pas être marquée « sans objet ».'],
   related_experience_not_permitted: ['The approved requirements do not allow related experience here.', 'Les exigences approuvées n’autorisent pas d’expérience proche ici.'],
   criterion_not_found: ['That requirement does not apply to this person.', 'Cette exigence ne s’applique pas à cette personne.'],
+  evidence_acknowledgement_required: ['Evidence has been withdrawn or superseded. Confirm the warning, then save again.', 'Des preuves ont été retirées ou remplacées. Confirmez l’avertissement, puis enregistrez à nouveau.'],
   approver_required: ['Only an assigned approver can approve this evaluation.', 'Seul un approbateur désigné peut approuver cette évaluation.'],
   approval_reason_required: ['Give a reason for the approval.', 'Indiquez le motif de l’approbation.'],
   evaluation_incomplete: ['Approval is blocked until every candidate is evaluated, current and has a decision on each mandatory requirement.', 'L’approbation est bloquée tant que chaque candidat n’est pas évalué, à jour et doté d’une décision sur chaque exigence obligatoire.'],
@@ -753,9 +756,11 @@ const Badge: React.FC<{ tone: string; children: React.ReactNode }> = ({ tone, ch
 /** Explicit evaluate / evaluate again control, shared by the team and matrix screens. */
 const EvaluateControl: React.FC<StepProps & { row: TeamMatrixRow }> = ({ state, lang, actor, assignment, run, row }) => {
   const [reason, setReason] = useState('');
+  const [ack, setAck] = useState('');
   if (row.access === 'no_passport') return <p className={muted}>{teamMessage(lang, 'work_passport_required')}</p>;
   if (row.access !== 'submitted' && !canRead(row.access)) return <p className="text-xs text-[#B42318]">{teamMessage(lang, 'passport_access_required')}</p>;
   const again = Boolean(row.evaluation || row.stale);
+  const notice = reason.trim() ? evidenceNotice(state, assignment.id, row.member.key) : null;
   return (
     <div className="flex flex-wrap items-end gap-2">
       {again && (
@@ -764,10 +769,12 @@ const EvaluateControl: React.FC<StepProps & { row: TeamMatrixRow }> = ({ state, 
           <input className={input} value={reason} onChange={(e) => setReason(e.target.value)} />
         </label>
       )}
+      <EvidenceWarning lang={lang} notice={notice} ack={ack} onAck={setAck} />
       <button
         type="button"
         className={primary}
-        onClick={() => run(evaluateTeamMember(state, actor, assignment.id, row.member.key, reason), L(lang, `${row.member.name} evaluated. Matrix updated.`, `${row.member.name} évalué. Matrice mise à jour.`)) && setReason('')}
+        disabled={Boolean(notice) && ack !== notice!.token}
+        onClick={() => run(evaluateTeamMember(state, actor, assignment.id, row.member.key, reason, ack), L(lang, `${row.member.name} evaluated. Matrix updated.`, `${row.member.name} évalué. Matrice mise à jour.`)) && setReason('')}
       >
         {again ? L(lang, 'Evaluate again', 'Réévaluer') : L(lang, 'Evaluate', 'Évaluer')} {row.member.name}
       </button>
@@ -955,6 +962,8 @@ const MatrixCell: React.FC<StepProps & { row: TeamMatrixRow; cell: TeamCell; wei
   const [status, setStatus] = useState<EvidenceAssessmentStatus | ''>('');
   const [rationale, setRationale] = useState('');
   const [score, setScore] = useState('');
+  const [ack, setAck] = useState('');
+  const notice = open && rationale.trim() ? evidenceNotice(state, assignment.id, row.member.key) : null;
   const scorable = weighted && cell.criterion.weightPercent > 0;
   const gaps = (lang === 'fr' ? cell.result?.gapsFr : cell.result?.gapsEn) ?? [];
   const items = row.evaluation?.snapshot.items.filter((i) => cell.evidence.some((e) => e.refId === i.refId)) ?? [];
@@ -1042,16 +1051,19 @@ const MatrixCell: React.FC<StepProps & { row: TeamMatrixRow; cell: TeamCell; wei
               <input className={input} inputMode="decimal" value={score} onChange={(e) => setScore(e.target.value)} />
             </label>
           )}
+          <EvidenceWarning lang={lang} notice={notice} ack={ack} onAck={setAck} />
           <button
             type="button"
             className={primary}
+            disabled={Boolean(notice) && ack !== notice!.token}
             onClick={() => {
               const done = run(
-                recordTeamDecision(state, actor, assignment.id, row.member.key, cell.criterion.id, { status: current as EvidenceAssessmentStatus, rationale, score: scorable ? num(score) : null }),
+                recordTeamDecision(state, actor, assignment.id, row.member.key, cell.criterion.id, { status: current as EvidenceAssessmentStatus, rationale, score: scorable ? num(score) : null, acknowledged: ack }),
                 L(lang, 'Decision recorded.', 'Décision enregistrée.')
               );
               if (done) {
                 setRationale('');
+                setAck('');
                 setScore('');
                 setStatus('');
               }
@@ -1336,7 +1348,7 @@ const MatrixStep: React.FC<StepProps> = (props) => {
         <summary className="cursor-pointer text-sm font-semibold">{L(lang, 'Audit history', 'Historique d’audit')}</summary>
         {(matrix.assignment.teamAudit ?? []).map((a, i) => (
           <p key={i} className={muted}>
-            {a.at} · {state.people[a.byPersonId as Exclude<PersonaId, 'visitor'>]?.fullName ?? a.byPersonId} · {a.action.replace(/_/g, ' ')} · {a.detail}
+            {a.at} · {state.people[a.byPersonId as Exclude<PersonaId, 'visitor'>]?.fullName ?? a.byPersonId} · {a.action.replace(/_/g, ' ')} · {a.detail}{a.evidenceAcknowledged && ` · ${L(lang, `evidence change acknowledged (${a.evidenceAcknowledged.withdrawn} withdrawn, ${a.evidenceAcknowledged.superseded} superseded)`, `changement de preuve reconnu (${a.evidenceAcknowledged.withdrawn} retirée(s), ${a.evidenceAcknowledged.superseded} remplacée(s))`)}`}
           </p>
         ))}
       </details>
@@ -1533,12 +1545,14 @@ const OUTSTANDING_TEXT: Record<OutstandingItem['kind'], [string, string]> = {
 const ReportAuditStep: React.FC<StepProps> = (props) => {
   const { state, lang, actor, assignment, run } = props;
   const [submissionId, setSubmissionId] = useState('');
+  const [ack, setAck] = useState('');
   const [note, setNote] = useState('');
   const [preview, setPreview] = useState<{ title: string; content: string } | null>(null);
   const matrix = getTeamMatrix(state, actor, assignment.id, submissionId);
   if (!matrix.authorized) return <p role="alert">{teamMessage(lang, matrix.reason)}</p>;
   const totals = summariseForReport(matrix);
   const outstanding = outstandingItems(matrix);
+  const notice = note.trim() ? evidenceNotice(state, assignment.id) : null;
   const block = approvalBlock(state, actor, assignment.id, submissionId);
   const who = (id: string) => state.people[id as Exclude<PersonaId, 'visitor'>]?.fullName ?? id;
   const rows = matrix.roles.flatMap(({ role, rows: r }) => r.map((row) => ({ role, row })));
@@ -1639,7 +1653,8 @@ const ReportAuditStep: React.FC<StepProps> = (props) => {
               <span className={muted}>{L(lang, 'Reason for approval (required)', 'Motif de l’approbation (obligatoire)')}</span>
               <input className={input} value={note} onChange={(e) => setNote(e.target.value)} />
             </label>
-            <button type="button" className={primary} onClick={() => run(approveTeamEvaluation(state, actor, assignment.id, note, submissionId || undefined), L(lang, 'Evaluation approved.', 'Évaluation approuvée.')) && setNote('')}>
+            <EvidenceWarning lang={lang} notice={notice} ack={ack} onAck={setAck} />
+            <button type="button" className={primary} disabled={Boolean(notice) && ack !== notice!.token} onClick={() => run(approveTeamEvaluation(state, actor, assignment.id, note, submissionId || undefined, ack), L(lang, 'Evaluation approved.', 'Évaluation approuvée.')) && setNote('')}>
               {L(lang, 'Approve evaluation', 'Approuver l’évaluation')}
             </button>
           </div>
@@ -1674,7 +1689,7 @@ const ReportAuditStep: React.FC<StepProps> = (props) => {
       <section className={card}>
         <h2 className="text-base font-semibold">{L(lang, 'Audit trail', 'Piste d’audit')}</h2>
         {(matrix.assignment.teamAudit ?? []).map((a, i) => (
-          <p key={i} className={muted}>{a.at} · {who(a.byPersonId)} · {a.action.replace(/_/g, ' ')} · {a.detail}</p>
+          <p key={i} className={muted}>{a.at} · {who(a.byPersonId)} · {a.action.replace(/_/g, ' ')} · {a.detail}{a.evidenceAcknowledged && ` · ${L(lang, `evidence change acknowledged (${a.evidenceAcknowledged.withdrawn} withdrawn, ${a.evidenceAcknowledged.superseded} superseded)`, `changement de preuve reconnu (${a.evidenceAcknowledged.withdrawn} retirée(s), ${a.evidenceAcknowledged.superseded} remplacée(s))`)}`}</p>
         ))}
       </section>
     </div>

@@ -15,6 +15,7 @@ export * from './institutional';
 export * from './teamTor';
 export * from './teamSamples';
 export * from './teamEvaluation';
+export * from './sourceRecords';
 export * from './candidateDashboard';
 export * from './orgSettings';
 export * from './teamReport';

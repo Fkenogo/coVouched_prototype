@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  evidenceNotice,
+  editWorkRecord,
+  openSourceRecord,
+  removeTeamMember,
+  sourceLinks,
   addManualDocumentText,
   approvalBlock,
   approveReport,
@@ -138,11 +143,11 @@ test('after a clean reassessment the current view carries no stale withholding a
   };
   assert.ok(credentialIds.length);
   assert.ok(!JSON.stringify(getTeamMatrix(hidden, 'buyer', t.id)).includes('SENTINEL-WHY'));
-  let again = ok(evaluateTeamMember(hidden, 'buyer', t.id, first.key, 'CLEAN-REASON'));
-  again = ok(recordTeamDecision(again, 'buyer', t.id, first.key, first.criterion.id, { status: 'met', rationale: 'CLEAN-DECISION', score: first.criterion.maxPoints }));
+  let again = ok(evaluateTeamMember(hidden, 'buyer', t.id, first.key, 'CLEAN-REASON', evidenceNotice(hidden, t.id, first.key)!.token));
+  again = ok(recordTeamDecision(again, 'buyer', t.id, first.key, first.criterion.id, { status: 'met', rationale: 'CLEAN-DECISION', score: first.criterion.maxPoints, acknowledged: evidenceNotice(again, t.id, first.key)!.token }));
   again = ok(assignPanelMember(again, 'buyer', t.id, 'buyer-approver', 'approver'));
   again = ok(declareConflict(again, 'buyer-approver', t.id, false, ''));
-  again = ok(approveTeamEvaluation(again, 'buyer-approver', t.id, 'CLEAN-NOTE'));
+  again = ok(approveTeamEvaluation(again, 'buyer-approver', t.id, 'CLEAN-NOTE', undefined, evidenceNotice(again, t.id)!.token));
   const shown = JSON.stringify(getTeamMatrix(again, 'buyer', t.id));
   assert.ok(!shown.includes('SENTINEL-WHY'), 'the old reason stays withheld');
   for (const text of ['CLEAN-REASON', 'CLEAN-DECISION', 'CLEAN-NOTE']) assert.ok(shown.includes(text), text);
@@ -186,7 +191,7 @@ test('a reason typed after withdrawal but before reassessment is not shown', () 
     workRecords: s.workRecords.map((r) => (r.id === used.refId ? { ...r, visibility: 'private' as const, sharedWithOrgIds: [] } : r)),
     evaluation: { ...stored, candidateShares: stored.candidateShares.map((x) => (x.assignmentId === t.id ? { ...x, recordIds: x.recordIds.filter((r) => r !== used.refId) } : x)) },
   };
-  const late = ok(recordTeamDecision(hidden, 'buyer', t.id, key, criterion.id, { status: 'met', rationale: 'SENTINEL-LATE', score: criterion.maxPoints }));
+  const late = ok(recordTeamDecision(hidden, 'buyer', t.id, key, criterion.id, { status: 'met', rationale: 'SENTINEL-LATE', score: criterion.maxPoints, acknowledged: evidenceNotice(hidden, t.id, key)!.token }));
   assert.ok(!JSON.stringify([getTeamMatrix(late, 'buyer', t.id), getCandidateDashboard(late, 'buyer', t.id, key)]).includes('SENTINEL-LATE'));
   const refs = getTeamMatrix(late, 'buyer', t.id);
   assert.ok(refs.authorized);
@@ -234,8 +239,8 @@ test('a clean decision with no evidence left is shown, and the new standing fiel
     credentials: s.credentials.map((c) => (c.ownerId === 'aline' ? { ...c, visibility: 'private' as const } : c)),
     evaluation: { ...stored, candidateShares: stored.candidateShares.map((x) => (x.assignmentId === t.id ? { ...x, recordIds: [], credentialIds: [] } : x)) },
   };
-  bare = ok(evaluateTeamMember(bare, 'buyer', t.id, key, 'Withdrawn'));
-  bare = ok(recordTeamDecision(bare, 'buyer', t.id, key, criterion.id, { status: 'not_evidenced', rationale: 'CLEAN-EMPTY' }));
+  bare = ok(evaluateTeamMember(bare, 'buyer', t.id, key, 'Withdrawn', evidenceNotice(bare, t.id, key)!.token));
+  bare = ok(recordTeamDecision(bare, 'buyer', t.id, key, criterion.id, { status: 'not_evidenced', rationale: 'CLEAN-EMPTY', acknowledged: evidenceNotice(bare, t.id, key)!.token }));
   const out = JSON.stringify(getTeamMatrix(bare, 'buyer', t.id));
   assert.ok(out.includes('CLEAN-EMPTY'));
   assert.ok(!out.includes('SENTINEL-WHY'));
@@ -262,4 +267,99 @@ test('a withdrawn certificate is not named when its standing later changes', () 
   assert.ok(matrix.authorized);
   const row = matrix.roles.flatMap((r) => r.rows).find((r) => r.member.key === key)!;
   assert.ok(!row.changes.some((c) => c.includes('BSc')));
+});
+
+const sourced = () => {
+  const t = team();
+  const { s, key, criterion } = assessed(t);
+  const links = sourceLinks(s, 'buyer', t.id, key);
+  const link = links.find((l) => l.recordId === 'wr-aline-cedar')!;
+  return { t, s, key, criterion, link };
+};
+
+const withdrawRecord = (s: DemoState, assignmentId: string, recordId: string): DemoState => {
+  const stored = getEvaluationState(s);
+  return {
+    ...s,
+    workRecords: s.workRecords.map((r) => (r.id === recordId ? { ...r, visibility: 'private' as const, sharedWithOrgIds: [] } : r)),
+    evaluation: { ...stored, candidateShares: stored.candidateShares.map((x) => (x.assignmentId === assignmentId ? { ...x, recordIds: x.recordIds.filter((r) => r !== recordId) } : x)) },
+  };
+};
+
+const supersede = (s: DemoState, recordId: string): DemoState => {
+  const record = s.workRecords.find((r) => r.id === recordId)!;
+  const version = record.versions.find((v) => v.versionId === record.activeVersionId)!;
+  return editWorkRecord(s, recordId, { ...version, visibility: 'public', startDate: '2023-06', description: 'SENTINEL-NEW' }).nextState;
+};
+
+test('each snapshot record names its source and version and opens that record', () => {
+  const { t, s, key, link } = sourced();
+  const record = s.workRecords.find((r) => r.id === 'wr-aline-cedar')!;
+  assert.equal(link.status, 'current');
+  assert.equal(link.recordVersion, record.versions.find((v) => v.versionId === record.activeVersionId)!.versionNumber);
+  const open = openSourceRecord(s, 'buyer', t.id, key, link.itemKey!)!;
+  assert.equal(open.recordId, 'wr-aline-cedar');
+  assert.equal(open.snapshotVersion, 1);
+  assert.equal(openSourceRecord(s, 'buyer', t.id, key, `${key}:work_record:other`), null);
+  // Someone outside the assignment gets neither links nor the record.
+  assert.deepEqual(sourceLinks(s, 'daniel', t.id, key), []);
+  assert.equal(openSourceRecord(s, 'daniel', t.id, key, link.itemKey!), null);
+});
+
+test('a superseded source is flagged and leaves the snapshot unchanged', () => {
+  const { t, s, key, link } = sourced();
+  const before = findAssignment(s, t.id)!.teamEvaluations;
+  const after = supersede(s, 'wr-aline-cedar');
+  const now = sourceLinks(after, 'buyer', t.id, key).find((l) => l.recordId === 'wr-aline-cedar')!;
+  assert.equal(now.status, 'superseded');
+  assert.equal(now.recordVersion, link.recordVersion);
+  assert.ok(now.currentVersion! > now.recordVersion!);
+  assert.equal(openSourceRecord(after, 'buyer', t.id, key, now.itemKey!)!.fields.description, 'SENTINEL-NEW');
+  assert.deepEqual(findAssignment(after, t.id)!.teamEvaluations, before);
+  assert.ok(!JSON.stringify(t.matrix(after).roles[0].rows[0].evaluation!.snapshot).includes('SENTINEL-NEW'));
+  assert.equal(evidenceNotice(after, t.id, key)!.superseded, 1);
+});
+
+test('a withdrawn source keeps no identity or content and cannot be opened', () => {
+  const { t, s, key, link } = sourced();
+  const after = withdrawRecord(s, t.id, 'wr-aline-cedar');
+  const links = sourceLinks(after, 'buyer', t.id, key);
+  const gone = links.find((l) => l.status === 'withheld')!;
+  assert.equal(gone.recordVersion, link.recordVersion);
+  assert.deepEqual([gone.recordId, gone.itemKey, gone.currentVersion], [undefined, undefined, undefined]);
+  assert.ok(!JSON.stringify(links).includes('wr-aline-cedar'));
+  assert.equal(openSourceRecord(after, 'buyer', t.id, key, link.itemKey!), null);
+  const revoked = ok(respondToTeamShare(s, 'aline', t.shares[0], 'revoked'));
+  assert.equal(openSourceRecord(revoked, 'buyer', t.id, key, link.itemKey!), null);
+});
+
+test('a note on changed evidence is saved only with a current acknowledgement, which is audited', () => {
+  const { t, s, key, criterion } = sourced();
+  assert.equal(evidenceNotice(s, t.id, key), null);
+  const after = withdrawRecord(s, t.id, 'wr-aline-cedar');
+  const input = { status: 'met' as const, rationale: 'Based on the degree.', score: criterion.maxPoints };
+  const refused = recordTeamDecision(after, 'buyer', t.id, key, criterion.id, input);
+  assert.equal(refused.error, 'evidence_acknowledgement_required');
+  assert.equal(refused.nextState, after);
+  const notice = evidenceNotice(after, t.id, key)!;
+  assert.deepEqual([notice.withdrawn, notice.superseded], [1, 0]);
+  const saved = ok(recordTeamDecision(after, 'buyer', t.id, key, criterion.id, { ...input, acknowledged: notice.token }));
+  assert.deepEqual(findAssignment(saved, t.id)!.teamAudit!.at(-1)!.evidenceAcknowledged, { withdrawn: 1, superseded: 0 });
+  assert.equal(evaluateTeamMember(after, 'buyer', t.id, key, 'Again').error, 'evidence_acknowledgement_required');
+  // Something else changing afterwards voids the earlier acknowledgement.
+  const credential = after.credentials.find((c) => c.ownerId === 'aline')!.id;
+  const more: DemoState = { ...after, credentials: after.credentials.map((c) => (c.id === credential ? { ...c, visibility: 'private' as const } : c)), evaluation: { ...getEvaluationState(after), candidateShares: getEvaluationState(after).candidateShares.map((x) => ({ ...x, credentialIds: [] })) } };
+  assert.equal(recordTeamDecision(more, 'buyer', t.id, key, criterion.id, { ...input, acknowledged: notice.token }).error, 'evidence_acknowledgement_required');
+});
+
+test('the approval note warns about evidence of a removed member; unrelated evaluations are not affected', () => {
+  const { t, s, key } = sourced();
+  const other = team();
+  let approved = ok(assignPanelMember(s, 'buyer', t.id, 'buyer-approver', 'approver'));
+  approved = ok(declareConflict(approved, 'buyer-approver', t.id, false, ''));
+  const removed = ok(removeTeamMember(approved, 'buyer', t.id, key));
+  const after = withdrawRecord(removed, t.id, 'wr-aline-cedar');
+  assert.equal(evidenceNotice(after, t.id)!.withdrawn, 1);
+  assert.equal(evidenceNotice(other.state, other.id), null);
+  assert.equal(evidenceNotice(createInitialDemoState(), 'asg-glpa-feasibility'), null);
 });

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  evidenceNotice,
   TEAM_SAMPLE_TORS,
   addAwaitingPassport,
   addManualDocumentText,
@@ -202,7 +203,7 @@ test('record change is flagged, reassessment keeps the earlier version, withdraw
   state = editWorkRecord(state, record.id, { ...v, visibility: 'public', startDate: '2023-06' }).nextState;
   assert.ok(rows(state, id)[0].rows[0].changes.length > 0);
   assert.equal(evaluateTeamMember(state, 'buyer', id, aline.key).error, 'reassessment_reason_required');
-  state = ok(evaluateTeamMember(state, 'buyer', id, aline.key, 'Start date corrected'));
+  state = ok(evaluateTeamMember(state, 'buyer', id, aline.key, 'Start date corrected', evidenceNotice(state, id, aline.key)!.token));
   const row = rows(state, id)[0].rows[0];
   assert.equal(row.evaluation!.version, 2);
   assert.equal(row.changes.length, 0);

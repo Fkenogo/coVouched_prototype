@@ -62,12 +62,12 @@ import type { DemoState, InstitutionWorkspaceType, PersonaId } from './types';
 type Person = Exclude<PersonaId, 'visitor'>;
 const fail = (state: DemoState, error: string): EvaluationResult => ({ nextState: state, error });
 
-export function putTeamAssignment(state: DemoState, assignment: AssignmentRecord, by: PersonaId, action: string, detail: string, dependsOn?: EvidenceDependency[]): DemoState {
+export function putTeamAssignment(state: DemoState, assignment: AssignmentRecord, by: PersonaId, action: string, detail: string, dependsOn?: EvidenceDependency[], acknowledged?: EvidenceNotice | null): DemoState {
   const evaluation = getEvaluationState(state);
   const next: AssignmentRecord = {
     ...assignment,
     updatedAt: state.currentReferenceDate,
-    teamAudit: [...(assignment.teamAudit ?? []), { at: state.currentReferenceDate, byPersonId: by, action, detail, dependsOn }],
+    teamAudit: [...(assignment.teamAudit ?? []), { at: state.currentReferenceDate, byPersonId: by, action, detail, dependsOn, evidenceAcknowledged: acknowledged ? { withdrawn: acknowledged.withdrawn, superseded: acknowledged.superseded } : undefined }],
   };
   return { ...state, evaluation: { ...evaluation, assignments: evaluation.assignments.map((a) => (a.id === next.id ? next : a)) } };
 }
@@ -692,7 +692,69 @@ export function evaluationsFor(assignment: AssignmentRecord, key: string): TeamE
 }
 
 /** The explicit evaluation action. Each run is a new version; earlier runs are kept. */
-export function evaluateTeamMember(state: DemoState, actor: PersonaId, assignmentId: string, key: string, reason = ''): EvaluationResult {
+export interface EvidenceNotice {
+  withdrawn: number;
+  superseded: number;
+  /** Changes whenever the affected evidence does, so an earlier acknowledgement no longer counts. */
+  token: string;
+}
+
+/**
+ * Evidence this evaluation has used or been sent that has since been withdrawn or superseded. With a member
+ * key, that person in that position; without one, the whole evaluation, removed members and earlier bid
+ * versions included. It reports counts only.
+ */
+export function evidenceNotice(state: DemoState, assignmentId: string, memberKey?: string): EvidenceNotice | null {
+  const assignment = findAssignment(state, assignmentId);
+  if (!assignment) return null;
+  const submissions = getEvaluationState(state).submissions.filter((s) => s.assignmentId === assignmentId);
+  const current = submittedTeams(state, assignmentId);
+  const entries = [...(assignment.shortlist ?? []), ...(assignment.removedShortlist ?? [])];
+  const used: { item: EvidenceSnapshotItem; personId: string; roleId: string; submitted: boolean; earlierBid: boolean }[] = [];
+  for (const s of submissions) {
+    const earlierBid = !current.some((c) => c.id === s.id);
+    for (const n of s.nominees) {
+      for (const item of s.snapshot.items.filter((i) => i.key.startsWith(`${n.id}:`))) used.push({ item, personId: n.personId ?? '', roleId: n.roleId, submitted: true, earlierBid });
+    }
+  }
+  for (const run of assignment.teamEvaluations ?? []) {
+    const entry = entries.find((e) => e.id === run.memberKey);
+    const nominee = submissions.flatMap((s) => s.nominees.map((n) => ({ key: `${s.id}:${n.id}`, n }))).find((x) => x.key === run.memberKey)?.n;
+    const roleId = entry?.roleId ?? nominee?.roleId;
+    if (!roleId) continue;
+    for (const item of run.snapshot.items) used.push({ item, personId: entry?.personId ?? nominee!.personId ?? '', roleId, submitted: Boolean(nominee), earlierBid: false });
+  }
+  const member = memberKey ? teamMembers(state, assignment, memberKey.split(':')[0]).find((m) => m.key === memberKey) : undefined;
+  if (memberKey && !member) return null;
+  const sent = new Set(used.filter((u) => u.submitted && !u.earlierBid).map((u) => `${u.personId}|${u.item.refId}|${u.item.versionId}`));
+  const found = new Map<string, 'withdrawn' | 'superseded'>();
+  for (const u of used) {
+    if (!u.personId || (member && (u.personId !== member.personId || u.roleId !== member.roleId))) continue;
+    const id = `${u.personId}|${u.item.refId}|${u.item.versionId}`;
+    const key = `${u.roleId}|${id}`;
+    if (found.get(key) === 'withdrawn') continue;
+    const record = u.item.evidenceType === 'work_passport_record' ? state.workRecords.find((r) => r.id === u.item.refId) : undefined;
+    if (!dependencyReadable(state, assignmentId, dependency(u.item, u.personId, u.roleId, !u.submitted))) found.set(key, 'withdrawn');
+    else if ((record && u.item.versionId && record.activeVersionId !== u.item.versionId) || (u.earlierBid && !sent.has(id))) found.set(key, 'superseded');
+  }
+  if (!found.size) return null;
+  // Counted once per record version, however many positions rest on it.
+  const ids = (state: 'withdrawn' | 'superseded') => new Set([...found].filter(([, v]) => v === state).map(([k]) => k.slice(k.indexOf('|') + 1)));
+  const withdrawn = ids('withdrawn');
+  return {
+    withdrawn: withdrawn.size,
+    superseded: [...ids('superseded')].filter((id) => !withdrawn.has(id)).length,
+    token: [...found].map(([k, v]) => `${v}:${k}`).sort().join(';'),
+  };
+}
+
+/** A note about affected evidence is saved only with an acknowledgement of exactly what is affected now. */
+function noteCheck(state: DemoState, assignmentId: string, memberKey: string | undefined, note: string, acknowledged?: string) {
+  const notice = note.trim() ? evidenceNotice(state, assignmentId, memberKey) : null;
+  return { notice, error: notice && notice.token !== acknowledged ? 'evidence_acknowledgement_required' : undefined };
+}
+
+export function evaluateTeamMember(state: DemoState, actor: PersonaId, assignmentId: string, key: string, reason = '', acknowledged?: string): EvaluationResult {
   const { assignment, error } = gate(state, actor, assignmentId, 'assessment.record');
   if (!assignment) return fail(state, error!);
   const blocked = reviewerBlock(state, actor, assignmentId);
@@ -706,6 +768,9 @@ export function evaluateTeamMember(state: DemoState, actor: PersonaId, assignmen
   if (access !== 'submitted' && !canRead(access)) return fail(state, 'passport_access_required');
   const previous = evaluationsFor(assignment, key);
   if (previous.length && !reason.trim()) return fail(state, 'reassessment_reason_required');
+
+  const noted = noteCheck(state, assignmentId, key, reason, acknowledged);
+  if (noted.error) return fail(state, noted.error);
 
   const criteria = rubric.criteria.filter((c) => c.roleId === member.roleId);
   let snapshot: TeamEvaluation['snapshot'];
@@ -740,7 +805,7 @@ export function evaluateTeamMember(state: DemoState, actor: PersonaId, assignmen
     ...assignment,
     teamEvaluations: [...(assignment.teamEvaluations ?? []), run],
   };
-  return { nextState: putTeamAssignment(state, next, actor, previous.length ? 'reassessed' : 'evaluated', `${member.name} v${run.version}${run.reason ? `: ${run.reason}` : ''}`, dependsOn), data: { version: run.version } };
+  return { nextState: putTeamAssignment(state, next, actor, previous.length ? 'reassessed' : 'evaluated', `${member.name} v${run.version}${run.reason ? `: ${run.reason}` : ''}`, dependsOn, noted.notice), data: { version: run.version } };
 }
 
 function pick(s: ReturnType<typeof suggestEvidenceMatch>) {
@@ -755,7 +820,7 @@ export function recordTeamDecision(
   assignmentId: string,
   key: string,
   criterionId: string,
-  input: { status: EvidenceAssessmentStatus; rationale: string; score?: number | null }
+  input: { status: EvidenceAssessmentStatus; rationale: string; score?: number | null; acknowledged?: string }
 ): EvaluationResult {
   const { assignment, error } = gate(state, actor, assignmentId, 'assessment.record');
   if (!assignment) return fail(state, error!);
@@ -779,6 +844,8 @@ export function recordTeamDecision(
     if (!Number.isFinite(input.score) || input.score < 0 || input.score > criterion.maxPoints) return fail(state, 'score_out_of_range');
     score = input.score;
   }
+  const noted = noteCheck(state, assignmentId, key, input.rationale, input.acknowledged);
+  if (noted.error) return fail(state, noted.error);
   const evaluation = getEvaluationState(state);
   const prior = decisionsFor(state, member, criterionId).at(-1);
   const result = run.results.find((r) => r.criterionId === criterionId);
@@ -806,7 +873,7 @@ export function recordTeamDecision(
     memberKey: key,
   };
   const withDecision = { ...state, evaluation: { ...evaluation, assessments: [...evaluation.assessments, assessment] } };
-  return { nextState: putTeamAssignment(withDecision, assignment, actor, prior ? 'decision_corrected' : 'decision_recorded', `${member.name}: ${criterion.titleEn} = ${input.status}`, dependsOn) };
+  return { nextState: putTeamAssignment(withDecision, assignment, actor, prior ? 'decision_corrected' : 'decision_recorded', `${member.name}: ${criterion.titleEn} = ${input.status}`, dependsOn, noted.notice) };
 }
 
 export function decisionsFor(state: DemoState, member: TeamMember, criterionId: string): CriterionAssessment[] {
@@ -1282,7 +1349,7 @@ export function exportTeamMatrix(
       row.weightedScore === null ? '' : String(row.weightedScore),
     ]);
   });
-  const audit = (assignment.teamAudit ?? []).map((a) => [a.at, name(a.byPersonId), a.action, a.detail]);
+  const audit = (assignment.teamAudit ?? []).map((a) => [a.at, name(a.byPersonId), a.action, a.evidenceAcknowledged ? `${a.detail} [evidence change acknowledged: ${a.evidenceAcknowledged.withdrawn} withdrawn, ${a.evidenceAcknowledged.superseded} superseded]` : a.detail]);
   const scoring = rubric.scoringMode === 'compliance_only' ? 'Compliance only: no numeric scores' : 'Weighted: scores entered by reviewers';
   const bidder = matrix.submissions.length ? (matrix.submissions.find((s) => s.id === submissionId) ?? matrix.submissions[0]).bidderNameEn : 'Proposed team';
   const meta = [
@@ -1354,7 +1421,8 @@ export function acceptRelatedExperience(
   key: string,
   criterionId: string,
   recordId: string,
-  reason: string
+  reason: string,
+  acknowledged?: string
 ): EvaluationResult {
   const { assignment, error } = gate(state, actor, assignmentId, 'assessment.record');
   if (!assignment) return fail(state, error!);
@@ -1371,6 +1439,8 @@ export function acceptRelatedExperience(
   const item = run?.snapshot.items.find((i) => i.refId === recordId && i.evidenceType === 'work_passport_record');
   if (!item) return fail(state, 'evaluate_first');
   const others = (assignment.relatedExperience ?? []).filter((r) => !(r.memberKey === key && r.criterionId === criterionId && r.recordId === recordId));
+  const noted = noteCheck(state, assignmentId, key, reason, acknowledged);
+  if (noted.error) return fail(state, noted.error);
   const relatedExperience = [...others, { memberKey: key, criterionId, recordId, versionId: item.versionId, reason: reason.trim(), byPersonId: actor, at: state.currentReferenceDate }];
-  return { nextState: putTeamAssignment(state, { ...assignment, relatedExperience }, actor, 'related_experience_accepted', `${member.name}: ${criterion.titleEn} — ${reason.trim()}`, [dependency(item, member.personId!, member.roleId, !member.submitted)]) };
+  return { nextState: putTeamAssignment(state, { ...assignment, relatedExperience }, actor, 'related_experience_accepted', `${member.name}: ${criterion.titleEn} — ${reason.trim()}`, [dependency(item, member.personId!, member.roleId, !member.submitted)], noted.notice) };
 }
