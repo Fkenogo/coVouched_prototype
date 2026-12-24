@@ -498,7 +498,7 @@ const degree = { kind: 'degree' as const, institutionName: 'University A', title
 const FILE = 'sample-degree-certificate.pdf (fictional)';
 
 /** Jeanne evaluated on an education entry with a certificate file, plus a second entry with its own file that is not shared. */
-const educated = (reviewed = false) => {
+const educated = (reviewed = false, method: 'document_review' | 'issuer_confirmation' = 'document_review') => {
   const fresh = createInitialDemoState();
   let s: DemoState = { ...fresh, passports: [...fresh.passports.filter((p) => p.ownerId !== 'jeanne'), { ...fresh.passports[0], id: 'pp-jeanne', ownerId: 'jeanne', status: 'active', visibility: 'public' }] };
   s = addQualification(s, degree).nextState;
@@ -514,7 +514,7 @@ const educated = (reviewed = false) => {
   if (reviewed) {
     const scan = s.passportDraft!.evidence.find((e) => e.linkedId === id)!.id;
     s = requestCertificateReview(s, scan, 'org-horizon').nextState;
-    const done = recordCertificateReview(s, 'hr', s.passportDraft!.certificateReviews.at(-1)!.id, { method: 'document_review', outcome: 'confirmed', scope: 'Document checked.' });
+    const done = recordCertificateReview(s, 'hr', s.passportDraft!.certificateReviews.at(-1)!.id, { method, outcome: 'confirmed', scope: 'Document checked.' });
     assert.equal(done.error, undefined);
     s = done.nextState;
   }
@@ -805,8 +805,8 @@ const conflictFree = (s: DemoState, assignmentId: string) => {
 };
 
 /** A seeded bid whose first nominee is Jeanne, sent with an education entry under the old rule. */
-const oldBid = (reviewed = false, currentRule = false) => {
-  const base = educated(reviewed);
+const oldBid = (reviewed = false, currentRule = false, method?: 'issuer_confirmation') => {
+  const base = educated(reviewed, method);
   const assignmentId = 'asg-glpa-feasibility';
   const s = base.s;
   const e = getEvaluationState(s);
@@ -981,4 +981,16 @@ test('a review lost after the new baseline is a real change, on an older bid and
   const again = ok(evaluateTeamMember(old, 'buyer', team.t.id, team.key, 'Older entry.'));
   const entry = findAssignment(removeEvidence(again, team.file), team.t.id)!.shortlist!.at(-1)!;
   assert.deepEqual(detectShortlistEvidenceChanges(removeEvidence(again, team.file), entry).map((c) => c.unproven), [undefined]);
+});
+
+test('an issuer-confirmed review counts as history, and losing it after the new baseline is a real change', () => {
+  const { state, assignmentId, submissionId, key, file } = oldBid(true, false, 'issuer_confirmation');
+  assert.deepEqual(detectEvidenceChanges(removeEvidence(state, file), submissionId).map((c) => c.unproven), ['history']);
+  const baseline = ok(evaluateTeamMember(conflictFree(state, assignmentId), 'buyer', assignmentId, key, 'Older bid.'));
+  const lost = removeEvidence(baseline, file);
+  assert.deepEqual(detectEvidenceChanges(lost, submissionId).map((c) => [c.unproven, c.holdsApproval]), [[undefined, true]]);
+  const made = createReportDraft(lost, 'buyer', assignmentId);
+  const e = getEvaluationState(made.nextState);
+  const ready: DemoState = { ...made.nextState, evaluation: { ...e, assignments: e.assignments.map((a) => (a.id === assignmentId ? { ...a, status: 'approval' as const, decisions: [{} as never] } : a)) } };
+  assert.equal(approveReport(ready, 'buyer-approver', e.reports.at(-1)!.id).error, 'evidence_changed_reassessment_required');
 });

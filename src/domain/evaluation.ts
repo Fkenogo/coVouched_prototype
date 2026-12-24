@@ -3266,7 +3266,7 @@ export function unprovenStanding(state: DemoState, item: EvidenceSnapshotItem): 
     (['issuerName', 'issuedDate'] as const).every((k) => item.fields[k] === undefined || now[k] === item.fields[k]) &&
     (now.expiryDate || '') === (item.fields.expiryDate || '');
   if (!unaltered) return undefined;
-  const reviewed = draft.certificateReviews.some((r) => r.qualificationId === item.refId && r.method === 'document_review' && r.outcome === 'confirmed');
+  const reviewed = draft.certificateReviews.some((r) => r.qualificationId === item.refId && r.outcome === 'confirmed');
   return reviewed ? 'history' : 'rule';
 }
 
@@ -3559,9 +3559,9 @@ export function withdrawnKeys(state: DemoState, assignmentId: string, roleId: st
 function sinceBaseline(assignment: AssignmentRecord | undefined, memberKey: string, changes: EvidenceChange[]): EvidenceChange[] {
   return changes.map((change) => {
     const confirmed =
-      change.unproven === 'history' &&
+      Boolean(change.unproven) &&
       assignment?.teamEvaluations?.some(
-        (r) => r.memberKey === memberKey && r.evidenceRules && r.snapshot.items.some((i) => i.refId === change.recordId && i.verificationSource === 'document_supplied')
+        (r) => r.memberKey === memberKey && r.evidenceRules && r.snapshot.items.some((i) => i.refId === change.recordId && i.verificationSource !== 'self_declared')
       );
     if (!confirmed) return change;
     const { unproven: _, ...proven } = change;
