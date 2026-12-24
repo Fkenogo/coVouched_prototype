@@ -1,4 +1,55 @@
-# HOV-01 — EV-001 Work Passport Source Links and Withdrawal-Aware Notes
+# HOV-01 — EV-001 Acknowledgement Invalidation When Evidence Changes
+
+Synthetic prototype only. **Next owner: Technical Lead** (assessment, then the Founder walkthrough).
+
+| Status | |
+| --- | --- |
+| Implementation | Done: `748f1977d4e59b787bae0046387a31b4b39d7514`, then `f87da75fbde0613b41dfce95870adb4291ea0ef6` |
+| Testing | Automated and browser checks passed on `f87da75` |
+| Independent review | R2 (a separate agent that wrote no code): `748f197` **rejected**; `f87da75` **accepted** |
+| Founder acceptance | Not given, not claimed |
+| Merge | Not merged |
+| Deployment | Not deployed |
+| PR #9, #10, D14 | Not touched |
+
+## START-01 receipt
+Observed 2026-12-24 before editing. Result: **pass.**
+
+| Item | Observed |
+| --- | --- |
+| Starting SHA | `38938006aa99d6a841cfb95018607f474a3a89a7`: local, remote branch and PR #8 head (as stated) |
+| `origin/main` / PR base | `fa8ba041d208e36e70809a8cc43f9eb45fd1fbf8` (as stated) |
+| PR #8 | open, mergeable |
+| Protected dirty files | `dev-dist/sw.js`, `package-lock.json`, `.claude/` (left uncommitted) |
+
+## What changed
+- **Cause.** The certificate change summary behind the acknowledgement held title, validity and verification source, not the expiry date, so a second expiry edit left it unchanged.
+- **Fix.** For a certificate already flagged as changed, the acknowledgement now covers the whole certificate as stored: stored credentials (title, issuer, issue and expiry dates, validity, authenticity) and passport education entries (kind, title, field, institution, dates, status). Holder notes and skills are excluded. The R2 rejection of `748f197` was because education entries were missing.
+- **Audit.** `evidenceAcknowledged` now has `state`, a short digest of the acknowledged evidence state. It keeps no readable content. Older entries have none. It is not shown in the screen or export.
+- **Unchanged.** What raises a warning, its wording and controls, withdrawal, supersession, reassessment, scoring, approval holds, source links and snapshots.
+
+Changed files: `src/domain/teamEvaluation.ts`, `src/domain/evaluationTypes.ts`, `src/domain/__tests__/candidateDetail.test.ts`.
+
+## Verification on `f87da75`
+| Command or check | Result |
+| --- | --- |
+| `npm run lint` (`tsc --noEmit` only) | pass |
+| `npx tsx --test src/domain/__tests__/*.test.ts` | 291 passed, 0 failed |
+| `npm run build` | pass, bundle `index-Bb-810A7.js` |
+| Scripted Chromium, EN and FR, 1360 px and 390 px (browser) | After a second expiry edit and reload, the box is unticked and save disabled; Space ticks it, Tab reaches save; the audit `state` differs from the first; no overflow or page errors |
+
+The browser edits were made in saved demo data and the page reloaded, so the browser run does not show an in-page stale acknowledgement being refused; the domain tests do. The browser run used a stored credential, not an education entry. One existing assertion now checks the audit counts separately from `state`.
+
+## Remaining limitations
+1. A first edit to only the issuer or issue date (or an education entry's institution or dates) on an otherwise unaffected certificate still raises no warning.
+2. The audit digest is 32-bit. Saving is checked against the full state, so a collision cannot let a note through. Someone able to guess every input could confirm the guess.
+3. Replacing a certificate file without changing its verification level is not covered.
+4. The share response lists stored credentials only; tests add education entries to the grant directly.
+5. Limitations 1–4 and 6–9 of the handover below still apply. Its limitation 5 is fixed.
+
+---
+
+# Earlier handover: EV-001 Work Passport Source Links and Withdrawal-Aware Notes
 
 Synthetic prototype only. **Next owner: Technical Lead** (assessment, then the Founder walkthrough).
 
@@ -47,7 +98,7 @@ Some tests that save a note after evidence changes now pass an acknowledgement; 
 2. **Current version, not snapshot version:** the source view opens the record as it is now, including new wording after supersession. The snapshot keeps the evaluated version. Confirm this is what "open the source record" should mean.
 3. The warning persists on later notes after reassessment, because earlier runs still count.
 4. "Superseded" covers any detected difference, including a certificate whose verification went up.
-5. Editing a used certificate's expiry date a second time does not void an earlier acknowledgement.
+5. Editing a used certificate's expiry date a second time did not void an earlier acknowledgement. **Fixed, see above.**
 6. A certificate already expired or revoked when captured, then retitled, is counted as withdrawn rather than superseded.
 7. Changed evidence of a nominee without a Work Passport, and firm-level bid items, are not counted. In a multi-bidder case a row could warn because of another bid's snapshot of the same person.
 8. A reviewer who has declared a conflict can still read the source record, matching the existing read-only rule. If access goes while a source view is open, the row disappears and focus is not restored.
