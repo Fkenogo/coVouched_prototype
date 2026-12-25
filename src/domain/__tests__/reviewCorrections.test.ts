@@ -94,6 +94,7 @@ test('only a named pending or declined request blocks a submitted nominee', () =
   assert.equal(blocked(withShares(share('declined')), 'r2'), false);
   assert.equal(blocked(withShares(share('granted'), share('requested'))), false);
   assert.equal(blocked(withShares(share('requested', true))), false);
+  assert.equal(blocked(withShares(share('revoked'), share('requested'))), true);
 });
 function createState() {
   return d.createInitialDemoState();

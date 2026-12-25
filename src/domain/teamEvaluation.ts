@@ -1081,7 +1081,7 @@ function redactedAssignment(state: DemoState, assignment: AssignmentRecord, with
       if (name) return { ...a, detail: `${name}: ${WITHHELD}` };
       return names.length && a.action === 'evaluation_approved' ? { ...a, detail: WITHHELD } : a;
     }),
-    teamReports: assignment.teamReports?.map((r) => ({ ...r, note: textWithheld(state, assignment.id, r.dependsOn, () => names.length > 0) ? WITHHELD : r.note, summary: '', detail: '', people: [], dependsOn: undefined })),
+    teamReports: assignment.teamReports?.map((r) => ({ ...r, note: textWithheld(state, assignment.id, r.dependsOn, () => names.length > 0) ? WITHHELD : r.note, summary: '', detail: '', people: [], dependsOn: undefined, detailDependsOn: undefined })),
   };
 }
 
@@ -1377,8 +1377,8 @@ function summaryLines(matrix: TeamMatrix): [string, string][] {
 
 export const csv = (value: unknown) => {
   let text = value === null || value === undefined ? '' : String(value);
-  if (/^[=+\-@]/.test(text)) text = `'${text}`; // no spreadsheet formulas from imported text
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  if (/^\s*[=+\-@]|^[\t\r]/.test(text)) text = `'${text}`; // no spreadsheet formulas from imported text
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 };
 
 /** Team matrix, reviewer rationale, rubric version, evidence references and audit history. Nothing else. */

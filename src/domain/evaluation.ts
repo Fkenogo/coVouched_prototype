@@ -1081,7 +1081,8 @@ export function nomineeRefused(state: DemoState, assignmentId: string, personId:
     (s) => s.assignmentId === assignmentId && s.personId === personId && !s.holderSelects && (!s.roleId || !roleId || s.roleId === roleId)
   );
   const answered = named.filter((s) => s.status !== 'requested').at(-1);
-  return answered ? answered.status === 'declined' : named.length > 0;
+  // A new request is pending even where an earlier one was granted and then withdrawn.
+  return answered?.status === 'declined' || named.some((s) => s.status === 'requested');
 }
 
 /** Whether this record's contribution fields may be read now for this position. */
@@ -4544,8 +4545,8 @@ export function previewReport(
 
 function csvCell(value: string | number | null | undefined): string {
   let text = value === null || value === undefined ? '' : String(value);
-  if (/^[=+\-@]/.test(text)) text = `'${text}`; // no spreadsheet formulas from imported text
-  if (/[",\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
+  if (/^\s*[=+\-@]|^[\t\r]/.test(text)) text = `'${text}`; // no spreadsheet formulas from imported text
+  if (/[",\r\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
   return text;
 }
 
