@@ -93,6 +93,9 @@ export function hasInstitutionalPermissionRaw(
 /** An assignment role says where someone may act; the membership permission says whether they may. */
 const lacks = (state: DemoState, actor: PersonaId, assignment: AssignmentRecord, ...permissions: string[]) =>
   !permissions.some((p) => hasInstitutionalPermissionRaw(state, actor, assignment.buyerOrgId, p));
+/** Every listed permission is required (for combined actions that touch more than one function). */
+const lacksAll = (state: DemoState, actor: PersonaId, assignment: AssignmentRecord, ...permissions: string[]) =>
+  !permissions.every((p) => hasInstitutionalPermissionRaw(state, actor, assignment.buyerOrgId, p));
 const refused = (state: DemoState) => ({ nextState: state, error: 'institutional_permission_required' });
 
 export function getEvaluationState(state: DemoState): EvaluationState {
@@ -578,6 +581,12 @@ export function createAssignmentDraft(
 ): EvaluationResult {
   if (!isAccountActive(state, actor)) return { nextState: state, error: 'assignment_not_authorized' };
   if (!hasInstitutionalPermissionRaw(state, actor, input.buyerOrgId, 'assignments.manage')) return refused(state);
+  if (
+    (input.torTitle !== undefined || input.torText !== undefined) &&
+    !hasInstitutionalPermissionRaw(state, actor, input.buyerOrgId, 'tor.manage')
+  ) {
+    return refused(state);
+  }
   const buyerOrg = state.organisations.find((o) => o.id === input.buyerOrgId);
   if (!buyerOrg || buyerOrg.isPartnerWorkspace) return { nextState: state, error: 'buyer_org_not_found' };
   if (!input.reference.trim() || !input.titleEn.trim()) return { nextState: state, error: 'assignment_fields_required' };
@@ -688,6 +697,12 @@ export function updateAssignmentDraft(
   const role = getAssignmentRole(state, actor, assignment);
   if (role !== 'owner' && role !== 'chair') return { nextState: state, error: 'assignment_not_authorized' };
   if (lacks(state, actor, assignment, 'assignments.manage')) return refused(state);
+  if (
+    (patch.torTitle !== undefined || patch.torText !== undefined) &&
+    lacks(state, actor, assignment, 'tor.manage')
+  ) {
+    return refused(state);
+  }
   const evaluation = getEvaluationState(state);
   const nextAssignment: AssignmentRecord = {
     ...assignment,
@@ -4991,7 +5006,8 @@ export function applyTorExtraction(
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   const role = getAssignmentRole(state, actor, assignment);
   if (role !== 'owner' && role !== 'chair') return { nextState: state, error: 'assignment_not_authorized' };
-  if (lacks(state, actor, assignment, 'tor.manage', 'rubric.edit')) return refused(state);
+  // Combined TOR extraction and rubric drafting: each side needs its own permission.
+  if (lacksAll(state, actor, assignment, 'tor.manage', 'rubric.edit')) return refused(state);
   const draft = getLatestDraftRubric(assignment);
   if (!draft) return { nextState: state, error: 'draft_rubric_required' };
   const doc = getEvaluationState(state).sampleTorDocuments.find((d) => d.id === sampleDocId);

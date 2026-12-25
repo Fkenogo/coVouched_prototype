@@ -160,7 +160,7 @@ export function createTeamEvaluation(
 
 /** Extracts from attached source documents, or keeps an empty draft for manual entry. */
 export function draftTeamRequirements(state: DemoState, actor: PersonaId, assignmentId: string, docIds: string[]): EvaluationResult {
-  const { assignment, error } = gate(state, actor, assignmentId, 'tor.manage', 'rubric.edit');
+  const { assignment, error } = gate(state, actor, assignmentId, 'rubric.edit');
   if (!assignment) return fail(state, error!);
   const roles: TeamDraftRole[] = [];
   const scoringNotes: string[] = [];
@@ -177,7 +177,7 @@ export function draftTeamRequirements(state: DemoState, actor: PersonaId, assign
 }
 
 export function saveTeamDraft(state: DemoState, actor: PersonaId, assignmentId: string, draft: TeamRequirementDraft): EvaluationResult {
-  const { assignment, error } = gate(state, actor, assignmentId, 'tor.manage', 'rubric.edit');
+  const { assignment, error } = gate(state, actor, assignmentId, 'rubric.edit');
   if (!assignment) return fail(state, error!);
   return { nextState: putTeamAssignment(state, { ...assignment, teamDraft: draft }, actor, 'requirements_edited', 'Draft corrected by reviewer') };
 }

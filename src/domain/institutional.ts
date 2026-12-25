@@ -307,6 +307,12 @@ export function createInstitutionalAssignment(
   if (!context || !context.permissions.includes('assignments.manage')) {
     return { nextState: state, error: 'institutional_permission_required' };
   }
+  if (
+    (input.torTitle !== undefined || input.torText !== undefined) &&
+    !hasInstitutionalPermissionRaw(state, actor, input.orgId, 'tor.manage')
+  ) {
+    return { nextState: state, error: 'institutional_permission_required' };
+  }
   const org = state.organisations.find((o) => o.id === input.orgId);
   if (!org || org.claimStatus !== 'approved') {
     return { nextState: state, error: 'institution_not_approved' };

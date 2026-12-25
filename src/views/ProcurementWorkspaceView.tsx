@@ -439,7 +439,7 @@ const EarlierProcurementView: React.FC<ProcurementWorkspaceViewProps> = ({
             </dl>
 
             <div className="flex flex-wrap gap-2 border-t border-[#D9E0E3] pt-3">
-              {activeAssignment.status === 'draft' && (can('tor.manage') || can('rubric.edit')) &&
+              {activeAssignment.status === 'draft' && can('tor.manage') && can('rubric.edit') &&
                 evaluation.sampleTorDocuments.map((doc) => (
                   <button
                     key={doc.id}
@@ -650,7 +650,7 @@ const EarlierProcurementView: React.FC<ProcurementWorkspaceViewProps> = ({
                   className="min-h-[38px] rounded border border-[#D9E0E3] bg-white px-2.5 text-xs"
                 />
                 <button
-              hidden={!can('rubric.edit')}
+                  hidden={!can('rubric.edit')}
                   type="button"
                   onClick={() =>
                     handleAction(
