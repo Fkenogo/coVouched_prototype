@@ -315,6 +315,8 @@ test('a suspended firm member cannot request candidate evidence or read the firm
   assert.equal(d.projectPartnerWorkspace(suspended, 'org-kigali-advisory', 'bidder').authorized, false);
   const exercise = bid.evaluation!.bidExercises.at(-1)!;
   assert.equal(d.canAccessBidExercise(suspended, 'bidder', exercise), false);
+  assert.ok(d.getBidderExercisesForViewer(bid, 'bidder').length > 0);
+  assert.equal(d.getBidderExercisesForViewer(suspended, 'bidder').length, 0);
 });
 
 test('holding both a buyer role and a bid does not skip the permission for an evidence request', () => {

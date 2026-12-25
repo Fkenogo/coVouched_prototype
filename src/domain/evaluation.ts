@@ -2966,7 +2966,7 @@ export function getBidderExercisesForViewer(state: DemoState, viewerId: PersonaI
   const person = getPerson(state, viewerId);
   if (!person?.partnerOrgId || !isAccountActive(state, viewerId)) return [];
   return getEvaluationState(state).bidExercises.filter(
-    (e) => e.bidderOrgId === person.partnerOrgId || e.ownerPersonId === viewerId
+    (e) => (e.bidderOrgId === person.partnerOrgId || e.ownerPersonId === viewerId) && canAccessBidExercise(state, viewerId, e)
   );
 }
 
