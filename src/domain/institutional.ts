@@ -308,7 +308,7 @@ export function createInstitutionalAssignment(
     return { nextState: state, error: 'institutional_permission_required' };
   }
   if (
-    (input.torTitle !== undefined || input.torText !== undefined) &&
+    (Object.prototype.hasOwnProperty.call(input, 'torTitle') || Object.prototype.hasOwnProperty.call(input, 'torText')) &&
     !hasInstitutionalPermissionRaw(state, actor, input.orgId, 'tor.manage')
   ) {
     return { nextState: state, error: 'institutional_permission_required' };

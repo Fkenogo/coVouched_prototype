@@ -582,7 +582,7 @@ export function createAssignmentDraft(
   if (!isAccountActive(state, actor)) return { nextState: state, error: 'assignment_not_authorized' };
   if (!hasInstitutionalPermissionRaw(state, actor, input.buyerOrgId, 'assignments.manage')) return refused(state);
   if (
-    (input.torTitle !== undefined || input.torText !== undefined) &&
+    (Object.prototype.hasOwnProperty.call(input, 'torTitle') || Object.prototype.hasOwnProperty.call(input, 'torText')) &&
     !hasInstitutionalPermissionRaw(state, actor, input.buyerOrgId, 'tor.manage')
   ) {
     return refused(state);
@@ -698,7 +698,7 @@ export function updateAssignmentDraft(
   if (role !== 'owner' && role !== 'chair') return { nextState: state, error: 'assignment_not_authorized' };
   if (lacks(state, actor, assignment, 'assignments.manage')) return refused(state);
   if (
-    (patch.torTitle !== undefined || patch.torText !== undefined) &&
+    (Object.prototype.hasOwnProperty.call(patch, 'torTitle') || Object.prototype.hasOwnProperty.call(patch, 'torText')) &&
     lacks(state, actor, assignment, 'tor.manage')
   ) {
     return refused(state);

@@ -638,6 +638,7 @@ const EarlierProcurementView: React.FC<ProcurementWorkspaceViewProps> = ({
                 <input
                   type="text"
                   value={amendReason}
+                  disabled={!can('rubric.edit')}
                   onChange={(e) => setAmendReason(e.target.value)}
                   placeholder={L(lang, 'Amendment reason', 'Motif de l’amendement')}
                   className="min-h-[38px] rounded border border-[#D9E0E3] bg-white px-2.5 text-xs"
@@ -645,6 +646,7 @@ const EarlierProcurementView: React.FC<ProcurementWorkspaceViewProps> = ({
                 <input
                   type="text"
                   value={amendAuthority}
+                  disabled={!can('rubric.edit')}
                   onChange={(e) => setAmendAuthority(e.target.value)}
                   placeholder={L(lang, 'Authorising authority', 'Autorité compétente')}
                   className="min-h-[38px] rounded border border-[#D9E0E3] bg-white px-2.5 text-xs"

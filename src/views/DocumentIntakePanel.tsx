@@ -342,6 +342,16 @@ export const DocumentIntakePanel: React.FC<DocumentIntakePanelProps> = ({
         )}
       </section>
 
+      {!draft && !canEditRubric && (
+        <p role="status" data-testid="rubric-edit-readonly" className="rounded border border-[#D9E0E3] bg-[#F8F8F8] px-3 py-2 text-xs text-[#52616B]">
+          {L(
+            lang,
+            'Read-only: generating, editing or applying a proposed rubric requires the Edit rubrics permission.',
+            'Lecture seule : générer, modifier ou appliquer une grille proposée exige la permission Modifier les grilles.'
+          )}
+        </p>
+      )}
+
       {/* Editable Generated Instrument Review */}
       {draft && (
         <section className="rounded-lg border border-[#D9E0E3] bg-white p-4 space-y-4">

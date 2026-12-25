@@ -159,6 +159,11 @@ test('rubric.edit allows generation, edits, application and amendment drafts but
   const teamRestricted = restrictBuyer(team.state, ['rubric.edit', 'assignments.manage']);
   assert.equal(d.approveTeamRequirements(teamRestricted, 'buyer', team.id, { complianceOnly: false }).error, 'institutional_permission_required');
   assert.equal(d.draftTeamRequirements(teamRestricted, 'buyer', team.id, []).error, undefined);
+  const teamDraft = d.findAssignment(teamRestricted, team.id)!.teamDraft!;
+  assert.equal(
+    d.saveTeamDraft(teamRestricted, 'buyer', team.id, { ...teamDraft, scoringNotes: [...teamDraft.scoringNotes, 'Reviewer note'] }).error,
+    undefined
+  );
   const approvedTeam = ok(d.approveTeamRequirements(team.state, 'buyer', team.id, { complianceOnly: false }));
   const amendmentStart = d.amendTeamRequirements(restrictBuyer(approvedTeam, ['rubric.edit']), 'buyer', team.id);
   assert.equal(amendmentStart.error, undefined);
@@ -178,6 +183,20 @@ test('combined TOR and rubric commands require both permissions, including assig
   });
   torOnly = ok(created);
   const newId = (created.data as { assignmentId: string }).assignmentId;
+  const explicitTor = d.createAssignmentDraft(torOnly, 'buyer', {
+    reference: 'GLPA-2027-SPLIT-EXPLICIT',
+    titleEn: 'Explicit TOR',
+    buyerOrgId: ORG,
+    procurementType: 'technical_consultancy',
+    evaluationMethod: 'mandatory_then_weighted',
+    submissionsDeadline: '2027-09-01',
+    torTitle: 'Explicit TOR title',
+    torText: 'Explicit TOR text',
+  });
+  assert.equal(explicitTor.error, undefined);
+  const explicitTorAssignment = d.findAssignment(explicitTor.nextState, 'asg-glpa-2027-split-explicit')!;
+  assert.equal(explicitTorAssignment.torTitle, 'Explicit TOR title');
+  assert.equal(explicitTorAssignment.torText, 'Explicit TOR text');
   const doc = d.addManualDocumentText(torOnly, 'buyer', newId, { name: 'tor.txt', category: 'tor', text: TOR_TEXT });
   assert.equal(doc.error, undefined);
   assert.equal(
@@ -215,6 +234,25 @@ test('combined TOR and rubric commands require both permissions, including assig
     'institutional_permission_required'
   );
   assert.equal(d.updateAssignmentDraft(editOnly, 'buyer', DRAFT_ASSIGNMENT, { torText: 'Supplied TOR text' }).error, 'institutional_permission_required');
+  const torBefore = {
+    title: d.findAssignment(editOnly, DRAFT_ASSIGNMENT)!.torTitle,
+    text: d.findAssignment(editOnly, DRAFT_ASSIGNMENT)!.torText,
+  };
+  // Explicit own properties, even undefined, are TOR-field mutations and must not bypass the gate.
+  assert.equal(
+    d.updateAssignmentDraft(editOnly, 'buyer', DRAFT_ASSIGNMENT, { torTitle: undefined }).error,
+    'institutional_permission_required'
+  );
+  assert.equal(
+    d.updateAssignmentDraft(editOnly, 'buyer', DRAFT_ASSIGNMENT, { torText: undefined }).error,
+    'institutional_permission_required'
+  );
+  assert.equal(
+    d.updateAssignmentDraft(editOnly, 'buyer', DRAFT_ASSIGNMENT, { torTitle: undefined, torText: undefined }).error,
+    'institutional_permission_required'
+  );
+  assert.equal(d.findAssignment(editOnly, DRAFT_ASSIGNMENT)!.torTitle, torBefore.title);
+  assert.equal(d.findAssignment(editOnly, DRAFT_ASSIGNMENT)!.torText, torBefore.text);
   assert.equal(d.updateAssignmentDraft(editOnly, 'buyer', DRAFT_ASSIGNMENT, { titleEn: 'Renamed only' }).error, undefined);
   assert.equal(
     d.addManualDocumentText(editOnly, 'buyer', DRAFT_ASSIGNMENT, { name: 'extra.txt', category: 'tor', text: TOR_TEXT }).error,
@@ -368,6 +406,24 @@ test('createInstitutionalAssignment gates explicit TOR fields while allowing gen
       reference: 'CBC-HR-SPLIT-TEXT',
       titleEn: 'Explicit text assignment',
       torText: 'Explicit TOR text',
+    })
+  );
+  denied(
+    d.createInstitutionalAssignment(assignmentsOnly, 'hr', {
+      orgId: 'org-cedar',
+      workspaceType: 'organisation',
+      reference: 'CBC-HR-SPLIT-BLANK',
+      titleEn: 'Explicit blank text assignment',
+      torText: '',
+    })
+  );
+  denied(
+    d.createInstitutionalAssignment(assignmentsOnly, 'hr', {
+      orgId: 'org-cedar',
+      workspaceType: 'organisation',
+      reference: 'CBC-HR-SPLIT-UNDEFINED',
+      titleEn: 'Explicit undefined title assignment',
+      torTitle: undefined,
     })
   );
 
