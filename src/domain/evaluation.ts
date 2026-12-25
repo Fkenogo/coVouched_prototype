@@ -2629,6 +2629,7 @@ export function respondToClarification(
   const person = getPerson(state, actor);
   const isBidderPersona = person?.partnerOrgId === submission.bidderOrgId;
   if (!isBidderPersona) return { nextState: state, error: 'clarification_respondent_not_authorized' };
+  if (lacksBidAccess(state, actor, submission.bidderOrgId)) return refused(state);
   const nextAssignment: AssignmentRecord = {
     ...assignment,
     clarifications: assignment.clarifications.map((c) =>

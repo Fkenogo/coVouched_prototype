@@ -46,7 +46,7 @@ export const PERMISSION_CATALOGUE: PermissionDefinition[] = [
   p('discovery.search', 'assessment', 'view', 'Search for candidates', 'Rechercher des candidats', SEARCHING),
   p('readiness.view', 'assessment', 'view', 'View bid readiness', 'Consulter l’état de préparation des offres', SEARCHING),
   p('shortlist.manage', 'assessment', 'act', 'Manage shortlists and teams', 'Gérer les présélections et les équipes', EVALUATING),
-  p('evidence.review', 'assessment', 'act', 'Review evidence', 'Examiner les justificatifs', EVALUATING),
+  p('evidence.review', 'assessment', 'act', 'Review evidence', 'Examiner les justificatifs', SEARCHING),
   p('assessment.record', 'assessment', 'act', 'Record assessments', 'Consigner des évaluations', EVALUATING),
   p('clarification.request', 'assessment', 'act', 'Request clarifications', 'Demander des clarifications', EVALUATING),
   p('clarification.manage', 'assessment', 'act', 'Close clarifications', 'Clôturer les clarifications', EVALUATING),

@@ -276,3 +276,26 @@ test('bid preparation can be taken away from someone without a partner-firm prof
   assert.equal(res.error, undefined);
   assert.equal(d.updateMemberAccess(res.nextState, 'bidder', id, { permissions: ['bid.prepare'] }).error, 'org_permission_not_delegable');
 });
+
+test('a suspended or view-only firm member cannot answer a clarification', () => {
+  const s = seed();
+  const asg = s.evaluation!.assignments.find((a) => a.clarifications.some((c) => c.status === 'requested' && s.evaluation!.submissions.find((x) => x.id === c.submissionId)?.bidderOrgId === 'org-kigali-advisory'));
+  const open = asg?.clarifications.find((c) => c.status === 'requested')
+    ?? { id: 'clar-test', submissionId: s.evaluation!.submissions.find((x) => x.bidderOrgId === 'org-kigali-advisory')!.id, status: 'requested' as const };
+  const withOpen: DemoState = asg ? s : {
+    ...s,
+    evaluation: { ...s.evaluation!, assignments: s.evaluation!.assignments.map((a, i) => (i === 0 ? { ...a, clarifications: [...a.clarifications, open as (typeof a.clarifications)[number]] } : a)) },
+  };
+  const answer = (patch: object) => d.respondToClarification({
+    ...withOpen,
+    institutional: { ...withOpen.institutional!, memberships: withOpen.institutional!.memberships.map((m) => (m.personId === 'bidder' ? { ...m, ...patch } : m)) },
+  }, 'bidder', open.id, 'answer').error;
+  assert.equal(answer({}), undefined);
+  assert.equal(answer({ authorityStatus: 'suspended' }), 'institutional_permission_required');
+  assert.equal(answer({ permissions: ['reports.view'] }), 'institutional_permission_required');
+});
+
+test('review evidence is not offered or seeded in procurement, where nothing checks it', () => {
+  assert.ok(!d.permissionsFor('procurement').some((p) => p.id === 'evidence.review'));
+  assert.ok(!seed().institutional!.memberships.some((m) => m.workspaceType === 'procurement' && m.permissions.includes('evidence.review')));
+});
