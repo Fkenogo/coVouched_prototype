@@ -299,3 +299,20 @@ test('review evidence is not offered or seeded in procurement, where nothing che
   assert.ok(!d.permissionsFor('procurement').some((p) => p.id === 'evidence.review'));
   assert.ok(!seed().institutional!.memberships.some((m) => m.workspaceType === 'procurement' && m.permissions.includes('evidence.review')));
 });
+
+test('a suspended firm member cannot request candidate evidence or read the firm workspace', () => {
+  const s = seed();
+  const assignmentId = s.evaluation!.assignments.find((a) => ['approved', 'receiving_submissions'].includes(a.status) && d.getActiveRubric(a)?.status === 'approved')!.id;
+  const bid = ok(d.createBidExercise(s, 'bidder', { assignmentId }));
+  const suspended: DemoState = {
+    ...bid,
+    institutional: { ...bid.institutional!, memberships: bid.institutional!.memberships.map((m) => (m.personId === 'bidder' ? { ...m, authorityStatus: 'suspended' as const } : m)) },
+  };
+  const ask = (x: DemoState) => d.requestCandidateEvidence(x, 'bidder', { assignmentId, targetPersonId: 'aline', criterionLabel: 'c', question: 'q' }).error;
+  assert.equal(ask(bid), undefined);
+  assert.equal(ask(suspended), 'institutional_permission_required');
+  assert.equal(d.projectPartnerWorkspace(bid, 'org-kigali-advisory', 'bidder').authorized, true);
+  assert.equal(d.projectPartnerWorkspace(suspended, 'org-kigali-advisory', 'bidder').authorized, false);
+  const exercise = bid.evaluation!.bidExercises.at(-1)!;
+  assert.equal(d.canAccessBidExercise(suspended, 'bidder', exercise), false);
+});

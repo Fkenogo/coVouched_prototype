@@ -1,3 +1,4 @@
+import { membershipEnded } from './permissions';
 import { isListedPublicly } from './passportPublic';
 import { FieldStatus, fieldStatuses, rolesOf, versionForViewer } from './contribution';
 import { searchOrganisations } from './personalWorkspace';
@@ -643,7 +644,7 @@ export function projectPartnerWorkspace(
   }
   const person = state.people[viewerId];
   const org = state.organisations.find((o) => o.id === partnerOrgId && o.isPartnerWorkspace);
-  if (!org || person.partnerOrgId !== partnerOrgId || isPartnerAccessSuspended(state, partnerOrgId)) {
+  if (!org || person.partnerOrgId !== partnerOrgId || isPartnerAccessSuspended(state, partnerOrgId) || membershipEnded(state, viewerId, partnerOrgId)) {
     return { authorized: false, reasonCode: 'partner_not_authorized' };
   }
 

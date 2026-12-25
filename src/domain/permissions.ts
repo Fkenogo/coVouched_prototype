@@ -2,7 +2,7 @@
  * The one list of workspace permissions: what each is called, which workspace types it applies to,
  * and whether any action in this prototype checks it. The editor, invitations and directory read it.
  */
-import type { InstitutionalPermission, InstitutionWorkspaceType } from './types';
+import type { DemoState, InstitutionalPermission, InstitutionWorkspaceType, PersonaId } from './types';
 
 export type PermissionGroup = 'organisation' | 'evaluation' | 'assessment' | 'decision' | 'records';
 export type PermissionKind = 'view' | 'act' | 'admin';
@@ -79,3 +79,9 @@ export const PERMISSION_PRESETS: { id: 'view' | 'evaluator' | 'approver' | 'coor
   { id: 'approver', en: 'Approver', fr: 'Approbateur', permissions: ['evidence.review', 'decision.record', 'report.approve', 'report.export', 'reports.view'] },
   { id: 'coordinator', en: 'Coordinator', fr: 'Coordonnateur', permissions: ['members.invite', 'assignments.manage', 'shortlist.manage', 'panel.manage', 'reports.view'] },
 ];
+
+/** Someone whose every recorded membership of this organisation is suspended or revoked. */
+export const membershipEnded = (state: DemoState, personId: PersonaId, orgId: string) => {
+  const held = (state.institutional?.memberships ?? []).filter((m) => m.personId === personId && m.orgId === orgId);
+  return held.length > 0 && !held.some((m) => m.authorityStatus === 'active');
+};

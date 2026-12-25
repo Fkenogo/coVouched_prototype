@@ -1,3 +1,4 @@
+import { membershipEnded } from './permissions';
 import { calculateMaxPossibleMonths } from './evidence';
 import { canRead, passportAccess } from './teamEvaluation';
 import { authorisedCredentials, type AuthorisedCredential } from './qualificationEvidence';
@@ -2719,10 +2720,12 @@ export function requestCandidateEvidence(
   }
   const buyerRole = getAssignmentRole(state, actor, assignment);
   const evaluation = getEvaluationState(state);
-  const isBidder = evaluation.bidExercises.some(
+  const owned = evaluation.bidExercises.find(
     (e) => e.assignmentId === input.assignmentId && e.ownerPersonId === actor
   );
+  const isBidder = Boolean(owned);
   if (!buyerRole && !isBidder) return { nextState: state, error: 'assignment_not_authorized' };
+  if (!buyerRole && owned && lacksBidAccess(state, actor, owned.bidderOrgId)) return refused(state);
   if (buyerRole && !isBidder && lacks(state, actor, assignment, 'clarification.request')) return refused(state);
   const requestedByOrg = input.requestedByOrg ??
     (buyerRole ? state.organisations.find((o) => o.id === assignment.buyerOrgId)?.name ?? 'Buyer organisation' : getPerson(state, actor)?.fullName ?? 'Bid team');
@@ -2969,6 +2972,7 @@ export function getBidderExercisesForViewer(state: DemoState, viewerId: PersonaI
 export function canAccessBidExercise(state: DemoState, viewerId: PersonaId, exercise: BidExercise): boolean {
   const person = getPerson(state, viewerId);
   if (!person || !isAccountActive(state, viewerId) || isOperatorPersona(viewerId)) return false;
+  if (membershipEnded(state, viewerId, exercise.bidderOrgId)) return false;
   return exercise.ownerPersonId === viewerId || (Boolean(person.partnerOrgId) && person.partnerOrgId === exercise.bidderOrgId);
 }
 
