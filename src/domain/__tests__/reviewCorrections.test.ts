@@ -132,6 +132,9 @@ test('a second claim does not re-hide a published passport, and a replaced regis
   const unclaimedDraft = { ...ready, passportDraft: { ...ready.passportDraft!, activatedAs: undefined } };
   const claimed = d.completePartnerCandidateClaim(unclaimedDraft, 'TOKEN-OLD', 'jeanne', invite.extractedRecords, 'public');
   assert.equal(claimed.errorKey, undefined);
-  assert.ok(claimed.nextState.passportDraft!.qualifications.every((q, i) => q.visibility === ready.passportDraft!.qualifications[i].visibility));
+  const before = ready.workRecords.filter((r) => r.ownerId === 'jeanne');
+  assert.ok(before.length && before.every((r) => r.visibility === 'public'));
+  assert.ok(before.every((r) => claimed.nextState.workRecords.find((x) => x.id === r.id)!.visibility === 'public'));
+  assert.deepEqual(claimed.nextState.passportDraft!.fields, ready.passportDraft!.fields);
   assert.equal(d.resetRegistrantSlot(ready).partnerDrafts.some((x) => x.invitationToken === 'TOKEN-OLD'), false);
 });

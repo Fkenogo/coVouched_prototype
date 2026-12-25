@@ -173,6 +173,7 @@ export function resetRegistrantSlot(state: DemoState): DemoState {
       ...state.partnerDrafts.filter((x) => x.intendedPersonId !== REGISTRANT_PERSONA),
       ...fresh.partnerDrafts.filter((x) => x.intendedPersonId === REGISTRANT_PERSONA),
     ],
+    partnerShortlists: state.partnerShortlists.filter((x) => x.ownerId !== REGISTRANT_PERSONA),
     // Permissions and grants were given by the previous person, so they end with their account.
     // Stored snapshots, assessments and reports are history and stay as they were.
     evaluationPermissions: state.evaluationPermissions?.filter((p) => p.personId !== REGISTRANT_PERSONA),
