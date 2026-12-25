@@ -1,16 +1,22 @@
 # HOV-01 — EV-001 Uncertain Legacy Evidence History
 
-Synthetic prototype only. **Next owner: Technical Lead** (assessment and the limitations below), then the Founder.
+Synthetic prototype only. **Next owner: Founder** for the walkthrough. Technical Lead remains responsible for recording the walkthrough outcome and proposing the next governed task.
 
 | Status | |
 | --- | --- |
 | Implementation | Done. Final code `bee053bb7b3daaf984b4b8e97c0a14f801fc8249` |
 | Testing | Automated and browser checks on `bee053b`, as listed below |
 | Independent review | R2 (a separate agent that wrote no code): `bee053b` **accepted with conditions** (record the limitations here and in PR #8) |
-| Founder acceptance | Not given, not claimed |
+| Founder acceptance | The legacy-history limitation below is accepted for the prototype (Founder, 2026-12-25). This is not acceptance of the complete PR or authorization to merge/deploy. |
 | Merge | Not merged |
 | Deployment | Not deployed |
 | PR #9, #10 | Not touched |
+
+## Founder disposition — 2026-12-25
+
+The Founder accepts this prototype limitation: legacy bids and shortlist entries without a usable evidence-history baseline may show **unknown history** and remain held for reassessment, without claiming that evidence changed. This is acceptable for the prototype; it can be refined during product engineering.
+
+This decision accepts that bounded limitation only. It does **not** accept the full PR, merge it, deploy it, or close the Founder walkthrough gate. The next step is the Founder walkthrough of the current candidate.
 
 ## START-01 receipt
 Observed 2026-12-24 before editing. Result: **pass.**
@@ -67,7 +73,7 @@ An automated commit security check found two faults in the first of these, both 
 Not checked in the browser: the older procurement and institutional screens (a member with an active institutional role does not reach them), submitted bids, the CSV download, screen readers, real devices, Safari, Firefox. The reviewer did no browser testing.
 
 ## Limitations (open)
-1. Bids or shortlist entries captured by builds of this branch from `f960d7a` up to this change carry no rule marker. A lost review on one reads as unknown history (held, no warning) unless a later evaluation recorded a baseline.
+1. **Accepted by Founder for this prototype (2026-12-25).** Bids or shortlist entries captured by builds of this branch from `f960d7a` up to this change carry no rule marker. A lost review on one reads as unknown history (held, no warning) unless a later evaluation recorded a baseline.
 2. A review confirmed after an old evaluation and lost before any re-evaluation is also reported as unknown history.
 3. After a real loss, report approval on a bid waits for a formal reassessment even when the team matrix is clear.
 4. Some stored assessments can carry into new report drafts.
