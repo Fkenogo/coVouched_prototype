@@ -942,7 +942,7 @@ const TeamStep: React.FC<StepProps> = (props) => {
 
 const FIELD_LABELS: Record<string, [string, string]> = {
   validity: ['Validity', 'Validité'],
-  inProgress: ['In progress', 'En cours'],
+  inProgress: ['In progress or not completed', 'En cours ou non terminée'],
   academic: ['Academic qualification', 'Diplôme universitaire'],
   roleTitle: ['Role', 'Poste'],
   organisationName: ['Organisation', 'Organisation'],

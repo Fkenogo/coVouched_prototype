@@ -168,12 +168,18 @@ export function resetRegistrantSlot(state: DemoState): DemoState {
     enquiries: state.enquiries.filter(
       (e) => e.fromPersonId !== REGISTRANT_PERSONA && e.toPersonId !== REGISTRANT_PERSONA
     ),
+    // Invitations and requests addressed to the previous person must not reach the next one.
+    partnerDrafts: [
+      ...state.partnerDrafts.filter((x) => x.intendedPersonId !== REGISTRANT_PERSONA),
+      ...fresh.partnerDrafts.filter((x) => x.intendedPersonId === REGISTRANT_PERSONA),
+    ],
     // Permissions and grants were given by the previous person, so they end with their account.
     // Stored snapshots, assessments and reports are history and stay as they were.
     evaluationPermissions: state.evaluationPermissions?.filter((p) => p.personId !== REGISTRANT_PERSONA),
     evaluation: state.evaluation && {
       ...state.evaluation,
       candidateShares: state.evaluation.candidateShares.filter((s) => s.personId !== REGISTRANT_PERSONA),
+      evidenceRequests: state.evaluation.evidenceRequests.filter((r) => r.targetPersonId !== REGISTRANT_PERSONA),
     },
     relationships: state.relationships.filter((r) => r.fromPersonId !== REGISTRANT_PERSONA && r.toPersonId !== REGISTRANT_PERSONA),
     endorsements: state.endorsements.filter((e) => e.recipientPersonId !== REGISTRANT_PERSONA && e.endorserPersonId !== REGISTRANT_PERSONA),

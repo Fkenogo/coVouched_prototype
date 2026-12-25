@@ -792,6 +792,12 @@ function buildClientSafeShortlistRows(
   return rows;
 }
 
+/** Blanks a captured headline when anyone of that name no longer shows one. */
+function hiddenHeadline(state: DemoState, name: string) {
+  const hidden = Object.values(state.people).some((p) => p.fullName === name && !listedPerson(state, p).headlineEn);
+  return hidden ? { publicHeadlineEn: '', publicHeadlineFr: '' } : {};
+}
+
 export function shareInstitutionalShortlistWithClient(
   state: DemoState,
   actor: PersonaId,
@@ -931,6 +937,8 @@ export function getSharedShortlistPreview(
   const rows = targetShare.capturedRows
     ? targetShare.capturedRows.map((r) => ({
         ...r,
+        // The stored share is kept; a headline the person no longer shows is left out on reading.
+        ...hiddenHeadline(state, r.candidateName),
         mandatoryGaps: [...r.mandatoryGaps],
         evidenceGaps: [...r.evidenceGaps],
       }))

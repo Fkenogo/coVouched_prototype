@@ -117,11 +117,9 @@ export const PassportCreationView: React.FC<Props> = ({ state, lang, t, apply, o
           </p>
         </div>
         <p className="text-sm text-[#52616B]">{meta.intro}</p>
-        {!hasContent('experience') && (
-          <button type="button" className={btnGhost} data-testid="claim-invite" onClick={onClaim}>
-            {lang === 'fr' ? 'Réclamer une invitation de partenaire' : 'Claim a partner invitation'}
-          </button>
-        )}
+        <button type="button" className={btnGhost} data-testid="claim-invite" onClick={onClaim}>
+          {lang === 'fr' ? 'Réclamer une invitation de partenaire' : 'Claim a partner invitation'}
+        </button>
 
         <nav aria-label={c.progressLabel}>
           <div

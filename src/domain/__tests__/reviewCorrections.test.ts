@@ -120,3 +120,18 @@ test('the older CSV export neutralises formulas', () => {
   assert.deepEqual(unsafe, []);
   assert.match(exported.content!, /'[=@]/);
 });
+
+test('a second claim does not re-hide a published passport, and a replaced registrant cannot claim the old invitation', () => {
+  const s = published();
+  const invite = s.partnerDrafts.find((x) => x.intendedPersonId === 'jeanne')!;
+  const ready = {
+    ...s,
+    partnerDrafts: s.partnerDrafts.map((x) => (x.id === invite.id ? { ...x, invitationStatus: 'sent' as const, duplicateStatus: 'none' as const, invitationToken: 'TOKEN-OLD' } : x)),
+    partnerBatches: s.partnerBatches.map((b) => (b.id === invite.batchId ? { ...b, consentConfirmed: true } : b)),
+  };
+  const unclaimedDraft = { ...ready, passportDraft: { ...ready.passportDraft!, activatedAs: undefined } };
+  const claimed = d.completePartnerCandidateClaim(unclaimedDraft, 'TOKEN-OLD', 'jeanne', invite.extractedRecords, 'public');
+  assert.equal(claimed.errorKey, undefined);
+  assert.ok(claimed.nextState.passportDraft!.qualifications.every((q, i) => q.visibility === ready.passportDraft!.qualifications[i].visibility));
+  assert.equal(d.resetRegistrantSlot(ready).partnerDrafts.some((x) => x.invitationToken === 'TOKEN-OLD'), false);
+});
