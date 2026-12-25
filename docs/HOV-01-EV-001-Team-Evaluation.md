@@ -813,3 +813,106 @@ Screenshots in `screenshots/ws-org-ia-003/corr-001/`, taken from `b245ba5`. `wor
 - After two identical refused actions a pending focus target could remain; R2 found no way to reach this from the page.
 - The revoked and partner-access-suspended states were not exercised in a browser.
 - Not done: other browsers, physical devices, screen reader, native-speaker review of the French.
+
+# HOV-01 — COU-WS-ACCESS-001 Workspace permission management and delegation
+
+States: implemented and tested; independently reviewed (see below); **not** Founder-accepted, **not** merged, **not** deployed. Next owner: Technical Lead, then Founder walkthrough.
+
+## START-01 receipt (2026-12-25)
+
+- Branch `feat/org-member-access-clarity`, PR #11 open, head `3e0e511a38f2fb056e12003f17bd7b8431ae09a4`; `main` `c588347f82af73fbdd726aec49e4b56bb62e6401`. Both matched the assignment.
+- Authority: COU-WS-ACCESS-001 and the Founder direction of 25 Dec 2026; MILEDGE-ECCL-005 (START-01/HOV-01); coVouched-MP-001 v0.5 (working programme, stage 4 experience prototype). coVouched-DR-001 records no permission or delegation decision.
+- **Baseline discrepancy:** the "accepted invitation experience" (name and role, generated reference, invitee's own sign-in, acceptance) was not present on any branch. PR #10 recorded name, email and profile with no acceptance. It was built here as specified; treat it as new behaviour.
+
+## What changed
+
+- One permission catalogue (`src/domain/permissions.ts`) drives the editor, invitations and directory.
+- "Edit access" in the member directory: role title, grouped permissions, presets, resulting-access summary, save and cancel.
+- Invitations by name and role with a random reference; acceptance on the sign-in page creates the person and membership with exactly the invited permissions. Delegated inviters need `members.invite` and cannot pass on that or administration.
+- Actions that previously checked only assignment role now also check permissions. Seeded chairs and approvers received the permissions their existing actions need.
+- Saved demo data from earlier revisions shows the reset notice (`ws-access-001`).
+
+## Permission coverage matrix
+
+Scope is always one membership: (person, organisation, workspace type). O = organisation, R = recruitment partner, P = procurement, A = academic. Platform operator permissions are separate and unchanged.
+
+| Function (EN / FR) | Identifier | Types | Enforced by | Member screen / state |
+|---|---|---|---|---|
+| Manage members and organisation / Gérer les membres et l’organisation | `manage.representatives` | O R P A | organisation settings, member edits | Organization |
+| Invite members / Inviter des membres | `members.invite` | O R P A | invite, cancel, accept | Organization (new) |
+| Manage partnerships / Gérer les partenariats | `partnerships.manage` | O R A | partnership actions | Partnerships |
+| Create and manage evaluations / Créer et gérer les évaluations | `assignments.manage` | O R P | create, edit, stage changes, team building | Team evaluation |
+| Manage terms of reference / Gérer les termes de référence | `tor.manage` | O R P | extraction, requirement drafting, document intake | Requirements |
+| Edit rubrics / Modifier les grilles | `rubric.edit` | O R P | rubric edits and amendments | Requirements |
+| Approve rubrics / Approuver les grilles | `rubric.approve` | O R P | requirement approval | Requirements |
+| Manage evaluation panels / Gérer les panels | `panel.manage` (was recorded only) | O R P | assign, reassign, recuse others | Report and Audit |
+| Search for candidates / Rechercher des candidats | `discovery.search` | O R | search projection | not on current screens |
+| View bid readiness / Consulter l’état de préparation | `readiness.view` | O R | readiness projection | Bid preparation |
+| Manage shortlists and teams / Gérer les présélections et équipes | `shortlist.manage` | O R P | team building, partner-firm actions | Proposed team |
+| Review evidence / Examiner les justificatifs | `evidence.review` | O R | evidence decisions and reads | not on current screens |
+| Record assessments / Consigner des évaluations | `assessment.record` | O R P | assessments and decisions per requirement | Evaluation matrix |
+| Request clarifications / Demander des clarifications | `clarification.request` | O R P | clarification and evidence requests | Proposed team (access requests) |
+| Close clarifications / Clôturer les clarifications | `clarification.manage` (was recorded only) | O R P | close | not on current screens |
+| Prepare bids (partner-firm staff) / Préparer des offres | `bid.prepare` | O R | bid exercise changes | only for people with a partner-firm profile |
+| Share with clients / Partager avec les clients | `share.client` | O R | share and revoke | not on current screens |
+| View reports / Consulter les rapports | `reports.view` (was recorded only) | O R P | report list, previews, approved reports | Reports; Report and Audit |
+| Create reports / Créer des rapports | `report.create` (was recorded only) | O R P | draft team report preview | Report and Audit |
+| Approve reports / Approuver des rapports | `report.approve` | O R P | approval (panel approver only) | Report and Audit |
+| Export reports / Exporter des rapports | `report.export` | O R P | downloads | Report and Audit |
+| Record decisions / Consigner des décisions | `decision.record` | O R P | final decision | not on current screens |
+| Manage reassessments / Gérer les réévaluations | `reassess.manage` | O R P | request and open | not on current screens |
+| Review verification requests / Examiner les demandes de vérification | `academic.review` | A | verification review | Academic |
+| Issue academic records / Délivrer des titres | `academic.issue` | A | issue | Academic |
+| Verify records / Vérifier des dossiers | `verify.records` | none | — | **not offered** |
+| Issue records / Émettre des dossiers | `issue.records` | none | — | **not offered** |
+
+## Verification
+
+- `npx tsx --test src/domain/__tests__/*.test.ts`: 364 tests, 364 pass (baseline 338). `npx tsc --noEmit` and `npm run build`: clean, on `57bd0df`.
+- Headless Chromium on the local production build: 37 scripted checks of journeys A–H, all pass, no page errors, using only on-screen controls. The script is not committed. Desktop 1280×900; 390×844 checked for the French editor's layout only.
+- Screenshots: `screenshots/ws-access-001/` (`before-*` from `3e0e511`).
+- Changed files: the catalogue and picker (`permissions.ts`, `PermissionPicker.tsx`), domain checks (`evaluation.ts`, `orgSettings.ts`, `transitions.ts`, `teamReport.ts`, `teamEvaluation.ts`, `documentIntake.ts`, `institutional.ts`, `projections.ts`, seeds, types), screens (directory, organisation settings, sign-in, evaluation workspaces, demo bar) and `workspacePermissions.test.ts`. Full list: `git diff --stat 3e0e511 57bd0df`.
+- Not checked in a browser: platform-account and partner-access suspension, the partner-firm actions, academic and recruitment editors, physical devices, screen readers.
+
+## Independent review (R2)
+
+A separate reviewer agent that did not write the code reviewed exact revisions.
+
+| Revision | Disposition | Main findings, fixed in the next revision |
+|---|---|---|
+| `79aa13c` | CHANGES REQUIRED | invitation references could be reissued (a cancelled one could join with another invitee’s permissions, including administration); assessment recording and document intake unchecked; partner-firm actions open to suspended members |
+| `2e8ba04`, `f09ae44` | PASS WITH NOTES | firm clarification answers open to suspended members; evidence review offered in procurement although nothing checked it |
+| `b3e0ed8` | PASS WITH NOTES | firm evidence requests and workspace read open to suspended members |
+| `7d5cd0f` | PASS WITH NOTES | bid exercise list still shown to suspended members |
+| `57bd0df` | **PASS WITH NOTES** | no further code change required |
+
+An automated commit scan also found two defects, both fixed: held bid preparation access could not be removed (`f09ae44`), and a person holding both a buyer role and a bid skipped both checks on evidence requests (`10d004c`).
+
+**Final reviewed implementation: `57bd0df390c1671c8207ef26ae4330bc40f911c9`.** Later commits change only this document and screenshots. The reviewer ran no browser checks.
+
+## Limitations and production deferrals
+
+- Prototype only: permissions are client-side data, with no authentication or server enforcement. Accepted invitees' passwords are not stored, so they return through the demo persona switcher.
+- Two tabs do not share live state; a stale tab keeps its old view until reloaded.
+- Invitations do not expire. One refused because the inviter lost authority becomes usable again if that authority returns.
+- Northfield (recruitment) and Horizon (academic) have no seeded administrator, so the editor cannot be shown there.
+- Invited members of a partner firm get no partner-firm profile: the partner search, enquiry and bid tools stay closed to them.
+- `tor.manage` without `rubric.edit` can still rewrite a rubric draft, including an amendment draft; approval still needs `rubric.approve`.
+- `assignments.manage` without `tor.manage` creates an evaluation but cannot add its terms of reference.
+- Partner onboarding and enquiries require `shortlist.manage`, which its label does not say.
+- The seeded GLPA administrator does not hold `shortlist.manage`, so nobody there can grant it. Only an administrator who holds `bid.prepare` can remove it.
+
+## Decisions for the Technical Lead
+
+1. Should `tor.manage` alone be able to apply a rubric draft? And should `verify.records` / `issue.records` ever be membership permissions? Today verified representative authority governs them.
+2. Delegated inviters cannot grant `members.invite` or administration. Confirm.
+3. "Delegable authority" is read as the permissions the administrator holds (plus `members.invite`). Confirm.
+4. Report approval, decisions and other guarded actions now need the permission as well as the panel role. Confirm.
+
+## Founder walkthrough (local)
+
+```bash
+cd .claude/worktrees/ws-org-ia-003 && npm run build && npx vite preview --host 127.0.0.1 --port 4191 --strictPort
+```
+
+Open `http://127.0.0.1:4191/#/sign-in`. Sign in as Diane Uwase → Organization → Edit access on Hassan Ndayishimiye. Use the persona switcher to see the result as Hassan. To let Hassan assess the walkthrough evaluation, add them first: Evaluations → EV-2026-0001 → Report and Audit → Add a reviewer. For invitations: Organization → Invite member, copy the reference, switch to Visitor, then "Have an invitation reference?" with a made-up email and password. After a reload, use Switch workspace to return to the organisation.
