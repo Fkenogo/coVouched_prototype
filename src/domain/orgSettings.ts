@@ -3,7 +3,7 @@
  * Only a member holding 'manage.representatives' may change anything or see members and billing.
  * Billing is synthetic: nothing is charged and no subscription is enforced.
  */
-import type { DemoState, InstitutionMembership, PersonaId, OrganisationSettings } from './types';
+import type { AccessProfile, DemoState, InstitutionMembership, InstitutionalPermission, PersonaId, OrganisationSettings } from './types';
 import type { InstitutionalAuditEntry } from './institutionalTypes';
 import { withAuthorityLost } from './orgAuthority';
 import { getInstitutionalState, getInstitutionMemberships, hasInstitutionalPermission } from './institutional';
@@ -32,6 +32,7 @@ export function getOrganisationSettings(state: DemoState, actor: PersonaId, orgI
     profile: settings.profile,
     billingContact: admin ? settings.billingContact : undefined,
     members: admin ? institutional.memberships.filter((m) => m.orgId === orgId) : [],
+    invitations: admin ? (state.orgInvitations ?? []).filter((i) => i.orgId === orgId) : [],
     audit: admin ? institutional.audit.filter((a) => a.orgId === orgId && a.action.startsWith('org_')) : [],
   };
 }
@@ -116,4 +117,49 @@ export function setMemberAccess(
   }
   const what = change.suspended !== undefined ? (change.suspended ? 'suspended' : 'restored') : change.admin ? 'made administrator' : 'administrator removed';
   return { nextState: audited(nextState, actor, target.orgId, 'org_member_access_changed', `${state.people[target.personId]?.fullName ?? target.personId}: ${what}`) };
+}
+
+export function addInvitation(
+  state: DemoState,
+  actor: PersonaId,
+  orgId: string,
+  input: { name: string; email: string; profile: AccessProfile }
+): Result {
+  if (!canAdministerOrganisation(state, actor, orgId)) return { nextState: state, error: 'org_admin_required' };
+  const name = input.name.trim();
+  const email = input.email.trim();
+  if (!name) return { nextState: state, error: 'org_invite_name_required' };
+  if (!EMAIL.test(email)) return { nextState: state, error: 'org_email_invalid' };
+  const all = state.orgInvitations ?? [];
+  if (all.some((i) => i.orgId === orgId && i.email.toLowerCase() === email.toLowerCase())) return { nextState: state, error: 'org_invite_duplicate' };
+  const invitation = {
+    id: `invite-${Math.max(0, ...all.map((i) => Number(i.id.split('-')[1]))) + 1}`,
+    orgId,
+    name,
+    email,
+    profile: input.profile,
+    invitedAt: state.currentReferenceDate,
+  };
+  return { nextState: audited({ ...state, orgInvitations: [...all, invitation] }, actor, orgId, 'org_invitation_added', input.profile) };
+}
+
+export function cancelInvitation(state: DemoState, actor: PersonaId, invitationId: string): Result {
+  const target = state.orgInvitations?.find((i) => i.id === invitationId);
+  if (!target || !canAdministerOrganisation(state, actor, target.orgId)) return { nextState: state, error: 'org_admin_required' };
+  const next = { ...state, orgInvitations: state.orgInvitations!.filter((i) => i.id !== invitationId) };
+  return { nextState: audited(next, actor, target.orgId, 'org_invitation_cancelled', target.profile) };
+}
+
+const ACCESS_AREAS: [InstitutionalPermission[], string, string][] = [
+  [['manage.representatives'], 'Manages members and organisation', 'Gère les membres et l’organisation'],
+  [['assignments.manage', 'panel.manage'], 'Manages evaluations', 'Gère les évaluations'],
+  [['assessment.record'], 'Assesses candidates', 'Évalue les candidats'],
+  [['decision.record', 'report.approve'], 'Records decisions or approves reports', 'Consigne les décisions ou approuve les rapports'],
+  [['academic.review', 'academic.issue'], 'Handles academic records', 'Traite les dossiers académiques'],
+];
+
+/** Plain-language reading of what a membership already permits. It changes nothing. */
+export function accessSummary(permissions: InstitutionalPermission[], lang: 'en' | 'fr'): string {
+  const areas = ACCESS_AREAS.filter(([keys]) => keys.some((k) => permissions.includes(k))).map(([, en, fr]) => (lang === 'fr' ? fr : en));
+  return areas.join(' · ') || (lang === 'fr' ? 'Consultation limitée' : 'Limited viewing');
 }

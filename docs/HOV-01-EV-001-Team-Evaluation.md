@@ -1,3 +1,56 @@
+# HOV-01 — COU-WS-ORG-IA-002 Workspace team access and usage refinement
+
+Synthetic prototype only. **Next owner: Technical Lead / Founder** (assessment). No merge or deployment is implied.
+
+| State | |
+| --- | --- |
+| Implemented | Final code `7e0d0839f7b984258bac7063dfff9f05f78280e3` on `feat/org-workspace-access-usage-prototype` |
+| Tested | Type check, 338/338 domain tests, production build (`assets/index-Bkp7ComE.js`); browser checks below |
+| Independently reviewed | Separate read-only agent, static review, no tests run by it. `9b5595a`: **FAIL**. Corrected, then **PASS** on `7e0d083` |
+| Founder accepted | No |
+| Merged | No |
+| Deployed | No |
+
+## START-01 receipt
+Observed 2026-12-25. Gate: **pass.**
+
+| Item | Observed |
+| --- | --- |
+| START FROM | `origin/main` = `9841795eff0dcc60f4015e728d2f849af5424bcc` (PR #9 merge commit), matching the assignment |
+| Open PRs | none |
+| Protected dirty files | `dev-dist/sw.js`, `package-lock.json`, `.claude/` in the main checkout, left untouched |
+| Isolation | new worktree and branch from `origin/main` |
+| Instructions | no `AGENTS.md` or `CLAUDE.md` in the repository |
+
+The "Merged: No" rows in the older sections below describe the state when they were written; PR #9 is merged.
+
+## Changed
+- **Organization:** each member row shows name, Active/Suspended, role title, Administrator marker and a short access summary read from existing permissions (none while the membership or platform account is suspended).
+- **Invite member:** name, email and one profile (Administrator, Evaluator, Approver). It creates a pending invitation in local demo state (`orgInvitations`), which can be cancelled. No email, account, membership or permission. Add and cancel require `manage.representatives`; duplicates are refused per organisation. Administration history records the profile, not the invitee's name.
+- **Usage and billing:** the subscription-shaped plan summary is replaced by fictional demo consumption units (120 available, 35 used, 1–19 December 2026, three example lines). Billing contact is unchanged. Administrators only.
+- **Overview:** "Recent evaluations", "Showing 3 recent of 5" from live data, and "View all evaluations".
+
+Files: `src/domain/orgSettings.ts`, `types.ts`, `institutionalTypes.ts`, `src/views/OrganisationSettingsView.tsx`, `WorkspaceOverview.tsx`, this document and `screenshots/ws-org-ia-002/`.
+
+## Role editing: deferred
+Role titles are free text tied to fixed permission sets. Changing a role would either change what a member may do, which redefines permission semantics, or change only the label, which would misstate access. The existing administrator and suspend controls are unchanged.
+
+## Checks on `7e0d083` (local production build, headless Chrome)
+22 scripted checks passed, no page errors: invite validation, keyboard submit and cancel, persistence after reload, duplicate refusal, scoping to the organisation, no membership or representative change, profile errors kept outside the invite form, demo reset, billing contact save, non-administrator sees no billing, units, members or invitations, French, and no horizontal scroll at 375 px on the three pages. "View all evaluations" was checked for the buyer and, with a seeded synthetic evaluation, for the bidder. Only external requests seen: Google Fonts.
+
+Not done: other browsers, real devices, screen reader. The suspended-platform-account line was reviewed but not exercised in a browser. No tests were added.
+
+Screenshots in `screenshots/ws-org-ia-002/`: `before-*` from a build of `9841795`, `after-*` from `7e0d083`.
+
+## Known limitations
+- A member with a suspended platform account still shows the membership badge "Active" beside the access line saying none.
+- Administration history shows action names and the profile key in English, and does not name the invitee.
+- Invitation profiles are labels for the demo; they do not map to permission sets.
+- Unit figures are fixed and do not respond to use.
+- "Recent" means the last three in register order, as before.
+- "Open · Evaluations" under Next actions still opens bid readiness first for the bidder, as before.
+- No preview is accessible to the Founder; it ran only on the build machine.
+
 # HOV-01 — COU-WS-ORG-IA-001 Shared organization workspace navigation
 
 Synthetic prototype only. **Next owner: Founder** (preview and acceptance). No merge or deployment is implied.
