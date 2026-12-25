@@ -1097,3 +1097,111 @@ Not covered by this suggested walkthrough: a hosted preview (none exists), real 
 - Documentation is the only change in the closure candidate; reviewed implementation remains `57bd0df390c1671c8207ef26ae4330bc40f911c9`.
 - PR #11 remains **open and unmerged**; `main` remains `c588347f82af73fbdd726aec49e4b56bb62e6401`. Merge requires explicit Founder authorisation, which was not found; the material `tor.manage`/`rubric.edit` conflict is also unresolved.
 - The overall coVouched prototype, Evaluation Engine, and every other workspace remain open and unclosed. No deployment or production claim is made.
+
+
+---
+
+# COU-WS-ACCESS-001-CORR-001 — Permission separation correction (TOR management / rubric editing / rubric approval)
+
+**Status:** implemented, tested, independently reviewed, documented and pushed to PR #11 as a reviewed successor. **Not merged; not deployed; not overall prototype closure.** Next owner: coVouched Technical Lead for final closure assessment.
+
+## START-01 compliance exception and recovery receipt (2026-12-25)
+
+**Compliance exception recorded:** implementation of CORR-001 began before the required Founder approval was evidenced. The original START-01 for CORR-001 is **not** retrospectively recorded as passed.
+
+**Recovery checkpoint observed before further implementation:**
+
+| Item | Observed / disposition |
+|---|---|
+| Authority | Founder Authorisation of 25 December 2026 explicitly approved the permission separation direction, assignment creation under `assignments.manage` including generated defaults, requiring `tor.manage` for explicit TOR content, the permission-sensitive evaluation-creation UI correction, CORR-001 completion, functional verification, independent R2 review, and committing/pushing the reviewed successor to PR #11. No further Founder approval was required inside the defined scope. Merge and deployment were expressly not authorised. |
+| Branch / remote refs | Worktree on `feat/org-member-access-clarity`; local HEAD and remote `origin/feat/org-member-access-clarity` both `a72690a1f0e6267330b51dbd5286f2d48be14eb4`; `main` and `origin/main` both `c588347f82af73fbdd726aec49e4b56bb62e6401`. |
+| PR #11 | Open, unmerged, mergeable clean, base `main`; starting head `a72690a1f0e6267330b51dbd5286f2d48be14eb4`. |
+| Uncommitted inventory | Seven modified source files (`documentIntake.ts`, `evaluation.ts`, `institutional.ts`, `teamEvaluation.ts`, `DocumentIntakePanel.tsx`, `ProcurementWorkspaceView.tsx`, `TeamEvaluationWorkspace.tsx`) and one untracked test (`permissionSeparation.test.ts`). Assessed against the approved mapping: conforming work was retained, not reset, discarded or overwritten. |
+| Protection | Main checkout and unrelated local changes were left untouched; all implementation and verification occurred in worktree `.claude/worktrees/ws-org-ia-003`. |
+| Authority conflicts / unexpected changes | None found. Recovery disposition: proceed within the bounded correction; continue preserving approved Buyer/Procurement experience and prior evidence. |
+
+**Original conflict reproduced in the interrupted CORR-001 run before correction:** with the seeded Buyer membership narrowed through the access-editor command, `tor.manage` without `rubric.edit` allowed `applyTorExtraction` (17 rubric criteria added), `addManualDocumentText` and `generateInstrumentFromDocuments`; `rubric.edit` without `tor.manage` allowed `addManualDocumentText` and `applyTorExtraction` (which wrote `torSourceDoc`); `draftTeamRequirements` and `saveTeamDraft` succeeded with `tor.manage` only. Those results motivated the bounded correction.
+
+## Founder-approved permission mapping implemented
+
+| Permission / operation | Approved behaviour |
+|---|---|
+| `assignments.manage` | Assignment creation and applicable assignment-management functions. Generated default TOR metadata may remain part of assignment creation. Does not grant explicit TOR editing, rubric editing or approval. |
+| `tor.manage` | TOR/source-document intake and explicit TOR metadata or content changes. Explicit `torTitle` and `torText` on assignment creation and update require this permission. Does not independently permit rubric generation, application, editing or amendment. |
+| `rubric.edit` | Instrument and requirement generation, proposed-requirement editing, removal, weights, rubric application, criterion/role editing, amendment creation, and team requirement drafting/saving/amendment. Does not grant TOR source intake or approval. |
+| `rubric.approve` | Approval only, subject to existing assignment role, conflict-of-interest and lifecycle safeguards. Does not grant editing. |
+| Combined `applyTorExtraction` | Requires both `tor.manage` and `rubric.edit`. |
+| Team requirements | `draftTeamRequirements`, `saveTeamDraft` and `amendTeamRequirements` require `rubric.edit`; `approveTeamRequirements` requires `rubric.approve` with existing applicable authority. |
+
+No new permission identifiers were introduced. Assignment role, conflict, lifecycle and active-membership checks remain in place.
+
+## Implementation
+
+- **Starting committed candidate:** `a72690a1f0e6267330b51dbd5286f2d48be14eb4`.
+- **Final implementation SHA:** `47059c886b88f5c36395bed2bcd2f76a10ca90ca` — two commits over the starting candidate:
+  - `7630460bed2316c66dedd8a5a5303efe15fc6fda` — `fix(ws-access): separate TOR management from rubric editing`.
+  - `47059c886b88f5c36395bed2bcd2f76a10ca90ca` — `fix(ws-access): close CORR-001 review findings` (fixes from the first R2 review; no source change after this revision).
+- **Handover head:** the docs-only commit after `47059c886b88f5c36395bed2bcd2f76a10ca90ca` that adds this HOV-01 CORR-001 record (no source or test change after the reviewed implementation SHA); pushed to PR #11.
+
+**Changed files (implementation, `a72690a..47059c8`):**
+
+- `src/domain/documentIntake.ts`: `requireBuyerEditor` replaced by permission-specific `requireBuyerPermission`; `attachSourceDocument` requires `tor.manage`; generation, proposed-requirement editing/adding/removal and `applyInstrumentDraftToRubric` require `rubric.edit`.
+- `src/domain/evaluation.ts`: added all-required helper; explicit `torTitle`/`torText` own properties on `createAssignmentDraft` and `updateAssignmentDraft` require `tor.manage` (including explicit `undefined`, closing the patch bypass); `applyTorExtraction` requires both `tor.manage` and `rubric.edit`.
+- `src/domain/institutional.ts`: explicit own-property `torTitle`/`torText` on `createInstitutionalAssignment` require `tor.manage`; generated defaults remain under `assignments.manage`.
+- `src/views/InstitutionalEvaluationWorkspace.tsx`: the legacy institutional creation form gates the TOR text field on `tor.manage`, shows a read-only notice otherwise, and omits `torText` when the member lacks `tor.manage` so default-metadata assignment creation still works.
+- `src/domain/teamEvaluation.ts`: `draftTeamRequirements` and `saveTeamDraft` require `rubric.edit`; existing `amendTeamRequirements` remains `rubric.edit` and approval remains `rubric.approve` with safeguards.
+- `src/views/DocumentIntakePanel.tsx`: separate `tor.manage` intake fieldset and read-only notice from `rubric.edit` review/apply fieldsets and read-only notice; generate button and document selection require `rubric.edit`; read-only rubric notice also appears before an instrument draft exists.
+- `src/views/ProcurementWorkspaceView.tsx`: extract buttons require both permissions; amendment inputs and button are disabled without `rubric.edit`; approval remains gated on `rubric.approve`.
+- `src/views/TeamEvaluationWorkspace.tsx`: requirements view-only state separated from approval; requirements edit controls and amendment action require `rubric.edit`; approval controls require `rubric.approve`; creation UI distinguishes combined TOR + rubric entry, rubric-edit-only manual entry, assignment-only "Create evaluation" with explanation, and read-only visibility. Corresponding English and French wording added.
+- `src/domain/__tests__/permissionSeparation.test.ts` (new): focused tests for positive/negative separation, combined operations, approval-only safeguards, revocation, approved-data preservation, generated defaults, and explicit TOR fields on `createAssignmentDraft`, `updateAssignmentDraft` and `createInstitutionalAssignment`.
+
+## Acceptance criteria A–I mapping
+
+| Criterion | Evidence |
+|---|---|
+| A — Negative and positive permission separation | `permissionSeparation.test.ts`: `tor.manage` allows TOR intake only and refuses rubric generation/edits/application/amendments; `rubric.edit` allows instrument/rubric/requirement work and refuses TOR intake/approval; `tor.manage`/`rubric.edit` checks use the normal `updateMemberAccess` editor commands. Browser scenarios A, B, E. |
+| B — Combined TOR + rubric workflow | `applyTorExtraction` requires both domain permissions; team combined create/extract UI requires both; combined access succeeds and single-permission absence refuses. Domain combined test; browser scenario C. |
+| C — Approval-only | `approveRubric` and `approveTeamRequirements` allow approval with `rubric.approve` but refuse editing/amendments; role, conflict and lifecycle safeguards retain existing refusals. Domain approval test; browser scenario D (approve and lock valid requirements; no edit/amend controls). |
+| D — No bypass through intake, generation, amendment or direct commands | `attachSourceDocument`/`addManualDocumentText`, `generateInstrumentFromDocuments`, proposed-requirement edits/add/remove/weights, `applyInstrumentDraftToRubric`, `updateRubricCriterion`, `updateRubricRole`, `createRubricAmendment`, `applyTorExtraction`, `createAssignmentDraft`, `updateAssignmentDraft`, `createInstitutionalAssignment`, team draft/save/amend/approve covered by domain tests; UI controls and read-only notices checked in browser scenarios A, B, E. |
+| E — Revocation blocks subsequent changes from a previously opened/prepared screen | Domain test revokes `rubric.edit` after draft generation and confirms subsequent edit/apply commands refuse and leave data unchanged; browser scenario A creates a draft under full permissions, revokes `rubric.edit` through the normal admin/access-editor workflow, then confirms the existing draft is read-only and has no apply/amend action. Supported-model limitation recorded below. |
+| F — Existing approved rubrics, scores and snapshots unchanged | Domain revocation test compares approved rubric versions, assessments and submissions before/after refused operations; approval test confirms prior approved rubric content and approval metadata preserved while a new version is approved; full existing suite passes. |
+| G — Buyer workflows pass | Browser scenarios A–F exercise Buyer/Procurement: prepared draft and approved read-only views, manual requirements entry, combined TOR extraction, approval-only locking, assignment creation without rubric editing, read-only visibility, matrix/report viewing, and French label/notice wording. |
+| H — Shared consumers do not gain access or regress | Full domain suite (370/370) includes existing workspace-permission/shared-consumer tests. Browser regression smoke scenarios G–J exercise Organisation/HR, Recruitment, Bidder own-firm evaluation and Academic workspace entry without page errors; only unaffected controls and read access render. |
+| I — Preservation of Founder-accepted Buyer/Procurement experience and existing data | Existing Buyer/Procurement flows and layout preserved with permission-sensitive controls/notices only; no redesign, new permission identifiers, production/infra change, deployment or merge. Prior `57bd0df` verification evidence retained; no existing approved data changed by refusals. |
+
+## Verification on the final implementation SHA
+
+Run in worktree `.claude/worktrees/ws-org-ia-003` with `PATH=/opt/homebrew/bin:$PATH` on implementation `47059c886b88f5c36395bed2bcd2f76a10ca90ca` (later commits change documentation only):
+
+- `npx tsx --test src/domain/__tests__/*.test.ts`: **370 tests, 370 pass, 0 fail**, 0 cancelled, 0 skipped, 0 todo. This includes 6 new tests in `permissionSeparation.test.ts`; the previously reported **369-test intermediate result** from the interrupted run is recorded separately and is not the final verification result.
+- `npx tsc --noEmit`: clean, no output.
+- `npm run build`: clean production build; generated `dist/assets/index-CeYxQBJu.js` and `dist/assets/index-CRLBKwJC.css`; PWA generated 23 precache entries. Only pre-existing Vite config-loader and chunk-size warnings.
+- Headless Chromium browser verification (Playwright Core 1.63.0, Chrome channel, headless) against the local production build (`assets/index-CeYxQBJu.js`) served at `http://127.0.0.1:4191`: **10 scenarios, 80 PASS checks, 0 scenario failures, 0 page/console errors**. Script executed from temporary storage and not committed. Scenarios: A tor-only/revocation prepared draft; B rubric-edit-only manual path and positive amendment action; C combined TOR+rubric extraction; D approval-only approve-and-lock; E assignment creation without rubric editing plus English/French wording; F read-only visibility plus approved matrix/report; G shared Organisation/HR; H shared Recruitment; I shared Bidder own-firm evaluation; J shared Academic workspace smoke. All permission changes were made through the normal on-screen administrator/access-editor workflow; no browser permission injection was used.
+- Shared-consumer regression scope: the domain suite covers shared commands and workspace permissions; browser smoke confirms affected shared workspaces still render and preserve combined extraction controls where seeded permissions allow, without claiming acceptance for those workspaces.
+
+**Prior evidence preserved, not rerun as CORR-001 evidence:** the earlier COU-WS-ACCESS-001 candidate `57bd0df390c1671c8207ef26ae4330bc40f911c9` recorded 364/364 domain tests, clean typecheck, production build and 37 scripted browser checks; those remain prior evidence only. The earlier R2 review was on `57bd0df` and is not relied on for these source changes.
+
+## Independent R2 review
+
+**R2 disposition on final source revision `47059c886b88f5c36395bed2bcd2f76a10ca90ca`: PASS WITH NOTES.**
+
+- The independent R2 reviewer (separate agent, no implementation role, read-only, no edits/commits/pushes/merges) first reviewed `7630460bed2316c66dedd8a5a5303efe15fc6fda` and returned **CHANGES REQUIRED** with two blocking findings: (1) `updateAssignmentDraft` accepted explicit own-property `{ torTitle: undefined }` / `{ torText: undefined }` under `assignments.manage` + `rubric.edit`, erasing TOR fields without `tor.manage`; (2) the legacy institutional creation form unconditionally sent `torText: ''`, preventing assignment creation under `assignments.manage` without `tor.manage`. Both were fixed in `47059c886b88f5c36395bed2bcd2f76a10ca90ca` with regression tests and re-reviewed.
+- R2 confirmed both blocking findings resolved with custom domain probes and full diff review: own-property TOR gating on creation/update, explicit `undefined` denial without `tor.manage` with fields intact, generated defaults still allowed, explicit TOR fields allowed with `tor.manage`, and institutional creation UI omits unavailable TOR text and shows an EN/FR read-only notice.
+- R2 independently ran on `47059c8`: `npx tsx --test src/domain/__tests__/*.test.ts` — 370 tests, 370 pass, 0 fail; `npx tsc --noEmit` — pass. R2 did not re-run the production build in the second round (they ran it on `7630460` and it passed; the implementer's build on `47059c8` passed). R2 ran no browser checks; browser checks are implementer-run evidence.
+- R2 non-blocking notes: with `tor.manage`, explicit `undefined` TOR properties remain permitted and could write `undefined` through the spread (authorised, no permission bypass; field-invariant hardening optional); `InstitutionalEvaluationWorkspace` checks the current workspace membership while the domain checks any active membership in the organisation (conservative under-show, not an over-grant); there are no component-level UI tests for those views; browser verification is implementer-run.
+- Earlier R2 `PASS WITH NOTES` on `57bd0df` was not relied on for CORR-001 source changes.
+
+## Limitations and production deferrals
+
+- **Revocation model:** the prototype stores state in browser localStorage and has no live cross-tab state synchronisation. Revocation was verified through the normal administrator/access-editor update and subsequent supported state/route render (and at domain command level against the revoked state), not as live cross-tab revocation. Production server-side authorisation and session handling remain engineering work.
+- **Legacy `DocumentIntakePanel` / earlier Procurement view:** their controls were corrected and compiled, and their shared domain commands are covered by tests. Current seeded member journeys mount `TeamEvaluationWorkspace`, so those legacy earlier-view screens were not reachable through normal seeded member journeys for browser exercise in this pass; this is not claimed as a browser-verified legacy screen.
+- **Browser scope:** desktop 1360×900 in headless Chrome only; mobile/responsive layouts, other browsers/devices, screen readers and native-speaker French review were not performed. French checks cover the new creation label/explanation wording in scenario E.
+- **Prototype-only controls:** membership permissions and UI checks are client-side prototype demonstrations, with no server enforcement, durable audit, concurrency/last-admin protection, invitation lifecycle expiry/single-use or production identity. No new workspace feature was implemented to facilitate this correction.
+- **Other workspaces:** Bidder, Recruitment, Organisation/HR, Academic, Personal and Operator remain outside the Buyer/Procurement acceptance boundary; smoke/domain checks are not acceptance reviews.
+- **Unchanged carry-forward decisions:** the existing workspace status register, shared capability inventory, Bidder review brief and remaining carry-forward policy recommendations above are preserved. The `tor.manage`/`rubric.edit` conflict is resolved by this correction for the implemented prototype surface; other carry-forward items remain open.
+
+## Merge, deployment and acceptance status
+
+- **PR #11:** open, unmerged; reviewed successor pushed to `feat/org-member-access-clarity`; remote head verified as the docs-only handover commit after `47059c886b88f5c36395bed2bcd2f76a10ca90ca` (final implementation SHA); base `main` remains `c588347f82af73fbdd726aec49e4b56bb62e6401`; mergeability verified clean at handover. The exact pushed PR head is returned in the final HOV-01 receipt.
+- **Merge authority:** explicit Founder merge authorisation is **not** given in this assignment; PR #11 remains unmerged. No deployment or infrastructure change was made.
+- **Acceptance boundary:** Buyer/Procurement prototype acceptance boundary is preserved; CORR-001 is a permission-separation correction within that prototype scope, not overall prototype closure. Next owner: coVouched Technical Lead for final closure assessment.
