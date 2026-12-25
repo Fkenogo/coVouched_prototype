@@ -291,6 +291,19 @@ export interface OrganisationSettings {
   billingContact: { name: string; email: string };
 }
 
+/** A role offered in a demo invitation. A label only: it grants no permission. */
+export type AccessProfile = 'administrator' | 'evaluator' | 'approver';
+
+/** Synthetic pending invitation. Nothing is sent and no membership is created. */
+export interface OrganisationInvitation {
+  id: string;
+  orgId: string;
+  name: string;
+  email: string;
+  profile: AccessProfile;
+  invitedAt: string;
+}
+
 export interface InstitutionMembership {
   id: string;
   personId: Exclude<PersonaId, 'visitor'>;
@@ -604,6 +617,8 @@ export interface PassportDraft {
 
 export interface DemoState {
   orgSettings?: Record<string, OrganisationSettings>;
+  /** Demo invitations awaiting a reply that never comes: see OrganisationInvitation. */
+  orgInvitations?: OrganisationInvitation[];
   /** Holders who let a procuring institution evaluate their published records when proposed. */
   evaluationPermissions?: EvaluationPermission[];
   /** Guided passport creation draft for the single registrant slot. */

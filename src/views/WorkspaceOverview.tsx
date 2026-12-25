@@ -30,6 +30,8 @@ export const WorkspaceOverview: React.FC<Props> = ({ state, lang, actor, context
   const evaluations = hasEvaluations ? listTeamEvaluations(state, actor, orgId, workspaceType) : [];
   const academic = workspaceType === 'academic' ? getAcademicWorkspaceProjection(state, actor, orgId) : null;
   const settings = getOrganisationSettings(state, actor, orgId);
+  const recent = evaluations.slice(-3).reverse();
+  const evaluationsNav = nav.sections.find((s) => s.id === 'evaluations')?.entries[0].id;
 
   const figures: [string, number][] = [
     ...(hasEvaluations ? [[L(lang, 'Team evaluations you can open', 'Évaluations d’équipe accessibles'), evaluations.length] as [string, number]] : []),
@@ -70,18 +72,30 @@ export const WorkspaceOverview: React.FC<Props> = ({ state, lang, actor, context
 
       {hasEvaluations && (
         <section className={`${card} space-y-2`}>
-          <h2 className="text-base font-semibold">{L(lang, 'Evaluations', 'Évaluations')}</h2>
+          <h2 className="text-base font-semibold">{L(lang, 'Recent evaluations', 'Évaluations récentes')}</h2>
           {evaluations.length === 0 ? (
             <p className={muted}>{L(lang, 'No team evaluation to show yet.', 'Aucune évaluation d’équipe à afficher pour le moment.')}</p>
           ) : (
+            <>
+            <p className={muted}>
+              {recent.length < evaluations.length
+                ? L(lang, `Showing ${recent.length} recent of ${evaluations.length}`, `${recent.length} récentes affichées sur ${evaluations.length}`)
+                : L(lang, `Showing all ${evaluations.length}`, `Total affiché : ${evaluations.length}`)}
+            </p>
             <ul className="space-y-1 text-sm">
-              {evaluations.slice(-3).reverse().map((a) => (
+              {recent.map((a) => (
                 <li key={a.id} className="break-words border-t border-[#D9E0E3] pt-1">
                   <span className="font-medium">{lang === 'fr' ? a.titleFr : a.titleEn}</span>
                   <span className={muted}> · {a.reference}</span>
                 </li>
               ))}
             </ul>
+            </>
+          )}
+          {evaluationsNav && evaluations.length > 0 && (
+            <button type="button" onClick={() => onSelectNav(evaluationsNav)} className="min-h-[40px] rounded border border-[#D9E0E3] bg-white px-3 text-xs font-medium text-[#176480] hover:bg-[#EEF6FA] focus-visible:outline-2">
+              {L(lang, 'View all evaluations', 'Voir toutes les évaluations')}
+            </button>
           )}
         </section>
       )}
