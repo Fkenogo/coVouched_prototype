@@ -2723,12 +2723,13 @@ export function requestCandidateEvidence(
   const owned = evaluation.bidExercises.find(
     (e) => e.assignmentId === input.assignmentId && e.ownerPersonId === actor
   );
-  const isBidder = Boolean(owned);
-  if (!buyerRole && !isBidder) return { nextState: state, error: 'assignment_not_authorized' };
-  if (!buyerRole && owned && lacksBidAccess(state, actor, owned.bidderOrgId)) return refused(state);
-  if (buyerRole && !isBidder && lacks(state, actor, assignment, 'clarification.request')) return refused(state);
+  if (!buyerRole && !owned) return { nextState: state, error: 'assignment_not_authorized' };
+  // Each capacity needs its own permission; holding both never skips the check.
+  const asBuyer = Boolean(buyerRole) && !lacks(state, actor, assignment, 'clarification.request');
+  const asBidder = Boolean(owned) && !lacksBidAccess(state, actor, owned!.bidderOrgId);
+  if (!asBuyer && !asBidder) return refused(state);
   const requestedByOrg = input.requestedByOrg ??
-    (buyerRole ? state.organisations.find((o) => o.id === assignment.buyerOrgId)?.name ?? 'Buyer organisation' : getPerson(state, actor)?.fullName ?? 'Bid team');
+    (asBuyer ? state.organisations.find((o) => o.id === assignment.buyerOrgId)?.name ?? 'Buyer organisation' : getPerson(state, actor)?.fullName ?? 'Bid team');
   const record = createEvidenceRequestRecord(state, {
     assignmentId: input.assignmentId,
     submissionId: input.submissionId,

@@ -316,3 +316,12 @@ test('a suspended firm member cannot request candidate evidence or read the firm
   const exercise = bid.evaluation!.bidExercises.at(-1)!;
   assert.equal(d.canAccessBidExercise(suspended, 'bidder', exercise), false);
 });
+
+test('holding both a buyer role and a bid does not skip the permission for an evidence request', () => {
+  const s = grant(seed(), EVALUATOR, ['reports.view']);
+  const assignmentId = 'asg-glpa-feasibility';
+  const exercise = { ...s.evaluation!.bidExercises[0], id: 'bidex-dual', assignmentId, ownerPersonId: 'buyer-evaluator' as const, bidderOrgId: ORG };
+  const dual: DemoState = { ...s, evaluation: { ...s.evaluation!, bidExercises: [...s.evaluation!.bidExercises, exercise] } };
+  const res = d.requestCandidateEvidence(dual, 'buyer-evaluator', { assignmentId, targetPersonId: 'aline', criterionLabel: 'c', question: 'q' });
+  assert.equal(res.error, 'institutional_permission_required');
+});
