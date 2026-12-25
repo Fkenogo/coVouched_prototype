@@ -1,4 +1,85 @@
-# HOV-01 — EV-001 Uncertain Legacy Evidence History
+# HOV-01 — COU-PR8-CORR-001 Corrections after the whole-PR review
+
+Synthetic prototype only. **Next owner: Founder** (decisions below, then whole-PR acceptance).
+
+| State | |
+| --- | --- |
+| Implemented | Final code `5a847e120b6039fd81deff29421e54a75a13a689` |
+| Tested | Type check, 334/334 domain tests, production build; browser checks as below |
+| Independently reviewed | Two separate read-only agents, neither wrote code. Evidence: **PASS** on `5a847e1`. Privacy/drafts/claim: PASS WITH CONDITIONS (minor) on `5e2cd29`; its residuals were closed by `5370f9d` and checked in the evidence reviewer's final delta review |
+| Founder accepted | Evaluation Matrix and the bounded legacy-history limitation only. **Not the complete PR** |
+| Merged | No |
+| Deployed | No |
+
+Review PASS is not Founder acceptance.
+
+## START-01 receipt
+Observed 2026-12-25. Gate: **pass.**
+
+| Item | Observed |
+| --- | --- |
+| Start SHA | `f5c6887e72c4175fb902800804a7681e33d3d8f4` (PR #8 head and remote branch) |
+| `main` / PR base / merge base | `fa8ba041d208e36e70809a8cc43f9eb45fd1fbf8` |
+| PR #8 | open, mergeable, no CI checks, 7 comments, 3 reviews |
+| Other open PRs | none |
+| Protected dirty files | `dev-dist/sw.js`, `package-lock.json`, `.claude/` in the main checkout, left untouched; work done in a separate worktree |
+| Start from / not from | `f5c6887`; not `main`, not the stale local `24338de` |
+| Preview | none running; only a localhost preview is possible from this machine |
+
+End: the code SHA above plus this handover commit. PR head moved only by these commits; base unchanged.
+
+## Findings
+
+| Finding | Disposition | Evidence |
+| --- | --- | --- |
+| H1 skills or sector change | Fixed: stale, holds approval, a repeated edit is flagged again, not counted as withdrawn | `reviewCorrections.test.ts` |
+| H2 private headline or location in search and shortlists | Fixed, including stored client shares (blanked on reading; blanked too when the person cannot be matched by name) | `reviewCorrections.test.ts`, browser |
+| H3 draft edit drops contribution role and description | Fixed | test, browser |
+| M2 replacement registrant inherits access | Fixed: permissions, grants, invitations, requests, partner bookmarks, relationships, credentials | test |
+| M3 report detail after evidence becomes unreadable | Fixed; the stored report is unchanged | `candidateDetail.test.ts`, browser |
+| M4 withdraw a completed certificate review | Exposed the existing owner operation; no new authority. Withdrawing a confirmed review also removes that standing. "Reviewed, did not confirm" wording clarified | browser (keyboard) |
+| M6 "Not completed" shown as ongoing | Fixed, EN and FR | browser |
+| M7 claim publishes unreviewed draft fields | Fixed; an already active passport is not touched | test |
+| M8 claim action missing | Restored throughout creation | browser |
+| Private passport on a shortlist | Fixed: name only | test |
+| Older CSV formulas | Fixed in both exporters | test |
+| Issuer / issue-date freshness | Fixed | `candidateDetail.test.ts` |
+| Submitted bid, pending or declined **by name** | Fixed: no Passport evidence, in matrix, export, months, capture and preview; bid documents stay; stored snapshots unchanged | tests, browser |
+| M1, M5, suspended-partner matrix access | **Unchanged, blocked** on the suspension decision | see below |
+| French bio replaced by the draft summary | Verified non-issue: one summary field feeds both languages, registrant record only | code |
+| "There is no default" publish copy | Verified non-issue: the string is not rendered | code |
+| Silent save failure when storage is full | Deferred. Impact: changes can be lost on reload without notice | |
+| Future dates accepted | Deferred, needs a policy. Impact: an implausible date can be shown | |
+| Skill typed but not selected is dropped | Deferred. Impact: the user must add it again | |
+| Edits after publication skip some validation | Deferred. Impact: incomplete values can be saved | |
+| Headline may reach connections before publication | Deferred, suspected only, not reproduced | |
+| Skills taxonomy notice has no copyright line | Deferred; confirm before any public release | |
+| No migration of data saved by `main` | Deferred: existing reset notice | |
+| A later "not confirmed" does not override an earlier confirmation | Deferred, suspected. Impact: standing may stay confirmed | |
+| Legacy report clarification text, matrix rationale, raw assignment lists, seeded credential validity | Deferred, suspected. Impact: older screens may show wording about withdrawn evidence | |
+| Expiry date added where the snapshot had none | Deferred. Impact: on a submitted bid, a second change to it after reassessment is not flagged | reviewer |
+| Nominee grants access after a capture that excluded them | Limitation: the bidder must resubmit to include their Passport evidence | reviewer |
+| Replaced registrant's shortlist entries and bid nominees | Kept as history; they show the newcomer's name | code |
+
+## Founder decisions needed
+1. **Suspension.** M1: suspended accounts stay searchable and evaluable. M5: the older procurement export ignores membership suspension. Suspended partners keep matrix access. Decide what suspension removes.
+2. **Private email request on a submitted bid.** A pending or declined private request is deliberately not applied: removing that nominee's public evidence would show the institution whose address it was. So "declined must not contribute" is not met for this one case. Choose which rule wins.
+3. **Withdrawn grant on a submitted bid.** Unchanged: the nominee's public records can still be used after they withdraw a grant. Decide whether withdrawal should block them.
+
+## Observed public/private and grant behaviour (preserved)
+An explicit grant still releases the granted records and credentials when the passport is private. Headline and location are not part of a grant, so a private passport shows the name only. Grant storage and revocation were not changed.
+
+## Verification
+- Clean install in a new worktree: `npm install --no-package-lock --legacy-peer-deps`. Bun is not available, so versions may differ from `bun.lock`. No lockfile written.
+- `npm run lint` (`tsc --noEmit`), `npx tsx --test src/domain/__tests__/*.test.ts`, `npm run build`.
+- Browser (Chromium pane, `127.0.0.1`, test data injected into a fresh origin): claim action, draft edit, completed-review removal by keyboard (EN 1200 px; FR 375 px display), not-completed qualification (375 px EN), candidate search, decline, stale evidence, withdrawal, report withholding. The final build was rechecked for the claim action and a declined submitted nominee.
+- **Not covered:** French on the team, search and report screens; mobile on the team screens; full keyboard pass; screen readers; Safari, Firefox, real devices.
+- Console: repeated "An unknown error occurred when fetching the script" (also seen before these corrections; cause not established, service worker suspected). No failed network requests were listed.
+- **Preview:** localhost only and now stopped. **This is not Founder walkthrough readiness.**
+
+---
+
+# Earlier handover: EV-001 Uncertain Legacy Evidence History
 
 Synthetic prototype only. **Next owner: Founder** for the walkthrough. Technical Lead remains responsible for recording the walkthrough outcome and proposing the next governed task.
 
