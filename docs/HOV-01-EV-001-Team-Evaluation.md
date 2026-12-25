@@ -725,3 +725,53 @@ All data is fictional. Open `http://localhost:4191`; if the stale-data notice ap
 3. As **Aline**, in **Requests**, withdraw sharing for `EV-2026-0001`. As Diane, check the matrix (25.5 / 100), her detail view and the CSV.
 
 **Recommended next action:** Technical Lead assesses this candidate, decides limitation 1, then runs the Founder walkthrough.
+
+# Closure addendum — COU-WS-ORG-IA-002 (PR #10)
+
+Recorded 2026-12-25. PR #10 is **Founder accepted** and **merged** to `main` at `c588347f82af73fbdd726aec49e4b56bb62e6401`. It is **not deployed**. The IA-002 section above describes the state before acceptance and merge and is left as written. Acceptance is recorded on the authority of the IA-003 assignment.
+
+# HOV-01 — COU-WS-ORG-IA-003 Organization member access clarity
+
+Synthetic prototype only. **Next owner: Technical Lead** (assessment), then Founder (walkthrough and acceptance).
+
+| State | |
+| --- | --- |
+| Implemented | `1f7f02133088472d899aac5c8acbd466ff866f81` on `feat/org-member-access-clarity` |
+| Tested | Type check, 338/338 domain tests, production build (`assets/index-CY_LYsM1.js`), 29 browser checks |
+| Independently reviewed (R2) | **PASS** on `1f7f021`, no blocking findings. Separate read-only agent |
+| Founder accepted | No |
+| Merged | No |
+| Deployed | No |
+
+## START-01 receipt
+Observed 2026-12-25, before edits. Gate: **pass.**
+
+| Item | Observed |
+| --- | --- |
+| Live `main` | `c588347f82af73fbdd726aec49e4b56bb62e6401`, equal to the expected starting SHA |
+| Open PRs | none; PR #10 merged |
+| Working tree (main checkout) | `dev-dist/sw.js` modified; `.claude/`, `package-lock.json` untracked. Left untouched |
+| Isolation | worktree `.claude/worktrees/ws-org-ia-003`, branch from `origin/main` |
+| Instructions | no `AGENTS.md` or `CLAUDE.md` in the repository |
+
+## Changed
+- `src/views/MemberDirectory.tsx` (new): search by name or role title (ignores case and accents), All/Active/Suspended membership filter, and a "View access details" disclosure per member with role title, membership status, platform account, whether permissions are in effect and why not, scope note, and the stored permissions grouped for display.
+- `src/views/OrganisationSettingsView.tsx`: uses the directory. Member actions call `setMemberAccess` as before.
+- A suspended platform account now has its own "Account suspended" badge, addressing the IA-002 limitation.
+- This document and `screenshots/ws-org-ia-003/`.
+
+No domain, access-policy, invitation, billing, evaluation or navigation code changed. No tests added: the change is view-only.
+
+## Browser checks
+Local production build of `1f7f021`, headless Chrome, buyer (administrator) and evaluator (non-administrator) in Great Lakes Procurement Authority. 29 passed, no page or console errors: search and filters, no email search, disclosure and visible focus by keyboard, exact stored permissions, suspend/restore and administrator controls changing the same stored values, membership-suspended and platform-suspended states, invitation notice, French, non-administrator view, no horizontal scroll at 1280, 375 and 320 px. The platform suspension was seeded in browser storage.
+
+Screenshots in `screenshots/ws-org-ia-003/`: `before-*` from a build of `c588347`, `after-*` from `1f7f021`.
+
+## Limitations and deferred (R2, non-blocking)
+- A revoked membership shows "Revoked" and appears only under All. None is seeded.
+- With a status filter on, suspending or restoring removes the row and keyboard focus is lost.
+- Some labels are looser than the operation behind them: "Share with clients" (an authorised shortlist summary only), "Review academic records" (verify or reject qualification requests), and the French for "Issue records".
+- Some stored permissions have no code gate that R2 found (`panel.manage`, `clarification.manage`, `report.create`, `reports.view`, `verify.records`, `issue.records`). "In effect" means the membership is not blocked.
+- The partner-access-suspended and revoked wording was not exercised in a browser.
+- Not done: other browsers, real devices, screen reader, native-speaker review of the French.
+- No hosted preview was set up; the checks ran on the build machine.
