@@ -1046,7 +1046,33 @@ test('a submitted nominee with an unanswered request by name contributes no Pass
     evaluation: { ...e, candidateShares: [...e.candidateShares, { id: 'ask', assignmentId: submission.assignmentId, personId: nominee.personId!, roleId: nominee.roleId, status: 'requested', requestedAt: s.currentReferenceDate, recordIds: [], credentialIds: [] } as never] },
   };
   assert.deepEqual(getNomineeEvidence(asked, submission.assignmentId, nominee).records, []);
-  assert.deepEqual(submittedItemsAsNow(asked, submission.assignmentId, nominee, submission.snapshot.items.filter((i) => i.key.startsWith(`${nominee.id}:`))).filter((i) => i.ownerPersonId === nominee.personId), []);
+  assert.deepEqual(submittedItemsAsNow(asked, submission.assignmentId, nominee, submission.snapshot.items.filter((i) => i.key.startsWith(`${nominee.id}:`))).filter((i) => i.ownerPersonId === nominee.personId && (i.evidenceType === 'work_passport_record' || i.evidenceType === 'credential')), []);
+  assert.ok(submittedItemsAsNow(asked, submission.assignmentId, nominee, submission.snapshot.items.filter((i) => i.key.startsWith(`${nominee.id}:`))).some((i) => i.evidenceType === 'submission_document') === submission.snapshot.items.some((i) => i.key.startsWith(`${nominee.id}:`) && i.evidenceType === 'submission_document'), 'bid documents stay');
   assert.ok(detectEvidenceChanges(asked, submission.id).some((c) => c.key === item.key && c.newSummary === 'No longer shared'));
   assert.deepEqual(getEvaluationState(asked).submissions, e.submissions, 'the stored bid is untouched');
+});
+
+test('a submitted nominee who declines takes their Passport results out of the matrix and export', () => {
+  let s = createInitialDemoState();
+  const id = 'asg-glpa-feasibility';
+  s = ok(declareConflict(s, 'buyer', id, false, ''));
+  const rows = (x: DemoState) => {
+    const m = getTeamMatrix(x, 'buyer', id);
+    assert.ok(m.authorized);
+    return m.roles.flatMap((r) => r.rows);
+  };
+  const first = rows(s).find((r) => r.member.submitted && r.member.personId)!;
+  s = ok(evaluateTeamMember(s, 'buyer', id, first.member.key));
+  const row = (x: DemoState) => rows(x).find((r) => r.member.key === first.member.key)!;
+  const passportRefs = row(s).evaluation!.snapshot.items.filter((i) => i.evidenceType === 'work_passport_record' || i.evidenceType === 'credential').map((i) => i.refId);
+  assert.ok(passportRefs.length, 'the fixture nominee has Passport evidence');
+  const e = getEvaluationState(s);
+  const declined: DemoState = {
+    ...s,
+    evaluation: { ...e, candidateShares: [...e.candidateShares, { id: 'no', assignmentId: id, personId: first.member.personId!, roleId: first.member.roleId, status: 'declined', requestedAt: s.currentReferenceDate, recordIds: [], credentialIds: [] } as never] },
+  };
+  const after = row(declined);
+  const shown = after.cells.flatMap((c) => c.evidence.map((x) => x.refId));
+  assert.deepEqual(shown.filter((r) => passportRefs.includes(r)), []);
+  assert.ok(after.changes.length);
 });

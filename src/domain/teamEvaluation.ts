@@ -10,7 +10,7 @@ import {
   standingOf,
   unprovenStanding,
   textWithheld,
-  captureInstitutionalSnapshot, contributionPermitted, withdrawnKeys,
+  captureInstitutionalSnapshot, contributionPermitted, fromPassport, nomineeRefused, withdrawnKeys,
   conflictBlock,
   createAssignmentDraft,
   detectShortlistEvidenceChanges,
@@ -799,7 +799,7 @@ export function evidenceNotice(state: DemoState, assignmentId: string, memberKey
     const edited = materiallyEdited(state, u.personId, u.item, u.seen);
     if (!change && !replaced && !edited) continue;
     // A lapsed confirmation or a certificate that is no longer valid has been withdrawn, not replaced.
-    const lapsed = change?.holdsApproval && (u.item.evidenceType !== 'credential' || /:(revoked|expired|suspended)/.test(currentStanding(state, u.item)));
+    const lapsed = change?.holdsApproval && !change.edited && (u.item.evidenceType !== 'credential' || /:(revoked|expired|suspended)/.test(currentStanding(state, u.item)));
     found.set(key, lapsed ? 'withdrawn' : 'superseded');
     // The change summary leaves out fields such as the expiry date, so affected evidence is read in full.
     const full = evidenceState(state, u.personId, u.item);
@@ -1039,7 +1039,9 @@ function withdrawnEvidence(state: DemoState, assignment: AssignmentRecord, rubri
     let gone: Set<string>;
     if (nominee) {
       const keys = withdrawnKeys(state, assignment.id, roleId, items);
-      gone = new Set(items.filter((i) => keys.has(i.key)).map((i) => i.refId));
+      // A nominee who has not agreed takes their Passport results with them, as a withdrawal does.
+      const refused = nomineeRefused(state, assignment.id, personId, roleId);
+      gone = new Set(items.filter((i) => keys.has(i.key) || (refused && fromPassport(i))).map((i) => i.refId));
     } else if (!canRead(passportAccess(state, assignment, personId, roleId))) {
       gone = new Set(items.map((i) => i.refId));
     } else {
@@ -1095,7 +1097,7 @@ export interface TeamMatrix {
   roles: { role: RubricRole; rows: TeamMatrixRow[]; awaiting: string[] }[];
 }
 
-const changeKey = (c: EvidenceChange) => JSON.stringify([c.key, c.newSummary, c.scope ?? '']);
+const changeKey = (c: EvidenceChange) => JSON.stringify([c.key, c.newSummary, c.scope ?? '', ...(c.detail ? [c.detail] : [])]);
 
 /** What a fresh capture would contain now, compared with what was evaluated. */
 function evidenceChanges(state: DemoState, assignment: AssignmentRecord, member: TeamMember, run: TeamEvaluation): { changes: string[]; withheld: Set<string>; restood: Set<string> } {

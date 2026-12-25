@@ -1085,6 +1085,9 @@ export function nomineeRefused(state: DemoState, assignmentId: string, personId:
   return answered?.status === 'declined' || named.some((s) => s.status === 'requested');
 }
 
+/** Work Passport evidence, as opposed to documents the bidder submitted. */
+export const fromPassport = (item: Pick<EvidenceSnapshotItem, 'evidenceType'>) => item.evidenceType === 'work_passport_record' || item.evidenceType === 'credential';
+
 /** Whether this record's contribution fields may be read now for this position. */
 export function contributionPermitted(state: DemoState, assignmentId: string, personId: Exclude<PersonaId, 'visitor'>, roleId: string, recordId: string): boolean {
   const record = state.workRecords.find((r) => r.id === recordId && r.ownerId === personId);
@@ -1725,7 +1728,7 @@ function matchEvidence(
       recordConfidenceById.set(record.id, evidenceConfidenceForRecord(state, record));
     }
     for (const doc of evidence.documents) refs.push(referenceFromDocument(nominee, doc, !nominee.hasWorkPassport));
-    if (nominee.personId) {
+    if (nominee.personId && !nomineeRefused(state, submission.assignmentId, nominee.personId, nominee.roleId)) {
       const grant = getGrantedShare(state, submission.assignmentId, nominee.personId, nominee.roleId);
       for (const c of authorisedCredentials(state, nominee.personId, grant?.credentialIds)) {
         refs.push(referenceFromCredential(nominee, c));
@@ -2243,7 +2246,7 @@ function subjectItems(state: DemoState, assignmentId: string, submissionId?: str
 export const dependencyReadable = (state: DemoState, assignmentId: string, d: EvidenceDependency) => {
   const item = { key: d.key, refId: d.refId, evidenceType: d.evidenceType, ownerPersonId: d.ownerPersonId, fields: {}, label: '', verificationSource: 'self_declared' } as unknown as EvidenceSnapshotItem;
   if (withdrawnKeys(state, assignmentId, d.roleId, [item]).size) return false;
-  if (!d.viaPassport && d.ownerPersonId === d.personId && nomineeRefused(state, assignmentId, d.personId, d.roleId)) return false;
+  if (!d.viaPassport && fromPassport(d) && d.ownerPersonId === d.personId && nomineeRefused(state, assignmentId, d.personId, d.roleId)) return false;
   if (d.viaPassport) {
     // A record staying public does not keep it readable for an evaluation the holder has left.
     const assignment = findAssignment(state, assignmentId);
@@ -2857,7 +2860,7 @@ function buildEvidenceSnapshotItems(
         fields: snapshotRecordFields(state, record, grant?.includesContribution),
       });
     }
-    if (nominee.personId) {
+    if (nominee.personId && !nomineeRefused(state, assignmentId, nominee.personId, nominee.roleId)) {
       const grant = getGrantedShare(state, assignmentId, nominee.personId, nominee.roleId);
       for (const credential of authorisedCredentials(state, nominee.personId, grant?.credentialIds)) {
         items.push(credentialSnapshotItem(state, nominee.id, nominee.displayName, nominee.personId, credential));
@@ -3366,6 +3369,7 @@ export function detectChangesInSnapshot(
           recordId: record.id,
           scope: JSON.stringify(now ?? null) + lost.join(),
           ...(lost.length || relevanceChanged ? { holdsApproval: true } : {}),
+          ...(relevanceChanged ? { detail: JSON.stringify([sorted(version.skills), version.sector]), ...(lost.length ? {} : { edited: true }) } : {}),
         });
       }
     }
@@ -3388,6 +3392,9 @@ export function detectChangesInSnapshot(
           newSummary: unproven === 'history' ? 'Review status cannot be confirmed: reassessment needed' : unproven ? 'Reassessment needed under the current rule' : `${credential.title}; validity ${credential.validity}; ${credential.verificationSource}`,
           holdsApproval: true,
           ...(unproven ? { unproven, recordId: item.refId } : {}),
+          ...((['issuerName', 'issuedDate'] as const).some((k) => item.fields[k] !== undefined && credential[k] !== item.fields[k])
+            ? { detail: JSON.stringify([credential.issuerName, credential.issuedDate, credential.expiryDate]) }
+            : {}),
         });
       }
     }
@@ -3467,7 +3474,7 @@ export function submittedItemsAsNow(state: DemoState, assignmentId: string, nomi
   });
   const withdrawn = withdrawnKeys(state, assignmentId, nominee.roleId, items);
   if (nomineeRefused(state, assignmentId, nominee.personId, nominee.roleId)) {
-    for (const i of items) if (i.ownerPersonId === nominee.personId) withdrawn.add(i.key);
+    for (const i of items) if (fromPassport(i) && i.ownerPersonId === nominee.personId) withdrawn.add(i.key);
   }
   return withPermittedContribution(
     state,
@@ -3602,13 +3609,14 @@ export function detectEvidenceChanges(state: DemoState, submissionId: string): E
   if (!submission) return [];
   const assignment = findAssignment(state, submission.assignmentId);
   return submission.nominees.flatMap((nominee) => {
-    const items = submission.snapshot.items.filter((i) => i.key.startsWith(`${nominee.id}:`));
-    if (nomineeRefused(state, submission.assignmentId, nominee.personId, nominee.roleId)) {
-      return items
-        .filter((i) => i.ownerPersonId === nominee.personId)
-        .map((i): EvidenceChange => ({ key: i.key, label: i.label, oldSummary: i.scope, newSummary: 'No longer shared', recordId: i.refId, holdsApproval: true }));
-    }
-    return sinceBaseline(assignment, `${submission.id}:${nominee.id}`, detectChangesInSnapshot(state, { ...submission.snapshot, items }, submission.assignmentId, nominee.roleId));
+    let items = submission.snapshot.items.filter((i) => i.key.startsWith(`${nominee.id}:`));
+    // Nothing about a refused nominee's Passport is compared: it is only reported as no longer shared.
+    const refused = nomineeRefused(state, submission.assignmentId, nominee.personId, nominee.roleId)
+      ? items.filter((i) => fromPassport(i) && i.ownerPersonId === nominee.personId)
+      : [];
+    items = items.filter((i) => !refused.includes(i));
+    const gone = refused.map((i): EvidenceChange => ({ key: i.key, label: i.label, oldSummary: i.scope, newSummary: 'No longer shared', recordId: i.refId, holdsApproval: true }));
+    return gone.concat(sinceBaseline(assignment, `${submission.id}:${nominee.id}`, detectChangesInSnapshot(state, { ...submission.snapshot, items }, submission.assignmentId, nominee.roleId)));
   }).concat(
     detectChangesInSnapshot(state, { ...submission.snapshot, items: submission.snapshot.items.filter((i) => !i.key.includes(':')) }, submission.assignmentId)
   );

@@ -1098,6 +1098,10 @@ export interface EvidenceChange {
   scope?: string;
   /** A lapsed confirmation, a changed credential, or evidence that can no longer be read: report approval waits. */
   holdsApproval?: boolean;
+  /** Edited values the summaries do not name, so a second edit is not taken for one already reassessed. */
+  detail?: string;
+  /** Edited, not lost: nothing was withdrawn. */
+  edited?: boolean;
   /** Only the evidence rule changed since the snapshot. The holder changed nothing; a reassessment is still needed. */
   /** Why a difference is not a proven change: the rule moved, or the saved history cannot say what happened. */
   unproven?: 'rule' | 'history';
