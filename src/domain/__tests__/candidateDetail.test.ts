@@ -1064,6 +1064,8 @@ test('a submitted nominee who declines takes their Passport results out of the m
   const first = rows(s).find((r) => r.member.submitted && r.member.personId)!;
   s = ok(evaluateTeamMember(s, 'buyer', id, first.member.key));
   const row = (x: DemoState) => rows(x).find((r) => r.member.key === first.member.key)!;
+  const used = row(s).cells.find((c) => c.result?.evidenceRefs.some((r) => s.workRecords.some((w) => w.id === r.refId)))!;
+  s = ok(recordTeamDecision(s, 'buyer', id, first.member.key, used.criterion.id, { status: 'met', rationale: 'SENTINEL-WHY', score: used.criterion.maxPoints }));
   const passportRefs = row(s).evaluation!.snapshot.items.filter((i) => i.evidenceType === 'work_passport_record' || i.evidenceType === 'credential').map((i) => i.refId);
   assert.ok(passportRefs.length, 'the fixture nominee has Passport evidence');
   const e = getEvaluationState(s);
@@ -1075,4 +1077,10 @@ test('a submitted nominee who declines takes their Passport results out of the m
   const shown = after.cells.flatMap((c) => c.evidence.map((x) => x.refId));
   assert.deepEqual(shown.filter((r) => passportRefs.includes(r)), []);
   assert.ok(after.changes.length);
+  const cell = after.cells.find((c) => c.criterion.id === used.criterion.id)!;
+  assert.equal(cell.result, undefined);
+  assert.equal(cell.decision, undefined);
+  assert.equal(after.score, null);
+  const file = exportTeamMatrix(declined, 'buyer', id, 'csv');
+  assert.ok(file.ok && !file.content!.includes('SENTINEL-WHY'));
 });

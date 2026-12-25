@@ -3392,7 +3392,7 @@ export function detectChangesInSnapshot(
           newSummary: unproven === 'history' ? 'Review status cannot be confirmed: reassessment needed' : unproven ? 'Reassessment needed under the current rule' : `${credential.title}; validity ${credential.validity}; ${credential.verificationSource}`,
           holdsApproval: true,
           ...(unproven ? { unproven, recordId: item.refId } : {}),
-          ...((['issuerName', 'issuedDate'] as const).some((k) => item.fields[k] !== undefined && credential[k] !== item.fields[k])
+          ...((['issuerName', 'issuedDate', 'expiryDate'] as const).some((k) => item.fields[k] !== undefined && credential[k] !== item.fields[k])
             ? { detail: JSON.stringify([credential.issuerName, credential.issuedDate, credential.expiryDate]) }
             : {}),
         });
