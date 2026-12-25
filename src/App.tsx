@@ -62,6 +62,7 @@ import {
   setPersonHeadline,
   workspaceNav,
   type HubPage,
+  acceptInvitation,
 } from './domain';
 import { createTranslator } from './i18n/dictionary';
 import {
@@ -399,9 +400,9 @@ function Prototype() {
     setStatusToast(null);
   };
 
-  const applyPersona = (persona: PersonaId) => {
-    const ctxs = getAuthorizedWorkspaceContexts(state, persona);
-    const nextState = { ...state, activePersona: persona };
+  const applyPersona = (persona: PersonaId, base: DemoState = state) => {
+    const ctxs = getAuthorizedWorkspaceContexts(base, persona);
+    const nextState = { ...base, activePersona: persona };
     if (isOperatorPersona(persona)) {
       setState(nextState);
       setWorkspaceMode('operator');
@@ -457,6 +458,14 @@ function Prototype() {
       return;
     }
     applyPersona(persona);
+  };
+
+  /** An invited person accepts with their own details and lands in the workspace that invited them. */
+  const handleAcceptInvitation = (reference: string, credentials: { email: string; password: string }) => {
+    const res = acceptInvitation(state, reference, credentials);
+    if (res.error || !res.personId) return res.error;
+    applyPersona(res.personId, res.nextState);
+    return undefined;
   };
 
   /** Public site sign-in: simulate the persona, optionally returning to the intended passport. */
@@ -617,6 +626,10 @@ function Prototype() {
     ).length;
   }, [firstAuthPartner, state]);
 
+  // People who joined by accepting an invitation, so the demo switcher can return to them.
+  const joinedMembers = Object.values(state.people)
+    .filter((p) => p.id.startsWith('member-'))
+    .map((p) => ({ id: p.id as PersonaId, name: p.fullName }));
   const samuelCedarAuthority: RepAuthorityStatus =
     state.organisations
       .find((o) => o.id === 'org-cedar')
@@ -695,6 +708,7 @@ function Prototype() {
           demoBarProps={{
             activePersona: state.activePersona,
             registrantName: state.registrant?.fullName,
+            joinedMembers,
             language: state.language,
             fontPreset: state.fontPreset,
             isOnline,
@@ -724,6 +738,7 @@ function Prototype() {
           onReplaceRegistrant={handleReplaceRegistrant}
           onSignInWithPassword={handleSignInWithPassword}
           onEnterInstitution={handleEnterInstitution}
+          onAcceptInvitation={handleAcceptInvitation}
         />
       </>
     );
@@ -745,6 +760,7 @@ function Prototype() {
   return (
     <AppShell
       registrantName={state.registrant?.fullName}
+      joinedMembers={joinedMembers}
       hasPassport={!needsPassportStart}
       maintenanceNotice={getOperatorOperations(state).maintenanceNotice}
       workspaceMode={workspaceMode}

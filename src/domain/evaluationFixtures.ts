@@ -1744,6 +1744,12 @@ export function withSeededEvaluationWorkflows(baseState: DemoState): DemoState {
     };
   }
 
+  return seeded;
+}
+
+/** Run once memberships exist: creating a report needs the author's permission. */
+export function withSeededReports(baseState: DemoState): DemoState {
+  let seeded = baseState;
   const draft014 = createReportDraft(
     seeded,
     'buyer',
@@ -1789,6 +1795,5 @@ export function withSeededEvaluationWorkflows(baseState: DemoState): DemoState {
       };
     }
   }
-
   return seeded;
 }

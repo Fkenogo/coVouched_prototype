@@ -6,7 +6,9 @@ import {
   setMemberAccess,
   addInvitation,
   cancelInvitation,
-  type AccessProfile,
+  updateMemberAccess,
+  delegablePermissions,
+  type InstitutionalPermission,
   type DemoState,
   type FontPreset,
   type Language,
@@ -14,6 +16,7 @@ import {
 } from '../domain';
 import { createTranslator } from '../i18n/dictionary';
 import { MemberDirectory } from './MemberDirectory';
+import { AccessSummary, PermissionPicker } from './PermissionPicker';
 
 const L = (lang: Language, en: string, fr: string) => (lang === 'fr' ? fr : en);
 const card = 'space-y-2 rounded-lg border border-[#D9E0E3] bg-white p-4';
@@ -27,7 +30,11 @@ const ERRORS: Record<string, [string, string]> = {
   org_email_invalid: ['Enter a valid email address.', 'Saisissez une adresse électronique valide.'],
   org_own_access: ['You cannot change your own access.', 'Vous ne pouvez pas modifier votre propre accès.'],
   org_invite_name_required: ['Enter the person’s name.', 'Saisissez le nom de la personne.'],
-  org_invite_duplicate: ['An invitation is already pending for this email address.', 'Une invitation est déjà en attente pour cette adresse.'],
+  org_invite_duplicate: ['An invitation is already pending for this name.', 'Une invitation est déjà en attente pour ce nom.'],
+  org_invite_not_allowed: ['You may not invite members or cancel this invitation.', 'Vous ne pouvez pas inviter de membres ni annuler cette invitation.'],
+  org_permission_not_delegable: ['That includes access you may not give or remove.', 'Cela comprend des accès que vous ne pouvez ni donner ni retirer.'],
+  org_member_revoked: ['A revoked membership cannot be changed.', 'Une adhésion révoquée ne peut pas être modifiée.'],
+  org_role_required: ['Enter a role title.', 'Saisissez une fonction.'],
 };
 
 interface Props {
@@ -42,12 +49,6 @@ interface Props {
   onChangeLanguage: (lang: Language) => void;
   onChangeFont: (font: FontPreset) => void;
 }
-
-const PROFILES: Record<AccessProfile, { label: [string, string]; summary: [string, string] }> = {
-  administrator: { label: ['Administrator', 'Administrateur'], summary: ['Manage members and organisation details', 'Gérer les membres et les informations de l’organisation'] },
-  evaluator: { label: ['Evaluator', 'Évaluateur'], summary: ['Assess candidates in assigned evaluations', 'Évaluer les candidats des évaluations attribuées'] },
-  approver: { label: ['Approver', 'Approbateur'], summary: ['Record decisions and approve reports', 'Consigner les décisions et approuver les rapports'] },
-};
 
 /** Fictional figures: the prototype meters, prices and charges nothing. */
 const DEMO_UNITS_AVAILABLE = 120;
@@ -68,12 +69,13 @@ export const OrganisationSettingsView: React.FC<Props> = ({ state, lang, actor, 
   const [profile, setProfile] = useState(data?.profile);
   const [billing, setBilling] = useState(data?.billingContact);
   const [error, setError] = useState('');
-  const emptyInvite = { name: '', email: '', profile: 'evaluator' as AccessProfile };
+  const emptyInvite = { name: '', roleTitle: '', permissions: ['reports.view'] as InstitutionalPermission[] };
   const [invite, setInvite] = useState(emptyInvite);
   const [inviting, setInviting] = useState(false);
   const [inviteError, setInviteError] = useState('');
   if (!data || !profile) return <p role="alert">{L(lang, 'You have no active membership of this organisation.', 'Vous n’avez pas d’adhésion active à cette organisation.')}</p>;
-  const { admin, org, members, invitations, audit } = data;
+  const { admin, canInvite, workspaceType, org, members, invitations, audit } = data;
+  const delegable = delegablePermissions(state, actor, orgId, workspaceType);
   const run = (res: { nextState: DemoState; error?: string }, done: string) => {
     if (res.error) {
       setError(res.error);
@@ -137,11 +139,16 @@ export const OrganisationSettingsView: React.FC<Props> = ({ state, lang, actor, 
               actor={actor}
               members={members}
               onChangeAccess={(id, change) => run(setMemberAccess(state, actor, id, change), L(lang, 'Access updated.', 'Accès mis à jour.'))}
+              onSaveAccess={(id, change) => {
+                const res = updateMemberAccess(state, actor, id, change);
+                run(res, L(lang, 'Access saved.', 'Accès enregistrés.'));
+                return res.error;
+              }}
             />
           </section>
       )}
 
-      {part === 'organization' && admin && (
+      {part === 'organization' && canInvite && (
         <section className={card} data-testid="invitations">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-semibold">{L(lang, 'Invitations', 'Invitations')}</h2>
@@ -152,7 +159,7 @@ export const OrganisationSettingsView: React.FC<Props> = ({ state, lang, actor, 
             )}
           </div>
           <p className="rounded border border-[#FEDF89] bg-[#FFFAEB] p-2 text-xs text-[#93370D]">
-            {L(lang, 'Simulated invitations. No email is sent, no account or membership is created and no access is granted.', 'Invitations simulées. Aucun courriel n’est envoyé, aucun compte ni adhésion n’est créé et aucun accès n’est accordé.')}
+            {L(lang, 'Simulated invitations. Nothing is sent: give the person the reference yourself. Nothing is granted until they accept it with their own sign-in details.', 'Invitations simulées. Rien n’est envoyé : communiquez vous-même la référence à la personne. Rien n’est accordé avant qu’elle accepte avec ses propres identifiants.')}
           </p>
           {inviting && (
             <form
@@ -160,7 +167,7 @@ export const OrganisationSettingsView: React.FC<Props> = ({ state, lang, actor, 
               className="space-y-2"
               onSubmit={(e) => {
                 e.preventDefault();
-                const res = addInvitation(state, actor, orgId, invite);
+                const res = addInvitation(state, actor, orgId, { ...invite, permissions: invite.permissions.filter((p) => delegable.includes(p)) });
                 setInviteError(res.error ?? '');
                 if (res.error) return;
                 run(res, L(lang, 'Pending invitation added. No email was sent.', 'Invitation en attente ajoutée. Aucun courriel envoyé.'));
@@ -173,18 +180,16 @@ export const OrganisationSettingsView: React.FC<Props> = ({ state, lang, actor, 
                 <input autoFocus required className={input} value={invite.name} onChange={(e) => setInvite({ ...invite, name: e.target.value })} />
               </label>
               <label className="block">
-                <span className={muted}>{L(lang, 'Email address', 'Adresse électronique')}</span>
-                <input required type="email" className={input} value={invite.email} onChange={(e) => setInvite({ ...invite, email: e.target.value })} />
+                <span className={muted}>{L(lang, 'Role title', 'Fonction')}</span>
+                <input className={input} value={invite.roleTitle} onChange={(e) => setInvite({ ...invite, roleTitle: e.target.value })} />
               </label>
-              <label className="block">
-                <span className={muted}>{L(lang, 'Role and access profile', 'Rôle et profil d’accès')}</span>
-                <select className={input} value={invite.profile} onChange={(e) => setInvite({ ...invite, profile: e.target.value as AccessProfile })}>
-                  {(Object.keys(PROFILES) as AccessProfile[]).map((k) => (
-                    <option key={k} value={k}>{L(lang, ...PROFILES[k].label)}</option>
-                  ))}
-                </select>
-              </label>
-              <p className={muted}>{L(lang, ...PROFILES[invite.profile].summary)}</p>
+              <details>
+                <summary className="w-fit cursor-pointer rounded py-1 text-xs font-medium text-[#176480]">{L(lang, 'Choose access', 'Choisir les accès')}</summary>
+                <div className="mt-1 text-xs">
+                  <PermissionPicker lang={lang} type={workspaceType} value={invite.permissions} delegable={delegable} onChange={(permissions) => setInvite({ ...invite, permissions })} />
+                </div>
+              </details>
+              <div className="text-xs"><AccessSummary lang={lang} permissions={invite.permissions.filter((p) => delegable.includes(p))} /></div>
               {alert(inviteError)}
               <div className="flex flex-wrap gap-2">
                 <button type="submit" className={button}>{L(lang, 'Add pending invitation', 'Ajouter l’invitation en attente')}</button>
@@ -202,8 +207,14 @@ export const OrganisationSettingsView: React.FC<Props> = ({ state, lang, actor, 
                   <strong>{i.name}</strong>
                   <span className="rounded border border-[#F2D3A8] bg-[#FDF4E7] px-1.5 text-[#8A4B00]">{L(lang, 'Pending invitation', 'Invitation en attente')}</span>
                 </p>
-                <p className="text-[#52616B]">{i.email} · {L(lang, ...PROFILES[i.profile].label)}</p>
-                <p className="text-[#52616B]">{L(lang, 'Proposed access', 'Accès proposé')}: {L(lang, ...PROFILES[i.profile].summary)}</p>
+                {i.reference ? (
+                  <>
+                    <p className="text-[#52616B]">{i.roleTitle} · {L(lang, 'Reference', 'Référence')}: <strong data-testid="invitation-reference">{i.reference}</strong></p>
+                    <AccessSummary lang={lang} permissions={i.permissions} />
+                  </>
+                ) : (
+                  <p className="text-[#52616B]">{L(lang, 'Saved by an earlier version: cancel and invite again.', 'Enregistrée par une version antérieure : annulez et invitez à nouveau.')}</p>
+                )}
               </div>
               <button
                 type="button"

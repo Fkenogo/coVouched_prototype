@@ -2719,6 +2719,7 @@ const EarlierInstitutionalWorkspace: React.FC<InstitutionalWorkspaceProps> = ({ 
                   </label>
                 </div>
                 <button
+                    hidden={!permissions.has('decision.record')}
                   type="button"
                   onClick={() => {
                     const res = recordFinalDecision(state, actor, assignmentId, decision, decisionReason, authorityNote);
@@ -2740,6 +2741,7 @@ const EarlierInstitutionalWorkspace: React.FC<InstitutionalWorkspaceProps> = ({ 
                     />
                   </label>
                   <button
+                    hidden={!permissions.has('report.create')}
                     type="button"
                     onClick={() => {
                       const res = createReportDraft(state, actor, assignmentId, reportNote);
@@ -2787,6 +2789,7 @@ const EarlierInstitutionalWorkspace: React.FC<InstitutionalWorkspaceProps> = ({ 
                             <div className="flex flex-wrap gap-1.5">
                               {report.status === 'draft' && (
                                 <button
+                    hidden={!permissions.has('report.approve')}
                                   type="button"
                                   onClick={() => {
                                     const res = approveReport(state, actor, report.id, approvalNote);

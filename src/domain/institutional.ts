@@ -2192,7 +2192,8 @@ export function getInstitutionAnalytics(
         reason: entry.reason,
       });
     }
-    for (const report of evaluation.reports.filter((r) => r.assignmentId === assignment.id)) {
+    const mayViewReports = hasInstitutionalPermission(state, viewerId, orgId, 'reports.view');
+    for (const report of evaluation.reports.filter((r) => mayViewReports && r.assignmentId === assignment.id)) {
       reports.push({
         id: report.id,
         assignmentReference: assignment.reference,

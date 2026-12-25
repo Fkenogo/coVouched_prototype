@@ -3,15 +3,40 @@
  * Only a member holding 'manage.representatives' may change anything or see members and billing.
  * Billing is synthetic: nothing is charged and no subscription is enforced.
  */
-import type { AccessProfile, DemoState, InstitutionMembership, InstitutionalPermission, PersonaId, OrganisationSettings } from './types';
+import type { DemoState, InstitutionMembership, InstitutionalPermission, InstitutionWorkspaceType, OrganisationInvitation, Person, PersonaId, OrganisationSettings } from './types';
 import type { InstitutionalAuditEntry } from './institutionalTypes';
 import { withAuthorityLost } from './orgAuthority';
+import { permissionsFor } from './permissions';
+import { checkPassword } from './onboarding';
 import { getInstitutionalState, getInstitutionMemberships, hasInstitutionalPermission } from './institutional';
 
 export const ORG_ADMIN = 'manage.representatives' as const;
 
 export const canAdministerOrganisation = (state: DemoState, actor: PersonaId, orgId: string) =>
   hasInstitutionalPermission(state, actor, orgId, ORG_ADMIN);
+
+const activeMembership = (state: DemoState, actor: PersonaId, orgId: string) =>
+  getInstitutionMemberships(state, actor).find((m) => m.orgId === orgId && m.authorityStatus === 'active');
+
+/** Invitations are delegable on their own; an administrator may always invite. */
+export const canInviteMembers = (state: DemoState, actor: PersonaId, orgId: string) =>
+  canAdministerOrganisation(state, actor, orgId) || hasInstitutionalPermission(state, actor, orgId, 'members.invite');
+
+/**
+ * What this person may give to or take from someone in a workspace of this type: what they hold
+ * themselves. A delegated inviter can never pass on administration or the power to invite.
+ */
+export function delegablePermissions(state: DemoState, actor: PersonaId, orgId: string, type: InstitutionWorkspaceType): InstitutionalPermission[] {
+  const admin = canAdministerOrganisation(state, actor, orgId);
+  if (!admin && !canInviteMembers(state, actor, orgId)) return [];
+  return permissionsFor(type)
+    .map((d) => d.id)
+    .filter((id) =>
+      admin
+        ? id === 'members.invite' || hasInstitutionalPermission(state, actor, orgId, id)
+        : id !== 'members.invite' && id !== ORG_ADMIN && hasInstitutionalPermission(state, actor, orgId, id)
+    );
+}
 
 const isMember = (state: DemoState, actor: PersonaId, orgId: string) =>
   getInstitutionMemberships(state, actor).some((m) => m.orgId === orgId && m.authorityStatus === 'active');
@@ -26,13 +51,16 @@ export function getOrganisationSettings(state: DemoState, actor: PersonaId, orgI
     billingContact: stored?.billingContact ?? { name: '', email: '' },
   };
   const institutional = getInstitutionalState(state);
+  const canInvite = canInviteMembers(state, actor, orgId);
   return {
     org,
     admin,
+    canInvite,
+    workspaceType: activeMembership(state, actor, orgId)!.workspaceType,
     profile: settings.profile,
     billingContact: admin ? settings.billingContact : undefined,
     members: admin ? institutional.memberships.filter((m) => m.orgId === orgId) : [],
-    invitations: admin ? (state.orgInvitations ?? []).filter((i) => i.orgId === orgId) : [],
+    invitations: (state.orgInvitations ?? []).filter((i) => i.orgId === orgId && (admin || (canInvite && i.invitedByPersonId === actor))),
     audit: admin ? institutional.audit.filter((a) => a.orgId === orgId && a.action.startsWith('org_')) : [],
   };
 }
@@ -85,6 +113,7 @@ export function setMemberAccess(
   if (!target || !canAdministerOrganisation(state, actor, target.orgId)) return { nextState: state, error: 'org_admin_required' };
   // Nobody changes their own access, so an organisation cannot lock out its last administrator.
   if (target.personId === actor) return { nextState: state, error: 'org_own_access' };
+  if (target.authorityStatus === 'revoked') return { nextState: state, error: 'org_member_revoked' };
   const next: InstitutionMembership = {
     ...target,
     authorityStatus: change.suspended === undefined ? target.authorityStatus : change.suspended ? 'suspended' : 'active',
@@ -119,35 +148,119 @@ export function setMemberAccess(
   return { nextState: audited(nextState, actor, target.orgId, 'org_member_access_changed', `${state.people[target.personId]?.fullName ?? target.personId}: ${what}`) };
 }
 
+/** Save a member's role title and permissions. Status is never changed here. */
+export function updateMemberAccess(
+  state: DemoState,
+  actor: PersonaId,
+  membershipId: string,
+  change: { roleTitle?: string; permissions: InstitutionalPermission[] }
+): Result {
+  const institutional = getInstitutionalState(state);
+  const target = institutional.memberships.find((m) => m.id === membershipId);
+  if (!target || !canAdministerOrganisation(state, actor, target.orgId)) return { nextState: state, error: 'org_admin_required' };
+  if (target.personId === actor) return { nextState: state, error: 'org_own_access' };
+  if (target.authorityStatus === 'revoked') return { nextState: state, error: 'org_member_revoked' };
+  const roleTitle = change.roleTitle?.trim();
+  if (change.roleTitle !== undefined && !roleTitle) return { nextState: state, error: 'org_role_required' };
+  const wanted = [...new Set(change.permissions)];
+  const added = wanted.filter((p) => !target.permissions.includes(p));
+  const removed = target.permissions.filter((p) => !wanted.includes(p));
+  const delegable = delegablePermissions(state, actor, target.orgId, target.workspaceType);
+  if ([...added, ...removed].some((p) => !delegable.includes(p))) return { nextState: state, error: 'org_permission_not_delegable' };
+  const next: InstitutionMembership = {
+    ...target,
+    ...(roleTitle && roleTitle !== target.roleTitleEn && roleTitle !== target.roleTitleFr ? { roleTitleEn: roleTitle, roleTitleFr: roleTitle } : {}),
+    permissions: wanted,
+    updatedAt: state.currentReferenceDate,
+  };
+  const nextState: DemoState = { ...state, institutional: { ...institutional, memberships: institutional.memberships.map((m) => (m.id === membershipId ? next : m)) } };
+  return { nextState: audited(nextState, actor, target.orgId, 'org_member_access_changed', `${state.people[target.personId]?.fullName ?? target.personId}: access edited (+${added.length}, -${removed.length})`) };
+}
+
 export function addInvitation(
   state: DemoState,
   actor: PersonaId,
   orgId: string,
-  input: { name: string; email: string; profile: AccessProfile }
+  input: { name: string; roleTitle?: string; permissions: InstitutionalPermission[] }
 ): Result {
-  if (!canAdministerOrganisation(state, actor, orgId)) return { nextState: state, error: 'org_admin_required' };
+  if (!canInviteMembers(state, actor, orgId)) return { nextState: state, error: 'org_invite_not_allowed' };
   const name = input.name.trim();
-  const email = input.email.trim();
   if (!name) return { nextState: state, error: 'org_invite_name_required' };
-  if (!EMAIL.test(email)) return { nextState: state, error: 'org_email_invalid' };
+  const { workspaceType } = activeMembership(state, actor, orgId)!;
+  const permissions = [...new Set(input.permissions)];
+  const delegable = delegablePermissions(state, actor, orgId, workspaceType);
+  if (permissions.some((p) => !delegable.includes(p))) return { nextState: state, error: 'org_permission_not_delegable' };
   const all = state.orgInvitations ?? [];
-  if (all.some((i) => i.orgId === orgId && i.email.toLowerCase() === email.toLowerCase())) return { nextState: state, error: 'org_invite_duplicate' };
-  const invitation = {
-    id: `invite-${Math.max(0, ...all.map((i) => Number(i.id.split('-')[1]))) + 1}`,
+  if (all.some((i) => i.orgId === orgId && i.name.toLowerCase() === name.toLowerCase())) return { nextState: state, error: 'org_invite_duplicate' };
+  // Numbered from the audit history too, so a cancelled or used reference is never issued again.
+  const number = getInstitutionalState(state).audit.filter((a) => a.action === 'org_invitation_added').length + all.length + 1;
+  const invitation: OrganisationInvitation = {
+    id: `invite-${number}`,
     orgId,
     name,
-    email,
-    profile: input.profile,
+    reference: `INV-${state.currentReferenceDate.slice(0, 4)}-${String(number).padStart(4, '0')}`,
+    roleTitle: input.roleTitle?.trim() || 'Member',
+    permissions,
+    workspaceType,
+    invitedByPersonId: actor,
     invitedAt: state.currentReferenceDate,
   };
-  return { nextState: audited({ ...state, orgInvitations: [...all, invitation] }, actor, orgId, 'org_invitation_added', input.profile) };
+  return { nextState: audited({ ...state, orgInvitations: [...all, invitation] }, actor, orgId, 'org_invitation_added', invitation.reference) };
 }
 
 export function cancelInvitation(state: DemoState, actor: PersonaId, invitationId: string): Result {
   const target = state.orgInvitations?.find((i) => i.id === invitationId);
-  if (!target || !canAdministerOrganisation(state, actor, target.orgId)) return { nextState: state, error: 'org_admin_required' };
+  if (!target || !canInviteMembers(state, actor, target.orgId) || (!canAdministerOrganisation(state, actor, target.orgId) && target.invitedByPersonId !== actor)) {
+    return { nextState: state, error: 'org_invite_not_allowed' };
+  }
   const next = { ...state, orgInvitations: state.orgInvitations!.filter((i) => i.id !== invitationId) };
-  return { nextState: audited(next, actor, target.orgId, 'org_invitation_cancelled', target.profile) };
+  return { nextState: audited(next, actor, target.orgId, 'org_invitation_cancelled', target.reference) };
+}
+
+/**
+ * The invitee supplies their own sign-in details. This creates a demo person and membership holding
+ * the invited permissions, provided the inviter could still give them. The password is not stored.
+ */
+export function acceptInvitation(
+  state: DemoState,
+  reference: string,
+  input: { email: string; password: string }
+): Result & { personId?: PersonaId } {
+  const invitation = state.orgInvitations?.find((i) => i.reference === reference.trim().toUpperCase());
+  if (!invitation) return { nextState: state, error: 'invite_not_found' };
+  const email = input.email.trim().toLowerCase();
+  if (!EMAIL.test(email)) return { nextState: state, error: 'org_email_invalid' };
+  if (!checkPassword(input.password).ok) return { nextState: state, error: 'invite_password_weak' };
+  if (Object.values(state.people).some((p) => p.privateEmail.toLowerCase() === email) || state.registrant?.email.toLowerCase() === email) {
+    return { nextState: state, error: 'invite_email_in_use' };
+  }
+  const { orgId, invitedByPersonId: inviter, workspaceType } = invitation;
+  const delegable = delegablePermissions(state, inviter, orgId, workspaceType);
+  if (!canInviteMembers(state, inviter, orgId) || invitation.permissions.some((p) => !delegable.includes(p))) {
+    return { nextState: state, error: 'invite_no_longer_authorised' };
+  }
+  const institutional = getInstitutionalState(state);
+  const n = Object.keys(state.people).filter((id) => id.startsWith('member-')).length + 1;
+  const personId = `member-${n}` as const;
+  const person: Person = {
+    id: personId, fullName: invitation.name, headlineEn: invitation.roleTitle, headlineFr: invitation.roleTitle,
+    country: 'Burundi', city: '', sectorEn: '', sectorFr: '', bioEn: '', bioFr: '', availability: 'not_currently_seeking',
+    skills: [], interests: [], personalisationEnabled: false, privateEmail: email, privatePhone: '', roleSummaryEn: '', roleSummaryFr: '',
+  };
+  const membership: InstitutionMembership = {
+    id: `mem-${personId}`, personId, orgId, workspaceType,
+    roleTitleEn: invitation.roleTitle, roleTitleFr: invitation.roleTitle, permissions: [...invitation.permissions],
+    authorityStatus: 'active', scopeNoteEn: 'Joined by invitation.', scopeNoteFr: 'A rejoint sur invitation.',
+    updatedAt: state.currentReferenceDate,
+  };
+  const next: DemoState = {
+    ...state,
+    activePersona: personId,
+    people: { ...state.people, [personId]: person },
+    institutional: { ...institutional, memberships: [...institutional.memberships, membership] },
+    orgInvitations: state.orgInvitations!.filter((i) => i.id !== invitation.id),
+  };
+  return { nextState: audited(next, personId, orgId, 'org_invitation_accepted', invitation.reference), personId };
 }
 
 const ACCESS_AREAS: [InstitutionalPermission[], string, string][] = [

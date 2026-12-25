@@ -89,6 +89,11 @@ export function hasInstitutionalPermissionRaw(
   });
 }
 
+/** An assignment role says where someone may act; the membership permission says whether they may. */
+const lacks = (state: DemoState, actor: PersonaId, assignment: AssignmentRecord, ...permissions: string[]) =>
+  !permissions.some((p) => hasInstitutionalPermissionRaw(state, actor, assignment.buyerOrgId, p));
+const refused = (state: DemoState) => ({ nextState: state, error: 'institutional_permission_required' });
+
 export function getEvaluationState(state: DemoState): EvaluationState {
   return (
     state.evaluation ?? {
@@ -312,6 +317,7 @@ export function createRubricAmendment(
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   const role = getAssignmentRole(state, actor, assignment);
   if (role !== 'owner' && role !== 'chair') return { nextState: state, error: 'assignment_not_authorized' };
+  if (lacks(state, actor, assignment, 'rubric.edit')) return refused(state);
   if (!input.reason.trim() || !input.authority.trim()) return { nextState: state, error: 'amendment_reason_authority_required' };
   const active = getActiveRubric(assignment);
   if (!active || active.status !== 'approved') return { nextState: state, error: 'approved_rubric_required' };
@@ -377,6 +383,7 @@ export function updateRubricCriterion(
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   const role = getAssignmentRole(state, actor, assignment);
   if (role !== 'owner' && role !== 'chair') return { nextState: state, error: 'assignment_not_authorized' };
+  if (lacks(state, actor, assignment, 'rubric.edit')) return refused(state);
   const draft = getLatestDraftRubric(assignment);
   if (!draft) return { nextState: state, error: 'draft_rubric_required' };
   if (!draft.criteria.some((c) => c.id === criterionId)) return { nextState: state, error: 'criterion_not_found' };
@@ -424,6 +431,7 @@ export function updateRubricRole(
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   const role = getAssignmentRole(state, actor, assignment);
   if (role !== 'owner' && role !== 'chair') return { nextState: state, error: 'assignment_not_authorized' };
+  if (lacks(state, actor, assignment, 'rubric.edit')) return refused(state);
   const draft = getLatestDraftRubric(assignment);
   if (!draft) return { nextState: state, error: 'draft_rubric_required' };
   if (!draft.roles.some((r) => r.id === roleId)) return { nextState: state, error: 'role_not_found' };
@@ -456,6 +464,7 @@ export function approveRubric(
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   const role = getAssignmentRole(state, actor, assignment);
   if (role !== 'owner' && role !== 'chair') return { nextState: state, error: 'assignment_not_authorized' };
+  if (lacks(state, actor, assignment, 'rubric.approve')) return refused(state);
   const draft = getLatestDraftRubric(assignment);
   if (!draft) return { nextState: state, error: 'draft_rubric_required' };
   if (draft.version > 1 && !draft.amendments.some((a) => a.versionTo === draft.version)) {
@@ -567,6 +576,7 @@ export function createAssignmentDraft(
   }
 ): EvaluationResult {
   if (!isAccountActive(state, actor)) return { nextState: state, error: 'assignment_not_authorized' };
+  if (!hasInstitutionalPermissionRaw(state, actor, input.buyerOrgId, 'assignments.manage')) return refused(state);
   const buyerOrg = state.organisations.find((o) => o.id === input.buyerOrgId);
   if (!buyerOrg || buyerOrg.isPartnerWorkspace) return { nextState: state, error: 'buyer_org_not_found' };
   if (!input.reference.trim() || !input.titleEn.trim()) return { nextState: state, error: 'assignment_fields_required' };
@@ -676,6 +686,7 @@ export function updateAssignmentDraft(
   if (assignment.status !== 'draft') return { nextState: state, error: 'assignment_locked' };
   const role = getAssignmentRole(state, actor, assignment);
   if (role !== 'owner' && role !== 'chair') return { nextState: state, error: 'assignment_not_authorized' };
+  if (lacks(state, actor, assignment, 'assignments.manage')) return refused(state);
   const evaluation = getEvaluationState(state);
   const nextAssignment: AssignmentRecord = {
     ...assignment,
@@ -704,6 +715,7 @@ export function transitionAssignment(
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   const role = getAssignmentRole(state, actor, assignment);
   if (!role) return { nextState: state, error: 'assignment_not_authorized' };
+  if (lacks(state, actor, assignment, 'assignments.manage')) return refused(state);
   if (assignment.status === toStatus) return { nextState: state, error: 'unchanged' };
   const allowed: Record<AssignmentStatus, AssignmentStatus[]> = {
     draft: ['approved'],
@@ -800,6 +812,7 @@ export function assignPanelMember(
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   const role = getAssignmentRole(state, actor, assignment);
   if (role !== 'owner' && role !== 'chair') return { nextState: state, error: 'assignment_not_authorized' };
+  if (lacks(state, actor, assignment, 'panel.manage')) return refused(state);
   const blocked = conflictBlock(state, actor, assignmentId);
   if (blocked) return { nextState: state, error: blocked };
   if (!canTakeSeat(state, assignment, personId)) return { nextState: state, error: 'reviewer_not_available' };
@@ -882,6 +895,7 @@ export function recuseReviewer(
     if (actorRole !== 'owner' && actorRole !== 'chair') return { nextState: state, error: 'assignment_not_authorized' };
     const blocked = conflictBlock(state, actor, assignmentId);
     if (blocked) return { nextState: state, error: blocked };
+    if (lacks(state, actor, assignment, 'panel.manage')) return refused(state);
   }
   if (!reason.trim()) return { nextState: state, error: 'recusal_reason_required' };
   const member = assignment.panel.find((m) => m.personId === memberPersonId && m.status === 'assigned');
@@ -916,8 +930,10 @@ export function reassignReviewer(
   // Nobody picks their own successor: replacement needs an independent owner, chair or approver.
   const blocked = conflictBlock(state, actor, assignmentId);
   if (blocked) return { nextState: state, error: blocked };
+  if (lacks(state, actor, assignment, 'panel.manage')) return refused(state);
   if (actor === oldPersonId || (actorRole !== 'owner' && actorRole !== 'chair' && actorRole !== 'approver')) {
     return { nextState: state, error: 'assignment_not_authorized' };
+
   }
   if (!reason.trim()) return { nextState: state, error: 'recusal_reason_required' };
   const oldMember = assignment.panel.find((m) => m.personId === oldPersonId && m.status !== 'replaced');
@@ -2503,6 +2519,7 @@ export function recordFinalDecision(
     getAssignmentWorkspaceType(state, assignment) !== 'procurement' &&
     hasInstitutionalPermissionRaw(state, actor, assignment.buyerOrgId, 'decision.record');
   if (!member && !institutionalApprover) return { nextState: state, error: 'approver_required' };
+  if (lacks(state, actor, assignment, 'decision.record')) return refused(state);
   if (assignment.status !== 'approval') return { nextState: state, error: 'assignment_not_in_approval' };
   if (!reason.trim() || !authorityNote.trim()) return { nextState: state, error: 'decision_reason_required' };
   const evaluation = getEvaluationState(state);
@@ -2546,6 +2563,7 @@ export function requestClarification(
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   const role = getAssignmentRole(state, actor, assignment);
   if (!['owner', 'chair'].includes(role ?? '')) return { nextState: state, error: 'assignment_not_authorized' };
+  if (lacks(state, actor, assignment, 'clarification.request')) return refused(state);
   if (!question.trim()) return { nextState: state, error: 'clarification_question_required' };
   const evaluation = getEvaluationState(state);
   const submission = evaluation.submissions.find((s) => s.id === submissionId && s.assignmentId === assignmentId);
@@ -2646,6 +2664,7 @@ export function closeClarification(
     if (conflicted) return { nextState: state, error: conflicted };
     const role = getAssignmentRole(state, actor, assignment);
     if (role !== 'owner' && role !== 'chair') return { nextState: state, error: 'assignment_not_authorized' };
+    if (lacks(state, actor, assignment, 'clarification.manage')) return refused(state);
     if (clarification.status === 'closed') return { nextState: state, error: 'unchanged' };
     const nextAssignment: AssignmentRecord = {
       ...assignment,
@@ -2702,6 +2721,7 @@ export function requestCandidateEvidence(
     (e) => e.assignmentId === input.assignmentId && e.ownerPersonId === actor
   );
   if (!buyerRole && !isBidder) return { nextState: state, error: 'assignment_not_authorized' };
+  if (buyerRole && !isBidder && lacks(state, actor, assignment, 'clarification.request')) return refused(state);
   const requestedByOrg = input.requestedByOrg ??
     (buyerRole ? state.organisations.find((o) => o.id === assignment.buyerOrgId)?.name ?? 'Buyer organisation' : getPerson(state, actor)?.fullName ?? 'Bid team');
   const record = createEvidenceRequestRecord(state, {
@@ -2950,6 +2970,11 @@ export function canAccessBidExercise(state: DemoState, viewerId: PersonaId, exer
   return exercise.ownerPersonId === viewerId || (Boolean(person.partnerOrgId) && person.partnerOrgId === exercise.bidderOrgId);
 }
 
+/** A member of the bidding firm needs bid preparation access to change its bid. */
+const lacksBidAccess = (state: DemoState, actor: PersonaId, orgId: string) =>
+  (state.institutional?.memberships ?? []).some((m) => m.personId === actor && m.orgId === orgId) &&
+  !hasInstitutionalPermissionRaw(state, actor, orgId, 'bid.prepare');
+
 export function createBidExercise(
   state: DemoState,
   actor: PersonaId,
@@ -2959,6 +2984,7 @@ export function createBidExercise(
   if (!person?.partnerOrgId || !isAccountActive(state, actor)) {
     return { nextState: state, error: 'partner_workspace_required' };
   }
+  if (lacksBidAccess(state, actor, person.partnerOrgId)) return refused(state);
   const assignment = findAssignment(state, input.assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   if (!['approved', 'receiving_submissions'].includes(assignment.status)) {
@@ -3010,6 +3036,7 @@ export function addExerciseNominee(
   const exercise = evaluation.bidExercises.find((e) => e.id === exerciseId);
   if (!exercise) return { nextState: state, error: 'exercise_not_found' };
   if (!canAccessBidExercise(state, actor, exercise)) return { nextState: state, error: 'bid_not_authorized' };
+  if (lacksBidAccess(state, actor, exercise.bidderOrgId)) return refused(state);
   if (exercise.status === 'submitted') return { nextState: state, error: 'bid_already_submitted' };
   const assignment = findAssignment(state, exercise.assignmentId);
   const rubric = assignment ? getActiveRubric(assignment) : undefined;
@@ -3060,6 +3087,7 @@ export function replaceExerciseNominee(
   const exercise = evaluation.bidExercises.find((e) => e.id === exerciseId);
   if (!exercise) return { nextState: state, error: 'exercise_not_found' };
   if (!canAccessBidExercise(state, actor, exercise)) return { nextState: state, error: 'bid_not_authorized' };
+  if (lacksBidAccess(state, actor, exercise.bidderOrgId)) return refused(state);
   if (exercise.status === 'submitted') return { nextState: state, error: 'replacement_after_submission_blocked' };
   const old = exercise.nominees.find((n) => n.id === oldNomineeId && n.status !== 'replaced');
   if (!old) return { nextState: state, error: 'nominee_not_found' };
@@ -3100,6 +3128,7 @@ export function sendNomineeClarification(
   const exercise = evaluation.bidExercises.find((e) => e.id === exerciseId);
   if (!exercise) return { nextState: state, error: 'exercise_not_found' };
   if (!canAccessBidExercise(state, actor, exercise)) return { nextState: state, error: 'bid_not_authorized' };
+  if (lacksBidAccess(state, actor, exercise.bidderOrgId)) return refused(state);
   if (exercise.status === 'submitted') return { nextState: state, error: 'bid_already_submitted' };
   if (!question.trim()) return { nextState: state, error: 'clarification_question_required' };
   const nominee = exercise.nominees.find((n) => n.id === nomineeId);
@@ -3153,6 +3182,7 @@ export function updateExerciseNotes(
   const exercise = evaluation.bidExercises.find((e) => e.id === exerciseId);
   if (!exercise) return { nextState: state, error: 'exercise_not_found' };
   if (!canAccessBidExercise(state, actor, exercise)) return { nextState: state, error: 'bid_not_authorized' };
+  if (lacksBidAccess(state, actor, exercise.bidderOrgId)) return refused(state);
   if (exercise.status === 'submitted') return { nextState: state, error: 'bid_already_submitted' };
   return {
     nextState: withEvaluation(state, {
@@ -3174,6 +3204,7 @@ export function submitBidExercise(
   const exercise = evaluation.bidExercises.find((e) => e.id === exerciseId);
   if (!exercise) return { nextState: state, error: 'exercise_not_found' };
   if (!canAccessBidExercise(state, actor, exercise)) return { nextState: state, error: 'bid_not_authorized' };
+  if (lacksBidAccess(state, actor, exercise.bidderOrgId)) return refused(state);
   if (exercise.status === 'submitted') return { nextState: state, error: 'bid_already_submitted' };
   if (!confirmAuthorised) return { nextState: state, error: 'authorised_snapshot_confirmation_required' };
   const assignment = findAssignment(state, exercise.assignmentId);
@@ -3644,6 +3675,7 @@ export function requestReassessment(
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   const role = getAssignmentRole(state, actor, assignment);
   if (!role || !['owner', 'chair'].includes(role)) return { nextState: state, error: 'assignment_not_authorized' };
+  if (lacks(state, actor, assignment, 'reassess.manage')) return refused(state);
   const changes = detectEvidenceChanges(state, submissionId);
   if (!changes.length) return { nextState: state, error: 'no_evidence_change' };
   const existing = evaluation.reassessments.find(
@@ -3691,6 +3723,7 @@ export function openReassessment(
   if (!submission || !assignment) return { nextState: state, error: 'submission_not_found' };
   const role = getAssignmentRole(state, actor, assignment);
   if (!role || !['owner', 'chair'].includes(role)) return { nextState: state, error: 'assignment_not_authorized' };
+  if (lacks(state, actor, assignment, 'reassess.manage')) return refused(state);
   const rubric = getActiveRubric(assignment);
   if (!rubric) return { nextState: state, error: 'approved_rubric_required' };
   const latest = evaluation.submissions
@@ -4409,6 +4442,7 @@ export function createReportDraft(
   if (!role || !['owner', 'chair', 'approver'].includes(role)) {
     return { nextState: state, error: 'report_permission_required' };
   }
+  if (lacks(state, actor, assignment, 'report.create')) return refused(state);
   const rubric = getActiveRubric(assignment);
   if (!rubric || rubric.status !== 'approved') return { nextState: state, error: 'approved_rubric_required' };
   const evaluation = getEvaluationState(state);
@@ -4459,6 +4493,7 @@ export function approveReport(
     getAssignmentWorkspaceType(state, assignment) !== 'procurement' &&
     hasInstitutionalPermissionRaw(state, actor, assignment.buyerOrgId, 'report.approve');
   if (!member && !institutionalApprover) return { nextState: state, error: 'approver_required' };
+  if (lacks(state, actor, assignment, 'report.approve')) return refused(state);
   if (report.status !== 'draft') return { nextState: state, error: 'report_not_draft' };
   if (assignment.status !== 'approval') return { nextState: state, error: 'assignment_not_in_approval' };
   if (!assignment.decisions.length) return { nextState: state, error: 'final_decision_required' };
@@ -4545,9 +4580,9 @@ export function previewReport(
   const assignment = findAssignment(state, report.assignmentId);
   if (!assignment) return { authorized: false, reason: 'assignment_not_found' };
   const role = getAssignmentRole(state, viewerId, assignment);
-  if (!role) return { authorized: false, reason: 'report_permission_required' };
+  if (!role || lacks(state, viewerId, assignment, 'reports.view')) return { authorized: false, reason: 'report_permission_required' };
   const canExport =
-    ['owner', 'chair', 'approver'].includes(role) && report.status !== 'draft';
+    ['owner', 'chair', 'approver'].includes(role) && report.status !== 'draft' && !lacks(state, viewerId, assignment, 'report.export');
   return { authorized: true, report: reportAsReadable(state, report), canExport };
 }
 
@@ -4573,7 +4608,7 @@ export function exportEvaluationReport(
   const assignment = findAssignment(state, report.assignmentId);
   if (!assignment) return { ok: false, error: 'assignment_not_found' };
   const role = getAssignmentRole(state, viewerId, assignment);
-  if (!role || !['owner', 'chair', 'approver'].includes(role)) {
+  if (!role || !['owner', 'chair', 'approver'].includes(role) || lacks(state, viewerId, assignment, 'report.export')) {
     return { ok: false, error: 'report_export_denied' };
   }
   if (report.status === 'draft') return { ok: false, error: 'report_not_approved' };
@@ -4949,6 +4984,7 @@ export function applyTorExtraction(
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   const role = getAssignmentRole(state, actor, assignment);
   if (role !== 'owner' && role !== 'chair') return { nextState: state, error: 'assignment_not_authorized' };
+  if (lacks(state, actor, assignment, 'tor.manage', 'rubric.edit')) return refused(state);
   const draft = getLatestDraftRubric(assignment);
   if (!draft) return { nextState: state, error: 'draft_rubric_required' };
   const doc = getEvaluationState(state).sampleTorDocuments.find((d) => d.id === sampleDocId);

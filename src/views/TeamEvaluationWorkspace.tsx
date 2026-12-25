@@ -40,6 +40,7 @@ import {
   evidenceNotice,
   approveTeamEvaluation,
   exportTeamReport,
+  previewTeamReport,
   outstandingItems,
   readApprovedReport,
   summariseTeamMatrix as summariseForReport,
@@ -72,6 +73,8 @@ import {
   type TeamDraftRole,
   type TeamMatrixRow,
   type TeamRequirementDraft,
+  hasInstitutionalPermission,
+  type InstitutionalPermission,
 } from '../domain';
 import { EvidenceWarning } from '../components/EvidenceWarning';
 import { CandidateDetail } from '../components/CandidateEvidenceDashboard';
@@ -222,6 +225,11 @@ export const TeamEvaluationWorkspace: React.FC<Props> = ({ state, lang, actor, o
     setStep(next);
   };
   const shared = assignment ? { state, lang, actor, assignment, run, go, onUpdateState } : null;
+  // What this member may change on each step. The domain operations check the same permissions.
+  const can = (...ids: InstitutionalPermission[]) => ids.some((id) => hasInstitutionalPermission(state, actor, orgId, id));
+  const viewOnly =
+    (step === 'requirements' && !can('tor.manage', 'rubric.edit', 'rubric.approve')) ||
+    (step === 'team' && !can('shortlist.manage', 'assignments.manage', 'clarification.request'));
 
   return (
     <div className="space-y-4" data-testid="team-evaluation">
@@ -281,13 +289,24 @@ export const TeamEvaluationWorkspace: React.FC<Props> = ({ state, lang, actor, o
         </p>
       )}
 
+      {viewOnly && (
+        <p role="status" data-testid="view-only" className="rounded border border-[#D9E0E3] bg-[#F8F8F8] p-3 text-xs text-[#52616B]">
+          {L(lang, 'You can view this step. Your access does not let you change it.', 'Vous pouvez consulter cette étape. Vos accès ne permettent pas de la modifier.')}
+        </p>
+      )}
+
       {error && (
         <div role="alert" className="rounded border border-[#F5C2C0] bg-[#FEF2F2] p-3 text-xs text-[#B42318]">
           {teamMessage(lang, error)}
         </div>
       )}
 
-      {step === 'create' && (
+      {step === 'create' && !can('assignments.manage') && (
+        <p role="status" data-testid="create-not-permitted" className={`${card} ${muted}`}>
+          {L(lang, 'Your access does not include creating evaluations.', 'Vos accès ne comprennent pas la création d’évaluations.')}
+        </p>
+      )}
+      {step === 'create' && can('assignments.manage') && (
         <CreateStep
           {...{ state, lang, actor, orgId, workspaceType, run, onUpdateState }}
           onCreated={(id) => {
@@ -297,7 +316,7 @@ export const TeamEvaluationWorkspace: React.FC<Props> = ({ state, lang, actor, o
         />
       )}
       {shared && (step === 'requirements' || (step === 'team' && approved)) && (
-        <fieldset disabled={Boolean(conflictBlock(state, actor, assignment!.id))} className="min-w-0 disabled:opacity-60">
+        <fieldset disabled={viewOnly || Boolean(conflictBlock(state, actor, assignment!.id))} className="min-w-0 disabled:opacity-60">
           {step === 'requirements' ? <RequirementsStep key={assignment!.id} {...shared} /> : <TeamStep key={assignment!.id} {...shared} />}
         </fieldset>
       )}
@@ -1383,7 +1402,8 @@ const ReviewerSettings: React.FC<StepProps> = ({ state, lang, actor, assignment,
   const mine = assignment.panel.find((p) => p.personId === actor && p.status === 'assigned');
   const conflicted = conflictBlock(state, actor, assignment.id);
   const manages = assignment.ownerPersonId === actor || mine?.panelRole === 'chair';
-  const canReassign = !conflicted && (manages || mine?.panelRole === 'approver');
+  const mayManagePanel = hasInstitutionalPermission(state, actor, assignment.buyerOrgId, 'panel.manage');
+  const canReassign = mayManagePanel && !conflicted && (manages || mine?.panelRole === 'approver');
   const [newRole, setNewRole] = useState<'chair' | 'evaluator' | 'approver'>('evaluator');
   const active = assignment.panel.filter((p) => p.status === 'assigned');
   const members = Object.keys(state.people).filter(
@@ -1391,7 +1411,7 @@ const ReviewerSettings: React.FC<StepProps> = ({ state, lang, actor, assignment,
   );
   const fullName = (id: PersonaId) => state.people[id as Exclude<PersonaId, 'visitor'>]?.fullName ?? id;
   // Without management rights, or once conflicted, a reviewer may only act on their own seat.
-  const recusable = manages && !conflicted ? active : active.filter((p) => p.personId === actor);
+  const recusable = manages && mayManagePanel && !conflicted ? active : active.filter((p) => p.personId === actor);
   const seats = canReassign ? assignment.panel.filter((p) => p.status !== 'replaced') : recusable;
   const chosen = seats.find((p) => p.personId === seat);
   const canRecuse = recusable.some((p) => p.personId === seat);
@@ -1429,7 +1449,7 @@ const ReviewerSettings: React.FC<StepProps> = ({ state, lang, actor, assignment,
             {p.recusalReason && ` — ${p.recusalReason}`}
           </p>
         ))}
-        {manages && !conflicted && members.length > 0 && (
+        {manages && mayManagePanel && !conflicted && members.length > 0 && (
           <div className="flex flex-wrap items-end gap-2">
             <label className="min-w-[200px] flex-1">
               <span className={muted}>{L(lang, 'Add a reviewer', 'Ajouter un évaluateur')}</span>
@@ -1579,7 +1599,8 @@ const ReportAuditStep: React.FC<StepProps> = (props) => {
   const decisions = rows
     .flatMap(({ row }) => row.cells.flatMap((c) => c.history.map((d) => ({ d, label: `${row.member.name} · ${c.criterion.titleEn}` }))))
     .sort((a, b) => a.d.updatedAt.localeCompare(b.d.updatedAt));
-  const exportable = exportTeamReport(state, actor, assignment.id, 'markdown', submissionId);
+  const draftReport = previewTeamReport(state, actor, assignment.id, submissionId);
+  const mayExport = exportTeamReport(state, actor, assignment.id, 'markdown', submissionId).ok;
   const exportAs = (format: 'csv' | 'markdown') => {
     const res = exportTeamReport(state, actor, assignment.id, format, submissionId);
     if (!res.ok) return run({ nextState: state, error: res.error });
@@ -1687,20 +1708,20 @@ const ReportAuditStep: React.FC<StepProps> = (props) => {
 
       <section className={`${card} space-y-2`}>
         <h2 className="text-base font-semibold">{L(lang, 'Report preview and exports', 'Aperçu du rapport et exports')}</h2>
-        {exportable.ok ? (
+        {draftReport.ok ? (
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={secondary} onClick={() => setPreview({ title: L(lang, 'Current draft', 'Projet actuel'), content: exportable.content! })}>
+            <button type="button" className={secondary} onClick={() => setPreview({ title: L(lang, 'Current draft', 'Projet actuel'), content: draftReport.content! })}>
               {L(lang, 'Preview report', 'Aperçu du rapport')}
             </button>
-            <button type="button" className={secondary} onClick={() => exportAs('csv')}>
+            <button type="button" className={secondary} hidden={!mayExport} onClick={() => exportAs('csv')}>
               <Download className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />CSV
             </button>
-            <button type="button" className={secondary} onClick={() => exportAs('markdown')}>
+            <button type="button" className={secondary} hidden={!mayExport} onClick={() => exportAs('markdown')}>
               <Download className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />{L(lang, 'Report', 'Rapport')}
             </button>
           </div>
         ) : (
-          <p className={muted}>{teamMessage(lang, exportable.error!)}</p>
+          <p className={muted}>{teamMessage(lang, draftReport.error!)}</p>
         )}
         {preview && (
           <div>

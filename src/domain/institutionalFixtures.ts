@@ -45,6 +45,8 @@ export function withSeededInstitutionalState(baseState: DemoState): DemoState {
       'HR Manager',
       'Responsable RH',
       [
+        'panel.manage',
+        'clarification.manage',
         'manage.representatives',
         'assignments.manage',
         'tor.manage',
@@ -88,6 +90,8 @@ export function withSeededInstitutionalState(baseState: DemoState): DemoState {
       'Recruitment Partner Coordinator',
       'Coordinateur partenaire de recrutement',
       [
+        'panel.manage',
+        'clarification.manage',
         'assignments.manage',
         'tor.manage',
         'rubric.edit',
@@ -157,7 +161,7 @@ export function withSeededInstitutionalState(baseState: DemoState): DemoState {
       'procurement',
       'Approving Authority',
       'Autorité d’approbation',
-      ['evidence.review', 'decision.record', 'report.approve', 'report.export', 'reports.view'],
+      ['panel.manage', 'evidence.review', 'decision.record', 'report.approve', 'report.export', 'reports.view'],
       'Reasoned human decision and report approval for delegated GLPA procurement assignments.',
       'Décision humaine motivée et approbation des rapports pour les missions GLPA déléguées.'
     ),
@@ -169,6 +173,8 @@ export function withSeededInstitutionalState(baseState: DemoState): DemoState {
       'Bid Manager',
       'Responsable des offres',
       [
+        'panel.manage',
+        'report.create',
         'manage.representatives',
         'bid.prepare', 'readiness.view', 'discovery.search', 'shortlist.manage', 'evidence.review', 'reports.view',
         // Own team evaluations in the firm's workspace (D14). No buyer assignment access.

@@ -106,6 +106,7 @@ export interface WorkspaceOption {
 
 interface AppShellProps {
   registrantName?: string;
+  joinedMembers?: { id: PersonaId; name: string }[];
   /** False for a signed-in account that has not started a Work Passport. */
   hasPassport?: boolean;
   maintenanceNotice: boolean;
@@ -161,6 +162,7 @@ const wsTypeLabel = (lang: Language, type: WorkspaceMode): string => {
 
 export const AppShell: React.FC<AppShellProps> = ({
   registrantName,
+  joinedMembers,
   hasPassport: hasPassportProp,
   maintenanceNotice,
   workspaceMode,
@@ -374,6 +376,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       <DemoControlsBar
         activePersona={activePersona}
         registrantName={registrantName}
+        joinedMembers={joinedMembers}
         language={language}
         fontPreset={fontPreset}
         isOnline={isOnline}

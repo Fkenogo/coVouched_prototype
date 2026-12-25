@@ -51,6 +51,8 @@ import {
   suggestEvidenceMatch,
   transitionAssignment,
   getInstitutionMemberships,
+  hasInstitutionalPermission,
+  type InstitutionalPermission,
 } from '../domain';
 import {
   labelAssessmentStatus,
@@ -223,6 +225,9 @@ const EarlierProcurementView: React.FC<ProcurementWorkspaceViewProps> = ({
     ? projectEvaluationAssignment(state, actor, effectiveAssignmentId)
     : null;
   const activeAssignment = proj?.authorized ? proj.assignment : undefined;
+  // Which actions to offer this member. The domain operations check the same permissions.
+  const can = (permission: InstitutionalPermission) =>
+    Boolean(activeAssignment) && hasInstitutionalPermission(state, actor, activeAssignment!.buyerOrgId, permission);
   const activeRubric = activeAssignment ? getActiveRubric(activeAssignment) : undefined;
   const allAssignmentSubmissions = proj?.authorized ? proj.submissions : [];
   const submissions = activeAssignment
@@ -253,7 +258,9 @@ const EarlierProcurementView: React.FC<ProcurementWorkspaceViewProps> = ({
           ? L(lang, 'Approval waits: we can’t confirm the review status for an older evaluation. Evaluate the affected people again.', 'Approbation en attente : le statut de vérification d’une ancienne évaluation ne peut pas être confirmé. Réévaluez les personnes concernées.')
         : res.error === 'earlier_evidence_rule_reassessment_required'
           ? L(lang, 'Approval waits: a bid was saved under an earlier evidence rule. Evaluate the affected people again.', 'Approbation en attente : une offre a été enregistrée selon une ancienne règle de preuve. Réévaluez les personnes concernées.')
-          : res.error
+          : res.error === 'institutional_permission_required'
+            ? L(lang, 'Your role does not allow this action.', 'Votre rôle ne permet pas cette action.')
+            : res.error
       );
       return false;
     }
@@ -432,7 +439,7 @@ const EarlierProcurementView: React.FC<ProcurementWorkspaceViewProps> = ({
             </dl>
 
             <div className="flex flex-wrap gap-2 border-t border-[#D9E0E3] pt-3">
-              {activeAssignment.status === 'draft' &&
+              {activeAssignment.status === 'draft' && (can('tor.manage') || can('rubric.edit')) &&
                 evaluation.sampleTorDocuments.map((doc) => (
                   <button
                     key={doc.id}
@@ -448,7 +455,7 @@ const EarlierProcurementView: React.FC<ProcurementWorkspaceViewProps> = ({
                     {L(lang, 'Extract:', 'Extraire :')} {doc.id}
                   </button>
                 ))}
-              {nextStatusMap[activeAssignment.status] && (
+              {can('assignments.manage') && nextStatusMap[activeAssignment.status] && (
                 <button
                   type="button"
                   onClick={() =>
@@ -552,7 +559,7 @@ const EarlierProcurementView: React.FC<ProcurementWorkspaceViewProps> = ({
                 )}
               </p>
             </div>
-            {activeRubric.status === 'draft' && (
+            {can('rubric.approve') && activeRubric.status === 'draft' && (
               <button
                 type="button"
                 onClick={() =>
@@ -643,6 +650,7 @@ const EarlierProcurementView: React.FC<ProcurementWorkspaceViewProps> = ({
                   className="min-h-[38px] rounded border border-[#D9E0E3] bg-white px-2.5 text-xs"
                 />
                 <button
+              hidden={!can('rubric.edit')}
                   type="button"
                   onClick={() =>
                     handleAction(
@@ -685,7 +693,7 @@ const EarlierProcurementView: React.FC<ProcurementWorkspaceViewProps> = ({
                     </p>
                   )}
                 </div>
-                {m.status === 'assigned' && (
+                {m.status === 'assigned' && (can('panel.manage') || m.personId === actor) && (
                   <button
                     type="button"
                     onClick={() =>
@@ -704,7 +712,7 @@ const EarlierProcurementView: React.FC<ProcurementWorkspaceViewProps> = ({
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">
-            <div className="rounded border border-[#D9E0E3] bg-[#F8F8F8] p-3 space-y-2">
+            <div hidden={!can('panel.manage')} className="rounded border border-[#D9E0E3] bg-[#F8F8F8] p-3 space-y-2">
               <h3 className="text-xs font-semibold text-[#101820]">{L(lang, 'Assign panel member', 'Affecter un membre')}</h3>
               <div className="flex flex-wrap gap-2">
                 <select value={assignPerson} onChange={(e) => setAssignPerson(e.target.value as PersonaId)} className="min-h-[36px] rounded border border-[#D9E0E3] bg-white px-2 text-xs">
@@ -1268,6 +1276,7 @@ const EarlierProcurementView: React.FC<ProcurementWorkspaceViewProps> = ({
                 )}
                 {c.status === 'responded' && (
                   <button
+              hidden={!can('clarification.manage')}
                     type="button"
                     onClick={() =>
                       handleAction(
@@ -1301,6 +1310,7 @@ const EarlierProcurementView: React.FC<ProcurementWorkspaceViewProps> = ({
                   className="min-h-[36px] w-full rounded border border-[#D9E0E3] px-2.5 text-xs"
                 />
                 <button
+              hidden={!can('clarification.request')}
                   type="button"
                   onClick={() => {
                     const target = clarifySubId || submissions[0]?.id;
@@ -1353,6 +1363,7 @@ const EarlierProcurementView: React.FC<ProcurementWorkspaceViewProps> = ({
                 className="min-h-[36px] w-full rounded border border-[#D9E0E3] px-2.5 text-xs"
               />
               <button
+              hidden={!can('clarification.request')}
                 type="button"
                 onClick={() => {
                   if (
@@ -1415,6 +1426,7 @@ const EarlierProcurementView: React.FC<ProcurementWorkspaceViewProps> = ({
                     </div>
                     {changes.length > 0 && (
                       <button
+              hidden={!can('reassess.manage')}
                         type="button"
                         onClick={() =>
                           handleAction(
@@ -1437,6 +1449,7 @@ const EarlierProcurementView: React.FC<ProcurementWorkspaceViewProps> = ({
                   </span>
                   {re.status === 'available' && (
                     <button
+              hidden={!can('reassess.manage')}
                       type="button"
                       onClick={() =>
                         handleAction(
@@ -1478,6 +1491,7 @@ const EarlierProcurementView: React.FC<ProcurementWorkspaceViewProps> = ({
               <textarea rows={2} value={decisionReason} onChange={(e) => setDecisionReason(e.target.value)} placeholder={L(lang, 'Human rationale (approver role required in approval stage)', 'Justification humaine (rôle approbateur requis à l’étape approval)')} className="rounded border border-[#D9E0E3] p-2 text-xs sm:col-span-2" />
             </div>
             <button
+              hidden={!can('decision.record')}
               type="button"
               onClick={() =>
                 handleAction(
@@ -1506,6 +1520,7 @@ const EarlierProcurementView: React.FC<ProcurementWorkspaceViewProps> = ({
                   className="min-h-[36px] rounded border border-[#D9E0E3] px-2.5 text-xs"
                 />
                 <button
+              hidden={!can('report.create')}
                   type="button"
                   onClick={() =>
                     handleAction(
@@ -1540,6 +1555,7 @@ const EarlierProcurementView: React.FC<ProcurementWorkspaceViewProps> = ({
                 <div className="flex flex-wrap gap-1.5">
                   {rep.status === 'draft' && (
                     <button
+              hidden={!can('report.approve')}
                       type="button"
                       onClick={() =>
                         handleAction(

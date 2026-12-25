@@ -1389,9 +1389,10 @@ export function exportTeamMatrix(
   viewerId: PersonaId,
   assignmentId: string,
   format: 'csv' | 'markdown',
-  submissionId?: string
+  submissionId?: string,
+  allowed: string[] = ['report.export']
 ): { ok: boolean; error?: string; filename?: string; content?: string; mime?: string } {
-  const gated = gate(state, viewerId, assignmentId, 'report.export');
+  const gated = gate(state, viewerId, assignmentId, ...allowed);
   if (!gated.assignment) return { ok: false, error: gated.error };
   const matrix = getTeamMatrix(state, viewerId, assignmentId, submissionId);
   if (!matrix.authorized) return { ok: false, error: matrix.reason };
