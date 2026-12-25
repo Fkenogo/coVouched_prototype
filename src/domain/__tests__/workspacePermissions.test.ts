@@ -130,7 +130,7 @@ const own = { email: 'nia@example.test', password: 'Probe-Pass-1234!' };
 
 test('an invitation has a generated reference, needs no email and is not a membership until accepted', () => {
   const { s, inv } = invited();
-  assert.match(inv.reference, /^INV-\d{4}-\d{4}$/);
+  assert.match(inv.reference, /^INV-\d{4}-[A-Z2-9]{8}$/);
   assert.equal(inv.email, undefined);
   assert.equal(s.institutional!.memberships.length, seed().institutional!.memberships.length);
 });
@@ -209,4 +209,56 @@ test('the institution reports list is empty without report viewing', () => {
   };
   assert.ok(reports(grant(seed(), EVALUATOR, ['reports.view'])) > 0);
   assert.equal(reports(grant(seed(), EVALUATOR, [])), 0);
+});
+
+const inviteAs = (s: DemoState, name: string, permissions: InstitutionalPermission[] = ['reports.view']) =>
+  ok(d.addInvitation(s, 'buyer', ORG, { name, permissions }));
+
+test('a reference is never reissued, so a cancelled one opens nothing', () => {
+  let s = inviteAs(inviteAs(seed(), 'A'), 'B');
+  const [a, b] = s.orgInvitations!;
+  s = ok(d.cancelInvitation(ok(d.cancelInvitation(s, 'buyer', a.id)), 'buyer', b.id));
+  s = inviteAs(s, 'C', ['manage.representatives']);
+  assert.notEqual(s.orgInvitations![0].reference, b.reference);
+  assert.notEqual(s.orgInvitations![0].id, b.id);
+  assert.equal(d.acceptInvitation(s, b.reference, own).error, 'invite_not_found');
+});
+
+test('a view-only member cannot record an assessment or rewrite requirements from documents', () => {
+  const assignmentId = 'asg-glpa-feasibility';
+  const s = grant(seed(), EVALUATOR, ['reports.view']);
+  const prior = d.getEvaluationState(s).assessments.find((x) => x.assignmentId === assignmentId)!;
+  const res = d.recordAssessment(s, 'buyer-evaluator', {
+    assignmentId, submissionId: prior.submissionId, subjectId: prior.subjectId, criterionId: prior.criterionId, status: 'met', rationale: 'x',
+  });
+  assert.equal(res.error, 'institutional_permission_required');
+  const chaired: DemoState = {
+    ...s,
+    evaluation: { ...s.evaluation!, assignments: s.evaluation!.assignments.map((a) => (a.id === 'asg-glpa-2026-021' ? { ...a, ownerPersonId: 'buyer-evaluator' as const } : a)) },
+  };
+  const doc = d.addManualDocumentText(chaired, 'buyer-evaluator', 'asg-glpa-2026-021', { name: 'n', category: 'tor', text: 'Role: Lead' });
+  assert.equal(doc.error, 'institutional_permission_required');
+});
+
+test('bid preparation is only offered to people with a partner-firm profile', () => {
+  const s = seed();
+  assert.equal(d.addInvitation(s, 'bidder', 'org-kigali-advisory', { name: 'N', permissions: ['bid.prepare'] }).error, 'org_permission_not_delegable');
+  assert.ok(!d.delegablePermissions(s, 'bidder', 'org-kigali-advisory', 'organisation').includes('bid.prepare'));
+  assert.ok(d.delegablePermissions(s, 'bidder', 'org-kigali-advisory', 'organisation', 'bidder').includes('bid.prepare'));
+});
+
+test('a suspended or view-only partner-firm member cannot shortlist or send enquiries', () => {
+  const s = seed();
+  const changed = (patch: object): DemoState => ({
+    ...s,
+    institutional: { ...s.institutional!, memberships: s.institutional!.memberships.map((m) => (m.personId === 'bidder' ? { ...m, ...patch } : m)) },
+  });
+  const passport = s.passports.find((p) => p.status === 'active' && p.visibility === 'public')!;
+  const list = (x: DemoState) => d.addToPartnerShortlist(x, 'org-kigali-advisory', 'bidder', passport.id, 'label').errorKey;
+  const ask = (x: DemoState) => d.sendPartnerEnquiry(x, 'org-kigali-advisory', 'bidder', passport.ownerId, 'purpose', 'message').errorKey;
+  for (const act of [list, ask]) {
+    assert.equal(act(s), undefined);
+    assert.equal(act(changed({ authorityStatus: 'suspended' })), 'partner.denied');
+    assert.equal(act(changed({ permissions: ['reports.view'] })), 'partner.denied');
+  }
 });

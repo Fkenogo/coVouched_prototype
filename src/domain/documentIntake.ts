@@ -1,4 +1,5 @@
 import type { DemoState, PersonaId } from './types';
+import { hasInstitutionalPermission } from './institutional';
 import type {
   AmbiguityFlag,
   AssignmentRecord,
@@ -1185,6 +1186,9 @@ function requireBuyerEditor(state: DemoState, actor: PersonaId, assignmentId: st
   if (!assignment) return { error: 'assignment_not_found' };
   const role = getAssignmentRole(state, actor, assignment);
   if (role !== 'owner' && role !== 'chair') return { error: 'assignment_not_authorized' };
+  if (!(['tor.manage', 'rubric.edit'] as const).some((p) => hasInstitutionalPermission(state, actor, assignment.buyerOrgId, p))) {
+    return { error: 'institutional_permission_required' };
+  }
   return { assignment };
 }
 

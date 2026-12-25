@@ -2128,6 +2128,7 @@ export function recordAssessment(
   if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, input.assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
+  if (lacks(state, actor, assignment, 'assessment.record')) return refused(state);
   const evaluation = getEvaluationState(state);
   const submission = evaluation.submissions.find((s) => s.id === input.submissionId);
   if (!submission || submission.assignmentId !== assignment.id) {

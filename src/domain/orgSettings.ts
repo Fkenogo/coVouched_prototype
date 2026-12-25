@@ -26,11 +26,14 @@ export const canInviteMembers = (state: DemoState, actor: PersonaId, orgId: stri
  * What this person may give to or take from someone in a workspace of this type: what they hold
  * themselves. A delegated inviter can never pass on administration or the power to invite.
  */
-export function delegablePermissions(state: DemoState, actor: PersonaId, orgId: string, type: InstitutionWorkspaceType): InstitutionalPermission[] {
+export function delegablePermissions(state: DemoState, actor: PersonaId, orgId: string, type: InstitutionWorkspaceType, forPerson?: PersonaId): InstitutionalPermission[] {
+  // Bid preparation also needs a partner-firm profile, which an invitation does not create.
+  const firmStaff = Boolean(forPerson && forPerson !== 'visitor' && state.people[forPerson]?.partnerOrgId === orgId);
   const admin = canAdministerOrganisation(state, actor, orgId);
   if (!admin && !canInviteMembers(state, actor, orgId)) return [];
   return permissionsFor(type)
     .map((d) => d.id)
+    .filter((id) => id !== 'bid.prepare' || firmStaff)
     .filter((id) =>
       admin
         ? id === 'members.invite' || hasInstitutionalPermission(state, actor, orgId, id)
@@ -165,7 +168,7 @@ export function updateMemberAccess(
   const wanted = [...new Set(change.permissions)];
   const added = wanted.filter((p) => !target.permissions.includes(p));
   const removed = target.permissions.filter((p) => !wanted.includes(p));
-  const delegable = delegablePermissions(state, actor, target.orgId, target.workspaceType);
+  const delegable = delegablePermissions(state, actor, target.orgId, target.workspaceType, target.personId);
   if ([...added, ...removed].some((p) => !delegable.includes(p))) return { nextState: state, error: 'org_permission_not_delegable' };
   const next: InstitutionMembership = {
     ...target,
@@ -192,13 +195,13 @@ export function addInvitation(
   if (permissions.some((p) => !delegable.includes(p))) return { nextState: state, error: 'org_permission_not_delegable' };
   const all = state.orgInvitations ?? [];
   if (all.some((i) => i.orgId === orgId && i.name.toLowerCase() === name.toLowerCase())) return { nextState: state, error: 'org_invite_duplicate' };
-  // Numbered from the audit history too, so a cancelled or used reference is never issued again.
-  const number = getInstitutionalState(state).audit.filter((a) => a.action === 'org_invitation_added').length + all.length + 1;
+  // Random, so a reference can neither be guessed nor issued twice.
+  const code = Array.from(crypto.getRandomValues(new Uint8Array(8)), (byte) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[byte % 32]).join('');
   const invitation: OrganisationInvitation = {
-    id: `invite-${number}`,
+    id: `invite-${code}`,
     orgId,
     name,
-    reference: `INV-${state.currentReferenceDate.slice(0, 4)}-${String(number).padStart(4, '0')}`,
+    reference: `INV-${state.currentReferenceDate.slice(0, 4)}-${code}`,
     roleTitle: input.roleTitle?.trim() || 'Member',
     permissions,
     workspaceType,

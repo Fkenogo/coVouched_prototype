@@ -81,7 +81,7 @@ const Editor: React.FC<{
         <span className={muted}>{L(lang, 'Role title (a description; it grants nothing)', 'Fonction (libellé descriptif ; n’accorde rien)')}</span>
         <input autoFocus className={`min-h-[38px] w-full rounded border border-[#D9E0E3] bg-white px-2 text-sm ${focus}`} value={roleTitle} onChange={(e) => setRoleTitle(e.target.value)} />
       </label>
-      <PermissionPicker lang={lang} type={member.workspaceType} value={permissions} delegable={delegablePermissions(state, actor, member.orgId, member.workspaceType)} onChange={setPermissions} />
+      <PermissionPicker lang={lang} type={member.workspaceType} value={permissions} delegable={delegablePermissions(state, actor, member.orgId, member.workspaceType, member.personId)} onChange={setPermissions} />
       <div role="status" data-testid="access-summary" className="rounded border border-[#D9E0E3] bg-white p-2">
         <p className={muted}>{L(lang, 'Resulting access once saved', 'Accès obtenu après enregistrement')}</p>
         <AccessSummary lang={lang} permissions={permissions} />
@@ -207,7 +207,10 @@ export const MemberDirectory: React.FC<Props> = ({ state, lang, actor, members, 
                   >
                     {suspended ? L(lang, 'Restore access', 'Rétablir l’accès') : L(lang, 'Suspend', 'Suspendre')}
                   </button>}
-                  {m.authorityStatus !== 'revoked' && <button type="button" className={`${button} ${focus}`} onClick={() => onChangeAccess(m.id, { admin: !isAdmin })}>
+                  {m.authorityStatus !== 'revoked' && <button type="button" className={`${button} ${focus}`} onClick={() => {
+                      setEditing(null);
+                      onChangeAccess(m.id, { admin: !isAdmin });
+                    }}>
                     {isAdmin ? L(lang, 'Remove administrator', 'Retirer l’administration') : L(lang, 'Make administrator', 'Nommer administrateur')}
                   </button>}
                 </div>

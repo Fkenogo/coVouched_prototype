@@ -1218,6 +1218,7 @@ const EarlierProcurementView: React.FC<ProcurementWorkspaceViewProps> = ({
                         {existing ? `${L(lang, 'Last saved:', 'Dernier :')} ${labelAssessmentStatus(lang, existing.status)}${existing.score !== null ? ` (${existing.score})` : ''} — ${existing.reviewerName}` : L(lang, 'Not yet recorded', 'Non enregistré')}
                       </span>
                       <button
+              hidden={!can('assessment.record')}
                         type="button"
                         onClick={() => {
                           const rawScore = draftScores[key] ?? (existing?.score !== null && existing?.score !== undefined ? String(existing.score) : '');
