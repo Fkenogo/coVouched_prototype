@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { ExperienceTotal } from '../components/ExperienceTotal';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -20,6 +21,8 @@ import {
   ReviewerRole,
   applyTorExtraction,
   approveReport,
+  assignmentDecisions,
+  WITHHELD,
   approveRubric,
   assignPanelMember,
   calculateSubmission,
@@ -44,8 +47,10 @@ import {
   requestCandidateEvidence,
   requestClarification,
   requestReassessment,
+  reassessedUnderCurrentRule,
   suggestEvidenceMatch,
   transitionAssignment,
+  getInstitutionMemberships,
 } from '../domain';
 import {
   labelAssessmentStatus,
@@ -64,6 +69,7 @@ import {
   labelRubricStatus,
 } from './evaluationLabels';
 import { DocumentIntakePanel } from './DocumentIntakePanel';
+import { EvaluationSwitch, TeamEvaluationWorkspace } from './TeamEvaluationWorkspace';
 import { DrawerTarget, EvidenceDetailDrawer } from './EvidenceDetailDrawer';
 import { ProcurementStep } from '../components/AppShell';
 import {
@@ -95,7 +101,36 @@ const ASSESSMENT_STATUSES: EvidenceAssessmentStatus[] = [
   'not_applicable',
 ];
 
-export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> = ({
+const TEAM_STEP = { assignment: 'create', nominees: 'team', matrix: 'matrix', evidence: 'matrix', report: 'matrix' } as const;
+
+export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> = (props) => {
+  const { state, lang, onUpdateState, onNotify, step } = props;
+  const actor = state.activePersona;
+  const membership = getInstitutionMemberships(state, actor).find((m) => m.workspaceType === 'procurement' && m.authorityStatus === 'active');
+  return (
+    <EvaluationSwitch
+      lang={lang}
+      team={
+        membership ? (
+          <TeamEvaluationWorkspace
+            key={actor}
+            state={state}
+            lang={lang}
+            actor={actor}
+            orgId={membership.orgId}
+            workspaceType="procurement"
+            onUpdateState={onUpdateState}
+            onNotify={onNotify}
+            requestedStep={step ? TEAM_STEP[step] : undefined}
+          />
+        ) : null
+      }
+      earlier={<EarlierProcurementView {...props} />}
+    />
+  );
+};
+
+const EarlierProcurementView: React.FC<ProcurementWorkspaceViewProps> = ({
   state,
   lang,
   onUpdateState,
@@ -213,7 +248,13 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
 
   const handleAction = (res: { nextState: DemoState; error?: string }, successMsg: string) => {
     if (res.error) {
-      setErrorMsg(res.error);
+      setErrorMsg(
+        res.error === 'unconfirmed_history_reassessment_required'
+          ? L(lang, 'Approval waits: we can’t confirm the review status for an older evaluation. Evaluate the affected people again.', 'Approbation en attente : le statut de vérification d’une ancienne évaluation ne peut pas être confirmé. Réévaluez les personnes concernées.')
+        : res.error === 'earlier_evidence_rule_reassessment_required'
+          ? L(lang, 'Approval waits: a bid was saved under an earlier evidence rule. Evaluate the affected people again.', 'Approbation en attente : une offre a été enregistrée selon une ancienne règle de preuve. Réévaluez les personnes concernées.')
+          : res.error
+      );
       return false;
     }
     setErrorMsg(null);
@@ -235,10 +276,9 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
   };
 
   const step1Tabs: { id: EvalTab; en: string; fr: string; icon: React.ComponentType<{ className?: string }> }[] = [
-    { id: 'assignments', en: 'Assignment & TOR', fr: 'Mission et TDR', icon: FileText },
-    { id: 'documents', en: 'Documents & intake', fr: 'Documents et extraction', icon: FileText },
+    { id: 'assignments', en: 'Assignment, TOR & documents', fr: 'Mission, TDR et documents', icon: FileText },
     { id: 'rubric', en: 'Rubric approval', fr: 'Approbation de la grille', icon: Scale },
-    { id: 'panel', en: 'Panel & conflicts', fr: 'Panel et conflits', icon: Users },
+    { id: 'panel', en: 'Settings: panel & conflicts', fr: 'Réglages : panel et conflits', icon: Users },
   ];
 
   const nextStatusMap: Partial<Record<AssignmentStatus, AssignmentStatus>> = {
@@ -484,7 +524,7 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
       )}
 
       {/* TAB: Documents & Intake */}
-      {activeStep === 'assignment' && tab === 'documents' && activeAssignment && (
+      {activeStep === 'assignment' && tab === 'assignments' && activeAssignment && (
         <DocumentIntakePanel
           state={state}
           actor={actor}
@@ -1118,7 +1158,9 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
                         >
                           {criterion.sourceRef.section} {criterion.sourceRef.page}
                         </button>
-                        {elapsed !== undefined && ` · ${elapsed.months}m`}
+                        {elapsed !== undefined && (
+                          <> · <ExperienceTotal months={elapsed.months} incomplete={elapsed.incomplete} lang={lang} /></>
+                        )}
                       </span>
                     </div>
 
@@ -1157,7 +1199,7 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
                       )}
                       <input
                         type="text"
-                        value={draftRationales[key] ?? existing?.rationale ?? ''}
+                        value={draftRationales[key] ?? (existing?.rationale === WITHHELD ? '' : existing?.rationale ?? '')}
                         onChange={(e) => setDraftRationales((prev) => ({ ...prev, [key]: e.target.value }))}
                         placeholder={L(lang, 'Rationale required', 'Justification requise')}
                         className="min-h-[36px] rounded border border-[#D9E0E3] bg-white px-2 text-xs sm:col-span-2"
@@ -1180,7 +1222,7 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
                               criterionId: criterion.id,
                               status: draftStatuses[key] ?? existing?.status ?? suggestion?.suggestedStatus ?? 'not_evidenced',
                               score,
-                              rationale: draftRationales[key] ?? existing?.rationale ?? '',
+                              rationale: draftRationales[key] ?? (existing?.rationale === WITHHELD ? '' : existing?.rationale ?? ''),
                               isConsensus: saveAsConsensus,
                             }),
                             L(lang, 'Assessment recorded.', 'Évaluation enregistrée.')
@@ -1354,7 +1396,9 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
             </p>
             <div className="space-y-2">
               {submissions.map((sub) => {
-                const changes = detectEvidenceChanges(state, sub.id);
+                const changes = detectEvidenceChanges(state, sub.id).filter(
+                  (c) => !c.unproven || !reassessedUnderCurrentRule(activeAssignment, `${sub.id}:${c.key.split(':')[0]}`)
+                );
                 return (
                   <div key={sub.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#D9E0E3] p-2.5 text-xs">
                     <div>
@@ -1362,7 +1406,11 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
                       <span className="ml-2 text-[#52616B]">
                         {changes.length === 0
                           ? L(lang, 'Matches captured snapshot', 'Conforme à l’instantané')
-                          : `${changes.length} ${L(lang, 'record change(s) detected', 'changement(s) détecté(s)')}`}
+                          : changes.every((c) => c.unproven)
+                            ? changes.some((c) => c.unproven === 'history')
+                              ? L(lang, 'We can’t confirm the review status for this older evaluation: reassessment needed', 'Statut de vérification non confirmable pour cette ancienne évaluation : réévaluation requise')
+                              : L(lang, 'Saved under an earlier evidence rule: reassessment needed', 'Enregistré selon une ancienne règle de preuve : réévaluation requise')
+                            : `${changes.filter((c) => !c.unproven).length} ${L(lang, 'record change(s) detected', 'changement(s) détecté(s)')}`}
                       </span>
                     </div>
                     {changes.length > 0 && (
@@ -1370,7 +1418,7 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
                         type="button"
                         onClick={() =>
                           handleAction(
-                            requestReassessment(state, actor, sub.id, 'Material record update detected after snapshot.'),
+                            requestReassessment(state, actor, sub.id, changes.some((c) => c.unproven === 'history') && changes.every((c) => c.unproven) ? 'Review status of older evidence cannot be confirmed.' : changes.every((c) => c.unproven) ? 'Evidence rule changed after the snapshot was saved.' : 'Material record update detected after snapshot.'),
                             L(lang, 'Reassessment option created.', 'Option de réévaluation créée.')
                           )
                         }
@@ -1411,7 +1459,7 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
             <h2 className="text-sm font-semibold text-[#101820]">
               {L(lang, 'Reasoned human decision (no automatic award)', 'Décision humaine motivée (aucune attribution automatique)')}
             </h2>
-            {activeAssignment.decisions.map((d) => (
+            {assignmentDecisions(state, activeAssignment.id).map((d) => (
               <div key={d.id} className="rounded border border-[#C5DEC0] bg-[#EEF5EC] p-3 text-xs space-y-1">
                 <strong className="text-[#35642B]">{labelDecisionType(lang, d.decision)} — {d.decidedByName} ({d.decidedAt})</strong>
                 <p className="text-[#101820]">{d.reason}</p>

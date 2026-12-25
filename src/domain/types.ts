@@ -16,6 +16,32 @@ export type EngagementType =
 
 export type VisibilityLevel = 'public' | 'private';
 
+/** How a person took part. Separate from job title and engagement type. */
+export type ContributionRole =
+  | 'lead'
+  | 'supervisor'
+  | 'specialist'
+  | 'coordinator'
+  | 'advisor'
+  | 'collaborator'
+  | 'team_member'
+  | 'support'
+  | 'independent_contributor';
+
+/** The work record fields a verifier can be asked to confirm. */
+export type ScopeField =
+  | 'roleTitle'
+  | 'organisationName'
+  | 'dates'
+  | 'description'
+  | 'skills'
+  | 'engagementType'
+  | 'contributionRoles'
+  | 'contributionDescription';
+
+/** How the verifier knows the work, where the invitation recorded it. */
+export type VerifierRelationship = 'supervisor' | 'client' | 'peer' | 'organisation';
+
 export type PassportStatus = 'unclaimed_draft' | 'inactive' | 'active';
 
 export type AvailabilityStatus =
@@ -77,6 +103,8 @@ export type PersonaId =
   | 'mariam'
   | 'samuel'
   | 'jeanne'
+  | 'olivier'
+  | 'esther'
   | 'amina'
   | 'peter'
   | 'claire'
@@ -136,6 +164,10 @@ export interface WorkRecordVersion {
   sector: string;
   description: string;
   skills: string[];
+  /** Optional. Absent on earlier records; never filled in on the holder's behalf. */
+  contributionRole?: ContributionRole;
+  additionalContributionRoles?: ContributionRole[];
+  contributionDescription?: string;
   createdAt: string;
   materialChangeNote?: string;
 }
@@ -162,6 +194,15 @@ export interface Attestation {
   issuerOrgName?: string;
   relationshipLabel: string;
   scopeSummary: string;
+  relationship?: VerifierRelationship;
+  /** What the verifier said they were to this engagement. The holder's own label never fills it. */
+  affirmedRelationship?: 'supervisor' | 'client';
+  /** The issuer lost the organisation authority behind this confirmation. It never comes back. */
+  authorityLostAt?: string;
+  /** Exactly what was confirmed. Absent on earlier attestations. */
+  confirmedFields?: ScopeField[];
+  confirmedRoles?: ContributionRole[];
+  confirmedSkills?: string[];
   status: AttestationStatus;
   comment?: string;
   issuedAt: string;
@@ -180,7 +221,8 @@ export interface VerificationInvitation {
   intendedVerifierOrgId?: string;
   sourceType: 'organisation' | 'supervisor_client' | 'peer';
   relationshipLabel: string;
-  scopeFields: ('roleTitle' | 'organisationName' | 'dates' | 'description' | 'skills')[];
+  relationship?: VerifierRelationship;
+  scopeFields: ScopeField[];
   status: InvitationStatus;
   createdAt: string;
   expiresAt: string;
@@ -244,6 +286,11 @@ export type InstitutionalPermission =
   | 'academic.issue'
   | 'reports.view';
 
+export interface OrganisationSettings {
+  profile: { displayName: string; contactEmail: string; address: string };
+  billingContact: { name: string; email: string };
+}
+
 export interface InstitutionMembership {
   id: string;
   personId: Exclude<PersonaId, 'visitor'>;
@@ -266,6 +313,8 @@ export interface OrgRepresentative {
   canVerifyRecords: boolean;
   canIssueOffers: boolean;
   canManageRepresentatives: boolean;
+  /** Set when a membership suspension, not a separate decision, suspended this entry. */
+  suspendedWithMembership?: boolean;
   scopeNote: string;
   updatedAt: string;
 }
@@ -372,6 +421,8 @@ export interface ShareGrant {
   token: string;
   recordIds: string[];
   includeRecommendations: boolean;
+  /** The holder chose to include contribution roles on records that are not public. */
+  includesContribution?: boolean;
   expiresAt?: string;
   revoked: boolean;
   revokedAt?: string;
@@ -444,7 +495,119 @@ export interface DemoRegistrant {
   passportStarted?: boolean;
 }
 
+
+/* ------------------------------------------------------------------ Passport creation draft */
+
+export type QualificationKind = 'degree' | 'diploma' | 'certificate' | 'short_course' | 'other';
+export type QualificationStatus = 'completed' | 'in_progress' | 'incomplete';
+export type LanguageProficiency = 'basic' | 'conversational' | 'professional' | 'fluent' | 'native';
+export type EvidenceKind = 'certificate' | 'reference_letter' | 'completion_document' | 'portfolio_link';
+export type CreationStep = 'profile' | 'experience' | 'education' | 'review';
+/** Passport fields whose visibility the owner controls one by one. Account email is never eligible. */
+export type PassportField = 'headline' | 'location' | 'summary' | 'photo' | 'telephone' | 'dob' | 'skills';
+export type ItemKind = 'work_record' | 'qualification' | 'language';
+
+export interface DraftProfile {
+  headline: string;
+  country: Country | '';
+  city: string;
+  /** Short professional summary. Appears on the passport only if the owner chooses so at activation. */
+  summary: string;
+  preferredLanguage: Language;
+  /** Private unless the owner chooses otherwise. */
+  telephone: string;
+  /** YYYY-MM-DD; empty parts while the picker is incomplete. Private unless the owner chooses otherwise. */
+  dateOfBirth: string;
+  /** When the date of birth is public: show the full date or only the age. */
+  dobDisplay: 'full' | 'age';
+  /** Id of a fictional picture fixture, or ''. No file is ever uploaded or read. */
+  photoId: string;
+}
+
+export interface DraftQualification {
+  id: string;
+  kind: QualificationKind;
+  institutionId?: string;
+  institutionName: string;
+  title: string;
+  field: string;
+  startDate: string; // YYYY-MM, or YYYY when the month is unknown; optional
+  endDate: string; // same format; required when completed
+  startMonthUnknown: boolean;
+  endMonthUnknown: boolean;
+  skills: string[];
+  status: QualificationStatus;
+  /** Always self-declared until appropriately confirmed. */
+  visibility: VisibilityLevel;
+}
+
+export interface DraftLanguage {
+  id: string;
+  name: string;
+  proficiency: LanguageProficiency;
+  visibility: VisibilityLevel;
+}
+
+export interface DraftEvidence {
+  id: string;
+  kind: EvidenceKind;
+  name: string;
+  /** Simulated file label. No file is ever uploaded or read. */
+  fileLabel?: string;
+  url?: string;
+  linkedType: 'work_record' | 'qualification';
+  linkedId: string;
+  /** Evidence is private by default and never makes a record confirmed. */
+  visibility: 'private';
+  simulated: true;
+  addedAt: string;
+}
+
+export interface CertificateReview {
+  id: string;
+  evidenceId: string;
+  qualificationId: string;
+  /** The one organisation this evidence item was explicitly shared with. */
+  orgId: string;
+  requestedAt: string;
+  status: 'pending' | 'completed' | 'withdrawn';
+  reviewerId?: Exclude<PersonaId, 'visitor'>;
+  reviewerName?: string;
+  reviewedAt?: string;
+  /** Looking at a document is not the same as confirming it with the issuer. */
+  method?: 'document_review' | 'issuer_confirmation';
+  scope?: string;
+  outcome?: 'confirmed' | 'not_confirmed';
+}
+
+export interface PassportDraft {
+  ownerId: Exclude<PersonaId, 'visitor'>;
+  profile: DraftProfile;
+  skills: string[];
+  qualifications: DraftQualification[];
+  languages: DraftLanguage[];
+  evidence: DraftEvidence[];
+  certificateReviews: CertificateReview[];
+  /** Visibility per field. Has effect only while the passport is active and public. */
+  fields: Record<PassportField, VisibilityLevel>;
+  /** Before publication: the passport-level choice applied on publish. */
+  publishMode: VisibilityLevel;
+  /** Before publication: records, qualifications and languages the owner turned off. */
+  hiddenItems: string[];
+  currentStep: CreationStep;
+  visited: CreationStep[];
+  skipped: CreationStep[];
+  savedAt: string;
+  /** Set once the passport was activated through the creation journey. */
+  activatedAs?: 'private' | 'public';
+}
+
 export interface DemoState {
+  orgSettings?: Record<string, OrganisationSettings>;
+  /** Holders who let a procuring institution evaluate their published records when proposed. */
+  evaluationPermissions?: EvaluationPermission[];
+  /** Guided passport creation draft for the single registrant slot. */
+  passportDraft?: PassportDraft;
   /** Simulated new-account registrant occupying the single demo registrant slot (persona `jeanne`). */
   registrant?: DemoRegistrant;
   operatorOps?: import('./operator').OperatorOperations;
@@ -504,4 +667,11 @@ export interface EffectiveRecordEvidence {
   activeConfirmedCount: number;
   historicalCount: number;
   invalidatedOrExpiredCount: number;
+}
+
+/** Separate from public visibility: a published passport alone is not permission to evaluate. */
+export interface EvaluationPermission {
+  personId: Exclude<PersonaId, 'visitor'>;
+  status: 'active' | 'withdrawn';
+  updatedAt: string;
 }

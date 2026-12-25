@@ -1,9 +1,14 @@
+import { hasOrgIssuingAuthority, hasOrgVerificationAuthority, withAuthorityLost } from './orgAuthority';
 import { canRequestConnection, findOrganisationByName } from './personalWorkspace';
 import { getExtendedOperations, isPartnerAccessSuspended } from './operatorExtended';
 import { getActiveVersion } from './evidence';
+import { contributionFields, confirmableFields, fieldLabel, lockedFields, rolesOf } from './contribution';
 import {
   Attestation,
   AvailabilityStatus,
+  ContributionRole,
+  ScopeField,
+  VerifierRelationship,
   Country,
   DemoState,
   EngagementType,
@@ -37,6 +42,9 @@ export interface WorkRecordInput {
   sector: string;
   description: string;
   skills: string[];
+  contributionRole?: ContributionRole;
+  additionalContributionRoles?: ContributionRole[];
+  contributionDescription?: string;
   visibility: VisibilityLevel;
   materialChangeNote?: string;
 }
@@ -55,20 +63,36 @@ export function validateWorkRecordInput(input: WorkRecordInput): string | null {
   if (!input.organisationName.trim() && !ORG_OPTIONAL_TYPES.includes(input.engagementType)) {
     return 'validation.orgRequired';
   }
-  if (!input.startDate || !/^\d{4}-\d{2}$/.test(input.startDate)) {
-    return 'validation.startDateRequired';
-  }
-  if (!input.isOngoing) {
-    if (!input.endDate || !/^\d{4}-\d{2}$/.test(input.endDate)) {
-      return 'validation.endDateRequired';
-    }
-    if (input.endDate < input.startDate) {
-      return 'validation.dateOrderInvalid';
-    }
-  }
+  const dateError = workDateError(input);
+  if (dateError) return dateError;
   if (!input.description.trim()) return 'validation.descriptionRequired';
   return null;
 }
+
+export function workDateError(input: { startDate: string; endDate?: string; isOngoing: boolean }): string | null {
+  // YYYY-MM, or YYYY when the month is unknown. A month is never invented.
+  const partial = /^\d{4}(-(0[1-9]|1[0-2]))?$/;
+  if (!input.startDate || !partial.test(input.startDate)) {
+    return 'validation.startDateRequired';
+  }
+  if (!input.isOngoing) {
+    if (!input.endDate || !partial.test(input.endDate)) {
+      return 'validation.endDateRequired';
+    }
+    // Only compare what both sides state: an unknown month never counts against the owner.
+    const n = Math.min(input.startDate.length, input.endDate.length);
+    if (input.endDate.slice(0, n) < input.startDate.slice(0, n)) {
+      return 'validation.dateOrderInvalid';
+    }
+  }
+  return null;
+}
+
+const firstDateError = (records: { startDate: string; endDate?: string; isOngoing: boolean }[]) =>
+  records.map(workDateError).find(Boolean) ?? null;
+
+const dropOngoingEnd = <T extends { endDate?: string; isOngoing: boolean }>(rec: T): T =>
+  rec.isOngoing ? { ...rec, endDate: undefined } : rec;
 
 export function addWorkRecord(
   state: DemoState,
@@ -94,6 +118,7 @@ export function addWorkRecord(
     sector: input.sector.trim() || state.people[ownerId].sectorEn,
     description: input.description.trim(),
     skills: input.skills,
+    ...contributionFields(input),
     createdAt: state.currentReferenceDate,
   };
 
@@ -103,6 +128,7 @@ export function addWorkRecord(
     const existing = findOrganisationByName(organisations, input.organisationName);
     if (existing) {
       orgId = existing.id;
+      version.organisationId = orgId;
     } else {
       const newOrg: Organisation = {
         id: makeId('org'),
@@ -151,7 +177,18 @@ export function editWorkRecord(
   if (!existing) return { nextState: state, createdNewVersion: false };
 
   const active = getActiveVersion(existing);
+  // A caller that does not handle contributions keeps what the record already says.
+  const contribution = contributionFields({ ...contributionFields(active), ...input });
+  // Description, skills and contributions become material once someone confirmed them or was asked to.
+  const locked = lockedFields(state, existing);
+  const differs = (a: unknown, b: unknown) => JSON.stringify(a ?? null) !== JSON.stringify(b ?? null);
+  const scopedChange =
+    (locked.has('description') && active.description !== input.description.trim()) ||
+    (locked.has('skills') && differs([...active.skills].sort(), [...input.skills].sort())) ||
+    (locked.has('contributionRoles') && differs(rolesOf(active).sort(), rolesOf(contribution).sort())) ||
+    (locked.has('contributionDescription') && differs(active.contributionDescription, contribution.contributionDescription));
   const isMaterialChange =
+    scopedChange ||
     active.roleTitle !== input.roleTitle.trim() ||
     active.organisationName !== input.organisationName.trim() ||
     active.startDate !== input.startDate ||
@@ -167,6 +204,7 @@ export function editWorkRecord(
       sector: input.sector.trim(),
       description: input.description.trim(),
       skills: input.skills,
+      ...contribution,
     };
     return {
       createdNewVersion: false,
@@ -203,6 +241,7 @@ export function editWorkRecord(
     sector: input.sector.trim(),
     description: input.description.trim(),
     skills: input.skills,
+    ...contribution,
     createdAt: state.currentReferenceDate,
     materialChangeNote: input.materialChangeNote?.trim() || 'Material details updated',
   };
@@ -267,7 +306,8 @@ export function inviteVerifier(
     intendedVerifierId: Exclude<PersonaId, 'visitor'>;
     sourceType: 'organisation' | 'supervisor_client' | 'peer';
     relationshipLabel: string;
-    scopeFields: ('roleTitle' | 'organisationName' | 'dates' | 'description' | 'skills')[];
+    scopeFields: ScopeField[];
+    relationship?: VerifierRelationship;
     expiresAt: string;
   }
 ): DemoState {
@@ -285,6 +325,7 @@ export function inviteVerifier(
     sourceType: params.sourceType,
     relationshipLabel: params.relationshipLabel,
     scopeFields: params.scopeFields,
+    relationship: params.relationship,
     status: 'pending' as const,
     createdAt: state.currentReferenceDate,
     expiresAt: params.expiresAt,
@@ -301,7 +342,10 @@ export function respondToVerificationInvitation(
   invitationId: string,
   responderId: PersonaId,
   decision: 'confirmed' | 'declined' | 'clarification_requested',
-  note?: string
+  note?: string,
+  /** What the verifier ticked. Omitted means everything that was asked and is on the record. */
+  /** `affirmation` is the verifier's own statement of what they were to the engagement. */
+  selection?: { fields?: ScopeField[]; roles?: ContributionRole[]; affirmation?: 'supervisor' | 'client' | 'colleague' }
 ): { nextState: DemoState; errorKey?: string } {
   const inv = state.invitations.find((i) => i.id === invitationId);
   if (!inv) return { nextState: state, errorKey: 'error.invitationNotFound' };
@@ -319,17 +363,44 @@ export function respondToVerificationInvitation(
   const record = state.workRecords.find((r) => r.id === inv.recordId);
   const version = record?.versions.find((v) => v.versionId === inv.versionId);
 
+  if (record?.ownerId === responderId) return { nextState: state, errorKey: 'error.ownRecord' };
+  // Authority is checked when answering, not when the invitation was sent.
+  if (inv.sourceType === 'organisation' && !hasOrgVerificationAuthority(state, version?.organisationId, responderId)) {
+    return { nextState: state, errorKey: 'error.orgUnauthorized' };
+  }
+  const affirms = inv.sourceType === 'supervisor_client' && decision === 'confirmed';
+  if (affirms && !['supervisor', 'client', 'colleague'].includes(selection?.affirmation ?? '')) {
+    return { nextState: state, errorKey: 'error.affirmRelationship' };
+  }
+  const affirmed = affirms && selection!.affirmation !== 'colleague' ? (selection!.affirmation as 'supervisor' | 'client') : undefined;
+  // Someone who says they were a colleague gives a peer confirmation, whatever the holder chose.
+  const sourceType = affirms && !affirmed ? ('peer' as const) : inv.sourceType;
+
+  const asked = version ? confirmableFields(version, inv.scopeFields) : [];
+  let confirmed = selection?.fields ? asked.filter((f) => selection.fields!.includes(f)) : asked;
+  let roles: ContributionRole[] = [];
+  if (version && confirmed.includes('contributionRoles')) {
+    roles = rolesOf(version).filter((r) => !selection?.roles || selection.roles.includes(r));
+    if (!roles.length) confirmed = confirmed.filter((f) => f !== 'contributionRoles');
+  }
+  if (decision === 'confirmed' && !confirmed.length) return { nextState: state, errorKey: 'error.nothingConfirmed' };
+
   const newAttestation: Attestation = {
     id: makeId('att'),
     recordId: inv.recordId,
     versionId: inv.versionId,
-    sourceType: inv.sourceType,
+    sourceType,
     issuerPersonId: verifier.id,
     issuerName: verifier.fullName,
     issuerOrgId: inv.sourceType === 'organisation' ? version?.organisationId : undefined,
     issuerOrgName: inv.sourceType === 'organisation' ? version?.organisationName : undefined,
     relationshipLabel: inv.relationshipLabel,
-    scopeSummary: `Scoped facts (${inv.scopeFields.join(', ')})`,
+    scopeSummary: `Scoped facts (${(decision === 'confirmed' ? confirmed : inv.scopeFields).map((f) => fieldLabel(f, 'en')).join(', ')})`,
+    relationship: affirmed ?? (sourceType === 'peer' ? 'peer' : inv.relationship),
+    ...(affirmed ? { affirmedRelationship: affirmed } : {}),
+    ...(decision === 'confirmed'
+      ? { confirmedFields: confirmed, confirmedRoles: roles, confirmedSkills: confirmed.includes('skills') ? [...(version?.skills ?? [])] : [] }
+      : {}),
     status: decision,
     comment: note?.trim() || undefined,
     issuedAt: state.currentReferenceDate,
@@ -367,7 +438,7 @@ export function expireOrRevokeAttestation(
           ? {
               ...att,
               status: 'expired',
-              expiresAt: '2026-01-01',
+              expiresAt: state.currentReferenceDate,
             }
           : {
               ...att,
@@ -391,19 +462,14 @@ export function orgRespondToSharedRecord(
 ): { nextState: DemoState; errorKey?: string } {
   const org = state.organisations.find((o) => o.id === orgId && !o.isPartnerWorkspace);
   const rep = org?.representatives.find((r) => r.personId === repPersonId);
-  if (
-    !org ||
-    org.claimStatus !== 'approved' ||
-    !rep ||
-    rep.authorityStatus !== 'active' ||
-    !rep.canVerifyRecords
-  ) {
+  if (!org || !rep || !hasOrgVerificationAuthority(state, orgId, repPersonId)) {
     return { nextState: state, errorKey: 'error.orgUnauthorized' };
   }
   const record = state.workRecords.find((r) => r.id === recordId);
   if (!record || !record.sharedWithOrgIds.includes(orgId)) {
     return { nextState: state, errorKey: 'error.recordNotSharedWithOrg' };
   }
+  if (record.ownerId === repPersonId) return { nextState: state, errorKey: 'error.ownRecord' };
 
   const latestOnActive = state.attestations.find(
     (a) =>
@@ -436,6 +502,8 @@ export function orgRespondToSharedRecord(
         : decision === 'declined'
           ? `Declined by ${org.name} delegated representative`
           : `Clarification requested by ${org.name}`),
+    // The representative is shown, and confirms, the role title, organisation and dates.
+    ...(decision === 'confirmed' ? { confirmedFields: ['roleTitle', 'organisationName', 'dates'] as ScopeField[] } : {}),
     status: decision,
     comment: note?.trim() || undefined,
     issuedAt: state.currentReferenceDate,
@@ -465,7 +533,7 @@ export function toggleRepAuthority(
   repPersonId: Exclude<PersonaId, 'visitor'>,
   nextStatus: RepAuthorityStatus
 ): DemoState {
-  return {
+  const next: DemoState = {
     ...state,
     organisations: state.organisations.map((org) =>
       org.id === orgId
@@ -473,13 +541,14 @@ export function toggleRepAuthority(
             ...org,
             representatives: org.representatives.map((r) =>
               r.personId === repPersonId
-                ? { ...r, authorityStatus: nextStatus, updatedAt: state.currentReferenceDate }
+                ? { ...r, authorityStatus: nextStatus, suspendedWithMembership: false, updatedAt: state.currentReferenceDate }
                 : r
             ),
           }
         : org
     ),
   };
+  return nextStatus === 'active' ? next : withAuthorityLost(next, orgId, repPersonId);
 }
 
 export function submitOrgClaim(
@@ -533,16 +602,12 @@ export function issueOrgRecordOffer(
   }
 ): { nextState: DemoState; errorKey?: string } {
   const org = state.organisations.find((o) => o.id === params.orgId && !o.isPartnerWorkspace);
-  const rep = org?.representatives.find((r) => r.personId === params.issuedByPersonId);
-  if (
-    !org ||
-    org.claimStatus !== 'approved' ||
-    !rep ||
-    rep.authorityStatus !== 'active' ||
-    !rep.canIssueOffers
-  ) {
+  if (!org || !hasOrgIssuingAuthority(state, params.orgId, params.issuedByPersonId)) {
     return { nextState: state, errorKey: 'error.orgUnauthorized' };
   }
+  if (params.recipientPersonId === params.issuedByPersonId) return { nextState: state, errorKey: 'error.ownRecord' };
+  const offerDateError = workDateError(params);
+  if (offerDateError) return { nextState: state, errorKey: offerDateError };
 
   return {
     nextState: {
@@ -633,6 +698,8 @@ export function respondToOrgOffer(
       issuerOrgName: offer.orgName,
       relationshipLabel: rep?.roleTitle ?? 'Authorised representative',
       scopeSummary: 'Organisation-issued record accepted by passport owner.',
+      // An organisation confirms the engagement facts, not contribution roles or skills.
+      confirmedFields: ['roleTitle', 'organisationName', 'dates', 'engagementType'],
       status: 'confirmed',
       issuedAt: state.currentReferenceDate,
     };
@@ -640,7 +707,8 @@ export function respondToOrgOffer(
     nextState = {
       ...nextState,
       workRecords: [newRecord, ...nextState.workRecords],
-      attestations: [att, ...nextState.attestations],
+      // No confirmation when the issuer has since lost authority, or issued the offer to themselves.
+      attestations: offer.issuedByPersonId !== personId && hasOrgIssuingAuthority(state, offer.orgId, offer.issuedByPersonId) ? [att, ...nextState.attestations] : nextState.attestations,
     };
   }
 
@@ -824,7 +892,8 @@ export function createShareGrant(
   label: string,
   recordIds: string[],
   includeRecommendations: boolean,
-  expiresAt?: string
+  expiresAt?: string,
+  includesContribution = false
 ): { nextState: DemoState; grant: ShareGrant } {
   const grant: ShareGrant = {
     id: makeId('share'),
@@ -833,6 +902,7 @@ export function createShareGrant(
     token: `cv-share-${Math.random().toString(36).slice(2, 9)}`,
     recordIds,
     includeRecommendations,
+    includesContribution,
     expiresAt: expiresAt || undefined,
     revoked: false,
     createdAt: state.currentReferenceDate,
@@ -896,6 +966,9 @@ export function stageSyntheticPartnerBatch(
     },
   ];
 
+  const stagedDateError = firstDateError(extractedRecords);
+  if (stagedDateError) return { nextState: state, errorKey: stagedDateError };
+
   const newDraft: PartnerDraftItem = {
     id: draftId,
     batchId,
@@ -912,7 +985,7 @@ export function stageSyntheticPartnerBatch(
     invitationToken: `invite-${Math.random().toString(36).slice(2, 8)}`,
     invitationStatus: 'not_sent',
     retentionExpiresAt: '2027-02-15',
-    extractedRecords,
+    extractedRecords: extractedRecords.map(dropOngoingEnd),
   };
 
   return {
@@ -951,7 +1024,7 @@ export function updatePartnerDraftRecord(
         ? {
             ...d,
             extractedRecords: d.extractedRecords.map((rec) =>
-              rec.tempId === tempId ? { ...rec, ...patch } : rec
+              rec.tempId === tempId ? dropOngoingEnd({ ...rec, ...patch }) : rec
             ),
           }
         : d
@@ -994,6 +1067,8 @@ export function sendPartnerInvitation(
   if (!draft || draft.deletedAt) {
     return { nextState: state, errorKey: 'error.draftUnavailable' };
   }
+  const draftDateError = firstDateError(draft.extractedRecords);
+  if (draftDateError) return { nextState: state, errorKey: draftDateError };
   if (isPartnerAccessSuspended(state, draft.partnerOrgId)) {
     return { nextState: state, errorKey: 'partner.denied' };
   }
@@ -1083,6 +1158,8 @@ export function completePartnerCandidateClaim(
   }
 
   const { draft } = check;
+  const claimDateError = firstDateError(reviewedRecords);
+  if (claimDateError) return { nextState: state, errorKey: claimDateError };
   let nextState: DemoState = {
     ...state,
     partnerDrafts: state.partnerDrafts.map((d) =>
@@ -1099,6 +1176,24 @@ export function completePartnerCandidateClaim(
         : p
     ),
   };
+
+  // A passport draft the holder has not reviewed and published stays private: claiming activates
+  // only what was reviewed on the claim screen.
+  const unsubmitted = state.passportDraft;
+  const alreadyActive = state.passports.some((p) => p.ownerId === draft.intendedPersonId && p.status === 'active');
+  if (unsubmitted && unsubmitted.ownerId === draft.intendedPersonId && !unsubmitted.activatedAs && !alreadyActive) {
+    const hide = <X extends object>(list: X[]) => list.map((x) => ({ ...x, visibility: 'private' as const }));
+    nextState = {
+      ...nextState,
+      passportDraft: {
+        ...unsubmitted,
+        fields: Object.fromEntries(Object.keys(unsubmitted.fields).map((k) => [k, 'private'])) as typeof unsubmitted.fields,
+        qualifications: hide(unsubmitted.qualifications),
+        languages: hide(unsubmitted.languages),
+      },
+      workRecords: nextState.workRecords.map((r) => (r.ownerId === draft.intendedPersonId ? { ...r, visibility: 'private' } : r)),
+    };
+  }
 
   for (const rec of reviewedRecords) {
     nextState = addWorkRecord(

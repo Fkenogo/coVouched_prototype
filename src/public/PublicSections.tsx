@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { presentLabel } from '../i18n/passportRefine';
 import {
   BadgeCheck,
   Briefcase,
@@ -97,7 +98,7 @@ export const ExamplePassportCard: React.FC<SectionProps & { state: DemoState }> 
       section: ENGAGEMENT_LABEL[v.engagementType][lang === 'fr' ? 1 : 0],
       role: v.roleTitle,
       org: v.organisationName,
-      dates: `${formatMonthYear(v.startDate, lang)} – ${v.isOngoing ? (lang === 'fr' ? 'En cours' : 'Ongoing') : formatMonthYear(v.endDate, lang)}`,
+      dates: `${formatMonthYear(v.startDate, lang)} – ${v.isOngoing ? presentLabel(lang) : formatMonthYear(v.endDate, lang)}`,
       status: (confirmed ? 'confirmed' : 'self') as Status,
       label: confirmed ? h.statusConfirmed : h.statusSelf,
     };

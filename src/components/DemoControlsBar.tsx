@@ -44,6 +44,8 @@ const PERSONA_OPTIONS: { id: PersonaId; labelEn: string; labelFr: string }[] = [
   { id: 'jeanne', labelEn: 'Jeanne Habimana (New / FR CV)', labelFr: 'Jeanne Habimana (Nouvelle / CV FR)' },
   { id: 'grace', labelEn: 'Grace Mutesi (Rwanda)', labelFr: 'Grace Mutesi (Rwanda)' },
   { id: 'kevin', labelEn: 'Kevin Mwangi (Kenya)', labelFr: 'Kevin Mwangi (Kenya)' },
+  { id: 'olivier', labelEn: 'Olivier Ndikumana (Demo candidate)', labelFr: 'Olivier Ndikumana (Candidat fictif)' },
+  { id: 'esther', labelEn: 'Esther Uwimana (Demo candidate)', labelFr: 'Esther Uwimana (Candidate fictive)' },
   { id: 'mariam', labelEn: 'Mariam Niyonzima (Verifier)', labelFr: 'Mariam Niyonzima (Vérificatrice)' },
   { id: 'samuel', labelEn: 'Samuel Kato (Cedar Bridge Rep)', labelFr: 'Samuel Kato (Rep. Cedar Bridge)' },
   { id: 'hr', labelEn: 'Claudine Mukamana (HR Cedar / Academic Horizon)', labelFr: 'Claudine Mukamana (RH Cedar / Académique Horizon)' },

@@ -1,5 +1,6 @@
 import type { DemoState, Organisation, PersonaId, Relationship } from './types';
 import { projectPublicPassport } from './projections';
+import { publicPerson } from './passportPublic';
 
 /* ------------------------------------------------------------------ */
 /* Personal navigation and route guard                                  */
@@ -208,7 +209,7 @@ export interface SuggestedEntry {
 
 function entryFor(state: DemoState, me: RealPerson, rel: Relationship): ConnectionEntry {
   const otherId = rel.fromPersonId === me ? rel.toPersonId : rel.fromPersonId;
-  const other = state.people[otherId];
+  const other = publicPerson(state, state.people[otherId]);
   return {
     relationshipId: rel.id,
     personId: otherId,
@@ -271,7 +272,7 @@ export function connectionOverview(
     if (excluded.has(otherId)) continue;
     const pid = accessiblePassportId(state, otherId, me);
     if (!pid) continue;
-    const o = state.people[otherId];
+    const o = publicPerson(state, state.people[otherId]);
     add({
       personId: otherId,
       name: o.fullName,
@@ -296,7 +297,7 @@ export function connectionOverview(
         }
       }
     }
-    const o = state.people[otherId];
+    const o = publicPerson(state, state.people[otherId]);
     if (mySector && o.sectorEn.trim().toLowerCase() === mySector) {
       reasons.push({ kind: 'shared_sector', sectorEn: o.sectorEn, sectorFr: o.sectorFr });
     }

@@ -323,10 +323,10 @@ test('Analytics exposes reporting periods, explicit denominators, support age an
   assert.equal(last30.startDate, '2026-11-19');
   assert.equal(all.startDate, null);
 
-  // Passport activation snapshot: 5 active passports over 10 accounts with a passport record.
-  assert.equal(all.passportActivation.numerator, 5);
-  assert.equal(all.passportActivation.denominator, 10);
-  assert.equal(all.passportActivation.rate, 0.5);
+  // Passport activation snapshot: 7 active passports over 12 accounts (two are the fictional team demo candidates) with a passport record.
+  assert.equal(all.passportActivation.numerator, 7);
+  assert.equal(all.passportActivation.denominator, 12);
+  assert.equal(all.passportActivation.rate, 7 / 12);
   assert.equal(all.passportActivation.window, 'snapshot');
 
   // Verification completion changes across the synthetic period.

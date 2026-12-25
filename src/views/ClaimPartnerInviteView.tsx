@@ -1,3 +1,4 @@
+import { MonthYearPicker, EndDateField } from '../components/DatePickers';
 import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
@@ -32,6 +33,7 @@ interface ClaimPartnerInviteViewProps {
 
 export const ClaimPartnerInviteView: React.FC<ClaimPartnerInviteViewProps> = ({
   state,
+  lang,
   prefillToken,
   t,
   onSelectPersona,
@@ -269,28 +271,24 @@ export const ClaimPartnerInviteView: React.FC<ClaimPartnerInviteViewProps> = ({
                   </label>
 
                   <div className="grid grid-cols-2 gap-2">
-                    <label>
-                      <span className="font-medium text-[#52616B]">{t('form.startDate')}</span>
-                      <input
-                        type="text"
-                        value={rec.startDate}
-                        onChange={(e) =>
-                          updateReviewedField(rec.tempId, { startDate: e.target.value })
-                        }
-                        className="mt-1 min-h-[40px] w-full rounded border border-[#D9E0E3] bg-white px-2.5 text-xs tabular-nums"
-                      />
-                    </label>
-                    <label>
-                      <span className="font-medium text-[#52616B]">{t('form.endDate')}</span>
-                      <input
-                        type="text"
-                        value={rec.endDate ?? ''}
-                        onChange={(e) =>
-                          updateReviewedField(rec.tempId, { endDate: e.target.value })
-                        }
-                        className="mt-1 min-h-[40px] w-full rounded border border-[#D9E0E3] bg-white px-2.5 text-xs tabular-nums"
-                      />
-                    </label>
+                    <MonthYearPicker
+                      id={`claim-startDate-${rec.tempId}`}
+                      lang={lang}
+                      label={t('form.startDate')}
+                      value={rec.startDate}
+                      maxYear={new Date().getFullYear()}
+                      onChange={(v) =>
+                          updateReviewedField(rec.tempId, { startDate: v })}
+                    />
+                    <EndDateField
+                      id={`claim-endDate-${rec.tempId}`}
+                      lang={lang}
+                      label={t('form.endDate')}
+                      endDate={rec.endDate ?? ''}
+                      isOngoing={rec.isOngoing}
+                      maxYear={new Date().getFullYear()}
+                      onChange={(next) => updateReviewedField(rec.tempId, next)}
+                    />
                   </div>
                 </div>
 

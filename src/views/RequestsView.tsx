@@ -1,23 +1,38 @@
 import React, { useState } from 'react';
+import { presentLabel } from '../i18n/passportRefine';
 import { CheckCircle2, Clock, HelpCircle, ShieldAlert, XCircle } from 'lucide-react';
 import {
   DemoState,
+  getActiveVersion,
   Language,
+  evaluationPermission,
+  findAssignment,
+  setEvaluationPermission,
   listCandidateEvaluationRequests,
   projectInvitedVerifier,
   resolveEffectiveEvidence,
+  ContributionRole,
+  ScopeField,
+  confirmableFields,
+  fieldLabel,
+  roleLabel,
+  rolesOf,
+  hasOrgVerificationAuthority,
 } from '../domain';
 import { formatFullDate } from '../i18n/dictionary';
 import { labelRequestStatus } from './evaluationLabels';
+import { CertificateReviewQueue } from '../components/CertificateReviewQueue';
 
 interface RequestsViewProps {
   state: DemoState;
   lang: Language;
   t: (k: string) => string;
+  apply: (fn: (s: DemoState) => DemoState) => void;
   onRespondInvitation: (
     invitationId: string,
     decision: 'confirmed' | 'declined' | 'clarification_requested',
-    note?: string
+    note?: string,
+    selection?: { fields?: ScopeField[]; roles?: ContributionRole[]; affirmation?: 'supervisor' | 'client' | 'colleague' }
   ) => void;
   onExpireOrRevokeAttestation: (
     attestationId: string,
@@ -26,13 +41,14 @@ interface RequestsViewProps {
   ) => void;
   onRespondEnquiry: (enquiryId: string, status: 'accepted' | 'declined' | 'ignored') => void;
   onRespondEvidenceRequest?: (requestId: string, decision: 'responded' | 'declined', responseText: string) => void;
-  onRespondCandidateShare?: (shareId: string, decision: 'granted' | 'declined') => void;
+  onRespondCandidateShare?: (shareId: string, decision: 'granted' | 'declined' | 'revoked', selection?: { recordIds: string[]; credentialIds: string[]; includeContribution?: boolean }) => void;
 }
 
 export const RequestsView: React.FC<RequestsViewProps> = ({
   state,
   lang,
   t,
+  apply,
   onRespondInvitation,
   onExpireOrRevokeAttestation,
   onRespondEnquiry,
@@ -40,7 +56,13 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
   onRespondCandidateShare,
 }) => {
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [affirmations, setAffirmations] = useState<Record<string, 'supervisor' | 'client' | 'colleague'>>({});
   const [evResponses, setEvResponses] = useState<Record<string, string>>({});
+  // What the holder ticks when answering a private request; nothing is ticked for them.
+  const [chosen, setChosen] = useState<Record<string, string[]>>({});
+  // A verifier unticks what they cannot vouch for.
+  const [unticked, setUnticked] = useState<Record<string, string[]>>({});
+  const [withContribution, setWithContribution] = useState<Record<string, boolean>>({});
 
   if (state.activePersona === 'visitor') {
     return (
@@ -67,6 +89,27 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
   return (
     <div className="space-y-6">
       <h1 className="text-xl font-semibold text-[#101820]">{t('requests.title')}</h1>
+
+      <CertificateReviewQueue state={state} lang={lang} apply={apply} />
+
+      {state.passports.some((p) => p.ownerId === state.activePersona && p.status === 'active') && (
+        <section className="rounded-lg border border-[#D9E0E3] bg-white p-4 space-y-2" data-testid="evaluation-permission">
+          <h2 className="text-base font-semibold text-[#101820]">{lang === 'fr' ? 'Autorisation d’évaluation d’équipe' : 'Team evaluation permission'}</h2>
+          <p className="text-xs text-[#52616B]">
+            {lang === 'fr'
+              ? 'Si vous l’activez, une institution acheteuse peut évaluer vos éléments publics lorsque vous êtes proposé dans une équipe, sans vous redemander. Cela est distinct de la visibilité de votre passeport : les éléments privés ne sont jamais inclus, et un passeport privé reste soumis à votre accord à chaque fois.'
+              : 'When on, a procuring institution may evaluate your public records when you are proposed for a team, without asking you again. This is separate from your passport’s visibility: private records are never included, and a private passport always needs your agreement each time.'}
+          </p>
+          <label className="flex items-center gap-2 text-xs">
+            <input
+              type="checkbox"
+              checked={evaluationPermission(state, state.activePersona)?.status === 'active'}
+              onChange={(e) => apply((s) => setEvaluationPermission(s, s.activePersona, e.target.checked).nextState)}
+            />
+            {lang === 'fr' ? 'J’autorise l’évaluation de mes éléments publics' : 'I permit evaluation of my public records'}
+          </label>
+        </section>
+      )}
 
       {/* Scoped Verification Invitations Received */}
       <section className="rounded-lg border border-[#D9E0E3] bg-white p-4 space-y-3">
@@ -131,13 +174,25 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
                   {scoped.scopedContent.dates && (
                     <p>
                       <strong>Dates:</strong>{' '}
-                      <span className="tabular-nums">{scoped.scopedContent.dates}</span>
+                      <span className="tabular-nums">{scoped.scopedContent.dates.replace(/ongoing$/, presentLabel(lang))}</span>
                     </p>
                   )}
                   {scoped.scopedContent.description && (
                     <p>
                       <strong>{t('form.description')}:</strong> {scoped.scopedContent.description}
                     </p>
+                  )}
+                  {scoped.scopedContent.engagementType && (
+                    <p><strong>{fieldLabel('engagementType', lang)}:</strong> {t(`engagement.${scoped.scopedContent.engagementType}`)}</p>
+                  )}
+                  {scoped.scopedContent.skills && scoped.scopedContent.skills.length > 0 && (
+                    <p><strong>{fieldLabel('skills', lang)}:</strong> {scoped.scopedContent.skills.join(' · ')}</p>
+                  )}
+                  {scoped.scopedContent.contributionRoles && (
+                    <p><strong>{fieldLabel('contributionRoles', lang)}:</strong> {scoped.scopedContent.contributionRoles.map((r) => roleLabel(r, lang)).join(' · ')}</p>
+                  )}
+                  {scoped.scopedContent.contributionDescription && (
+                    <p><strong>{fieldLabel('contributionDescription', lang)}:</strong> {scoped.scopedContent.contributionDescription}</p>
                   )}
                 </div>
 
@@ -155,11 +210,54 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
                       placeholder={t('requests.notePlaceholder')}
                       className="min-h-[40px] w-full rounded border border-[#D9E0E3] bg-white px-3 text-xs"
                     />
+                    <fieldset className="flex flex-wrap gap-3 text-xs" data-testid="confirm-fields">
+                      <legend className="mb-1 font-medium text-[#101820]">
+                        {lang === 'fr' ? 'Cochez uniquement ce que vous pouvez confirmer' : 'Tick only what you can confirm'}
+                      </legend>
+                      {confirmableFields(scoped.targetVersion, inv.scopeFields)
+                        .flatMap((f) => (f === 'contributionRoles' ? rolesOf(scoped.targetVersion).map((r) => ({ key: `role:${r}`, label: roleLabel(r, lang) })) : [{ key: f as string, label: fieldLabel(f, lang) }]))
+                        .map(({ key, label }) => (
+                          <label key={key} className="inline-flex min-h-[32px] items-center gap-1.5">
+                            <input
+                              type="checkbox"
+                              checked={!(unticked[inv.id] ?? []).includes(key)}
+                              onChange={(e) =>
+                                setUnticked((u) => ({ ...u, [inv.id]: e.target.checked ? (u[inv.id] ?? []).filter((x) => x !== key) : [...(u[inv.id] ?? []), key] }))
+                              }
+                            />
+                            {label}
+                          </label>
+                        ))}
+                    </fieldset>
+                    {inv.sourceType === 'supervisor_client' && (
+                      <fieldset className="flex flex-wrap gap-3 text-xs" data-testid="affirm-relationship">
+                        <legend className="mb-1 font-medium text-[#101820]">
+                          {lang === 'fr' ? 'Votre lien avec ce travail (obligatoire pour confirmer)' : 'Your relationship to this work (required to confirm)'}
+                        </legend>
+                        {([['supervisor', 'I supervised this person', 'J’ai supervisé cette personne'], ['client', 'I was the client', 'J’étais le client'], ['colleague', 'I was a colleague or peer', 'J’étais un collègue ou un pair']] as const).map(([value, en, fr]) => (
+                          <label key={value} className="inline-flex min-h-[32px] items-center gap-1.5">
+                            <input type="radio" name={`affirm-${inv.id}`} value={value} checked={affirmations[inv.id] === value} onChange={() => setAffirmations((a) => ({ ...a, [inv.id]: value }))} />
+                            {lang === 'fr' ? fr : en}
+                          </label>
+                        ))}
+                      </fieldset>
+                    )}
+                    {inv.sourceType === 'organisation' && !hasOrgVerificationAuthority(state, scoped.targetVersion.organisationId, inv.intendedVerifierId) && (
+                      <p role="alert" className="text-xs font-medium text-[#B42318]" data-testid="authority-lost">
+                        {lang === 'fr' ? 'Vous n’avez pas d’habilitation active pour répondre au nom de cette organisation.' : 'You do not hold active authority to answer for this organisation.'}
+                      </p>
+                    )}
                     <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
-                        onClick={() => onRespondInvitation(inv.id, 'confirmed', notes[inv.id])}
-                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded bg-[#35642B] px-3 py-1.5 text-xs font-medium text-white"
+                        onClick={() => {
+                          const off = unticked[inv.id] ?? [];
+                          const roles = rolesOf(scoped.targetVersion).filter((r) => !off.includes(`role:${r}`));
+                          const fields = inv.scopeFields.filter((f) => (f === 'contributionRoles' ? roles.length > 0 : !off.includes(f)));
+                          onRespondInvitation(inv.id, 'confirmed', notes[inv.id], { fields, roles, affirmation: affirmations[inv.id] });
+                        }}
+                        disabled={inv.sourceType === 'supervisor_client' && !affirmations[inv.id]}
+                        className="disabled:opacity-40 inline-flex min-h-[40px] items-center gap-1.5 rounded bg-[#35642B] px-3 py-1.5 text-xs font-medium text-white"
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                         <span>{t('requests.confirm')}</span>
@@ -401,19 +499,84 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
           {evalRequests.shares.map((share) => (
             <div key={share.id} className="rounded border border-[#D9E0E3] bg-[#F8F8F8] p-3 text-xs space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <strong className="text-[#101820]">{share.assignmentId}</strong>
+                <strong className="text-[#101820]">{findAssignment(state, share.assignmentId)?.reference ?? share.assignmentId}</strong>
                 <span className="font-medium text-[#176480]">{labelRequestStatus(lang, share.status)}</span>
               </div>
               <p className="text-[#101820]">{lang === 'fr' ? share.purposeFr : share.purposeEn}</p>
-              <p className="text-[11px] text-[#52616B]">
-                {lang === 'fr' ? 'Fiches demandées :' : 'Requested records:'} {share.recordIds.join(', ')}
+              {share.roleId && (
+                <p>
+                  <span className="text-[#52616B]">{lang === 'fr' ? 'Poste proposé :' : 'Proposed position:'}</span>{' '}
+                  {findAssignment(state, share.assignmentId)?.rubricVersions.at(-1)?.roles.find((r) => r.id === share.roleId)?.[lang === 'fr' ? 'titleFr' : 'titleEn']}
+                </p>
+              )}
+              {share.holderSelects && share.status === 'requested' && !state.workRecords.some((r) => r.ownerId === state.activePersona) && !state.credentials.some((c) => c.ownerId === state.activePersona) && (
+                <p className="text-[#93370D]">{lang === 'fr' ? 'Votre passeport ne contient aucun élément à partager. Vous pouvez refuser.' : 'Your passport has nothing to share yet. You can decline.'}</p>
+              )}
+              {share.holderSelects && share.status === 'requested' && (
+                <fieldset className="space-y-1">
+                  <legend className="text-[11px] text-[#52616B]">{lang === 'fr' ? 'Choisissez ce que vous partagez pour cette évaluation :' : 'Choose what to share for this evaluation:'}</legend>
+                  {[
+                    ...state.workRecords.filter((r) => r.ownerId === state.activePersona).map((r) => ({ id: r.id, label: getActiveVersion(r).roleTitle, visibility: r.visibility })),
+                    ...state.credentials.filter((c) => c.ownerId === state.activePersona).map((c) => ({ id: c.id, label: c.title, visibility: c.visibility })),
+                  ].map((item) => (
+                    <label key={item.id} className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={(chosen[share.id] ?? []).includes(item.id)}
+                        onChange={(e) => setChosen((prev) => ({ ...prev, [share.id]: e.target.checked ? [...(prev[share.id] ?? []), item.id] : (prev[share.id] ?? []).filter((x) => x !== item.id) }))}
+                      />
+                      {item.label} <span className="text-[#52616B]">({item.visibility === 'public' ? (lang === 'fr' ? 'public' : 'public') : lang === 'fr' ? 'privé' : 'private'})</span>
+                    </label>
+                  ))}
+                </fieldset>
+              )}
+              {share.status === 'requested' && (
+                <>
+                  <p className="text-[11px] text-[#52616B]" data-testid="share-scope">
+                    {lang === 'fr'
+                      ? 'Votre réponse ne vaut que pour ce poste dans cette évaluation. Elle ne modifie pas une autorisation donnée pour un autre poste. Vous pourrez la retirer.'
+                      : 'Your answer applies only to this position in this evaluation. It does not change permission you gave for another position. You can withdraw it later.'}
+                  </p>
+                  <label className="flex items-start gap-2 text-[11px]">
+                    <input type="checkbox" checked={withContribution[share.id] ?? false} onChange={(e) => setWithContribution((w) => ({ ...w, [share.id]: e.target.checked }))} />
+                    {lang === 'fr'
+                      ? 'Inclure les rôles et la description de contribution des éléments non publics'
+                      : 'Include contribution roles and descriptions on records that are not public'}
+                  </label>
+                </>
+              )}
+              <p className={share.holderSelects && share.status === 'requested' ? 'hidden' : 'text-[11px] text-[#52616B]'}>
+                {lang === 'fr' ? 'Éléments demandés :' : 'Requested items:'}{' '}
+                {[
+                  ...share.recordIds.map((id) => {
+                    const record = state.workRecords.find((r) => r.id === id);
+                    return record ? getActiveVersion(record).roleTitle : id;
+                  }),
+                  ...(share.credentialIds ?? []).map((id) => state.credentials.find((c) => c.id === id)?.title ?? id),
+                ].join(' · ')}
               </p>
+              {share.status === 'granted' && onRespondCandidateShare && (
+                <button
+                  type="button"
+                  onClick={() => onRespondCandidateShare(share.id, 'revoked')}
+                  className="mt-2 min-h-[36px] rounded border border-[#B42318] bg-white px-3 text-[11px] font-medium text-[#B42318]"
+                >
+                  {lang === 'fr' ? 'Retirer le partage' : 'Withdraw sharing'}
+                </button>
+              )}
               {share.status === 'requested' && onRespondCandidateShare && (
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
-                    onClick={() => onRespondCandidateShare(share.id, 'granted')}
-                    className="min-h-[36px] rounded bg-[#35642B] px-3 text-xs font-medium text-white"
+                    disabled={share.holderSelects && !(chosen[share.id] ?? []).length}
+                    onClick={() =>
+                      onRespondCandidateShare(share.id, 'granted', {
+                        recordIds: (chosen[share.id] ?? []).filter((id) => state.workRecords.some((r) => r.id === id)),
+                        credentialIds: (chosen[share.id] ?? []).filter((id) => state.credentials.some((c) => c.id === id)),
+                        includeContribution: withContribution[share.id] ?? false,
+                      })
+                    }
+                    className="min-h-[36px] rounded bg-[#35642B] px-3 text-xs font-medium text-white disabled:opacity-50"
                   >
                     {lang === 'fr' ? 'Autoriser ce partage ciblé' : 'Grant scoped share'}
                   </button>

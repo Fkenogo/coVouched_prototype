@@ -1,3 +1,5 @@
+import { authorisedCredentials } from './qualificationEvidence';
+import { calculateMaxPossibleMonths } from './evidence';
 import type {
   DemoState,
   InstitutionMembership,
@@ -26,6 +28,7 @@ import type {
   InstitutionAnalyticsProjection,
   InstitutionWorkspaceContext,
   InstitutionalCandidateSummary,
+  ExperienceExclusion,
   InstitutionalDiscoveryFilters,
   InstitutionalEvidenceCriterion,
   InstitutionalEvidenceReview,
@@ -41,14 +44,17 @@ import type {
   SubmissionMatrixSummary,
 } from './institutionalTypes';
 import { isPlatformAccountActive } from './operator';
+import { isListedPublicly, listedPerson } from './passportPublic';
 import { isOperatorPersona, isPartnerAccessSuspended } from './operatorExtended';
 import type { EvaluationResult } from './evaluation';
 import {
+  conflictBlock,
   calculateQualifyingMonths,
   calculateShortlistCandidate,
   calculateSubmission,
   captureInstitutionalSnapshot,
   detectShortlistEvidenceChanges,
+  reassessedUnderCurrentRule,
   detectEvidenceChanges,
   findAssignment,
   getActiveRubric,
@@ -60,10 +66,12 @@ import {
   getShortlistProbe,
   getShortlistQualifyingMonths,
   getSnapshotQualifyingMonths,
+  submittedItemsAsNow,
   hasInstitutionalPermissionRaw,
   resolveAssessment,
   suggestEvidenceMatch,
   suggestShortlistCriterion,
+  assignmentDecisions,
 } from './evaluation';
 import { resolveEffectiveEvidence } from './evidence';
 
@@ -255,11 +263,14 @@ export function listInstitutionAssignments(
   if (!hasActiveInstitutionalAccess(state, viewerId, orgId, workspaceType)) {
     return [];
   }
-  return getEvaluationState(state).assignments.filter((assignment) => {
-    if (assignment.buyerOrgId !== orgId) return false;
-    if (getAssignmentWorkspaceType(state, assignment) !== workspaceType) return false;
-    return getAssignmentRole(state, viewerId, assignment) !== null;
-  });
+  return getEvaluationState(state)
+    .assignments.filter((assignment) => {
+      if (assignment.buyerOrgId !== orgId) return false;
+      if (getAssignmentWorkspaceType(state, assignment) !== workspaceType) return false;
+      return getAssignmentRole(state, viewerId, assignment) !== null;
+    })
+    // Removed entries are kept for the withdrawal check only.
+    .map((assignment) => ({ ...assignment, removedShortlist: undefined }));
 }
 
 export interface CreateInstitutionalAssignmentInput {
@@ -404,6 +415,8 @@ export function addInstitutionalShortlistCandidate(
   personId: Exclude<PersonaId, 'visitor'>,
   note?: string
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   const workspaceType = getAssignmentWorkspaceType(state, assignment);
@@ -430,7 +443,7 @@ export function addInstitutionalShortlistCandidate(
   ) {
     return { nextState: state, error: 'candidate_already_shortlisted' };
   }
-  const snapshot = captureInstitutionalSnapshot(state, assignment.id, personId, rubric.id);
+  const snapshot = captureInstitutionalSnapshot(state, assignment.id, personId, rubric.id, roleId);
   const hasSelected = existing.some(
     (e) => e.roleId === roleId && e.status === 'selected'
   );
@@ -470,6 +483,8 @@ export function removeInstitutionalShortlistCandidate(
   assignmentId: string,
   entryId: string
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   if (!hasInstitutionalPermission(state, actor, assignment.buyerOrgId, 'shortlist.manage')) {
@@ -492,6 +507,7 @@ export function removeInstitutionalShortlistCandidate(
   return withAssignmentUpdate(state, assignmentId, (a) => ({
     ...a,
     shortlist: nextEntries,
+    removedShortlist: [...(a.removedShortlist ?? []), target],
   }));
 }
 
@@ -501,6 +517,8 @@ export function selectInstitutionalShortlistCandidate(
   assignmentId: string,
   entryId: string
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   if (!hasInstitutionalPermission(state, actor, assignment.buyerOrgId, 'shortlist.manage')) {
@@ -530,6 +548,8 @@ export function recordShortlistEvidenceDecision(
     reason: string;
   }
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   if (getAssignmentWorkspaceType(state, assignment) === 'procurement') {
@@ -576,6 +596,8 @@ export function reassessInstitutionalShortlistSnapshot(
   entryId: string,
   reason = ''
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   if (getAssignmentWorkspaceType(state, assignment) === 'procurement') {
@@ -594,8 +616,9 @@ export function reassessInstitutionalShortlistSnapshot(
   const entries = assignment.shortlist ?? [];
   const entry = entries.find((e) => e.id === entryId && e.status !== 'withdrawn');
   if (!entry) return { nextState: state, error: 'shortlist_entry_not_found' };
-  const changes = detectShortlistEvidenceChanges(state, entry);
-  const nextSnapshot = captureInstitutionalSnapshot(state, assignment.id, entry.personId, rubric.id);
+  // A difference made by the rule alone is not a change to report.
+  const changes = detectShortlistEvidenceChanges(state, entry).filter((c) => !c.unproven);
+  const nextSnapshot = captureInstitutionalSnapshot(state, assignment.id, entry.personId, rubric.id, entry.roleId);
   const nextEntry: AssignmentShortlistEntry = {
     ...entry,
     snapshot: nextSnapshot,
@@ -636,6 +659,8 @@ export function openInstitutionalEvaluation(
   actor: PersonaId,
   assignmentId: string
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   if (getAssignmentWorkspaceType(state, assignment) === 'procurement') {
@@ -681,6 +706,8 @@ export function openInstitutionalApproval(
   actor: PersonaId,
   assignmentId: string
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   if (getAssignmentWorkspaceType(state, assignment) === 'procurement') {
@@ -700,7 +727,7 @@ export function openInstitutionalApproval(
     return { nextState: state, error: 'invalid_transition' };
   }
   const assessmentCount = getEvaluationState(state).assessments.filter(
-    (a) => a.assignmentId === assignmentId && a.rubricVersionId === rubric.id
+    (a) => !a.memberKey && a.assignmentId === assignmentId && a.rubricVersionId === rubric.id
   ).length;
   if (assessmentCount === 0) {
     return { nextState: state, error: 'assessment_required' };
@@ -755,8 +782,8 @@ function buildClientSafeShortlistRows(
       roleTitleFr: role.titleFr,
       candidateName: person.fullName,
       status: entry.status === 'selected' ? 'selected' : 'shortlisted',
-      publicHeadlineEn: person.headlineEn,
-      publicHeadlineFr: person.headlineFr,
+      publicHeadlineEn: listedPerson(state, person).headlineEn,
+      publicHeadlineFr: listedPerson(state, person).headlineFr,
       mandatoryGaps,
       evidenceGaps,
       pendingVerifications,
@@ -765,12 +792,21 @@ function buildClientSafeShortlistRows(
   return rows;
 }
 
+/** Keeps a captured headline only while everyone of that name still shows one; no match blanks it. */
+function hiddenHeadline(state: DemoState, name: string) {
+  const matches = Object.values(state.people).filter((p) => p.fullName === name);
+  const shown = matches.length > 0 && matches.every((p) => listedPerson(state, p).headlineEn);
+  return shown ? {} : { publicHeadlineEn: '', publicHeadlineFr: '' };
+}
+
 export function shareInstitutionalShortlistWithClient(
   state: DemoState,
   actor: PersonaId,
   assignmentId: string,
   input: { clientOrgId?: string; note?: string }
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
   if (getAssignmentWorkspaceType(state, assignment) !== 'recruitment') {
@@ -834,6 +870,8 @@ export function revokeInstitutionalShortlistShare(
 ): EvaluationResult {
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   if (!hasInstitutionalPermission(state, actor, assignment.buyerOrgId, 'share.client')) {
     return { nextState: state, error: 'institutional_permission_required' };
   }
@@ -900,6 +938,8 @@ export function getSharedShortlistPreview(
   const rows = targetShare.capturedRows
     ? targetShare.capturedRows.map((r) => ({
         ...r,
+        // The stored share is kept; a headline the person no longer shows is left out on reading.
+        ...hiddenHeadline(state, r.candidateName),
         mandatoryGaps: [...r.mandatoryGaps],
         evidenceGaps: [...r.evidenceGaps],
       }))
@@ -974,7 +1014,7 @@ function evidenceConfidenceOfRecords(
 }
 
 function registrationPattern(): RegExp {
-  return /register|registration|licen[cs]e|practitioner|board|bar\b|certif/i;
+  return /register|registration|licen[cs]e|practitioner|board|bar\b|certification/i;
 }
 
 function buildCandidateSummary(
@@ -985,33 +1025,36 @@ function buildCandidateSummary(
   personId: Exclude<PersonaId, 'visitor'>,
   entry?: AssignmentShortlistEntry
 ): InstitutionalCandidateSummary | null {
-  const person = state.people[personId];
+  const source = state.people[personId];
   const passport = state.passports.find((p) => p.ownerId === personId);
-  if (!person || !passport) return null;
+  if (!source || !passport) return null;
+  const person = listedPerson(state, source);
+  // A candidate who stays on a shortlist after going private keeps their name there, nothing more from their records.
+  const listed = isListedPublicly(state, personId);
   const publicRecords = state.workRecords.filter(
-    (r) => r.ownerId === personId && r.visibility === 'public'
+    (r) => listed && r.ownerId === personId && r.visibility === 'public'
   );
-  const publicCredentials = state.credentials.filter(
-    (c) => c.ownerId === personId && c.visibility === 'public'
-  );
+  // Seeded credentials and guided qualifications, public ones only.
+  const publicCredentials = authorisedCredentials(state, personId);
   const regPattern = registrationPattern();
   const registrationTitles = publicCredentials
-    .filter((c) => regPattern.test(c.title))
+    .filter((c) => !c.academic && regPattern.test(c.title))
     .map((c) => c.title);
   const qualificationTitles = publicCredentials
-    .filter((c) => !regPattern.test(c.title))
+    .filter((c) => (c.academic || !regPattern.test(c.title)) && !c.inProgress)
     .map((c) => c.title);
-  const months = calculateQualifyingMonths(publicRecords, state.currentReferenceDate).months;
+  const experience = calculateQualifyingMonths(publicRecords, state.currentReferenceDate);
+  const months = experience.months;
   const baseStatus = evidenceConfidenceOfRecords(state, publicRecords);
   const pendingRegistration = publicCredentials.some(
-    (c) => regPattern.test(c.title) && (c.validity !== 'current' || c.authenticity !== 'issuer_signed')
+    (c) => !c.academic && regPattern.test(c.title) && c.verificationSource !== 'independently_confirmed'
   );
   const verificationStatus: InstitutionalCandidateSummary['verificationStatus'] =
     pendingRegistration
       ? 'pending_verification'
       : baseStatus.verificationStatus;
   const evidenceConfidence: EvidenceConfidence | 'none' =
-    publicCredentials.some((c) => c.authenticity === 'issuer_signed' && c.validity === 'current')
+    publicCredentials.some((c) => c.verificationSource === 'independently_confirmed')
       ? 'independently_confirmed'
       : baseStatus.confidence;
 
@@ -1025,7 +1068,7 @@ function buildCandidateSummary(
     const criteria = rubric.criteria.filter((c) => c.roleId === role.id);
     mandatoryTotal = criteria.filter((c) => c.mandatory).length;
     const snapshot =
-      entry?.snapshot ?? captureInstitutionalSnapshot(state, assignment.id, personId, rubric.id);
+      entry?.snapshot ?? captureInstitutionalSnapshot(state, assignment.id, personId, rubric.id, role.id);
     const probeEntry: AssignmentShortlistEntry = entry ?? {
       id: `probe-${assignment.id}-${personId}`,
       assignmentId: assignment.id,
@@ -1061,7 +1104,7 @@ function buildCandidateSummary(
   }
 
   const matchReasons: string[] = [];
-  matchReasons.push(`location:${person.city}, ${person.country}`);
+  if (person.city) matchReasons.push(`location:${person.city}, ${person.country}`);
   if (role) matchReasons.push(`role:${role.titleEn}`);
   if (mandatoryTotal > 0) matchReasons.push(`mandatory_met:${mandatoryMet}/${mandatoryTotal}`);
   if (months > 0) matchReasons.push(`relevant_months:${months}`);
@@ -1083,6 +1126,8 @@ function buildCandidateSummary(
     qualificationTitles,
     registrationTitles,
     relevantMonths: months,
+    relevantMonthsIncomplete: experience.incomplete,
+    relevantMonthsMaximum: experience.incomplete ? calculateMaxPossibleMonths(publicRecords, state.currentReferenceDate) : months,
     evidenceConfidence,
     verificationStatus,
     mandatoryMet,
@@ -1093,6 +1138,24 @@ function buildCandidateSummary(
     isCurrentlyDiscoverable: passport.status === 'active' && passport.visibility === 'public',
     matchReasons,
   };
+}
+
+/** Applies the minimum-experience filter, flagging or explaining results that incomplete dates could change. */
+function applyExperienceFilter(
+  candidates: InstitutionalCandidateSummary[],
+  filters: InstitutionalDiscoveryFilters
+): { candidates: InstitutionalCandidateSummary[]; excluded: ExperienceExclusion[] } {
+  const min = filters.minRelevantMonths;
+  const excluded: ExperienceExclusion[] = [];
+  if (!min) return { candidates, excluded };
+  const kept = candidates.flatMap((c) => {
+    if (c.relevantMonths >= min) return [c];
+    if (!c.relevantMonthsIncomplete || c.relevantMonthsMaximum < min) return [];
+    if (!filters.documentedExperienceOnly) return [{ ...c, experienceUncertain: true }];
+    excluded.push({ personId: c.personId, fullName: c.fullName, documentedMonths: c.relevantMonths, maximumMonths: c.relevantMonthsMaximum });
+    return [];
+  });
+  return { candidates: kept, excluded };
 }
 
 function candidateMatchesFilters(
@@ -1133,9 +1196,6 @@ function candidateMatchesFilters(
       return false;
     }
   }
-  if (filters.minRelevantMonths && candidate.relevantMonths < filters.minRelevantMonths) {
-    return false;
-  }
   if (filters.mandatoryMetMin && candidate.mandatoryMet < filters.mandatoryMetMin) {
     return false;
   }
@@ -1173,7 +1233,7 @@ export function searchInstitutionalCandidates(
   viewerId: PersonaId,
   assignmentId: string,
   filters: InstitutionalDiscoveryFilters = {}
-): { authorized: true; candidates: InstitutionalCandidateSummary[] } | { authorized: false; reason: string } {
+): { authorized: true; candidates: InstitutionalCandidateSummary[]; excluded: ExperienceExclusion[] } | { authorized: false; reason: string } {
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { authorized: false, reason: 'assignment_not_found' };
   const workspaceType = getAssignmentWorkspaceType(state, assignment);
@@ -1214,7 +1274,7 @@ export function searchInstitutionalCandidates(
       candidates.push(publicSummary);
     }
   }
-  return { authorized: true, candidates };
+  return { authorized: true, ...applyExperienceFilter(candidates, filters) };
 }
 
 /**
@@ -1226,7 +1286,7 @@ export function filterInstitutionalShortlist(
   viewerId: PersonaId,
   assignmentId: string,
   filters: InstitutionalDiscoveryFilters = {}
-): { authorized: true; candidates: InstitutionalCandidateSummary[]; scoreFilterApplied: boolean } | { authorized: false; reason: string } {
+): { authorized: true; candidates: InstitutionalCandidateSummary[]; excluded: ExperienceExclusion[]; scoreFilterApplied: boolean } | { authorized: false; reason: string } {
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { authorized: false, reason: 'assignment_not_found' };
   const workspaceType = getAssignmentWorkspaceType(state, assignment);
@@ -1264,7 +1324,7 @@ export function filterInstitutionalShortlist(
   }
   return {
     authorized: true,
-    candidates,
+    ...applyExperienceFilter(candidates, filters),
     scoreFilterApplied: Boolean(approved && scoreFilterRequested),
   };
 }
@@ -1338,7 +1398,7 @@ function countsFromCriteria(
     else mandatoryStatus = 'missing_evidence';
   }
   const evidenceStatus: EvidenceConfidence | 'none' =
-    pendingVerificationCount > 0
+    confidences.includes('unverified_registration')
       ? 'unverified_registration'
       : confidences.includes('independently_confirmed')
         ? 'independently_confirmed'
@@ -1503,8 +1563,13 @@ export function getInstitutionalMatrix(
         (criterion) => suggestShortlistCriterion(state, assignment, current, criterion, rubric.id)
       );
       const actions = new Set(counts.outstandingActions);
-      if (detectShortlistEvidenceChanges(state, current).length > 0) {
+      const moved = detectShortlistEvidenceChanges(state, current);
+      if (moved.some((c) => !c.unproven)) {
         actions.add('evidence_changed');
+      }
+      if (!reassessedUnderCurrentRule(assignment, current.id)) {
+        if (moved.some((c) => c.unproven === 'rule')) actions.add('earlier_evidence_rule');
+        if (moved.some((c) => c.unproven === 'history')) actions.add('unconfirmed_evidence_history');
       }
       if (
         getEvaluationState(state).evidenceRequests.some(
@@ -1684,7 +1749,12 @@ export function getInstitutionalEvidenceReview(
           rubric.id
         );
         const months = nominee
-          ? getSnapshotQualifyingMonths(submission, nominee, submission.snapshot.capturedAt)
+          ? getSnapshotQualifyingMonths(
+              // Only what may still be read counts towards the months shown.
+              { ...submission, snapshot: { ...submission.snapshot, items: submittedItemsAsNow(state, submission.assignmentId, nominee, submission.snapshot.items.filter((i) => i.key.startsWith(`${nominee.id}:`))) } },
+              nominee,
+              submission.snapshot.capturedAt
+            )
           : undefined;
         return {
           criterion,
@@ -1734,7 +1804,9 @@ export function getInstitutionalEvidenceReview(
       snapshotCapturedAt: submission.snapshot.capturedAt,
       evidenceBasisNoteEn: `Authorised submission snapshot ${submission.submissionRef} (v${submission.versionNumber}) captured ${submission.snapshot.capturedAt}. Financial envelopes stay sealed until the opening stage.`,
       evidenceBasisNoteFr: `Instantané autorisé de la soumission ${submission.submissionRef} (v${submission.versionNumber}) capturé le ${submission.snapshot.capturedAt}. Les enveloppes financières restent scellées jusqu’à l’étape d’ouverture.`,
-      evidenceChangeCount: detectEvidenceChanges(state, submission.id).length,
+      evidenceChangeCount: detectEvidenceChanges(state, submission.id).filter((c) => !c.unproven).length,
+      earlierRuleCount: detectEvidenceChanges(state, submission.id).filter((c) => c.unproven === 'rule' && !reassessedUnderCurrentRule(assignment, `${submission.id}:${c.key.split(':')[0]}`)).length,
+      unknownHistoryCount: detectEvidenceChanges(state, submission.id).filter((c) => c.unproven === 'history' && !reassessedUnderCurrentRule(assignment, `${submission.id}:${c.key.split(':')[0]}`)).length,
       snapshotHistoryCount: 0,
       criteria,
       canIncludeExcludeEvidence: false,
@@ -1785,6 +1857,7 @@ export function getInstitutionalEvidenceReview(
         gapsFr: suggestion.gapsFr,
         evidenceRefs: suggestion.evidenceRefs,
         qualifyingMonths: suggestion.qualifyingMonths ?? months.months,
+        qualifyingMonthsIncomplete: months.incomplete,
         assumptionsEn: suggestion.assumptionsEn ?? months.assumptionsEn,
         assumptionsFr: suggestion.assumptionsFr ?? months.assumptionsFr,
         decisions,
@@ -1820,7 +1893,9 @@ export function getInstitutionalEvidenceReview(
     snapshotCapturedAt: entry.snapshot.capturedAt,
     evidenceBasisNoteEn: `Authorised public Work Passport fields and public credentials captured in an assignment snapshot on ${entry.snapshot.capturedAt}. Private records, contacts and notes are excluded.`,
     evidenceBasisNoteFr: `Champs publics autorisés du passeport professionnel et titres publics capturés dans un instantané de mission le ${entry.snapshot.capturedAt}. Les dossiers privés, contacts et notes sont exclus.`,
-    evidenceChangeCount: detectShortlistEvidenceChanges(state, entry).length,
+    evidenceChangeCount: detectShortlistEvidenceChanges(state, entry).filter((c) => !c.unproven).length,
+    earlierRuleCount: reassessedUnderCurrentRule(assignment, entry.id) ? 0 : detectShortlistEvidenceChanges(state, entry).filter((c) => c.unproven === 'rule').length,
+    unknownHistoryCount: reassessedUnderCurrentRule(assignment, entry.id) ? 0 : detectShortlistEvidenceChanges(state, entry).filter((c) => c.unproven === 'history').length,
     snapshotHistoryCount: entry.snapshotHistory.length,
     criteria,
     canIncludeExcludeEvidence: hasInstitutionalPermission(
@@ -2096,7 +2171,7 @@ export function getInstitutionAnalytics(
       weightedPointsAchieved += matrix.summary.weightedPointsAchieved;
       totalPossibleWeight += matrix.summary.totalPossibleWeight;
     }
-    for (const decision of assignment.decisions) {
+    for (const decision of assignmentDecisions(state, assignment.id)) {
       decisions.push({
         assignmentReference: assignment.reference,
         decision: decision.decision,

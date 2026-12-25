@@ -17,6 +17,7 @@ import type {
   SourceDocumentFormat,
 } from './evaluationTypes';
 import {
+  conflictBlock,
   type EvaluationResult,
   findAssignment,
   getActiveRubric,
@@ -1205,6 +1206,8 @@ export function attachSourceDocument(
     isSample?: boolean;
   }
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   const check = requireBuyerEditor(state, actor, assignmentId);
   if (check.error || !check.assignment) return { nextState: state, error: check.error };
   const assignment = check.assignment;
@@ -1263,6 +1266,8 @@ export function addManualDocumentText(
   assignmentId: string,
   input: { name: string; category: SourceDocumentCategory; text: string }
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   const cleaned = input.text.trim();
   if (!cleaned) return { nextState: state, error: 'manual_text_required' };
   return attachSourceDocument(state, actor, assignmentId, {
@@ -1284,6 +1289,8 @@ export function generateInstrumentFromDocuments(
   assignmentId: string,
   docIds: string[]
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   const check = requireBuyerEditor(state, actor, assignmentId);
   if (check.error || !check.assignment) return { nextState: state, error: check.error };
   const assignment = check.assignment;
@@ -1334,6 +1341,8 @@ export function updateProposedRoleWeight(
   roleKey: string,
   roleWeightPoints: number | null
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   const check = requireBuyerEditor(state, actor, assignmentId);
   if (check.error || !check.assignment) return { nextState: state, error: check.error };
   const draft = check.assignment.instrumentDraft;
@@ -1375,6 +1384,8 @@ export function updateProposedRequirement(
   itemId: string,
   patch: Partial<ProposedRequirementItem>
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   const check = requireBuyerEditor(state, actor, assignmentId);
   if (check.error || !check.assignment) return { nextState: state, error: check.error };
   const draft = check.assignment.instrumentDraft;
@@ -1443,6 +1454,8 @@ export function addProposedRequirement(
   assignmentId: string,
   item: Omit<ProposedRequirementItem, 'id' | 'ambiguityFlags' | 'reviewStatus'>
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   const check = requireBuyerEditor(state, actor, assignmentId);
   if (check.error || !check.assignment) return { nextState: state, error: check.error };
   const existingDraft: GeneratedInstrumentDraft = check.assignment.instrumentDraft ?? {
@@ -1493,6 +1506,8 @@ export function removeProposedRequirement(
   assignmentId: string,
   itemId: string
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   const check = requireBuyerEditor(state, actor, assignmentId);
   if (check.error || !check.assignment) return { nextState: state, error: check.error };
   const draft = check.assignment.instrumentDraft;
@@ -1514,6 +1529,8 @@ export function applyInstrumentDraftToRubric(
   amendmentReason?: string,
   amendmentAuthority?: string
 ): EvaluationResult {
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return { nextState: state, error: conflicted };
   const check = requireBuyerEditor(state, actor, assignmentId);
   if (check.error || !check.assignment) return { nextState: state, error: check.error };
   const assignment = check.assignment;

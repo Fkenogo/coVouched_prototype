@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { ExperienceTotal } from '../components/ExperienceTotal';
+import { presentLabel, experienceText } from '../i18n/passportRefine';
 import {
   CheckCircle2,
   Edit3,
@@ -19,10 +21,16 @@ import {
   WorkRecord,
   WorkRecordInput,
   getActiveVersion,
+  ownerSkillSuggestions,
+  hasPersonalPassport,
   projectOwnerPassport,
 } from '../domain';
+import { EvidenceBlock } from '../components/EvidenceBlock';
+import { PassportManagePanel } from './creation/PassportManagePanel';
 import { AttestationBreakdown, EvidenceBadge } from '../components/EvidenceBadge';
 import { WorkRecordFormModal } from '../components/WorkRecordFormModal';
+import { ContributionSummary, FieldScopeList } from '../components/Contribution';
+import { ScopeField, VerifierRelationship, SCOPE_FIELDS, confirmableFields, fieldLabel, fieldStatuses, sourceLabel } from '../domain';
 import { formatFullDate, formatMonthYear } from '../i18n/dictionary';
 import {
   ActivationPreviewModal,
@@ -36,6 +44,7 @@ interface MyPassportViewProps {
   lang: Language;
   t: (k: string) => string;
   onSelectPersona: (id: Exclude<PersonaId, 'visitor'>) => void;
+  apply: (fn: (s: DemoState) => DemoState) => void;
   onAddRecord: (input: WorkRecordInput) => void;
   onEditRecord: (recordId: string, input: WorkRecordInput) => void;
   onRemoveRecord: (recordId: string) => void;
@@ -46,7 +55,8 @@ interface MyPassportViewProps {
     intendedVerifierId: Exclude<PersonaId, 'visitor'>;
     sourceType: 'organisation' | 'supervisor_client' | 'peer';
     relationshipLabel: string;
-    scopeFields: ('roleTitle' | 'organisationName' | 'dates' | 'description' | 'skills')[];
+    scopeFields: ScopeField[];
+    relationship?: VerifierRelationship;
     expiresAt: string;
   }) => void;
   onRespondOffer: (offerId: string, accept: boolean) => void;
@@ -59,6 +69,7 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
   lang,
   t,
   onSelectPersona,
+  apply,
   onAddRecord,
   onEditRecord,
   onRemoveRecord,
@@ -82,9 +93,8 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
     'supervisor_client'
   );
   const [relLabel, setRelLabel] = useState('Former programme supervisor');
-  const [scopeFields, setScopeFields] = useState<
-    ('roleTitle' | 'organisationName' | 'dates' | 'description' | 'skills')[]
-  >(['roleTitle', 'organisationName', 'dates']);
+  const [scopeFields, setScopeFields] = useState<ScopeField[]>(['roleTitle', 'organisationName', 'dates']);
+  const [supervisorOrClient, setSupervisorOrClient] = useState<'supervisor' | 'client' | ''>('supervisor');
 
   if (state.activePersona === 'visitor') {
     return (
@@ -115,14 +125,31 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
     );
   }
 
+  if (!hasPersonalPassport(state, state.activePersona)) {
+    return (
+      <div data-testid="no-personal-passport" className="rounded-lg border border-[#D9E0E3] bg-white p-5 md:p-6 space-y-2">
+        <h1 className="text-lg font-semibold text-[#101820]">
+          {lang === 'fr' ? 'Aucun passeport professionnel personnel' : 'No personal Work Passport'}
+        </h1>
+        <p className="text-sm text-[#52616B]">
+          {lang === 'fr'
+            ? 'Aucun passeport personnel n’a été créé pour ce profil. Vos autres espaces de travail restent accessibles depuis le menu du compte.'
+            : 'No personal passport has been created for this profile. Your other workspaces are still available from the account menu.'}
+        </p>
+      </div>
+    );
+  }
+
   const projection = projectOwnerPassport(state, state.activePersona);
   const pendingOffers = state.orgIssuedOffers.filter(
     (o) => o.recipientPersonId === state.activePersona && o.status === 'pending_acceptance'
   );
 
-  const toggleScopeField = (
-    field: 'roleTitle' | 'organisationName' | 'dates' | 'description' | 'skills'
-  ) => {
+  // Details collected in the guided creation journey can be managed only by their owner.
+  const ownsDraft = state.passportDraft?.ownerId === state.activePersona;
+  const skillSuggestions = ownerSkillSuggestions(state, state.activePersona, lang);
+
+  const toggleScopeField = (field: ScopeField) => {
     setScopeFields((prev) =>
       prev.includes(field) ? prev.filter((f) => f !== field) : [...prev, field]
     );
@@ -158,7 +185,7 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
               </span>
               <span aria-hidden="true">·</span>
               <span className="tabular-nums">
-                {projection.uniqueMonths} {t('discover.elapsedUnit')}
+                <ExperienceTotal months={projection.uniqueMonths} incomplete={projection.monthsIncomplete} lang={lang} />
               </span>
             </div>
           </div>
@@ -219,7 +246,7 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
                   {offer.roleTitle} — {offer.orgName}
                 </p>
                 <p className="text-xs text-[#52616B]">
-                  {formatMonthYear(offer.startDate, lang)} — {formatMonthYear(offer.endDate, lang)} ·{' '}
+                  {formatMonthYear(offer.startDate, lang)} — {offer.isOngoing ? presentLabel(lang) : formatMonthYear(offer.endDate, lang)} ·{' '}
                   {offer.location}
                 </p>
               </div>
@@ -242,6 +269,10 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
             </div>
           ))}
         </section>
+      )}
+
+      {ownsDraft && projection.passport.status === 'active' && (
+        <PassportManagePanel state={state} lang={lang} t={t} apply={apply} />
       )}
 
       <TrustExplainer lang={lang} />
@@ -298,9 +329,7 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
                 <span className="tabular-nums">
                   {formatMonthYear(activeVersion.startDate, lang)} —{' '}
                   {activeVersion.isOngoing
-                    ? lang === 'fr'
-                      ? 'En cours'
-                      : 'Ongoing'
+                    ? presentLabel(lang)
                     : formatMonthYear(activeVersion.endDate, lang)}
                 </span>
                 <span aria-hidden="true">·</span>
@@ -318,8 +347,17 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
               <p className="mt-2.5 text-sm leading-relaxed text-[#101820]">
                 {activeVersion.description}
               </p>
+              <ContributionSummary lang={lang} value={activeVersion} />
+              <FieldScopeList
+                lang={lang}
+                statuses={fieldStatuses(state, record)}
+                documentSupplied={state.passportDraft?.evidence.some((e) => e.linkedType === 'work_record' && e.linkedId === record.id)}
+              />
 
               <AttestationBreakdown evidence={evidence} lang={lang} t={t} />
+              {ownsDraft && (
+                <EvidenceBlock state={state} lang={lang} apply={apply} linkedType="work_record" linkedId={record.id} />
+              )}
               <InvitationStatusList
                 lang={lang}
                 invitations={state.invitations.filter((i) => i.recordId === record.id)}
@@ -457,6 +495,7 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
           lang={lang}
           title={t('myPassport.addRecord')}
           organisations={state.organisations}
+          skillSuggestions={skillSuggestions}
           initialValue={{ country: projection.person.country, sector: projection.person.sectorEn }}
           onSubmit={(input) => {
             onAddRecord(input);
@@ -473,6 +512,7 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
           title={t('myPassport.editRecord')}
           isEditing
           organisations={state.organisations}
+          skillSuggestions={skillSuggestions}
           initialValue={{
             ...getActiveVersion(editingRecord),
             visibility: editingRecord.visibility,
@@ -521,12 +561,13 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
                 intendedVerifierId: verifierId,
                 sourceType,
                 relationshipLabel: relLabel,
-                scopeFields,
+                scopeFields: confirmableFields(getActiveVersion(inviteRecord), scopeFields),
+                relationship: sourceType === 'supervisor_client' ? supervisorOrClient || undefined : sourceType === 'peer' ? 'peer' : 'organisation',
                 expiresAt: '2027-02-01',
               });
               setInviteRecord(null);
             }}
-            className="w-full max-w-md rounded-t-2xl border border-[#D9E0E3] bg-white p-5 md:rounded-xl space-y-4"
+            className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-2xl border border-[#D9E0E3] bg-white p-5 md:rounded-xl space-y-4"
           >
             <h2 className="text-base font-semibold text-[#101820]">
               {t('myPassport.inviteVerifier')} — {getActiveVersion(inviteRecord).roleTitle}
@@ -537,7 +578,7 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
                 : 'This request is only about this one record. The person confirms only what they personally know, and can decline or ask for clarification. A professional connection alone verifies nothing.'}
             </p>
             <label className="block text-sm">
-              <span className="font-medium text-[#101820]">Verifier persona</span>
+              <span className="font-medium text-[#101820]">{lang === 'fr' ? 'Personne vérificatrice' : 'Verifier persona'}</span>
               <select
                 value={verifierId}
                 onChange={(e) =>
@@ -555,7 +596,7 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
               </select>
             </label>
             <label className="block text-sm">
-              <span className="font-medium text-[#101820]">Evidence source</span>
+              <span className="font-medium text-[#101820]">{lang === 'fr' ? 'Source de la confirmation' : 'Evidence source'}</span>
               <select
                 value={sourceType}
                 onChange={(e) =>
@@ -563,13 +604,28 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
                 }
                 className="mt-1 min-h-[44px] w-full rounded border border-[#D9E0E3] bg-white px-3 text-sm"
               >
-                <option value="supervisor_client">{t('term.supervisorConfirmed')}</option>
-                <option value="peer">{t('term.peerConfirmed')}</option>
-                <option value="organisation">{t('term.orgConfirmed')}</option>
+                <option value="supervisor_client">{lang === 'fr' ? 'Superviseur ou client' : 'Supervisor or client'}</option>
+                <option value="peer">{sourceLabel('peer_vouched', lang)}</option>
+                <option value="organisation">{sourceLabel('organisation_vouched', lang)}</option>
               </select>
             </label>
+            {sourceType === 'supervisor_client' && (
+              <label className="block text-sm">
+                <span className="font-medium text-[#101820]">{lang === 'fr' ? 'Sa relation avec ce travail' : 'Their relationship to this work'}</span>
+                <select
+                  data-testid="verifier-relationship"
+                  value={supervisorOrClient}
+                  onChange={(e) => setSupervisorOrClient(e.target.value as 'supervisor' | 'client' | '')}
+                  className="mt-1 min-h-[44px] w-full rounded border border-[#D9E0E3] bg-white px-3 text-sm"
+                >
+                  <option value="supervisor">{lang === 'fr' ? 'Superviseur' : 'Supervisor'}</option>
+                  <option value="client">{lang === 'fr' ? 'Client' : 'Client'}</option>
+                  <option value="">{lang === 'fr' ? 'Non précisé' : 'Not stated'}</option>
+                </select>
+              </label>
+            )}
             <label className="block text-sm">
-              <span className="font-medium text-[#101820]">Relationship context</span>
+              <span className="font-medium text-[#101820]">{lang === 'fr' ? 'Contexte de la relation' : 'Relationship context'}</span>
               <input
                 type="text"
                 value={relLabel}
@@ -578,24 +634,12 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
               />
             </label>
             <div className="space-y-1.5 text-xs">
-              <p className="font-medium text-[#101820]">Scoped facts shared:</p>
+              <p className="font-medium text-[#101820]">{lang === 'fr' ? 'Champs à confirmer :' : 'Fields to confirm:'}</p>
               <div className="flex flex-wrap gap-2">
-                {(
-                  [
-                    ['roleTitle', t('form.roleTitle')],
-                    ['organisationName', t('form.organisation')],
-                    ['dates', lang === 'fr' ? 'Dates' : 'Dates'],
-                    ['description', t('form.description')],
-                    ['skills', lang === 'fr' ? 'Compétences' : 'Skills'],
-                  ] as const
-                ).map(([f, label]) => (
-                  <label key={f} className="inline-flex items-center gap-1.5">
-                    <input
-                      type="checkbox"
-                      checked={scopeFields.includes(f)}
-                      onChange={() => toggleScopeField(f)}
-                    />
-                    <span>{label}</span>
+                {confirmableFields(getActiveVersion(inviteRecord), SCOPE_FIELDS).map((f) => (
+                  <label key={f} className="inline-flex min-h-[32px] items-center gap-1.5">
+                    <input type="checkbox" checked={scopeFields.includes(f)} onChange={() => toggleScopeField(f)} />
+                    <span>{fieldLabel(f, lang)}</span>
                   </label>
                 ))}
               </div>

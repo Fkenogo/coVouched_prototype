@@ -1,6 +1,8 @@
 import { DemoState } from './types';
 import { createInitialEvaluationState, withSeededEvaluationWorkflows } from './evaluationFixtures';
 import { withSeededInstitutionalState } from './institutionalFixtures';
+import { DEMO_PEOPLE, withDemoPassports } from './demoPassports';
+import { withSeededTeamEvaluation } from './teamSeed';
 
 export const PROTOTYPE_VERSION = 'coVouched-EX-001-v0.3.0';
 export const DEMO_STORAGE_KEY = 'covouched_demo_state_v1';
@@ -15,6 +17,7 @@ export function createInitialDemoState(): DemoState {
     offlineCachingEnabled: true,
     currentReferenceDate: '2026-12-19',
     people: {
+      ...DEMO_PEOPLE,
       operator: {
         id: 'operator', fullName: 'Alex Nkurunziza',
         headlineEn: 'Platform Operator', headlineFr: 'Opérateur de plateforme',
@@ -801,6 +804,7 @@ export function createInitialDemoState(): DemoState {
     attestations: [
       {
         id: 'att-aline-cedar-org',
+        confirmedFields: ['roleTitle', 'organisationName', 'dates'],
         recordId: 'wr-aline-cedar',
         versionId: 'wrv-aline-cedar-v1',
         sourceType: 'organisation',
@@ -815,9 +819,11 @@ export function createInitialDemoState(): DemoState {
       },
       {
         id: 'att-aline-workshop-expired',
+        confirmedFields: ['roleTitle', 'organisationName', 'dates'],
         recordId: 'wr-aline-expired-workshop',
         versionId: 'wrv-aline-workshop-v1',
         sourceType: 'supervisor_client',
+        affirmedRelationship: 'client',
         issuerPersonId: 'mariam',
         issuerName: 'Mariam Niyonzima',
         relationshipLabel: 'Project client lead',
@@ -828,6 +834,7 @@ export function createInitialDemoState(): DemoState {
       },
       {
         id: 'att-grace-lakeview-peer',
+        confirmedFields: ['description'],
         recordId: 'wr-grace-lakeview',
         versionId: 'wrv-grace-lakeview-v1',
         sourceType: 'peer',
@@ -1322,5 +1329,5 @@ export function createInitialDemoState(): DemoState {
       },
     ],
   };
-  return withSeededInstitutionalState(withSeededEvaluationWorkflows(baseState));
+  return withSeededTeamEvaluation(withDemoPassports(withSeededInstitutionalState(withSeededEvaluationWorkflows(baseState))));
 }

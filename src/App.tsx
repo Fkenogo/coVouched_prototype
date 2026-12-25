@@ -32,7 +32,7 @@ import {
   removeFromPartnerShortlist,
   requestRelationship,
   resolvePartnerDuplicate,
-  respondToCandidateShare,
+  respondToTeamShare,
   respondToEnquiry,
   respondToEvidenceRequest,
   respondToOrgOffer,
@@ -55,6 +55,8 @@ import {
   registrantStage,
   signInDemoAccount,
   startWorkPassport,
+  ensurePassportDraft,
+  removeDraftWorkRecord,
   removeWorkRecord,
   resetRegistrantSlot,
   setPersonHeadline,
@@ -62,11 +64,13 @@ import {
 import { createTranslator } from './i18n/dictionary';
 import {
   loadDemoState,
+  readStaleSave,
   loadOfflineCachePref,
   resetDemoStorageOnly,
   saveDemoState,
   saveOfflineCachePref,
 } from './services/persistence';
+import { StaleDataNotice } from './components/StaleDataNotice';
 import {
   resetApplicationCachesAndReload,
   syncOfflineCachingMode,
@@ -97,11 +101,15 @@ import { CvImportView } from './views/CvImportView';
 import { ClaimPartnerInviteView } from './views/ClaimPartnerInviteView';
 import { ForYouView } from './views/ForYouView';
 import { WelcomeView } from './views/WelcomeView';
+import { PassportCreationView } from './views/creation/PassportCreationView';
+import { ResumeCreationCard } from './views/creation/ResumeCreationCard';
 import { RequestsView } from './views/RequestsView';
+import { CertificateReviewQueue } from './components/CertificateReviewQueue';
 import { ConnectionsView } from './views/ConnectionsView';
 import { SharePrivacyView } from './views/SharePrivacyView';
 import { OrganisationDirectoryView } from './views/OrganisationDirectoryView';
 import { OrganisationWorkspaceView } from './views/OrganisationWorkspaceView';
+import { OrganisationSettingsView } from './views/OrganisationSettingsView';
 import { PartnerWorkspaceView } from './views/PartnerWorkspaceView';
 import { OperatorConsoleView } from './views/OperatorConsoleView';
 import { ProcurementWorkspaceView } from './views/ProcurementWorkspaceView';
@@ -163,6 +171,13 @@ function defaultTabForContext(
 }
 
 export default function App() {
+  // Older saved data is never opened or saved over: the app does not mount until it is reset.
+  const [stale, setStale] = useState(readStaleSave);
+  if (stale) return <StaleDataNotice saved={stale} onReset={() => { resetDemoStorageOnly(); setStale(null); }} />;
+  return <Prototype />;
+}
+
+function Prototype() {
   const [state, setState] = useState<DemoState>(() => ({
     ...loadDemoState(),
     offlineCachingEnabled: loadOfflineCachePref(),
@@ -269,6 +284,9 @@ export default function App() {
     }
     return opts;
   }, [state.activePersona, state.language, state.people, workspaceContexts, authorizedWorkspaces, t]);
+
+  // Open only for the workspace it was opened in.
+  const [orgSettingsFor, setOrgSettingsFor] = useState<string | null>(null);
 
   const activeContext: InstitutionWorkspaceContext | undefined = useMemo(() => {
     if (!activeWorkspaceKey.startsWith('ctx:')) return undefined;
@@ -494,7 +512,7 @@ export default function App() {
 
   /** "Create your Work Passport": the passport only begins here. */
   const handleStartPassport = () => {
-    setState((prev) => startWorkPassport(prev));
+    setState((prev) => ensurePassportDraft(startWorkPassport(prev)));
     setOnboarding(true);
     setRouteStack(['my-passport']);
   };
@@ -676,7 +694,11 @@ export default function App() {
   const needsPassportStart =
     state.activePersona === 'jeanne' && !!state.registrant && registrantStage(state) === 'no_passport';
   const onboardingPassport = state.passports.find((p) => p.ownerId === 'jeanne');
+  /** The guided creation journey: the registrant (or seeded Jeanne) has no active passport yet. */
+  const isCreatingPassport =
+    state.activePersona === 'jeanne' && !needsPassportStart && onboardingPassport?.status !== 'active';
   const showOnboardingBanner =
+    !isCreatingPassport &&
     onboarding &&
     state.activePersona === 'jeanne' &&
     workspaceMode === 'personal' &&
@@ -709,6 +731,8 @@ export default function App() {
       onChangeAcademicTab={setAcademicTab}
       procurementStep={procurementStep}
       onChangeProcurementStep={setProcurementStep}
+      orgSettingsOpen={Boolean(activeContext) && orgSettingsFor === activeWorkspaceKey}
+      onToggleOrgSettings={(open) => setOrgSettingsFor(open ? activeWorkspaceKey : null)}
       route={currentAppRoute}
       canGoBack={
         workspaceMode !== 'operator' &&
@@ -778,6 +802,25 @@ export default function App() {
             return null;
           }}
         />
+      )}
+
+      {activeContext && orgSettingsFor === activeWorkspaceKey ? (
+        <OrganisationSettingsView
+          key={activeWorkspaceKey}
+          state={state}
+          lang={state.language}
+          actor={state.activePersona}
+          orgId={activeContext.orgId}
+          onUpdateState={setState}
+          onNotify={showToast}
+        />
+      ) : (
+      <>
+      {/* Certificate reviews explicitly shared with an organisation this person may review for */}
+      {(workspaceMode === 'organisation' || workspaceMode === 'academic') && (
+        <div className="mb-4 empty:hidden">
+          <CertificateReviewQueue state={state} lang={state.language} apply={(fn) => setState(fn)} />
+        </div>
       )}
 
       {workspaceMode === 'organisation' &&
@@ -1102,6 +1145,42 @@ export default function App() {
           />
         )}
 
+      {workspaceMode === 'personal' && isCreatingPassport && currentPersonalRoute === 'for-you' && (
+        <ResumeCreationCard
+          lang={state.language}
+          step={state.passportDraft?.currentStep ?? 'profile'}
+          onResume={() => navigate('my-passport')}
+        />
+      )}
+
+      {workspaceMode === 'personal' &&
+        isCreatingPassport &&
+        (currentPersonalRoute === 'my-passport' || currentPersonalRoute === 'cv-import') && (
+          <PassportCreationView
+            state={state}
+            lang={state.language}
+            t={t}
+            apply={(fn) => setState(fn)}
+            notify={showToast}
+            onExit={() => navigate('for-you')}
+            onClaim={() => navigate('claim-invite', true)}
+            onActivated={(mode) => {
+              setOnboarding(false);
+              setOnboardingJustActivated(true);
+              navigate('for-you');
+              showToast(
+                state.language === 'fr'
+                  ? mode === 'public'
+                    ? 'Passeport activé en public avec les informations choisies.'
+                    : 'Passeport activé en privé.'
+                  : mode === 'public'
+                    ? 'Passport activated publicly with the information you chose.'
+                    : 'Passport activated privately.'
+              );
+            }}
+          />
+        )}
+
       {workspaceMode === 'personal' && !needsPassportStart && currentPersonalRoute === 'for-you' && (
         <ForYouView
           state={state}
@@ -1126,12 +1205,13 @@ export default function App() {
         />
       )}
 
-      {workspaceMode === 'personal' && !needsPassportStart && currentPersonalRoute === 'my-passport' && (
+      {workspaceMode === 'personal' && !needsPassportStart && !isCreatingPassport && currentPersonalRoute === 'my-passport' && (
         <MyPassportView
           state={state}
           lang={state.language}
           t={t}
           onSelectPersona={handlePersonaChange}
+          apply={(fn) => setState(fn)}
           onAddRecord={(input) => {
             if (state.activePersona === 'visitor') return;
             const ownerId = state.activePersona;
@@ -1141,7 +1221,10 @@ export default function App() {
             setState((prev) => editWorkRecord(prev, recordId, input).nextState)
           }
           onRemoveRecord={(recordId) => {
-            const res = removeWorkRecord(state, recordId);
+            const res =
+              state.passportDraft?.ownerId === state.activePersona
+                ? removeDraftWorkRecord(state, recordId)
+                : removeWorkRecord(state, recordId);
             if (res.error) {
               showToast(
                 state.language === 'fr'
@@ -1176,7 +1259,7 @@ export default function App() {
         />
       )}
 
-      {workspaceMode === 'personal' && !needsPassportStart && currentPersonalRoute === 'cv-import' && (
+      {workspaceMode === 'personal' && !needsPassportStart && !isCreatingPassport && currentPersonalRoute === 'cv-import' && (
         <CvImportView
           lang={state.language}
           organisations={state.organisations}
@@ -1237,14 +1320,16 @@ export default function App() {
           state={state}
           lang={state.language}
           t={t}
-          onRespondInvitation={(invitationId, decision, note) => {
+          apply={(fn) => setState(fn)}
+          onRespondInvitation={(invitationId, decision, note, selection) => {
             setState((prev) => {
               const res = respondToVerificationInvitation(
                 prev,
                 invitationId,
                 prev.activePersona,
                 decision,
-                note
+                note,
+                selection
               );
               return res.nextState;
             });
@@ -1265,8 +1350,8 @@ export default function App() {
             );
             if (!res.error) setState(res.nextState);
           }}
-          onRespondCandidateShare={(shareId, decision) => {
-            const res = respondToCandidateShare(state, state.activePersona, shareId, decision);
+          onRespondCandidateShare={(shareId, decision, selection) => {
+            const res = respondToTeamShare(state, state.activePersona, shareId, decision, selection);
             if (!res.error) setState(res.nextState);
           }}
         />
@@ -1292,12 +1377,12 @@ export default function App() {
           state={state}
           lang={state.language}
           t={t}
-          onCreateShareGrant={(label, recordIds, includeRecs, expiresAt) => {
+          onCreateShareGrant={(label, recordIds, includeRecs, expiresAt, includeContribution) => {
             if (state.activePersona === 'visitor') return;
             const ownerId = state.activePersona;
             setState(
               (prev) =>
-                createShareGrant(prev, ownerId, label, recordIds, includeRecs, expiresAt).nextState
+                createShareGrant(prev, ownerId, label, recordIds, includeRecs, expiresAt, includeContribution).nextState
             );
           }}
           onRevokeShareGrant={(grantId) =>
@@ -1323,6 +1408,8 @@ export default function App() {
           }}
           t={t}
         />
+      )}
+      </>
       )}
     </AppShell>
   );

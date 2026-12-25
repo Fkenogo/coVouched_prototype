@@ -158,7 +158,7 @@ export const ForYouView: React.FC<ForYouViewProps> = ({
                   </span>
                 </div>
                 <p className="text-xs text-[#52616B]">
-                  {sug.city}, {sug.country}
+                  {[sug.city, sug.country].filter(Boolean).join(', ')}
                 </p>
                 <p className="rounded border border-[#D9E0E3] bg-[#F8F8F8] p-2.5 text-xs leading-relaxed text-[#101820]">
                   {lang === 'fr' ? sug.explanationFr : sug.explanationEn}

@@ -1,3 +1,4 @@
+import { MonthYearPicker, EndDateField } from '../components/DatePickers';
 import React, { useState } from 'react';
 import { OrganisationPicker } from '../components/OrganisationPicker';
 import { AlertCircle, CheckCircle2, FileText, RefreshCw, Trash2 } from 'lucide-react';
@@ -9,6 +10,7 @@ import {
   WorkRecordInput,
   validateWorkRecordInput,
 } from '../domain';
+import { ContributionFields } from '../components/Contribution';
 import { SAMPLE_CVS, SampleCvSource, simulateCvExtraction } from '../services/cvExtraction';
 
 interface CvImportViewProps {
@@ -70,6 +72,9 @@ export const CvImportView: React.FC<CvImportViewProps> = ({
     sector: d.sector,
     description: d.description,
     skills: d.skills,
+    contributionRole: d.contributionRole,
+    additionalContributionRoles: d.additionalContributionRoles,
+    contributionDescription: d.contributionDescription,
     visibility: 'private',
   });
 
@@ -284,35 +289,23 @@ export const CvImportView: React.FC<CvImportViewProps> = ({
                   />
 
                   <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                    <label className="text-xs">
-                      <span className="font-medium text-[#101820]">
-                        {t('form.startDate')}{' '}
-                        {draft.uncertainFields.includes('startDate') && (
-                          <span className="text-[#8A4B00]">*</span>
-                        )}
-                      </span>
-                      <input
-                        type="text"
-                        value={draft.startDate}
-                        onChange={(e) => updateDraft(idx, { startDate: e.target.value })}
-                        className="mt-1 min-h-[40px] w-full rounded border border-[#D9E0E3] bg-white px-2.5 text-xs tabular-nums"
-                      />
-                    </label>
-                    <label className="text-xs">
-                      <span className="font-medium text-[#101820]">
-                        {t('form.endDate')}{' '}
-                        {draft.uncertainFields.includes('endDate') && (
-                          <span className="text-[#8A4B00]">*</span>
-                        )}
-                      </span>
-                      <input
-                        type="text"
-                        disabled={draft.isOngoing}
-                        value={draft.isOngoing ? '' : draft.endDate ?? ''}
-                        onChange={(e) => updateDraft(idx, { endDate: e.target.value })}
-                        className="mt-1 min-h-[40px] w-full rounded border border-[#D9E0E3] bg-white px-2.5 text-xs tabular-nums disabled:bg-[#F1F4F6]"
-                      />
-                    </label>
+                    <MonthYearPicker
+                      id={`cv-startDate-${idx}`}
+                      lang={lang}
+                      label={t('form.startDate') + (draft.uncertainFields.includes('startDate') ? ' *' : '')}
+                      value={draft.startDate}
+                      maxYear={new Date().getFullYear()}
+                      onChange={(v) => updateDraft(idx, { startDate: v })}
+                    />
+                    <EndDateField
+                      id={`cv-endDate-${idx}`}
+                      lang={lang}
+                      label={t('form.endDate') + (draft.uncertainFields.includes('endDate') ? ' *' : '')}
+                      endDate={draft.endDate ?? ''}
+                      isOngoing={draft.isOngoing}
+                      maxYear={new Date().getFullYear()}
+                      onChange={(next) => updateDraft(idx, next)}
+                    />
                     <label className="text-xs">
                       <span className="font-medium text-[#101820]">{t('form.country')}</span>
                       <select
@@ -329,6 +322,7 @@ export const CvImportView: React.FC<CvImportViewProps> = ({
                       </select>
                     </label>
                   </div>
+                  <ContributionFields lang={lang} title={draft.roleTitle} description={draft.description} value={draft} onChange={(next) => updateDraft(idx, next)} />
                 </div>
               );
             })}

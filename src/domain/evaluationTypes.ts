@@ -1,3 +1,4 @@
+import type { ContributionRole, EngagementType, ScopeField } from './types';
 import type { InstitutionWorkspaceType, PersonaId, WorkRecord } from './types';
 
 export type ProcurementType =
@@ -72,6 +73,103 @@ export type EvidenceRefType =
   | 'submission_document'
   | 'alternative_evidence';
 
+/** Where a team requirement came from in the source text. */
+export interface TeamSource {
+  docName: string;
+  section?: string;
+  line?: number;
+  quote: string;
+}
+
+export type TeamCriterionKind = 'qualification' | 'registration' | 'experience';
+
+export interface TeamDraftCriterion {
+  id: string;
+  kind: TeamCriterionKind;
+  text: string;
+  /** null until the source or a reviewer says so. Never inferred. */
+  mandatory: boolean | null;
+  months: number | null;
+  /** Terms a passport record or qualification title is matched against. Editable. */
+  keywords: string[];
+  weightPercent: number | null;
+  /** Contribution the requirement asks for. Met only when that contribution is confirmed. */
+  contributionRoles?: ContributionRole[];
+  /** Engagement types the requirement asks for, e.g. consultancy. */
+  engagementTypes?: EngagementType[];
+  /** The source allows a reviewer to accept related experience, with a reason. */
+  allowRelatedExperience?: boolean;
+  source: TeamSource;
+}
+
+export interface TeamDraftRole {
+  id: string;
+  title: string;
+  weightPoints: number | null;
+  responsibilities: string[];
+  source: TeamSource;
+  criteria: TeamDraftCriterion[];
+}
+
+export interface TeamRequirementDraft {
+  docIds: string[];
+  roles: TeamDraftRole[];
+  /** Scoring rules exactly as supplied. */
+  scoringNotes: string[];
+}
+
+export interface TeamCriterionResult {
+  criterionId: string;
+  suggestedStatus: EvidenceAssessmentStatus;
+  confidence: EvidenceConfidence | 'none';
+  rationaleEn: string;
+  rationaleFr: string;
+  gapsEn: string[];
+  gapsFr: string[];
+  evidenceRefs: EvidenceReference[];
+  qualifyingMonths?: number;
+}
+
+/** One run of the evaluation for one proposed member. Earlier versions are kept. */
+export interface TeamEvaluation {
+  memberKey: string;
+  version: number;
+  rubricVersionId: string;
+  rubricVersionNumber: number;
+  evaluatedAt: string;
+  evaluatedByPersonId: PersonaId;
+  reason?: string;
+  snapshot: EvidenceSnapshot;
+  results: TeamCriterionResult[];
+  /** Certificate standing when this run was made. */
+  standingSeen?: Record<string, string>;
+  /** Stored certificate fields behind each record when this run was made, by record id. Runs saved before 2026-12-24 have none. */
+  evidenceSeen?: Record<string, { stored: string }>;
+  /** Set on runs made since attached files stopped affecting evidence. */
+  evidenceRules?: 2;
+  /** Changes since a submitted bid that this run was made in knowledge of. */
+  acknowledged?: string[];
+}
+
+/** A named proposed person with no Work Passport. Listed, never evaluated. */
+export interface AwaitingPassportMember {
+  id: string;
+  roleId: string;
+  name: string;
+  addedAt: string;
+}
+
+export interface TeamAuditEntry {
+  dependsOn?: EvidenceDependency[];
+  at: string;
+  byPersonId: PersonaId;
+  action: string;
+  detail: string;
+  /** The reviewer acknowledged, before saving, that evidence had been withdrawn or superseded. */
+  /** `state` identifies the evidence state the acknowledgement covered. Entries saved before 2026-12-24 have none. */
+  evidenceAcknowledged?: { withdrawn: number; superseded: number; state?: string };
+}
+
 export interface RubricRole {
   id: string;
   titleEn: string;
@@ -81,6 +179,7 @@ export interface RubricRole {
   weightPoints: number;
   maxScore: number;
   vacantTreatment: 'zero_contribution' | 'not_scored_requires_decision';
+  responsibilities?: string[];
 }
 
 export interface SourceReference {
@@ -217,6 +316,18 @@ export interface RubricCriterion {
   acceptableEvidenceFr: string;
   sourceRef: SourceReference;
   relevanceKeywords?: string[];
+  /** How many relevanceKeywords a record or title must contain. Default 1. */
+  keywordMinimum?: number;
+  /** 1 bachelor, 2 master, 3 doctorate. A lower degree does not satisfy it. */
+  minimumDegreeLevel?: number;
+  /** Contribution the requirement asks for. Met only when that contribution is confirmed. */
+  contributionRoles?: ContributionRole[];
+  /** Engagement types the requirement asks for, e.g. consultancy. */
+  engagementTypes?: EngagementType[];
+  /** The source allows a reviewer to accept related experience, with a reason. */
+  allowRelatedExperience?: boolean;
+  /** The text names no specific subject, so matching alone never returns "met". */
+  requiresReview?: boolean;
   extractedSuggestion?: boolean;
 }
 
@@ -244,6 +355,8 @@ export interface RubricVersion {
   lockedAt?: string;
   supersededAt?: string;
   roundingDecimals: number;
+  /** compliance_only: the source gave no weights, so no numeric score exists. */
+  scoringMode?: 'weighted' | 'compliance_only';
   roles: RubricRole[];
   criteria: RubricCriterion[];
   amendments: RubricAmendment[];
@@ -263,6 +376,7 @@ export interface PanelMember {
   status: PanelMemberStatus;
   assignedAt: string;
   conflictDeclaration?: ConflictDeclaration;
+  recusedAt?: string;
   recusalReason?: string;
   replacedByPersonId?: PersonaId;
 }
@@ -324,6 +438,23 @@ export interface EvidenceDocument {
 }
 
 export interface EvidenceSnapshotField {
+  engagementType?: EngagementType;
+  contributionRoles?: ContributionRole[];
+  contributionDescription?: string;
+  /** Fields and roles confirmed by someone when the snapshot was taken. */
+  confirmedFields?: ScopeField[];
+  confirmedRoles?: ContributionRole[];
+  /** Confirmed by an organisation, supervisor or client; only these count towards requirements. */
+  datesVouched?: boolean;
+  vouchedRoles?: ContributionRole[];
+    /** Independent confirmations behind this item when it was captured. Absent on earlier snapshots. */
+    backingIds?: string[];
+  sources?: import('./contribution').EvidenceSourceKey[];
+  skills?: string[];
+  inProgress?: boolean;
+  academic?: boolean;
+  /** Set on credential items captured since attached files stopped setting a standing. */
+  standingRule?: 2;
   roleTitle?: string;
   organisationName?: string;
   startDate?: string;
@@ -428,7 +559,24 @@ export interface EvidenceReference {
   snapshotSummary: string;
 }
 
+/** One piece of evidence a reviewer had in front of them when writing a note or decision. */
+export interface EvidenceDependency {
+  key: string;
+  refId: string;
+  evidenceType: EvidenceSnapshotItem['evidenceType'];
+  ownerPersonId?: string;
+  personId: string;
+  roleId: string;
+  /** Read from the person’s passport rather than from a submitted bid, so it also needs their permission to evaluate. */
+  viaPassport: boolean;
+  /** The item carried contribution detail. */
+  contribution: boolean;
+}
+
 export interface CriterionAssessment {
+  dependsOn?: EvidenceDependency[];
+  /** Certificate standing this decision was made on, by credential id. */
+  standingSeen?: Record<string, string>;
   id: string;
   assignmentId: string;
   submissionId: string;
@@ -448,6 +596,10 @@ export interface CriterionAssessment {
   overrideOfAssessmentId?: string;
   overrideReason?: string;
   authorityNote?: string;
+  /** The team evaluation run this decision was made on. */
+  evaluationVersion?: number;
+  /** The team member entry the decision belongs to. */
+  memberKey?: string;
 }
 
 export interface EvidenceMatchSuggestion {
@@ -464,16 +616,23 @@ export interface EvidenceMatchSuggestion {
 }
 
 export interface CandidateShare {
+  /** The holder agreed to contribution fields on records that are not public. */
+  includesContribution?: boolean;
   id: string;
   assignmentId: string;
   personId: Exclude<PersonaId, 'visitor'>;
   recordIds: string[];
   credentialIds: string[];
-  status: 'requested' | 'granted' | 'declined';
+  status: 'requested' | 'granted' | 'declined' | 'revoked';
   requestedAt: string;
   respondedAt?: string;
   purposeEn: string;
   purposeFr: string;
+  /** The proposed position, processed once the holder grants access. */
+  roleId?: string;
+  requestedByPersonId?: PersonaId;
+  /** Sent by private invitation: the holder chooses what to share. */
+  holderSelects?: boolean;
 }
 
 export interface EvaluationEvidenceRequest {
@@ -514,6 +673,7 @@ export interface Reassessment {
 }
 
 export interface ReportMatrixRow {
+  dependsOn?: EvidenceDependency[];
   submissionId: string;
   bidderNameEn: string;
   bidderNameFr: string;
@@ -541,6 +701,7 @@ export interface ReportMatrixRow {
 }
 
 export interface ReportComplianceRow {
+  dependsOn?: EvidenceDependency[];
   submissionId: string;
   bidderNameEn: string;
   bidderNameFr: string;
@@ -555,6 +716,9 @@ export interface ReportComplianceRow {
 }
 
 export interface ReportPanelDecision {
+  dependsOn?: EvidenceDependency[];
+  /** Absent on drafts made before versions were recorded. */
+  submissionId?: string;
   reviewerName: string;
   reviewerRole: string;
   subjectId: string;
@@ -567,6 +731,7 @@ export interface ReportPanelDecision {
 }
 
 export interface FinalDecision {
+  dependsOn?: EvidenceDependency[];
   id: string;
   assignmentId: string;
   decision:
@@ -584,6 +749,7 @@ export interface FinalDecision {
 }
 
 export interface ReportApproval {
+  dependsOn?: EvidenceDependency[];
   role: ReviewerRole;
   personId: PersonaId;
   personName: string;
@@ -592,6 +758,7 @@ export interface ReportApproval {
 }
 
 export interface EvaluationReport {
+  noteDependsOn?: EvidenceDependency[];
   id: string;
   assignmentId: string;
   rubricVersionId: string;
@@ -623,6 +790,8 @@ export interface EvaluationReport {
   panelDecisions: ReportPanelDecision[];
   finalDecision?: FinalDecision;
   approvals: ReportApproval[];
+  /** The bids and shortlist snapshots the draft was built from. Approval needs them unchanged. */
+  basis?: string;
 }
 
 export interface BidExerciseNominee {
@@ -774,9 +943,51 @@ export interface ShortlistShare {
   revokedAt?: string;
 }
 
+/** A reviewer's acceptance of related experience toward one requirement, where the rubric permits it. */
+export interface RelatedExperienceAcceptance {
+  memberKey: string;
+  criterionId: string;
+  recordId: string;
+  versionId?: string;
+  reason: string;
+  byPersonId: PersonaId;
+  at: string;
+}
+
+export interface ReportPerson {
+  personId: Exclude<PersonaId, 'visitor'>;
+  roleId: string;
+  nomineeId?: string;
+  rubricVersionId?: string;
+  refs: { refId: string; contribution: boolean }[];
+}
+
+export interface TeamReportRecord {
+  dependsOn?: EvidenceDependency[];
+  /** The part of `dependsOn` that was readable when approved: what the report detail can rest on. */
+  detailDependsOn?: EvidenceDependency[];
+  version: number;
+  approvedAt: string;
+  approvedBy: PersonaId;
+  note: string;
+  submissionId?: string;
+  memberKeys: string[];
+  /** Whose evidence the detail used, so permission can be checked again on every read. */
+  people: ReportPerson[];
+  /** Results only. Shown once any of that evidence may no longer be read. */
+  summary: string;
+  detail: string;
+}
+
 export interface AssignmentRecord {
+  teamReports?: TeamReportRecord[];
+  relatedExperience?: RelatedExperienceAcceptance[];
   id: string;
   reference: string;
+  /** The institution's own reference, if it gave one. */
+  externalReference?: string;
+  /** Private requests as the institution sees them: the address it typed, never who it belongs to. */
+  privateInvitations?: { email: string; roleId: string; sentAt: string }[];
   titleEn: string;
   titleFr: string;
   buyerOrgId: string;
@@ -814,6 +1025,12 @@ export interface AssignmentRecord {
   instrumentDraft?: GeneratedInstrumentDraft;
   shortlist?: AssignmentShortlistEntry[];
   shortlistShares?: ShortlistShare[];
+  /** Removed entries, kept so text written about their evidence can still be checked. */
+  removedShortlist?: AssignmentShortlistEntry[];
+  teamDraft?: TeamRequirementDraft;
+  teamEvaluations?: TeamEvaluation[];
+  awaitingPassport?: AwaitingPassportMember[];
+  teamAudit?: TeamAuditEntry[];
 }
 
 export interface RoleCalculation {
@@ -877,10 +1094,23 @@ export interface EvidenceChange {
   oldSummary: string;
   newSummary: string;
   recordId?: string;
+  /** What is confirmed now, so a later change is told apart from one already reassessed. */
+  scope?: string;
+  /** A lapsed confirmation, a changed credential, or evidence that can no longer be read: report approval waits. */
+  holdsApproval?: boolean;
+  /** Edited values the summaries do not name, so a second edit is not taken for one already reassessed. */
+  detail?: string;
+  /** Edited, not lost: nothing was withdrawn. */
+  edited?: boolean;
+  /** Only the evidence rule changed since the snapshot. The holder changed nothing; a reassessment is still needed. */
+  /** Why a difference is not a proven change: the rule moved, or the saved history cannot say what happened. */
+  unproven?: 'rule' | 'history';
 }
 
 export interface QualifyingMonthsResult {
   months: number;
+  /** Some matching records give only a year, so months is a lower bound. Thresholds are unchanged. */
+  incomplete: boolean;
   includedRecordIds: string[];
   overlappingMonthsCountedOnce: true;
   assumptionsEn: string[];

@@ -148,8 +148,9 @@ export function resetRegistrantSlot(state: DemoState): DemoState {
   const recordIds = new Set(
     state.workRecords.filter((r) => r.ownerId === REGISTRANT_PERSONA).map((r) => r.id)
   );
-  const { registrant: _removed, ...rest } = state;
+  const { registrant: _removed, passportDraft: _draft, ...rest } = state;
   void _removed;
+  void _draft;
   return {
     ...rest,
     people: { ...state.people, [REGISTRANT_PERSONA]: fresh.people[REGISTRANT_PERSONA] },
@@ -167,6 +168,28 @@ export function resetRegistrantSlot(state: DemoState): DemoState {
     enquiries: state.enquiries.filter(
       (e) => e.fromPersonId !== REGISTRANT_PERSONA && e.toPersonId !== REGISTRANT_PERSONA
     ),
+    // Invitations and requests addressed to the previous person must not reach the next one.
+    partnerDrafts: [
+      ...state.partnerDrafts.filter((x) => x.intendedPersonId !== REGISTRANT_PERSONA),
+      ...fresh.partnerDrafts.filter((x) => x.intendedPersonId === REGISTRANT_PERSONA),
+    ],
+    partnerShortlists: state.partnerShortlists.filter((x) => x.ownerId !== REGISTRANT_PERSONA),
+    // Permissions and grants were given by the previous person, so they end with their account.
+    // Stored snapshots, assessments and reports are history and stay as they were.
+    evaluationPermissions: state.evaluationPermissions?.filter((p) => p.personId !== REGISTRANT_PERSONA),
+    evaluation: state.evaluation && {
+      ...state.evaluation,
+      candidateShares: state.evaluation.candidateShares.filter((s) => s.personId !== REGISTRANT_PERSONA),
+      evidenceRequests: state.evaluation.evidenceRequests.filter((r) => r.targetPersonId !== REGISTRANT_PERSONA),
+    },
+    relationships: state.relationships.filter((r) => r.fromPersonId !== REGISTRANT_PERSONA && r.toPersonId !== REGISTRANT_PERSONA),
+    endorsements: state.endorsements.filter((e) => e.recipientPersonId !== REGISTRANT_PERSONA && e.endorserPersonId !== REGISTRANT_PERSONA),
+    recommendations: state.recommendations.filter((r) => r.recipientPersonId !== REGISTRANT_PERSONA && r.authorPersonId !== REGISTRANT_PERSONA),
+    orgIssuedOffers: state.orgIssuedOffers.filter((o) => o.recipientPersonId !== REGISTRANT_PERSONA),
+    credentials: [
+      ...state.credentials.filter((c) => c.ownerId !== REGISTRANT_PERSONA),
+      ...fresh.credentials.filter((c) => c.ownerId === REGISTRANT_PERSONA),
+    ],
   };
 }
 

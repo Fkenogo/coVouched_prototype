@@ -8,6 +8,7 @@ import { PublicPassportView } from '../views/PublicPassportView';
 import { HomePage, HowPage, IndividualsPage, InstitutionsPage } from './PublicPages';
 import { InstitutionKind, InstitutionRegisterPage, RegisterAttempt, RegisterPage, SignInPage } from './PublicFlows';
 import { PublicRoute, parseHash, routeToHash } from './PublicUi';
+import { TaxonomyNotice } from '../components/TaxonomyNotice';
 
 interface PublicSiteProps {
   state: DemoState;
@@ -389,6 +390,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
             <p className="mt-1 text-sm">{c.footer.free}</p>
             <p className="mt-1 text-sm">{c.footer.privacy}</p>
             <p className="mt-3 text-xs text-[#9FB0BA]">{c.footer.simulation}</p>
+            <TaxonomyNotice language={lang} className="mt-2 text-xs text-[#9FB0BA]" />
           </div>
           <nav aria-label="Footer" className="flex flex-col gap-1 text-sm">
             {[...navItems.map((n) => ({ label: n.label, route: n.route })), { label: c.nav.signIn, route: { name: 'sign-in' } as PublicRoute }, { label: c.nav.create, route: { name: 'register' } as PublicRoute }].map(

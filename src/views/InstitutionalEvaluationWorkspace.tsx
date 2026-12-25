@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { ExperienceTotal } from '../components/ExperienceTotal';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -28,6 +29,9 @@ import {
   PersonaId,
   addInstitutionalShortlistCandidate,
   approveReport,
+  assignmentDecisions,
+  assignmentReports,
+  WITHHELD,
   approveRubric,
   createInstitutionalAssignment,
   createInstitutionalPartnership,
@@ -75,8 +79,10 @@ import {
   labelReviewerRole,
   labelRubricStatus,
   labelAssignmentStatus,
+  labelDecisionType,
 } from './evaluationLabels';
 import { DocumentIntakePanel } from './DocumentIntakePanel';
+import { EvaluationSwitch, TeamEvaluationWorkspace } from './TeamEvaluationWorkspace';
 import { DrawerTarget, EvidenceDetailDrawer } from './EvidenceDetailDrawer';
 import type { AcademicTab, ProcurementStep } from '../components/AppShell';
 
@@ -162,6 +168,8 @@ function actionLabel(lang: Language, code: string): string {
     vacant_role: ['Vacant position', 'Poste vacant'],
     clarification_open: ['Clarification open', 'Précision en cours'],
     evidence_changed: ['Evidence changed — reassess', 'Preuve modifiée — réévaluer'],
+    earlier_evidence_rule: ['Earlier evidence rule — reassess', 'Ancienne règle de preuve — réévaluer'],
+    unconfirmed_evidence_history: ['Review status unconfirmed — reassess', 'Statut de vérification non confirmé — réévaluer'],
   };
   const entry = map[code];
   return entry ? L(lang, entry[0], entry[1]) : code;
@@ -543,7 +551,7 @@ const CriterionCard: React.FC<{
       ? String(assessment.score)
       : ''
   );
-  const [rationale, setRationale] = useState<string>(assessment?.rationale ?? '');
+  const [rationale, setRationale] = useState<string>(assessment?.rationale === WITHHELD ? '' : assessment?.rationale ?? '');
   const [reasonByRef, setReasonByRef] = useState<Record<string, string>>({});
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -675,7 +683,7 @@ const CriterionCard: React.FC<{
           </p>
           {criterionEntry.qualifyingMonths !== undefined ? (
             <p className="mt-1 text-base font-semibold tabular-nums text-[#101820]">
-              {criterionEntry.qualifyingMonths} {L(lang, 'elapsed months', 'mois écoulés')}
+              <ExperienceTotal months={criterionEntry.qualifyingMonths} incomplete={Boolean(criterionEntry.qualifyingMonthsIncomplete)} lang={lang} />
             </p>
           ) : (
             <p className="mt-1 text-[#52616B]">{L(lang, 'Not an elapsed-time criterion.', 'Critère sans durée écoulée.')}</p>
@@ -996,6 +1004,25 @@ export const CandidateEvidencePanel: React.FC<
               lang,
               `${review.evidenceChangeCount} live field(s) changed since this snapshot. Prior snapshot is retained until formal reassessment.`,
               `${review.evidenceChangeCount} champ(s) en direct ont changé depuis cet instantané. L’instantané précédent est conservé jusqu’à réévaluation formelle.`
+            )}
+          </p>
+        )}
+        {review.unknownHistoryCount > 0 && (
+          <p data-testid="unknown-history-review" className="mt-1.5 rounded border border-[#F2D3A8] bg-[#FDF4E7] px-2 py-1.5 text-[11px] text-[#8A4B00]">
+            {L(
+              lang,
+              `We can’t confirm the review status of ${review.unknownHistoryCount} older item(s). Reassess before relying on them.`,
+              `Nous ne pouvons pas confirmer le statut de vérification de ${review.unknownHistoryCount} élément(s) anciens. Réévaluez avant de vous y appuyer.`
+            )}
+          </p>
+        )}
+        {review.earlierRuleCount > 0 && (
+          <p data-testid="earlier-rule-review" className="mt-1.5 rounded border border-[#F2D3A8] bg-[#FDF4E7] px-2 py-1.5 text-[11px] text-[#8A4B00]">
+            <AlertTriangle className="mr-1 inline h-3 w-3" aria-hidden="true" />
+            {L(
+              lang,
+              `${review.earlierRuleCount} item(s) were saved under an earlier evidence rule. The holder did not change them. Reassess before relying on them.`,
+              `${review.earlierRuleCount} élément(s) ont été enregistrés selon une ancienne règle de preuve. Le titulaire ne les a pas modifiés. Réévaluez avant de vous y appuyer.`
             )}
           </p>
         )}
@@ -1683,7 +1710,7 @@ const ROLE_LABEL = (lang: Language, workspaceType: InstitutionWorkspaceType) => 
   return L(lang, 'Organisation', 'Organisation');
 };
 
-export const InstitutionalEvaluationWorkspace: React.FC<{
+interface InstitutionalWorkspaceProps {
   state: DemoState;
   lang: Language;
   actor: PersonaId;
@@ -1692,7 +1719,22 @@ export const InstitutionalEvaluationWorkspace: React.FC<{
   onUpdateState: (next: DemoState) => void;
   onNotify: (msg: string) => void;
   onOpenReadiness?: () => void;
-}> = ({ state, lang, actor, orgId, workspaceType, onUpdateState, onNotify }) => {
+}
+
+export const InstitutionalEvaluationWorkspace: React.FC<InstitutionalWorkspaceProps> = (props) => {
+  const member = getInstitutionMemberships(props.state, props.actor).some(
+    (m) => m.orgId === props.orgId && m.workspaceType === props.workspaceType && m.authorityStatus === 'active'
+  );
+  return (
+    <EvaluationSwitch
+      lang={props.lang}
+      team={member ? <TeamEvaluationWorkspace key={`${props.actor}-${props.orgId}`} {...props} /> : null}
+      earlier={<EarlierInstitutionalWorkspace {...props} />}
+    />
+  );
+};
+
+const EarlierInstitutionalWorkspace: React.FC<InstitutionalWorkspaceProps> = ({ state, lang, actor, orgId, workspaceType, onUpdateState, onNotify }) => {
   const assignments = useMemo(
     () => listInstitutionAssignments(state, actor, orgId, workspaceType),
     [state, actor, orgId, workspaceType]
@@ -1750,7 +1792,13 @@ export const InstitutionalEvaluationWorkspace: React.FC<{
 
   const handleResult = (res: { nextState: DemoState; error?: string; data?: unknown }, successEn: string, successFr: string) => {
     if (res.error) {
-      setFeedback(res.error);
+      setFeedback(
+        res.error === 'unconfirmed_history_reassessment_required'
+          ? L(lang, 'Approval waits: we can’t confirm the review status for an older evaluation. Evaluate the affected people again.', 'Approbation en attente : le statut de vérification d’une ancienne évaluation ne peut pas être confirmé. Réévaluez les personnes concernées.')
+        : res.error === 'earlier_evidence_rule_reassessment_required'
+          ? L(lang, 'Approval waits: a bid was saved under an earlier evidence rule. Evaluate the affected people again.', 'Approbation en attente : une offre a été enregistrée selon une ancienne règle de preuve. Réévaluez les personnes concernées.')
+          : res.error
+      );
       return false;
     }
     setFeedback(null);
@@ -2263,6 +2311,14 @@ export const InstitutionalEvaluationWorkspace: React.FC<{
                           className="mt-1 min-h-[36px] w-full rounded border border-[#D9E0E3] px-2"
                         />
                       </label>
+                      <label className="flex min-h-[36px] items-center gap-2 self-end text-[11px] text-[#101820]">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(discoveryFilters.documentedExperienceOnly)}
+                          onChange={(e) => setDiscoveryFilters((f) => ({ ...f, documentedExperienceOnly: e.target.checked }))}
+                        />
+                        {L(lang, 'Documented months only', 'Mois documentés uniquement')}
+                      </label>
                       <label className="text-[11px]">
                         <span className="block font-medium text-[#52616B]">{L(lang, 'Mandatory requirements met (min)', 'Exigences obligatoires satisfaites (min.)')}</span>
                         <input
@@ -2331,6 +2387,22 @@ export const InstitutionalEvaluationWorkspace: React.FC<{
                     {discovery && !discovery.authorized && (
                       <p className="rounded border border-[#F5C2C0] bg-[#FEF2F2] p-2 text-[11px] text-[#B42318]">{discovery.reason}</p>
                     )}
+                    {discovery && discovery.authorized && discovery.excluded.length > 0 && (
+                      <div className="rounded border border-[#F3D9A4] bg-[#FFF8EA] p-2 text-[11px] text-[#8A5A00]" role="status">
+                        <p className="font-medium">{L(lang, 'Excluded because documented months fall short', 'Exclus : les mois documentés sont insuffisants')}</p>
+                        <ul className="mt-1 list-disc pl-4">
+                          {discovery.excluded.map((e) => (
+                            <li key={e.personId}>
+                              {L(
+                                lang,
+                                `${e.fullName}: ${e.documentedMonths} documented months; year-only dates could cover up to ${e.maximumMonths}.`,
+                                `${e.fullName} : ${e.documentedMonths} mois documentés ; les dates sans mois pourraient couvrir jusqu’à ${e.maximumMonths}.`
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                     {discovery && discovery.authorized && (
                       <div className="grid gap-2 lg:grid-cols-2">
                         {discovery.candidates.length === 0 ? (
@@ -2373,12 +2445,21 @@ export const InstitutionalEvaluationWorkspace: React.FC<{
                                     {L(lang, 'Mandatory met:', 'Obligatoires :')} {cand.mandatoryMet}/{cand.mandatoryTotal}
                                   </span>
                                   <span className="rounded border border-[#D9E0E3] bg-white px-1.5 py-0.5">
-                                    {L(lang, 'Relevant:', 'Pertinent :')} {cand.relevantMonths} {L(lang, 'months', 'mois')}
+                                    {L(lang, 'Relevant:', 'Pertinent :')} <ExperienceTotal months={cand.relevantMonths} incomplete={cand.relevantMonthsIncomplete} lang={lang} />
                                   </span>
                                   <span className="rounded border border-[#D9E0E3] bg-white px-1.5 py-0.5">
                                     {L(lang, 'Availability:', 'Disponibilité :')} {cand.availability.replace(/_/g, ' ')}
                                   </span>
                                 </div>
+                                {cand.experienceUncertain && (
+                                  <p className="rounded border border-[#F3D9A4] bg-[#FFF8EA] px-2 py-1 text-[10px] text-[#8A5A00]">
+                                    {L(
+                                      lang,
+                                      'Minimum experience not yet established: some dates give only the year. A person needs to confirm the months.',
+                                      'Expérience minimale non encore établie : certaines dates n’indiquent que l’année. Une personne doit confirmer les mois.'
+                                    )}
+                                  </p>
+                                )}
                                 <p className="text-[10px] text-[#52616B]">
                                   {L(lang, 'Public qualifications:', 'Qualifications publiques :')}{' '}
                                   {cand.qualificationTitles.length ? cand.qualificationTitles.join('; ') : '—'} ·{' '}
@@ -2386,7 +2467,7 @@ export const InstitutionalEvaluationWorkspace: React.FC<{
                                   {cand.registrationTitles.length ? cand.registrationTitles.join('; ') : '—'}
                                 </p>
                                 <p className="text-[10px] text-[#52616B]">
-                                  {L(lang, 'Public sectors:', 'Secteurs publics :')} {lang === 'fr' ? cand.sectorFr : cand.sectorEn} ·{' '}
+                                  {cand.sectorEn ? `${L(lang, 'Public sectors:', 'Secteurs publics :')} ${lang === 'fr' ? cand.sectorFr : cand.sectorEn} · ` : ''}
                                   {trendLabel(cand, lang)}
                                 </p>
                               </article>
@@ -2681,12 +2762,11 @@ export const InstitutionalEvaluationWorkspace: React.FC<{
                   placeholder={L(lang, 'Approval note (used when approving a draft)', 'Note d’approbation (utilisée pour approuver un brouillon)')}
                   className="min-h-[36px] w-full rounded border border-[#D9E0E3] px-2"
                 />
-                {(state.evaluation?.reports ?? []).filter((r) => r.assignmentId === assignmentId).length === 0 ? (
+                {assignmentReports(state, assignmentId).length === 0 ? (
                   <p className="text-[11px] text-[#52616B]">{L(lang, 'No report versions yet.', 'Aucune version de rapport.')}</p>
                 ) : (
                   <ul className="space-y-2">
-                    {(state.evaluation?.reports ?? [])
-                      .filter((r) => r.assignmentId === assignmentId)
+                    {assignmentReports(state, assignmentId)
                       .map((report) => (
                         <li key={report.id} className="rounded border border-[#D9E0E3] p-3">
                           <div className="flex flex-wrap items-start justify-between gap-2">
@@ -2700,7 +2780,7 @@ export const InstitutionalEvaluationWorkspace: React.FC<{
                               </p>
                               {report.finalDecision && (
                                 <p className="mt-1 text-[11px]">
-                                  {L(lang, 'Decision:', 'Décision :')} {report.finalDecision.decision} — {report.finalDecision.reason}
+                                  {L(lang, 'Decision:', 'Décision :')} {labelDecisionType(lang, report.finalDecision.decision)} — {report.finalDecision.reason}
                                 </p>
                               )}
                             </div>
@@ -2858,13 +2938,13 @@ export const InstitutionalEvaluationWorkspace: React.FC<{
               <section className="grid gap-3 lg:grid-cols-2">
                 <div className="rounded-lg border border-[#D9E0E3] bg-white p-4 text-xs">
                   <h3 className="text-sm font-semibold text-[#101820]">{L(lang, 'Decision history', 'Historique des décisions')}</h3>
-                  {activeAssignment.decisions.length === 0 ? (
+                  {assignmentDecisions(state, activeAssignment.id).length === 0 ? (
                     <p className="mt-2 text-[11px] text-[#52616B]">{L(lang, 'No final decision recorded.', 'Aucune décision finale consignée.')}</p>
                   ) : (
                     <ul className="mt-2 space-y-2">
-                      {activeAssignment.decisions.map((d) => (
+                      {assignmentDecisions(state, activeAssignment.id).map((d) => (
                         <li key={d.id} className="rounded border border-[#D9E0E3] p-2">
-                          <p className="font-medium">{d.decision} · {d.decidedByName} · {d.decidedAt}</p>
+                          <p className="font-medium">{labelDecisionType(lang, d.decision)} · {d.decidedByName} · {d.decidedAt}</p>
                           <p className="text-[11px] text-[#52616B]">{d.reason}</p>
                           <p className="text-[10px] text-[#52616B]">{d.authorityNote}</p>
                         </li>

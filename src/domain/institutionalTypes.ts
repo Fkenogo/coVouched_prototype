@@ -43,7 +43,10 @@ export interface InstitutionalAuditEntry {
     | 'shortlist_share_revoked'
     | 'snapshot_reassessed'
     | 'rubric_approved'
-    | 'assignment_created';
+    | 'assignment_created'
+    | 'org_profile_saved'
+    | 'org_billing_contact_saved'
+    | 'org_member_access_changed';
   detail: string;
 }
 
@@ -82,6 +85,11 @@ export interface InstitutionalCandidateSummary {
   qualificationTitles: string[];
   registrationTitles: string[];
   relevantMonths: number;
+  relevantMonthsIncomplete: boolean;
+  /** Upper bound used only to decide whether incomplete dates could change a threshold result. */
+  relevantMonthsMaximum: number;
+  /** Set by a minimum-experience search: kept although the documented months fall short. */
+  experienceUncertain?: boolean;
   evidenceConfidence: EvidenceConfidence | 'none';
   verificationStatus: 'confirmed' | 'document_supplied' | 'pending_verification' | 'self_declared' | 'none';
   mandatoryMet: number;
@@ -100,6 +108,8 @@ export interface InstitutionalDiscoveryFilters {
   qualification?: string | 'all';
   registration?: string | 'all';
   minRelevantMonths?: number;
+  /** Exclude people whose documented months fall short even if year-only dates could make up the difference. */
+  documentedExperienceOnly?: boolean;
   mandatoryMetMin?: number;
   evidenceConfidence?: EvidenceConfidence | 'all';
   verificationStatus?: 'confirmed' | 'document_supplied' | 'pending_verification' | 'self_declared' | 'none' | 'all';
@@ -199,6 +209,7 @@ export interface InstitutionalEvidenceCriterion {
   gapsFr: string[];
   evidenceRefs: EvidenceReference[];
   qualifyingMonths?: number;
+  qualifyingMonthsIncomplete?: boolean;
   assumptionsEn: string[];
   assumptionsFr: string[];
   decisions: AssignmentShortlistEntry['evidenceDecisions'];
@@ -232,6 +243,10 @@ export interface InstitutionalEvidenceReview {
   evidenceBasisNoteEn: string;
   evidenceBasisNoteFr: string;
   evidenceChangeCount: number;
+  /** Items saved under an earlier evidence rule and not yet reassessed. Not changes made by the holder. */
+  earlierRuleCount: number;
+  /** Older items whose review status at the time cannot be established. */
+  unknownHistoryCount: number;
   snapshotHistoryCount: number;
   criteria: InstitutionalEvidenceCriterion[];
   canIncludeExcludeEvidence: boolean;
@@ -350,4 +365,11 @@ export interface InstitutionAnalyticsProjection {
   }[];
   denominatorsNoteEn: string;
   denominatorsNoteFr: string;
+}
+
+export interface ExperienceExclusion {
+  personId: Exclude<PersonaId, 'visitor'>;
+  fullName: string;
+  documentedMonths: number;
+  maximumMonths: number;
 }

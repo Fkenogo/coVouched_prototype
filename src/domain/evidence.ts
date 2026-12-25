@@ -63,6 +63,15 @@ export function resolveEffectiveEvidence(
       };
     }
 
+    if (att.authorityLostAt) {
+      return {
+        attestation: att,
+        lifecycleState: 'authority_invalidated',
+        isCurrentlyValid: false,
+        statusReasonKey: 'evidence.reason.authorityInvalidated',
+      };
+    }
+
     if (att.sourceType === 'organisation') {
       const org = organisations.find((o) => o.id === att.issuerOrgId);
       const rep = org?.representatives.find((r) => r.personId === att.issuerPersonId);
@@ -89,9 +98,10 @@ export function resolveEffectiveEvidence(
   let primaryCategory: EffectiveEvidenceCategory = 'self_declared';
   if (currentValid.some((r) => r.attestation.sourceType === 'organisation')) {
     primaryCategory = 'organisation_confirmed';
-  } else if (currentValid.some((r) => r.attestation.sourceType === 'supervisor_client')) {
+  } else if (currentValid.some((r) => r.attestation.sourceType === 'supervisor_client' && r.attestation.affirmedRelationship)) {
     primaryCategory = 'supervisor_confirmed';
-  } else if (currentValid.some((r) => r.attestation.sourceType === 'peer')) {
+  } else if (currentValid.some((r) => r.attestation.sourceType === 'peer' || r.attestation.sourceType === 'supervisor_client')) {
+    // A relationship only the holder stated counts as a personal confirmation, no more.
     primaryCategory = 'peer_confirmed';
   } else if (
     currentValid.some(
@@ -131,25 +141,38 @@ export function getActiveVersion(record: WorkRecord): WorkRecordVersion {
   );
 }
 
+const EXACT_MONTH = /^\d{4}-\d{2}$/;
+
+/** True when a record's duration cannot be counted in full because a month is missing. A future year adds nothing either way. */
+export function hasImpreciseDates(v: WorkRecordVersion, referenceDate: string): boolean {
+  if (!v.startDate || v.startDate.slice(0, 4) > referenceDate.slice(0, 4)) return false;
+  return !EXACT_MONTH.test(v.startDate) || (!v.isOngoing && !EXACT_MONTH.test(v.endDate ?? ''));
+}
+
 /**
  * Computes distinct calendar months across records without inflating elapsed time
  * when two engagements overlap (e.g. a full-time role and a concurrent project).
+ * No month is invented: when `incomplete` is true the count is a lower bound.
  */
-export function calculateUniqueElapsedMonths(
+export function calculateExperience(
   records: WorkRecord[],
   referenceDate: string
-): number {
+): { months: number; incomplete: boolean } {
   const refYm = referenceDate.slice(0, 7);
   const coveredMonths = new Set<string>();
+  let incomplete = false;
 
   for (const record of records) {
     const v = getActiveVersion(record);
-    if (!v.startDate || !/^\d{4}-\d{2}$/.test(v.startDate)) continue;
-    const endYm = v.isOngoing
+    if (hasImpreciseDates(v, referenceDate)) incomplete = true;
+    if (!v.startDate || !EXACT_MONTH.test(v.startDate)) continue;
+    let endYm = v.isOngoing
       ? refYm
-      : v.endDate && /^\d{4}-\d{2}$/.test(v.endDate)
+      : v.endDate && EXACT_MONTH.test(v.endDate)
         ? v.endDate
         : v.startDate;
+    // Months that have not happened yet are not elapsed work.
+    if (endYm > refYm) endYm = refYm;
 
     const [sy, sm] = v.startDate.split('-').map(Number);
     const [ey, em] = endYm.split('-').map(Number);
@@ -169,5 +192,25 @@ export function calculateUniqueElapsedMonths(
     }
   }
 
-  return coveredMonths.size;
+  return { months: coveredMonths.size, incomplete };
+}
+
+export function calculateUniqueElapsedMonths(records: WorkRecord[], referenceDate: string): number {
+  return calculateExperience(records, referenceDate).months;
+}
+
+/**
+ * The most months the records could cover if every year-only date were read as widely as possible
+ * (January for a start, December for an end, never past the reference date). Used only to decide
+ * whether incomplete dates could change a threshold result. Never shown as experience.
+ */
+export function calculateMaxPossibleMonths(records: WorkRecord[], referenceDate: string): number {
+  const widen = (value: string | undefined, month: string) => (value && /^\d{4}$/.test(value) ? `${value}-${month}` : value);
+  return calculateExperience(
+    records.map((r) => ({
+      ...r,
+      versions: r.versions.map((v) => ({ ...v, startDate: widen(v.startDate, '01') ?? '', endDate: widen(v.endDate, '12') })),
+    })),
+    referenceDate
+  ).months;
 }

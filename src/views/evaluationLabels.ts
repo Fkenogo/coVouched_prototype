@@ -129,6 +129,7 @@ const REQUEST_STATUS: Record<string, [string, string]> = {
   declined: ['Declined', 'Refusé'],
   requested: ['Requested', 'Demandé'],
   granted: ['Granted', 'Autorisé'],
+  revoked: ['Withdrawn', 'Retiré'],
 };
 
 const DOC_TYPE: Record<string, [string, string]> = {

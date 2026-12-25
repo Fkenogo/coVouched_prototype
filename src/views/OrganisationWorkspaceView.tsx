@@ -1,3 +1,5 @@
+import { MonthYearPicker, EndDateField } from '../components/DatePickers';
+import { presentLabel } from '../i18n/passportRefine';
 import React, { useState } from 'react';
 import {
   AlertTriangle,
@@ -24,6 +26,9 @@ import { OrgTab } from '../components/AppShell';
 import { EvidenceBadge } from '../components/EvidenceBadge';
 import { OrganisationDirectoryView } from './OrganisationDirectoryView';
 import { formatFullDate, formatMonthYear } from '../i18n/dictionary';
+
+import { SkillCombobox } from '../components/SkillCombobox';
+import { uniqueSkills } from '../domain/skills';
 
 interface OrganisationWorkspaceViewProps {
   state: DemoState;
@@ -90,9 +95,10 @@ export const OrganisationWorkspaceView: React.FC<OrganisationWorkspaceViewProps>
   const [offerDescription, setOfferDescription] = useState(
     'Led regional stakeholder briefing series and bilingual campaign evaluation.'
   );
-  const [offerSkills, setOfferSkills] = useState(
-    'Stakeholder Communications, Bilingual Editorial (FR/EN)'
-  );
+  const [offerSkills, setOfferSkills] = useState<string[]>([
+    'Stakeholder Communications',
+    'Bilingual Editorial (FR/EN)',
+  ]);
   const [showOfferPreview, setShowOfferPreview] = useState(false);
   const [offerFeedback, setOfferFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
 
@@ -224,10 +230,7 @@ export const OrganisationWorkspaceView: React.FC<OrganisationWorkspaceViewProps>
       country: projection.organisation.country,
       sector: 'Communications & Advisory',
       description: offerDescription,
-      skills: offerSkills
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean),
+      skills: offerSkills,
     });
     if (err) {
       setOfferFeedback({ ok: false, msg: t(err) });
@@ -434,9 +437,7 @@ export const OrganisationWorkspaceView: React.FC<OrganisationWorkspaceViewProps>
                   <span className="tabular-nums">
                     {formatMonthYear(activeRequestDetail.activeVersion.startDate, lang)} —{' '}
                     {activeRequestDetail.activeVersion.isOngoing
-                      ? lang === 'fr'
-                        ? 'En cours'
-                        : 'Ongoing'
+                      ? presentLabel(lang)
                       : formatMonthYear(activeRequestDetail.activeVersion.endDate, lang)}
                   </span>
                 </p>
@@ -585,9 +586,7 @@ export const OrganisationWorkspaceView: React.FC<OrganisationWorkspaceViewProps>
                           <span className="tabular-nums">
                             {formatMonthYear(item.activeVersion.startDate, lang)} —{' '}
                             {item.activeVersion.isOngoing
-                              ? lang === 'fr'
-                                ? 'En cours'
-                                : 'Ongoing'
+                              ? presentLabel(lang)
                               : formatMonthYear(item.activeVersion.endDate, lang)}
                           </span>{' '}
                           · v{item.activeVersion.versionNumber} ·{' '}
@@ -636,9 +635,7 @@ export const OrganisationWorkspaceView: React.FC<OrganisationWorkspaceViewProps>
                           <span className="tabular-nums">
                             {formatMonthYear(item.activeVersion.startDate, lang)} —{' '}
                             {item.activeVersion.isOngoing
-                              ? lang === 'fr'
-                                ? 'En cours'
-                                : 'Ongoing'
+                              ? presentLabel(lang)
                               : formatMonthYear(item.activeVersion.endDate, lang)}
                           </span>{' '}
                           · v{item.activeVersion.versionNumber} ·{' '}
@@ -742,37 +739,28 @@ export const OrganisationWorkspaceView: React.FC<OrganisationWorkspaceViewProps>
                 />
               </label>
 
-              <label className="text-xs">
-                <span className="font-medium text-[#101820]">{t('form.startDate')}</span>
-                <input
-                  type="text"
-                  value={offerStart}
-                  onChange={(e) => setOfferStart(e.target.value)}
-                  className="mt-1 min-h-[40px] w-full rounded border border-[#D9E0E3] px-2.5 text-xs tabular-nums"
-                />
-              </label>
-
-              <label className="text-xs">
-                <span className="font-medium text-[#101820]">{t('form.endDate')}</span>
-                <input
-                  type="text"
-                  disabled={offerOngoing}
-                  value={offerOngoing ? '' : offerEnd}
-                  onChange={(e) => setOfferEnd(e.target.value)}
-                  className="mt-1 min-h-[40px] w-full rounded border border-[#D9E0E3] px-2.5 text-xs tabular-nums disabled:bg-[#F1F4F6]"
-                />
-              </label>
-            </div>
-
-            <label className="inline-flex min-h-[36px] items-center gap-2 text-xs text-[#101820]">
-              <input
-                type="checkbox"
-                checked={offerOngoing}
-                onChange={(e) => setOfferOngoing(e.target.checked)}
-                className="h-4 w-4 accent-[#176480]"
+              <MonthYearPicker
+                id="offer-startDate"
+                lang={lang}
+                label={t('form.startDate')}
+                value={offerStart}
+                maxYear={new Date().getFullYear()}
+                onChange={(v) => setOfferStart(v)}
               />
-              <span>{t('form.ongoing')}</span>
-            </label>
+
+              <EndDateField
+                id="offer-endDate"
+                lang={lang}
+                label={t('form.endDate')}
+                endDate={offerEnd}
+                isOngoing={offerOngoing}
+                maxYear={new Date().getFullYear()}
+                onChange={(next) => {
+                  setOfferOngoing(next.isOngoing);
+                  setOfferEnd(next.endDate ?? '');
+                }}
+              />
+            </div>
 
             <label className="block text-xs">
               <span className="font-medium text-[#101820]">{t('form.description')}</span>
@@ -784,15 +772,14 @@ export const OrganisationWorkspaceView: React.FC<OrganisationWorkspaceViewProps>
               />
             </label>
 
-            <label className="block text-xs">
-              <span className="font-medium text-[#101820]">{t('form.skills')}</span>
-              <input
-                type="text"
-                value={offerSkills}
-                onChange={(e) => setOfferSkills(e.target.value)}
-                className="mt-1 min-h-[40px] w-full rounded border border-[#D9E0E3] px-2.5 text-xs"
-              />
-            </label>
+            <SkillCombobox
+              id="offer-skills"
+              lang={lang}
+              label={t('form.skills')}
+              selected={offerSkills}
+              onAdd={(sk) => setOfferSkills((list) => uniqueSkills([...list, sk]))}
+              onRemove={(sk) => setOfferSkills((list) => list.filter((x) => x !== sk))}
+            />
 
             <div className="flex flex-wrap gap-2">
               <button
@@ -823,7 +810,7 @@ export const OrganisationWorkspaceView: React.FC<OrganisationWorkspaceViewProps>
                 </p>
                 <p className="text-[#52616B]">
                   {t(`engagement.${offerType}`)} · {offerStart} —{' '}
-                  {offerOngoing ? 'Ongoing' : offerEnd} · {offerLocation}
+                  {offerOngoing ? presentLabel(lang) : offerEnd} · {offerLocation}
                 </p>
                 <p className="text-[#101820]">{offerDescription}</p>
               </div>
@@ -847,7 +834,7 @@ export const OrganisationWorkspaceView: React.FC<OrganisationWorkspaceViewProps>
                     <p className="text-[#52616B]">
                       <span className="tabular-nums">
                         {formatMonthYear(o.startDate, lang)} —{' '}
-                        {o.isOngoing ? 'Ongoing' : formatMonthYear(o.endDate, lang)}
+                        {o.isOngoing ? presentLabel(lang) : formatMonthYear(o.endDate, lang)}
                       </span>{' '}
                       · <strong>{offerStatusLabel(o.status)}</strong>
                     </p>
@@ -871,7 +858,7 @@ export const OrganisationWorkspaceView: React.FC<OrganisationWorkspaceViewProps>
                     <p className="text-[#52616B]">
                       <span className="tabular-nums">
                         {formatMonthYear(o.startDate, lang)} —{' '}
-                        {o.isOngoing ? 'Ongoing' : formatMonthYear(o.endDate, lang)}
+                        {o.isOngoing ? presentLabel(lang) : formatMonthYear(o.endDate, lang)}
                       </span>{' '}
                       ·{' '}
                       <span

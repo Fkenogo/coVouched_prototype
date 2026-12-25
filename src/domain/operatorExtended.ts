@@ -1,3 +1,4 @@
+import { withAuthorityLost } from './orgAuthority';
 import type { DemoState, OrgRepresentative, PersonaId, RepAuthorityStatus } from './types';
 
 export type StaffRole = 'admin' | 'support' | 'commercial';
@@ -724,7 +725,8 @@ export function applyExtendedCommand(
     if (!org || !rep || !['active', 'suspended', 'revoked'].includes(command.status)) {
       return { nextState: state, error: 'target' };
     }
-    if (rep.authorityStatus === command.status) return { nextState: state, error: 'unchanged' };
+    // Repeating a status is still a decision when it replaces one that came from a membership suspension.
+    if (rep.authorityStatus === command.status && !rep.suspendedWithMembership) return { nextState: state, error: 'unchanged' };
     target = org.id;
     targetLabel = org.name;
     scope = 'organisation:authority';
@@ -737,13 +739,14 @@ export function applyExtendedCommand(
               ...o,
               representatives: o.representatives.map((r) =>
                 r.personId === command.personId
-                  ? { ...r, authorityStatus: command.status, updatedAt: state.currentReferenceDate }
+                  ? { ...r, authorityStatus: command.status, suspendedWithMembership: false, updatedAt: state.currentReferenceDate }
                   : r
               ),
             }
           : o
       ),
     };
+    if (command.status !== 'active') updated = withAuthorityLost(updated, org.id, command.personId);
   } else if (command.kind === 'organisation') {
     const org = state.organisations.find((o) => o.id === command.id && o.claimStatus === 'under_review' && !o.isPartnerWorkspace);
     if (!org || !org.claimEvidenceNote?.trim() || !['approved', 'declined'].includes(command.decision)) {

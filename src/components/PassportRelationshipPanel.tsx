@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import { DemoState, Language, PersonaId, RelationshipType, VisibilityLevel, relationshipBetween } from '../domain';
+import { DemoState, Language, PersonaId, RelationshipType, VisibilityLevel, relationshipBetween, sameSkill } from '../domain';
+import { REFINE_COPY } from '../i18n/passportRefine';
+import { SkillCombobox } from './SkillCombobox';
 import { CONNECTIONS_COPY } from '../i18n/connections';
 
 type Real = Exclude<PersonaId, 'visitor'>;
@@ -28,7 +30,7 @@ export const PassportRelationshipPanel: React.FC<{
   const [open, setOpen] = useState<'connect' | 'endorse' | 'recommend' | null>(null);
   const [type, setType] = useState<RelationshipType>('collaborator');
   const [context, setContext] = useState('');
-  const [skill, setSkill] = useState(ownerSkills[0] ?? '');
+  const [skill, setSkill] = useState('');
   const [observed, setObserved] = useState('');
   const [recBody, setRecBody] = useState('');
   const [recContext, setRecContext] = useState('');
@@ -48,7 +50,7 @@ export const PassportRelationshipPanel: React.FC<{
   const outgoing = rel?.status === 'pending' && rel.fromPersonId === me;
   const connected = rel?.status === 'accepted';
   const already = state.endorsements.some(
-    (e) => e.endorserPersonId === me && e.recipientPersonId === ownerId && e.skill.toLowerCase() === skill.trim().toLowerCase()
+    (e) => e.endorserPersonId === me && e.recipientPersonId === ownerId && sameSkill(e.skill, skill)
   );
 
   const input = 'mt-1 min-h-[44px] w-full rounded border border-[#D9E0E3] bg-white px-3 py-2 text-sm text-[#101820]';
@@ -131,10 +133,21 @@ export const PassportRelationshipPanel: React.FC<{
           }}
         >
           <p className="text-xs text-[#52616B]">{c.endorseHelp}</p>
-          <label className="block text-sm"><span className="font-medium text-[#101820]">{c.skillLabel}</span>
-            <input list="rel-skills" value={skill} onChange={(e) => setSkill(e.target.value)} className={input} />
-            <datalist id="rel-skills">{ownerSkills.map((s) => <option key={s} value={s} />)}</datalist>
-          </label>
+          <SkillCombobox
+            id="rel-skill"
+            single
+            lang={lang}
+            label={c.skillLabel}
+            selected={skill ? [skill] : []}
+            onAdd={(sk) => {
+              setSkill(sk);
+              setErr(null);
+            }}
+            onRemove={() => setSkill('')}
+            extra={ownerSkills}
+            suggestions={ownerSkills.map((label) => ({ label, source: '' }))}
+            suggestionsTitle={REFINE_COPY[lang].skills.endorseSuggestions}
+          />
           <label className="block text-sm"><span className="font-medium text-[#101820]">{c.observedLabel}</span>
             <input value={observed} onChange={(e) => setObserved(e.target.value)} className={input} />
           </label>
