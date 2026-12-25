@@ -28,7 +28,9 @@ export const canInviteMembers = (state: DemoState, actor: PersonaId, orgId: stri
  */
 export function delegablePermissions(state: DemoState, actor: PersonaId, orgId: string, type: InstitutionWorkspaceType, forPerson?: PersonaId): InstitutionalPermission[] {
   // Bid preparation also needs a partner-firm profile, which an invitation does not create.
-  const firmStaff = Boolean(forPerson && forPerson !== 'visitor' && state.people[forPerson]?.partnerOrgId === orgId);
+  // Someone who already holds it keeps it listed, so that it can always be taken away.
+  const firmStaff = Boolean(forPerson && forPerson !== 'visitor' && (state.people[forPerson]?.partnerOrgId === orgId ||
+    getInstitutionMemberships(state, forPerson).some((m) => m.orgId === orgId && m.workspaceType === type && m.permissions.includes('bid.prepare'))));
   const admin = canAdministerOrganisation(state, actor, orgId);
   if (!admin && !canInviteMembers(state, actor, orgId)) return [];
   return permissionsFor(type)

@@ -262,3 +262,17 @@ test('a suspended or view-only partner-firm member cannot shortlist or send enqu
     assert.equal(act(changed({ permissions: ['reports.view'] })), 'partner.denied');
   }
 });
+
+test('bid preparation can be taken away from someone without a partner-firm profile', () => {
+  const base = seed();
+  const s: DemoState = { ...base, people: { ...base.people, bidder: { ...base.people.bidder, partnerOrgId: undefined } } };
+  const id = 'mem-kigali-second';
+  const bidder = s.institutional!.memberships.find((m) => m.personId === 'bidder' && m.orgId === 'org-kigali-advisory')!;
+  const two: DemoState = {
+    ...s,
+    institutional: { ...s.institutional!, memberships: [...s.institutional!.memberships, { ...bidder, id, personId: 'daniel', permissions: ['bid.prepare'] }] },
+  };
+  const res = d.updateMemberAccess(two, 'bidder', id, { permissions: [] });
+  assert.equal(res.error, undefined);
+  assert.equal(d.updateMemberAccess(res.nextState, 'bidder', id, { permissions: ['bid.prepare'] }).error, 'org_permission_not_delegable');
+});
