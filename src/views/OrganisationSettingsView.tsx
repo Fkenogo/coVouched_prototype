@@ -6,16 +6,14 @@ import {
   setMemberAccess,
   addInvitation,
   cancelInvitation,
-  accessSummary,
-  isPlatformAccountActive,
   type AccessProfile,
-  ORG_ADMIN,
   type DemoState,
   type FontPreset,
   type Language,
   type PersonaId,
 } from '../domain';
 import { createTranslator } from '../i18n/dictionary';
+import { MemberDirectory } from './MemberDirectory';
 
 const L = (lang: Language, en: string, fr: string) => (lang === 'fr' ? fr : en);
 const card = 'space-y-2 rounded-lg border border-[#D9E0E3] bg-white p-4';
@@ -133,44 +131,13 @@ export const OrganisationSettingsView: React.FC<Props> = ({ state, lang, actor, 
           <section className={card}>
             <h2 className="text-base font-semibold">{L(lang, 'Members and access', 'Membres et accès')}</h2>
             <p className={muted}>{L(lang, 'Access summaries describe demo permissions. This prototype does not enforce real security.', 'Les résumés d’accès décrivent des autorisations de démonstration. Ce prototype n’assure aucune sécurité réelle.')}</p>
-            {members.map((m) => {
-              const own = m.personId === actor;
-              const suspended = m.authorityStatus !== 'active';
-              const isAdmin = m.permissions.includes(ORG_ADMIN);
-              // A platform suspension refuses every permission, whatever the membership says.
-              const accountActive = isPlatformAccountActive(state, m.personId);
-              return (
-                <div key={m.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-[#D9E0E3] py-2 text-xs">
-                  <div className="min-w-0 space-y-0.5 break-words">
-                    <p className="flex flex-wrap items-center gap-2">
-                      <strong>{state.people[m.personId]?.fullName ?? m.personId}</strong>
-                      <span className={`rounded border px-1.5 ${suspended ? 'border-[#F2D3A8] bg-[#FDF4E7] text-[#8A4B00]' : 'border-[#C5DEC0] bg-[#EEF5EC] text-[#35642B]'}`}>
-                        {suspended ? L(lang, 'Suspended', 'Suspendu') : L(lang, 'Active', 'Actif')}
-                      </span>
-                    </p>
-                    <p className="text-[#52616B]">
-                      {lang === 'fr' ? m.roleTitleFr : m.roleTitleEn}
-                      {isAdmin && ` · ${L(lang, 'Administrator', 'Administrateur')}`}
-                    </p>
-                    <p className="text-[#52616B]">
-                      {L(lang, 'Access', 'Accès')}: {!accountActive ? L(lang, 'None while the platform account is suspended', 'Aucun tant que le compte plateforme est suspendu') : suspended ? L(lang, 'None while suspended', 'Aucun pendant la suspension') : accessSummary(m.permissions, lang)}
-                    </p>
-                  </div>
-                  {own ? (
-                    <span className={muted}>{L(lang, 'You', 'Vous')}</span>
-                  ) : (
-                    <div className="flex gap-2">
-                      <button type="button" className={button} onClick={() => run(setMemberAccess(state, actor, m.id, { suspended: !suspended }), L(lang, 'Access updated.', 'Accès mis à jour.'))}>
-                        {suspended ? L(lang, 'Restore access', 'Rétablir l’accès') : L(lang, 'Suspend', 'Suspendre')}
-                      </button>
-                      <button type="button" className={button} onClick={() => run(setMemberAccess(state, actor, m.id, { admin: !isAdmin }), L(lang, 'Access updated.', 'Accès mis à jour.'))}>
-                        {isAdmin ? L(lang, 'Remove administrator', 'Retirer l’administration') : L(lang, 'Make administrator', 'Nommer administrateur')}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+            <MemberDirectory
+              state={state}
+              lang={lang}
+              actor={actor}
+              members={members}
+              onChangeAccess={(id, change) => run(setMemberAccess(state, actor, id, change), L(lang, 'Access updated.', 'Accès mis à jour.'))}
+            />
           </section>
       )}
 
