@@ -3026,12 +3026,6 @@ export const AcademicWorkspaceView: React.FC<{
       </div>
     );
   }
-  const tabs: { id: AcademicTab; en: string; fr: string }[] = [
-    { id: 'verification', en: 'Qualification verification', fr: 'Vérification des qualifications' },
-    { id: 'issuance', en: 'Record issuance', fr: 'Émission de dossiers' },
-    { id: 'partnerships', en: 'Institutional partnerships', fr: 'Partenariats institutionnels' },
-    { id: 'audit', en: 'Audit history', fr: 'Historique d’audit' },
-  ];
   const canReview = projection.permissions.includes('academic.review');
   const canIssue = projection.permissions.includes('academic.issue');
   const recipients = Object.values(state.people).filter(
@@ -3055,23 +3049,6 @@ export const AcademicWorkspaceView: React.FC<{
         </p>
       </header>
 
-      <nav className="hidden gap-1.5 overflow-x-auto pb-1 md:flex" aria-label={L(lang, 'Academic sections', 'Sections académiques')}>
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => onChangeTab(tab.id)}
-            aria-current={activeTab === tab.id ? 'page' : undefined}
-            className={`min-h-[40px] shrink-0 rounded border px-3 text-xs font-medium ${
-              activeTab === tab.id
-                ? 'border-[#176480] bg-[#176480] text-white'
-                : 'border-[#D9E0E3] bg-white text-[#101820] hover:bg-[#F8F8F8]'
-            }`}
-          >
-            {L(lang, tab.en, tab.fr)}
-          </button>
-        ))}
-      </nav>
 
       {feedback && <p role="alert" className="text-xs font-medium text-[#B42318]">{feedback}</p>}
 
