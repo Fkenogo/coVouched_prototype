@@ -545,6 +545,7 @@ function Prototype() {
     }
     const tabs = defaultTabForContext(ctx);
     setState((prev) => ({ ...prev, activePersona: persona }));
+    enterHub(kind);
     setWorkspaceMode(kind as WorkspaceMode);
     setActiveWorkspaceKey(`ctx:${ctx.membershipId}`);
     setOrgTab(tabs.orgTab);

@@ -135,13 +135,16 @@ export const OrganisationSettingsView: React.FC<Props> = ({ state, lang, actor, 
           </section>
       )}
 
+      {part === 'billing' && (
+        <p className={`${card} text-xs`}>{L(lang, 'Commercial direction: pay for use with consumption units, without a required subscription. This is prototype information only; no units are sold, metered or priced here.', 'Orientation commerciale : paiement à l’usage au moyen d’unités de consommation, sans abonnement obligatoire. Information de prototype uniquement : aucune unité n’est vendue, mesurée ni tarifée ici.')}</p>
+      )}
+
       {part === 'billing' && admin && (
           <section className={card} data-testid="billing-overview">
             <h2 className="text-base font-semibold">{L(lang, 'Billing overview and contact', 'Facturation et contact')}</h2>
             <p className="rounded border border-[#FEDF89] bg-[#FFFAEB] p-2 text-xs text-[#93370D]">
               {L(lang, 'Synthetic billing information for demonstration. No payment is taken and no subscription is enforced.', 'Informations de facturation synthétiques à des fins de démonstration. Aucun paiement n’est prélevé et aucun abonnement n’est appliqué.')}
             </p>
-            <p className="text-xs">{L(lang, 'Commercial direction: pay for use with consumption units, without a required subscription. This is prototype information only; no units are sold, metered or priced here.', 'Orientation commerciale : paiement à l’usage au moyen d’unités de consommation, sans abonnement obligatoire. Information de prototype uniquement : aucune unité n’est vendue, mesurée ni tarifée ici.')}</p>
             <dl className="grid gap-2 text-xs sm:grid-cols-3">
               <div><dt className={muted}>{L(lang, 'Plan (synthetic)', 'Offre (synthétique)')}</dt><dd className="font-semibold">{L(lang, 'Institutional pilot', 'Pilote institutionnel')}</dd></div>
               <div><dt className={muted}>{L(lang, 'Active members', 'Membres actifs')}</dt><dd className="font-semibold">{members.filter((m) => m.authorityStatus === 'active').length}</dd></div>
