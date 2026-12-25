@@ -775,3 +775,41 @@ Screenshots in `screenshots/ws-org-ia-003/`: `before-*` from a build of `c588347
 - The partner-access-suspended and revoked wording was not exercised in a browser.
 - Not done: other browsers, real devices, screen reader, native-speaker review of the French.
 - No hosted preview was set up; the checks ran on the build machine.
+
+# Correction — COU-WS-ORG-IA-003-CORR-001 Keyboard focus and access wording
+
+Same PR (#11) and branch. **Next owner: Technical Lead** (reassessment), then Founder. This section supersedes the IA-003 candidate, status table, and the focus and label limitations above; that section is left as written.
+
+| State | |
+| --- | --- |
+| Implemented | Final code `b245ba5af31533025c1dde06ba96d042a8ccded0` |
+| Tested | Type check, 338/338 domain tests, production build (`assets/index-BOyyGesh.js`), browser checks below |
+| Independently reviewed (R2) | **PASS** on `b245ba5`, no blocking findings. `c7a24a9` and `23706e1` also passed, with a finding each that the next commit fixed |
+| Founder accepted | No |
+| Merged | No |
+| Deployed | No |
+
+## START-01 receipt
+Observed 2026-12-25, before edits. Gate: **pass.** PR #11 open and mergeable, head `fe37153720f4f0bae9e045fded9bd461c39ecc28`, base and `origin/main` `c588347f82af73fbdd726aec49e4b56bb62e6401`; no other open PR; existing worktree on the PR branch, clean; no `AGENTS.md` or `CLAUDE.md`. The main checkout's local changes recorded above were not touched.
+
+## Changed (`src/views/MemberDirectory.tsx` only)
+- **Focus:** reproduced on `fe37153` (focus fell to the page body). When a suspend or restore filters the row out, focus now goes to the next visible member's control, otherwise to the active filter. The existing result count announces the change.
+- **Held Enter:** ignored on suspend/restore. Without this, the focus move let one long press suspend several members (reproduced, then fixed).
+- **Status wording:** "Permissions in effect" is now "Access blocked by a status". The list is "Permissions recorded on this demo membership", with a note that a recorded permission does not by itself make an action available.
+- **Unchecked values:** `panel.manage`, `clarification.manage`, `report.create`, `reports.view`, `verify.records` and `issue.records` are marked "recorded only; no action checks it".
+- **Labels:** `share.client`, `academic.review` (EN and FR) and the French for `issue.records` corrected.
+
+No domain, permission, invitation, billing or navigation change.
+
+## Checks on `b245ba5` (local production build, headless Chrome)
+- 95 assertions, EN and FR at 1280 and 375 px: focus under All, Active and Suspended, with another row following and with the only result; stored statuses; counts; new wording; no horizontal scroll; no page or console errors.
+- Held Enter suspends one member; held Tab still moves on.
+- The 29 earlier IA-003 checks, with expected wording updated, passed.
+
+Screenshots in `screenshots/ws-org-ia-003/corr-001/`, taken from `b245ba5`. `wording-labels-*.png` use **injected permissions**: the three corrected labels were written into one member in browser storage to display them.
+
+## Limitations (open)
+- `UNCHECKED` is maintained by hand and must be revisited if a permission gains or loses a check.
+- After two identical refused actions a pending focus target could remain; R2 found no way to reach this from the page.
+- The revoked and partner-access-suspended states were not exercised in a browser.
+- Not done: other browsers, physical devices, screen reader, native-speaker review of the French.
