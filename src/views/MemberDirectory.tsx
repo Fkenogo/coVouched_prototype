@@ -2,7 +2,7 @@
  * The members list on the Organization page: search, status filter and a read-only
  * reading of each membership. It decides no access; the domain operations do.
  */
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import {
   accessSummary,
   isPartnerAccessSuspended,
@@ -49,7 +49,7 @@ const PERMISSIONS: Record<InstitutionalPermission, [Group, string, string]> = {
   'clarification.manage': ['assessment', 'Manage clarifications', 'Gérer les clarifications'],
   'readiness.view': ['assessment', 'View readiness', 'Consulter l’état de préparation'],
   'bid.prepare': ['assessment', 'Prepare bids', 'Préparer des offres'],
-  'share.client': ['assessment', 'Share with clients', 'Partager avec les clients'],
+  'share.client': ['assessment', 'Share authorised shortlist summaries with clients', 'Partager avec les clients des résumés de présélection autorisés'],
   'decision.record': ['decision', 'Record decisions', 'Consigner des décisions'],
   'report.create': ['decision', 'Create reports', 'Créer des rapports'],
   'report.approve': ['decision', 'Approve reports', 'Approuver des rapports'],
@@ -57,10 +57,16 @@ const PERMISSIONS: Record<InstitutionalPermission, [Group, string, string]> = {
   'reports.view': ['decision', 'View reports', 'Consulter les rapports'],
   'reassess.manage': ['decision', 'Manage reassessments', 'Gérer les réévaluations'],
   'verify.records': ['records', 'Verify records', 'Vérifier des dossiers'],
-  'issue.records': ['records', 'Issue records', 'Délivrer des titres et attestations'],
-  'academic.review': ['records', 'Review academic records', 'Examiner les dossiers académiques'],
+  'issue.records': ['records', 'Issue records', 'Émettre des dossiers'],
+  'academic.review': ['records', 'Review qualification verification requests and shared certificates', 'Examiner les demandes de vérification de qualification et les certificats partagés'],
   'academic.issue': ['records', 'Issue academic records', 'Délivrer des titres académiques'],
 };
+
+/**
+ * Recorded values that no action in this prototype checks. Listed so the page does not
+ * suggest they do anything. Revisit when a permission gains or loses a check.
+ */
+const UNCHECKED: InstitutionalPermission[] = ['panel.manage', 'clarification.manage', 'report.create', 'reports.view', 'verify.records', 'issue.records'];
 
 const STATUS: Record<InstitutionMembership['authorityStatus'], [string, string]> = {
   active: ['Active', 'Actif'],
@@ -92,13 +98,28 @@ export const MemberDirectory: React.FC<Props> = ({ state, lang, actor, members, 
   const nameOf = (m: InstitutionMembership) => state.people[m.personId]?.fullName ?? m.personId;
   const roleOf = (m: InstitutionMembership) => (lang === 'fr' ? m.roleTitleFr : m.roleTitleEn);
   const needle = fold(query.trim());
+  const list = useRef<HTMLDivElement>(null);
+  /** Where the member whose status is being changed sat in the list. */
+  const changing = useRef<{ id: string; index: number } | null>(null);
   // Name and role title only: contact details are never searched.
   const shown = members.filter(
     (m) => (filter === 'all' || m.authorityStatus === filter) && (fold(nameOf(m)).includes(needle) || fold(roleOf(m)).includes(needle))
   );
 
+  // A status change can filter the member out, taking the focused button with it.
+  useLayoutEffect(() => {
+    const changed = changing.current;
+    changing.current = null;
+    if (!changed || shown.some((m) => m.id === changed.id)) return;
+    const next = shown[changed.index];
+    const target = next
+      ? list.current?.querySelector<HTMLElement>(`[data-testid="member-${next.id}"] :is([data-status-action], summary)`)
+      : list.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    target?.focus();
+  }, [members]);
+
   return (
-    <div className="space-y-2">
+    <div ref={list} className="space-y-2">
       <div className="flex flex-wrap items-end gap-2">
         <label className="min-w-0 flex-1 basis-48">
           <span className={muted}>{L(lang, 'Search by name or role', 'Rechercher par nom ou fonction')}</span>
@@ -122,7 +143,7 @@ export const MemberDirectory: React.FC<Props> = ({ state, lang, actor, members, 
         {L(lang, `Showing ${shown.length} of ${members.length} members`, `${shown.length} membre(s) affiché(s) sur ${members.length}`)}
       </p>
       {shown.length === 0 && <p className={muted}>{L(lang, 'No member matches this search and filter.', 'Aucun membre ne correspond à cette recherche et à ce filtre.')}</p>}
-      {shown.map((m) => {
+      {shown.map((m, index) => {
         const own = m.personId === actor;
         const suspended = m.authorityStatus !== 'active';
         const isAdmin = m.permissions.includes(ORG_ADMIN);
@@ -149,14 +170,24 @@ export const MemberDirectory: React.FC<Props> = ({ state, lang, actor, members, 
                   {isAdmin && ` · ${L(lang, 'Administrator', 'Administrateur')}`}
                 </p>
                 <p className="text-[#52616B]">
-                  {L(lang, 'Access', 'Accès')}: {effective ? accessSummary(m.permissions, lang) : `${L(lang, 'None while', 'Aucun tant que')} ${blocked.join(L(lang, ' and ', ' et que '))}`}
+                  {effective
+                    ? `${L(lang, 'Recorded access areas', 'Domaines d’accès enregistrés')}: ${accessSummary(m.permissions, lang)}`
+                    : `${L(lang, 'Access blocked while', 'Accès bloqué tant que')} ${blocked.join(L(lang, ' and ', ' et que '))}`}
                 </p>
               </div>
               {own ? (
                 <span className={muted}>{L(lang, 'You', 'Vous')}</span>
               ) : (
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" className={`${button} ${focus}`} onClick={() => onChangeAccess(m.id, { suspended: !suspended })}>
+                  <button
+                    type="button"
+                    data-status-action
+                    className={`${button} ${focus}`}
+                    onClick={() => {
+                      changing.current = { id: m.id, index };
+                      onChangeAccess(m.id, { suspended: !suspended });
+                    }}
+                  >
                     {suspended ? L(lang, 'Restore access', 'Rétablir l’accès') : L(lang, 'Suspend', 'Suspendre')}
                   </button>
                   <button type="button" className={`${button} ${focus}`} onClick={() => onChangeAccess(m.id, { admin: !isAdmin })}>
@@ -176,7 +207,7 @@ export const MemberDirectory: React.FC<Props> = ({ state, lang, actor, members, 
                     [L(lang, 'Role title', 'Fonction'), roleOf(m)],
                     [L(lang, 'Membership status', 'Statut de l’adhésion'), L(lang, ...STATUS[m.authorityStatus])],
                     [L(lang, 'Platform account', 'Compte plateforme'), L(lang, ...STATUS[accountActive ? 'active' : 'suspended'])],
-                    [L(lang, 'Permissions in effect', 'Autorisations en vigueur'), effective ? L(lang, 'Yes', 'Oui') : `${L(lang, 'No: ', 'Non : ')}${blocked.join(', ')}`],
+                    [L(lang, 'Access blocked by a status', 'Accès bloqué par un statut'), effective ? L(lang, 'No', 'Non') : `${L(lang, 'Yes: ', 'Oui : ')}${blocked.join(', ')}`],
                   ].map(([term, value]) => (
                     <div key={term}>
                       <dt className={muted}>{term}</dt>
@@ -190,7 +221,8 @@ export const MemberDirectory: React.FC<Props> = ({ state, lang, actor, members, 
                 </div>
                 <div>
                   <p className="font-semibold">
-                    {effective ? L(lang, 'Permissions', 'Autorisations') : L(lang, 'Stored permissions (not in effect)', 'Autorisations enregistrées (sans effet actuellement)')}
+                    {L(lang, 'Permissions recorded on this demo membership', 'Autorisations enregistrées sur cette adhésion de démonstration')}
+                    {!effective && L(lang, ' (currently blocked)', ' (actuellement bloquées)')}
                   </p>
                   {m.permissions.length === 0 && <p className={muted}>{L(lang, 'No permissions are stored.', 'Aucune autorisation n’est enregistrée.')}</p>}
                   <div className="grid gap-2 sm:grid-cols-2">
@@ -202,7 +234,10 @@ export const MemberDirectory: React.FC<Props> = ({ state, lang, actor, members, 
                           <p className={muted}>{L(lang, ...GROUPS[group])}</p>
                           <ul className="list-disc pl-4">
                             {held.map((p) => (
-                              <li key={p}>{L(lang, PERMISSIONS[p][1], PERMISSIONS[p][2])}</li>
+                              <li key={p}>
+                                {L(lang, PERMISSIONS[p][1], PERMISSIONS[p][2])}
+                                {UNCHECKED.includes(p) && <span className={muted}> — {L(lang, 'recorded only; no action checks it', 'enregistrée seulement ; aucune action ne la vérifie')}</span>}
+                              </li>
                             ))}
                           </ul>
                         </div>
@@ -210,7 +245,7 @@ export const MemberDirectory: React.FC<Props> = ({ state, lang, actor, members, 
                     })}
                   </div>
                 </div>
-                <p className={muted}>{L(lang, 'The role title is a description. Access comes from the permissions listed here, not from the title.', 'La fonction est un libellé descriptif. L’accès découle des autorisations listées ici, et non de la fonction.')}</p>
+                <p className={muted}>{L(lang, 'A recorded permission does not by itself make an action available: an action may also require an assignment role or other conditions. The role title is a description and grants nothing.', 'Une autorisation enregistrée ne suffit pas à rendre une action disponible : celle-ci peut aussi exiger un rôle dans la mission ou d’autres conditions. La fonction est un libellé descriptif et n’accorde rien.')}</p>
               </div>
             </details>
           </div>
