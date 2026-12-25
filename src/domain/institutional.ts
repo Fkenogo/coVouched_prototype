@@ -792,10 +792,11 @@ function buildClientSafeShortlistRows(
   return rows;
 }
 
-/** Blanks a captured headline when anyone of that name no longer shows one. */
+/** Keeps a captured headline only while everyone of that name still shows one; no match blanks it. */
 function hiddenHeadline(state: DemoState, name: string) {
-  const hidden = Object.values(state.people).some((p) => p.fullName === name && !listedPerson(state, p).headlineEn);
-  return hidden ? { publicHeadlineEn: '', publicHeadlineFr: '' } : {};
+  const matches = Object.values(state.people).filter((p) => p.fullName === name);
+  const shown = matches.length > 0 && matches.every((p) => listedPerson(state, p).headlineEn);
+  return shown ? {} : { publicHeadlineEn: '', publicHeadlineFr: '' };
 }
 
 export function shareInstitutionalShortlistWithClient(
