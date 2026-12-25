@@ -183,6 +183,8 @@ export const MemberDirectory: React.FC<Props> = ({ state, lang, actor, members, 
                     type="button"
                     data-status-action
                     className={`${button} ${focus}`}
+                    // Focus can move to the next member, so a held Enter must not act again there.
+                    onKeyDown={(e) => e.repeat && e.preventDefault()}
                     onClick={() => {
                       changing.current = { id: m.id, index };
                       onChangeAccess(m.id, { suspended: !suspended });
