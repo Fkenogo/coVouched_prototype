@@ -140,14 +140,14 @@ export function addInvitation(
     profile: input.profile,
     invitedAt: state.currentReferenceDate,
   };
-  return { nextState: audited({ ...state, orgInvitations: [...all, invitation] }, actor, orgId, 'org_invitation_added', name) };
+  return { nextState: audited({ ...state, orgInvitations: [...all, invitation] }, actor, orgId, 'org_invitation_added', input.profile) };
 }
 
 export function cancelInvitation(state: DemoState, actor: PersonaId, invitationId: string): Result {
   const target = state.orgInvitations?.find((i) => i.id === invitationId);
   if (!target || !canAdministerOrganisation(state, actor, target.orgId)) return { nextState: state, error: 'org_admin_required' };
   const next = { ...state, orgInvitations: state.orgInvitations!.filter((i) => i.id !== invitationId) };
-  return { nextState: audited(next, actor, target.orgId, 'org_invitation_cancelled', target.name) };
+  return { nextState: audited(next, actor, target.orgId, 'org_invitation_cancelled', target.profile) };
 }
 
 const ACCESS_AREAS: [InstitutionalPermission[], string, string][] = [

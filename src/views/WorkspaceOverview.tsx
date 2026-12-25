@@ -31,7 +31,8 @@ export const WorkspaceOverview: React.FC<Props> = ({ state, lang, actor, context
   const academic = workspaceType === 'academic' ? getAcademicWorkspaceProjection(state, actor, orgId) : null;
   const settings = getOrganisationSettings(state, actor, orgId);
   const recent = evaluations.slice(-3).reverse();
-  const evaluationsNav = nav.sections.find((s) => s.id === 'evaluations')?.entries[0].id;
+  // The bidder's section lists private bid readiness first; the evaluation list is the entry after it.
+  const evaluationsNav = nav.sections.find((s) => s.id === 'evaluations')?.entries.find((e) => e.id !== 'bidprep')?.id;
 
   const figures: [string, number][] = [
     ...(hasEvaluations ? [[L(lang, 'Team evaluations you can open', 'Évaluations d’équipe accessibles'), evaluations.length] as [string, number]] : []),

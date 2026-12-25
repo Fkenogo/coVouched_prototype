@@ -7,6 +7,7 @@ import {
   addInvitation,
   cancelInvitation,
   accessSummary,
+  isPlatformAccountActive,
   type AccessProfile,
   ORG_ADMIN,
   type DemoState,
@@ -72,19 +73,19 @@ export const OrganisationSettingsView: React.FC<Props> = ({ state, lang, actor, 
   const emptyInvite = { name: '', email: '', profile: 'evaluator' as AccessProfile };
   const [invite, setInvite] = useState(emptyInvite);
   const [inviting, setInviting] = useState(false);
+  const [inviteError, setInviteError] = useState('');
   if (!data || !profile) return <p role="alert">{L(lang, 'You have no active membership of this organisation.', 'Vous n’avez pas d’adhésion active à cette organisation.')}</p>;
   const { admin, org, members, invitations, audit } = data;
   const run = (res: { nextState: DemoState; error?: string }, done: string) => {
     if (res.error) {
       setError(res.error);
-      return false;
+      return;
     }
     setError('');
     onUpdateState(res.nextState);
     onNotify(done);
-    return true;
   };
-  const errorAlert = error && <p role="alert" className="rounded border border-[#F5C2C0] bg-[#FEF2F2] p-3 text-xs text-[#B42318]">{L(lang, ...(ERRORS[error] ?? [error, error]))}</p>;
+  const alert = (code: string) => code && <p role="alert" className="rounded border border-[#F5C2C0] bg-[#FEF2F2] p-3 text-xs text-[#B42318]">{L(lang, ...(ERRORS[code] ?? [code, code]))}</p>;
   const workspaces = [...new Set(members.map((m) => m.workspaceType))];
   return (
     <div className="space-y-4" data-testid="organisation-settings">
@@ -101,7 +102,7 @@ export const OrganisationSettingsView: React.FC<Props> = ({ state, lang, actor, 
           </p>
         )}
       </header>
-      {!inviting && errorAlert}
+      {alert(error)}
 
       {part === 'organization' && (
       <section className={card}>
@@ -136,6 +137,8 @@ export const OrganisationSettingsView: React.FC<Props> = ({ state, lang, actor, 
               const own = m.personId === actor;
               const suspended = m.authorityStatus !== 'active';
               const isAdmin = m.permissions.includes(ORG_ADMIN);
+              // A platform suspension refuses every permission, whatever the membership says.
+              const accountActive = isPlatformAccountActive(state, m.personId);
               return (
                 <div key={m.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-[#D9E0E3] py-2 text-xs">
                   <div className="min-w-0 space-y-0.5 break-words">
@@ -150,7 +153,7 @@ export const OrganisationSettingsView: React.FC<Props> = ({ state, lang, actor, 
                       {isAdmin && ` · ${L(lang, 'Administrator', 'Administrateur')}`}
                     </p>
                     <p className="text-[#52616B]">
-                      {L(lang, 'Access', 'Accès')}: {suspended ? L(lang, 'None while suspended', 'Aucun pendant la suspension') : accessSummary(m.permissions, lang)}
+                      {L(lang, 'Access', 'Accès')}: {!accountActive ? L(lang, 'None while the platform account is suspended', 'Aucun tant que le compte plateforme est suspendu') : suspended ? L(lang, 'None while suspended', 'Aucun pendant la suspension') : accessSummary(m.permissions, lang)}
                     </p>
                   </div>
                   {own ? (
@@ -176,7 +179,7 @@ export const OrganisationSettingsView: React.FC<Props> = ({ state, lang, actor, 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-semibold">{L(lang, 'Invitations', 'Invitations')}</h2>
             {!inviting && (
-              <button type="button" className={button} onClick={() => { setError(''); setInviting(true); }}>
+              <button type="button" className={button} onClick={() => { setInviteError(''); setInviting(true); }}>
                 {L(lang, 'Invite member', 'Inviter un membre')}
               </button>
             )}
@@ -190,7 +193,10 @@ export const OrganisationSettingsView: React.FC<Props> = ({ state, lang, actor, 
               className="space-y-2"
               onSubmit={(e) => {
                 e.preventDefault();
-                if (!run(addInvitation(state, actor, orgId, invite), L(lang, 'Pending invitation added. No email was sent.', 'Invitation en attente ajoutée. Aucun courriel envoyé.'))) return;
+                const res = addInvitation(state, actor, orgId, invite);
+                setInviteError(res.error ?? '');
+                if (res.error) return;
+                run(res, L(lang, 'Pending invitation added. No email was sent.', 'Invitation en attente ajoutée. Aucun courriel envoyé.'));
                 setInvite(emptyInvite);
                 setInviting(false);
               }}
@@ -212,10 +218,10 @@ export const OrganisationSettingsView: React.FC<Props> = ({ state, lang, actor, 
                 </select>
               </label>
               <p className={muted}>{L(lang, ...PROFILES[invite.profile].summary)}</p>
-              {errorAlert}
+              {alert(inviteError)}
               <div className="flex flex-wrap gap-2">
                 <button type="submit" className={button}>{L(lang, 'Add pending invitation', 'Ajouter l’invitation en attente')}</button>
-                <button type="button" className={button} onClick={() => { setError(''); setInvite(emptyInvite); setInviting(false); }}>
+                <button type="button" className={button} onClick={() => { setInviteError(''); setInvite(emptyInvite); setInviting(false); }}>
                   {L(lang, 'Close form', 'Fermer le formulaire')}
                 </button>
               </div>
