@@ -1,3 +1,52 @@
+# HOV-01 — COU-WS-ORG-IA-001 Shared organization workspace navigation
+
+Synthetic prototype only. **Next owner: Founder** (preview and acceptance). No merge or deployment is implied.
+
+| State | |
+| --- | --- |
+| Implemented | Final code `e7f0e7664fc47a74778929bdfdeffc4c041ad31e` on `feat/org-workspace-shell` |
+| Tested | Type check, 338/338 domain tests, production build (`assets/index-B4FF8vG4.js`); browser checks below |
+| Independently reviewed | Separate read-only agent, no write or shell access, static review. `9276696`: **FAIL** (institution sign-up skipped the Overview). Corrected, then **PASS** on `e7f0e76` |
+| Founder accepted | No |
+| Merged | No |
+| Deployed | No |
+
+## PR #8 and deferred limitations
+PR #8 was merged to `main` at `3ed486addc5cb4761bc9417554a425455bca1091`. By Founder direction it is the prototype baseline with the limitations recorded below, and the remaining findings and policy questions are deferred to engineering. They are not settled product policy. This assignment changed none of them. The "Merged: No" rows in the sections below describe the state when they were written.
+
+## START-01 receipt
+Observed 2026-12-25. Gate: **pass.**
+
+| Item | Observed |
+| --- | --- |
+| START FROM | `origin/main` = `3ed486addc5cb4761bc9417554a425455bca1091` (PR #8 merge commit) |
+| DO NOT START FROM | `b40e0f1` (old PR #8 head), `24338de` (main checkout, behind) |
+| PR #8 | merged 2026-12-25T07:33:06Z; 7 comments, 3 reviews; no CI in the repository |
+| Other open PRs | none |
+| Protected dirty files | `dev-dist/sw.js`, `package-lock.json`, `.claude/` in the main checkout, left untouched |
+| Instructions | no `AGENTS.md` or `CLAUDE.md` in the repository |
+| Preview | no existing preview used as evidence; new builds served locally |
+
+## Changed
+- Shared destinations: Overview (default on entry), Evaluations, Organization, Workspace settings, Usage and billing. Grouping is in `src/domain/workspaceNav.ts`.
+- Other existing functions stay reachable: as sub-sections (private bid readiness, reports, partnerships, directory, audit history) or under **Workspace tools** (recruiter talent and onboarding tools, academic verification and issuance, legacy representative queues).
+- The old organisation settings page is split into Organization (profile, verification status, members and access), Workspace settings (language and font, workspace administration and history) and Usage and billing (existing synthetic billing and a note on the consumption-unit direction).
+- The recruiter landing page is now headed "Overview"; its content is unchanged.
+
+## Browser checks (local build)
+Buyer, evaluator, approver, bidder, HR, recruiter, academic and legacy representative landings and navigation; buyer evaluation to matrix and candidate details; institution sign-up entry as recruiter; English and French; 375 px width with no horizontal page scroll; keyboard focus and Enter on the navigation.
+
+Console: "An unknown error occurred when fetching the script" appears on the local preview, as it did before this change. Cause not established. No failed requests once the server was up.
+
+Screenshots: `screenshots/ws-org-ia-001/`, taken from the `e7f0e76` build.
+
+## Known limitations
+- Academic workspaces have no Evaluations destination, and the legacy representative has no Evaluations, Workspace settings or Usage and billing: no such function exists for them.
+- Non-admins see Usage and billing with only the direction note and a restriction message.
+- Language and font settings apply to the whole browser, not one organisation.
+- Tests cover the grouping, not the entry paths in `App.tsx`.
+- **No preview is accessible to the Founder.** It ran only on the build machine.
+
 # HOV-01 — COU-PR8-CORR-001 Corrections after the whole-PR review
 
 Synthetic prototype only. **Next owner: Founder** (decisions below, then whole-PR acceptance).
