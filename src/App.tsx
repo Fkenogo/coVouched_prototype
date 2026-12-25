@@ -60,6 +60,8 @@ import {
   removeWorkRecord,
   resetRegistrantSlot,
   setPersonHeadline,
+  workspaceNav,
+  type HubPage,
 } from './domain';
 import { createTranslator } from './i18n/dictionary';
 import {
@@ -110,6 +112,7 @@ import { SharePrivacyView } from './views/SharePrivacyView';
 import { OrganisationDirectoryView } from './views/OrganisationDirectoryView';
 import { OrganisationWorkspaceView } from './views/OrganisationWorkspaceView';
 import { OrganisationSettingsView } from './views/OrganisationSettingsView';
+import { WorkspaceOverview } from './views/WorkspaceOverview';
 import { PartnerWorkspaceView } from './views/PartnerWorkspaceView';
 import { OperatorConsoleView } from './views/OperatorConsoleView';
 import { ProcurementWorkspaceView } from './views/ProcurementWorkspaceView';
@@ -141,7 +144,7 @@ function defaultTabForContext(
   if (context.workspaceType === 'organisation') {
     return {
       orgTab: context.orgId === 'org-kigali-advisory' ? 'bidprep' : 'evaluations',
-      partnerTab: 'assignments',
+      partnerTab: 'overview',
       academicTab: 'verification',
       procurementStep: 'assignment',
     };
@@ -149,7 +152,7 @@ function defaultTabForContext(
   if (context.workspaceType === 'recruitment') {
     return {
       orgTab: 'evaluations',
-      partnerTab: 'assignments',
+      partnerTab: 'overview',
       academicTab: 'verification',
       procurementStep: 'assignment',
     };
@@ -285,8 +288,9 @@ function Prototype() {
     return opts;
   }, [state.activePersona, state.language, state.people, workspaceContexts, authorizedWorkspaces, t]);
 
-  // Open only for the workspace it was opened in.
-  const [orgSettingsFor, setOrgSettingsFor] = useState<string | null>(null);
+  // A shared page covering the workspace's own view; null shows that view. Entering lands on Overview.
+  const [hubPage, setHubPage] = useState<HubPage | null>('overview');
+  const enterHub = (mode: string) => setHubPage(mode === 'recruitment' ? null : 'overview');
 
   const activeContext: InstitutionWorkspaceContext | undefined = useMemo(() => {
     if (!activeWorkspaceKey.startsWith('ctx:')) return undefined;
@@ -304,18 +308,23 @@ function Prototype() {
       return;
     }
     if (next === 'org-workspace') {
+      enterHub('organisation');
       setWorkspaceMode('organisation');
       return;
     }
     if (next === 'recruitment-workspace') {
+      enterHub('recruitment');
+      setPartnerTab('overview');
       setWorkspaceMode('recruitment');
       return;
     }
     if (next === 'academic-workspace') {
+      enterHub('academic');
       setWorkspaceMode('academic');
       return;
     }
     if (next === 'procurement-workspace') {
+      enterHub('procurement');
       setWorkspaceMode('procurement');
       return;
     }
@@ -374,11 +383,13 @@ function Prototype() {
       setWorkspaceMode('organisation');
       setActiveWorkspaceKey(option.key);
       setOrgTab('overview');
+      setHubPage(null);
       return;
     }
     const ctx = workspaceContexts.find((c) => c.membershipId === option.contextId);
     if (!ctx) return;
     const tabs = defaultTabForContext(ctx);
+    enterHub(ctx.workspaceType);
     setWorkspaceMode(ctx.workspaceType as WorkspaceMode);
     setActiveWorkspaceKey(option.key);
     setOrgTab(tabs.orgTab);
@@ -409,6 +420,7 @@ function Prototype() {
       }) ?? ctxs[0];
     if (preferred) {
       const tabs = defaultTabForContext(preferred);
+      enterHub(preferred.workspaceType);
       setState(nextState);
       setWorkspaceMode(preferred.workspaceType as WorkspaceMode);
       setActiveWorkspaceKey(`ctx:${preferred.membershipId}`);
@@ -424,6 +436,7 @@ function Prototype() {
       setWorkspaceMode('organisation');
       setActiveWorkspaceKey(`legacy-org:${legacyOrgs[0].org.id}`);
       setOrgTab('overview');
+      setHubPage(null);
       return;
     }
     setState(nextState);
@@ -532,6 +545,7 @@ function Prototype() {
     }
     const tabs = defaultTabForContext(ctx);
     setState((prev) => ({ ...prev, activePersona: persona }));
+    enterHub(kind);
     setWorkspaceMode(kind as WorkspaceMode);
     setActiveWorkspaceKey(`ctx:${ctx.membershipId}`);
     setOrgTab(tabs.orgTab);
@@ -552,6 +566,7 @@ function Prototype() {
     setActiveWorkspaceKey('personal');
     setRouteStack(['discover']);
     setOrgTab('overview');
+      setHubPage(null);
     setPartnerTab('overview');
     setAcademicTab('verification');
     setProcurementStep('assignment');
@@ -621,6 +636,29 @@ function Prototype() {
   const activePartnerScope = firstAuthPartner
     ? `${firstAuthPartner.city}, ${firstAuthPartner.country} · ${t('partner.agencyBadge')}`
     : undefined;
+
+  const nav = workspaceNav({ mode: workspaceMode, orgId: activeContext?.orgId, member: Boolean(activeContext) });
+  const activeNavId =
+    activeContext && hubPage
+      ? `page:${hubPage}`
+      : workspaceMode === 'organisation'
+        ? orgTab
+        : workspaceMode === 'recruitment'
+          ? partnerTab
+          : workspaceMode === 'academic'
+            ? academicTab
+            : 'assignment';
+  const selectNav = (id: string) => {
+    if (id.startsWith('page:')) {
+      setHubPage(id.slice(5) as HubPage);
+      return;
+    }
+    setHubPage(null);
+    if (workspaceMode === 'organisation') setOrgTab(id as OrgTab);
+    else if (workspaceMode === 'recruitment') setPartnerTab(id as PartnerTab);
+    else if (workspaceMode === 'academic') setAcademicTab(id as AcademicTab);
+    else if (workspaceMode === 'procurement') setProcurementStep(id as ProcurementStep);
+  };
 
   const orgAssignments =
     activeContext?.workspaceType === 'organisation'
@@ -723,16 +761,9 @@ function Prototype() {
           : firstAuthPartner?.name
       }
       activePartnerScope={activePartnerScope}
-      orgTab={orgTab}
-      onChangeOrgTab={setOrgTab}
-      partnerTab={partnerTab}
-      onChangePartnerTab={setPartnerTab}
-      academicTab={academicTab}
-      onChangeAcademicTab={setAcademicTab}
-      procurementStep={procurementStep}
-      onChangeProcurementStep={setProcurementStep}
-      orgSettingsOpen={Boolean(activeContext) && orgSettingsFor === activeWorkspaceKey}
-      onToggleOrgSettings={(open) => setOrgSettingsFor(open ? activeWorkspaceKey : null)}
+      workspaceNav={nav}
+      activeNavId={activeNavId}
+      onSelectNav={selectNav}
       route={currentAppRoute}
       canGoBack={
         workspaceMode !== 'operator' &&
@@ -804,15 +835,35 @@ function Prototype() {
         />
       )}
 
-      {activeContext && orgSettingsFor === activeWorkspaceKey ? (
+      {activeContext && hubPage === 'overview' ? (
+        <>
+          {(workspaceMode === 'organisation' || workspaceMode === 'academic') && (
+            <div className="mb-4 empty:hidden">
+              <CertificateReviewQueue state={state} lang={state.language} apply={(fn) => setState(fn)} />
+            </div>
+          )}
+          <WorkspaceOverview
+            key={activeWorkspaceKey}
+            state={state}
+            lang={state.language}
+            actor={state.activePersona}
+            context={activeContext}
+            nav={nav}
+            onSelectNav={selectNav}
+          />
+        </>
+      ) : activeContext && hubPage && hubPage !== 'overview' ? (
         <OrganisationSettingsView
-          key={activeWorkspaceKey}
+          key={`${activeWorkspaceKey}-${hubPage}`}
+          part={hubPage}
           state={state}
           lang={state.language}
           actor={state.activePersona}
           orgId={activeContext.orgId}
           onUpdateState={setState}
           onNotify={showToast}
+          onChangeLanguage={(language) => setState((prev) => ({ ...prev, language }))}
+          onChangeFont={(fontPreset) => setState((prev) => ({ ...prev, fontPreset }))}
         />
       ) : (
       <>

@@ -1,22 +1,20 @@
 import React, { useState } from 'react';
 import {
   ArrowLeft,
-  BarChart3,
   Bookmark,
   Briefcase,
   Building2,
   CheckCircle2,
   ClipboardCheck,
   Compass,
+  CreditCard,
   FilePlus2,
   FileSpreadsheet,
   FolderKanban,
   GraduationCap,
-  Handshake,
   Home,
   Inbox,
   KeyRound,
-  Lock,
   Mail,
   Menu,
   Scale,
@@ -41,6 +39,9 @@ import {
   PersonaId,
   RepAuthorityStatus,
   WorkspaceMode,
+  activeNavSection,
+  NavSectionId,
+  WorkspaceNav,
 } from '../domain';
 import { DemoControlsBar } from './DemoControlsBar';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -118,16 +119,10 @@ interface AppShellProps {
   activeOrgScope?: string;
   activePartnerName?: string;
   activePartnerScope?: string;
-  orgTab: OrgTab;
-  onChangeOrgTab: (tab: OrgTab) => void;
-  partnerTab: PartnerTab;
-  onChangePartnerTab: (tab: PartnerTab) => void;
-  academicTab: AcademicTab;
-  onChangeAcademicTab: (tab: AcademicTab) => void;
-  procurementStep: ProcurementStep;
-  onChangeProcurementStep: (step: ProcurementStep) => void;
-  orgSettingsOpen: boolean;
-  onToggleOrgSettings: (open: boolean) => void;
+  /** Organization workspace navigation; unused in the personal and operator workspaces. */
+  workspaceNav: WorkspaceNav;
+  activeNavId: string;
+  onSelectNav: (id: string) => void;
   route: AppRoute;
   canGoBack: boolean;
   onBack: () => void;
@@ -178,16 +173,9 @@ export const AppShell: React.FC<AppShellProps> = ({
   activeOrgScope,
   activePartnerName,
   activePartnerScope,
-  orgTab,
-  onChangeOrgTab,
-  partnerTab,
-  onChangePartnerTab,
-  academicTab,
-  onChangeAcademicTab,
-  procurementStep,
-  onChangeProcurementStep,
-  orgSettingsOpen,
-  onToggleOrgSettings,
+  workspaceNav,
+  activeNavId,
+  onSelectNav,
   route,
   canGoBack,
   onBack,
@@ -254,109 +242,83 @@ export const AppShell: React.FC<AppShellProps> = ({
     icon: React.ComponentType<{ className?: string }>;
   }[] = isSignedIn ? toItems(navIds.secondary) : [toItems(['settings'])[0]];
 
-  const legacyOrgNavItems: {
-    id: OrgTab;
-    label: string;
-    icon: React.ComponentType<{ className?: string }>;
-    badge?: number;
-  }[] = [
-    { id: 'overview', label: t('orgNav.overview'), icon: Home },
-    {
-      id: 'requests',
-      label: t('orgNav.requests'),
-      icon: ClipboardCheck,
-      badge: orgPendingCount,
-    },
-    { id: 'offers', label: t('orgNav.offers'), icon: FilePlus2 },
-    { id: 'directory', label: t('orgNav.directory'), icon: Building2 },
-    { id: 'settings', label: t('orgNav.settings'), icon: ShieldCheck },
-  ];
-
-  const institutionalOrgNavItems: {
-    id: OrgTab;
-    label: string;
-    icon: React.ComponentType<{ className?: string }>;
-  }[] = [
-    { id: 'evaluations', label: language === 'fr' ? 'Évaluations RH et présélection' : 'HR evaluations & shortlists', icon: Users },
-    { id: 'bidprep', label: language === 'fr' ? 'Préparation privée de l’offre' : 'Private bid readiness', icon: Lock },
-    { id: 'reports', label: language === 'fr' ? 'Rapports et analytique' : 'Reports & analytics', icon: BarChart3 },
-    { id: 'partnerships', label: language === 'fr' ? 'Partenariats' : 'Partnerships', icon: Handshake },
-    { id: 'directory', label: t('orgNav.directory'), icon: Building2 },
-  ];
-  const orgNavItems =
-    activeContext?.workspaceType === 'organisation' ? institutionalOrgNavItems : legacyOrgNavItems;
-
-  const recruitmentNavItems: {
-    id: PartnerTab;
-    label: string;
-    icon: React.ComponentType<{ className?: string }>;
-    badge?: number;
-  }[] = [
-    { id: 'overview', label: t('partnerNav.overview'), icon: Home },
-    { id: 'assignments', label: language === 'fr' ? 'Missions clients et évaluations' : 'Client assignments & evaluations', icon: Briefcase },
-    { id: 'discover', label: t('partnerNav.discover'), icon: Compass },
-    { id: 'saved', label: language === 'fr' ? 'Talents et profils enregistrés' : 'Talent pools & saved profiles', icon: Bookmark },
-    { id: 'enquiries', label: t('partnerNav.enquiries'), icon: Mail },
-    { id: 'partnerships', label: language === 'fr' ? 'Partenariats' : 'Partnerships', icon: Handshake },
-    {
-      id: 'onboarding',
-      label: t('partnerNav.onboarding'),
-      icon: FolderKanban,
-      badge: partnerAlertCount,
-    },
-    { id: 'invitations', label: t('partnerNav.invitations'), icon: Send },
-    { id: 'reports', label: language === 'fr' ? 'Rapports' : 'Reports', icon: BarChart3 },
-  ];
-
-  const academicNavItems: {
-    id: AcademicTab;
-    label: string;
-    icon: React.ComponentType<{ className?: string }>;
-  }[] = [
-    { id: 'verification', label: language === 'fr' ? 'Vérification des qualifications' : 'Qualification verification', icon: GraduationCap },
-    { id: 'issuance', label: language === 'fr' ? 'Émission de dossiers' : 'Record issuance', icon: FilePlus2 },
-    { id: 'partnerships', label: language === 'fr' ? 'Partenariats' : 'Partnerships', icon: Handshake },
-    { id: 'audit', label: language === 'fr' ? 'Historique d’audit' : 'Audit history', icon: ShieldCheck },
-  ];
-
-  const procurementNavItems: {
-    id: ProcurementStep;
-    label: string;
-    icon: React.ComponentType<{ className?: string }>;
-  }[] = [
-    { id: 'assignment', label: language === 'fr' ? '1. Évaluations d’équipe' : '1. Team evaluations', icon: FilePlus2 },
-    { id: 'nominees', label: language === 'fr' ? '2. Équipe proposée' : '2. Proposed team', icon: Lock },
-    { id: 'matrix', label: language === 'fr' ? '3. Matrice d’évaluation' : '3. Evaluation matrix', icon: BarChart3 },
-  ];
-
-  const activeInstitutionalTabId =
-    workspaceMode === 'organisation'
-      ? orgTab
-      : workspaceMode === 'recruitment'
-        ? partnerTab
-        : workspaceMode === 'academic'
-          ? academicTab
-          : workspaceMode === 'procurement'
-            ? procurementStep
-            : '';
-  const settingsLabel = language === 'fr' ? 'Paramètres de l’organisation' : 'Organisation settings';
-  const onSelectInstitutionalNav = (id: string) => {
-    onToggleOrgSettings(false);
-    if (workspaceMode === 'organisation') onChangeOrgTab(id as OrgTab);
-    else if (workspaceMode === 'recruitment') onChangePartnerTab(id as PartnerTab);
-    else if (workspaceMode === 'academic') onChangeAcademicTab(id as AcademicTab);
-    else if (workspaceMode === 'procurement') onChangeProcurementStep(id as ProcurementStep);
+  const sectionIcons: Record<NavSectionId, React.ComponentType<{ className?: string }>> = {
+    overview: Home,
+    evaluations: ClipboardCheck,
+    organization: Building2,
+    workspace: Settings,
+    billing: CreditCard,
   };
-  const activeInstitutionalNav =
-    workspaceMode === 'organisation'
-      ? orgNavItems
-      : workspaceMode === 'recruitment'
-        ? recruitmentNavItems
-        : workspaceMode === 'academic'
-          ? academicNavItems
-          : workspaceMode === 'procurement'
-            ? procurementNavItems
-            : [];
+  const toolIcons: Record<string, React.ComponentType<{ className?: string }>> = {
+    requests: ClipboardCheck,
+    offers: FilePlus2,
+    discover: Compass,
+    saved: Bookmark,
+    enquiries: Mail,
+    onboarding: FolderKanban,
+    invitations: Send,
+    verification: GraduationCap,
+    issuance: FilePlus2,
+  };
+  const navBadges: Record<string, number> =
+    workspaceMode === 'recruitment'
+      ? { onboarding: partnerAlertCount }
+      : workspaceMode === 'organisation'
+        ? { requests: orgPendingCount }
+        : {};
+  const navLabel = (item: { en: string; fr: string }) => (language === 'fr' ? item.fr : item.en);
+  const activeSection = activeNavSection(workspaceNav, activeNavId);
+  const sharedNav = workspaceNav.sections.map((s) => ({
+    key: s.id as string,
+    target: s.entries[0].id,
+    label: navLabel(s),
+    icon: sectionIcons[s.id],
+    active: activeSection?.id === s.id,
+    badge: 0,
+  }));
+  const toolNav = workspaceNav.tools.map((entry) => ({
+    key: entry.id,
+    target: entry.id,
+    label: navLabel(entry),
+    icon: toolIcons[entry.id] ?? Briefcase,
+    active: activeNavId === entry.id,
+    badge: navBadges[entry.id] ?? 0,
+  }));
+  const toolsHeading = language === 'fr' ? 'Outils de l’espace' : 'Workspace tools';
+  const sideButton = (item: (typeof sharedNav)[number]) => {
+    const Icon = item.icon;
+    return (
+      <button
+        key={item.key}
+        type="button"
+        onClick={() => onSelectNav(item.target)}
+        aria-current={item.active ? 'page' : undefined}
+        className={`flex min-h-[42px] w-full items-center justify-between rounded px-2.5 py-1.5 text-left text-sm font-medium focus-visible:outline-2 ${
+          item.active ? 'bg-[#EEF6FA] text-[#176480]' : 'text-[#101820] hover:bg-[#F8F8F8]'
+        }`}
+      >
+        <span className="flex items-center gap-2.5">
+          <Icon className="h-4 w-4 shrink-0" />
+          <span>{item.label}</span>
+        </span>
+        {item.badge > 0 && <span className="tabular-nums text-xs font-semibold text-[#8A4B00]">{item.badge}</span>}
+      </button>
+    );
+  };
+  const chipButton = (item: { key: string; target: string; label: string; active: boolean; badge: number }) => (
+    <button
+      key={item.key}
+      type="button"
+      onClick={() => onSelectNav(item.target)}
+      aria-current={item.active ? 'page' : undefined}
+      className={`min-h-[40px] rounded border px-3 py-1.5 text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2 ${
+        item.active ? 'border-[#176480] bg-[#176480] text-white' : 'border-[#D9E0E3] bg-white text-[#101820]'
+      }`}
+    >
+      {item.label}
+      {item.badge > 0 ? ` (${item.badge})` : ''}
+    </button>
+  );
 
   const contextName =
     workspaceMode === 'operator'
@@ -553,41 +515,12 @@ export const AppShell: React.FC<AppShellProps> = ({
                   className="space-y-1"
                   aria-label={`${activeModeLabel} navigation`}
                 >
-                  {activeInstitutionalNav.map((item) => {
-                    const Icon = item.icon;
-                    const active = !orgSettingsOpen && activeInstitutionalTabId === item.id;
-                    const badge = 'badge' in item ? item.badge : undefined;
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => onSelectInstitutionalNav(item.id)}
-                        className={`flex min-h-[42px] w-full items-center justify-between rounded px-2.5 py-1.5 text-left text-sm font-medium ${
-                          active ? 'bg-[#EEF6FA] text-[#176480]' : 'text-[#101820] hover:bg-[#F8F8F8]'
-                        }`}
-                      >
-                        <span className="flex items-center gap-2.5">
-                          <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                          <span>{item.label}</span>
-                        </span>
-                        {badge !== undefined && badge > 0 && (
-                          <span className="tabular-nums text-xs font-semibold text-[#8A4B00]">{badge}</span>
-                        )}
-                      </button>
-                    );
-                  })}
-                  {activeContext && (
-                    <button
-                      type="button"
-                      aria-current={orgSettingsOpen ? 'page' : undefined}
-                      onClick={() => onToggleOrgSettings(true)}
-                      className={`mt-2 flex min-h-[42px] w-full items-center gap-2.5 rounded border-t border-[#D9E0E3] px-2.5 py-1.5 text-left text-sm font-medium ${
-                        orgSettingsOpen ? 'bg-[#EEF6FA] text-[#176480]' : 'text-[#101820] hover:bg-[#F8F8F8]'
-                      }`}
-                    >
-                      <Settings className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span>{settingsLabel}</span>
-                    </button>
+                  {sharedNav.map(sideButton)}
+                  {toolNav.length > 0 && (
+                    <div className="mt-2 space-y-1 border-t border-[#D9E0E3] pt-2">
+                      <p className="px-2.5 text-[10px] font-semibold uppercase tracking-wide text-[#52616B]">{toolsHeading}</p>
+                      {toolNav.map(sideButton)}
+                    </div>
                   )}
                 </nav>
               )}
@@ -664,41 +597,25 @@ export const AppShell: React.FC<AppShellProps> = ({
               </div>
               <nav
                 aria-label={language === 'fr' ? 'Navigation mobile de l’espace' : 'Mobile workspace navigation'}
-                className="flex gap-1.5 overflow-x-auto pb-1"
+                className="space-y-2"
               >
-                {activeInstitutionalNav.map((item) => {
-                  const active = !orgSettingsOpen && activeInstitutionalTabId === item.id;
-                  const badge = 'badge' in item ? item.badge : undefined;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => onSelectInstitutionalNav(item.id)}
-                      className={`min-h-[40px] shrink-0 whitespace-nowrap rounded border px-3 py-1.5 text-xs font-medium ${
-                        active
-                          ? 'border-[#176480] bg-[#176480] text-white'
-                          : 'border-[#D9E0E3] bg-white text-[#101820]'
-                      }`}
-                    >
-                      {item.label}
-                      {badge !== undefined && badge > 0 ? ` (${badge})` : ''}
-                    </button>
-                  );
-                })}
-                {activeContext && (
-                  <button
-                    type="button"
-                    aria-current={orgSettingsOpen ? 'page' : undefined}
-                    onClick={() => onToggleOrgSettings(true)}
-                    className={`min-h-[40px] shrink-0 whitespace-nowrap rounded border px-3 py-1.5 text-xs font-medium ${
-                      orgSettingsOpen ? 'border-[#176480] bg-[#176480] text-white' : 'border-[#D9E0E3] bg-white text-[#101820]'
-                    }`}
-                  >
-                    {settingsLabel}
-                  </button>
+                <div className="flex flex-wrap gap-1.5">{sharedNav.map(chipButton)}</div>
+                {toolNav.length > 0 && (
+                  <div>
+                    <p className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-[#52616B]">{toolsHeading}</p>
+                    <div className="flex flex-wrap gap-1.5">{toolNav.map(chipButton)}</div>
+                  </div>
                 )}
               </nav>
             </div>
+          )}
+
+          {workspaceMode !== 'personal' && workspaceMode !== 'operator' && activeSection && activeSection.entries.length > 1 && (
+            <nav aria-label={navLabel(activeSection)} className="mb-4 flex flex-wrap gap-1.5 border-b border-[#D9E0E3] pb-3">
+              {activeSection.entries.map((entry) =>
+                chipButton({ key: entry.id, target: entry.id, label: navLabel(entry), active: activeNavId === entry.id, badge: 0 })
+              )}
+            </nav>
           )}
 
           {children}

@@ -555,7 +555,7 @@ export const PartnerWorkspaceView: React.FC<PartnerWorkspaceViewProps> = ({
               <span className="inline-block rounded border border-[#D9E0E3] bg-white px-2 py-0.5 text-[11px] font-medium text-[#52616B]">
                 {partnerProjection.partnerOrg.name} · {t('partner.agencyBadge')}
               </span>
-              <h1 className="mt-1 text-xl font-semibold text-[#101820]">{t('ws.partner')}</h1>
+              <h1 className="mt-1 text-xl font-semibold text-[#101820]">{lang === 'fr' ? 'Vue d’ensemble' : 'Overview'}</h1>
             </div>
           </div>
 

@@ -6,9 +6,11 @@ import {
   setMemberAccess,
   ORG_ADMIN,
   type DemoState,
+  type FontPreset,
   type Language,
   type PersonaId,
 } from '../domain';
+import { createTranslator } from '../i18n/dictionary';
 
 const L = (lang: Language, en: string, fr: string) => (lang === 'fr' ? fr : en);
 const card = 'space-y-2 rounded-lg border border-[#D9E0E3] bg-white p-4';
@@ -30,9 +32,19 @@ interface Props {
   orgId: string;
   onUpdateState: (next: DemoState) => void;
   onNotify: (msg: string) => void;
+  /** Which of the three destinations to show. */
+  part: 'organization' | 'workspace' | 'billing';
+  onChangeLanguage: (lang: Language) => void;
+  onChangeFont: (font: FontPreset) => void;
 }
 
-export const OrganisationSettingsView: React.FC<Props> = ({ state, lang, actor, orgId, onUpdateState, onNotify }) => {
+const TITLES = {
+  organization: ['Organization', 'Organisation'],
+  workspace: ['Workspace settings', 'Paramètres de l’espace'],
+  billing: ['Usage and billing', 'Utilisation et facturation'],
+} as const;
+
+export const OrganisationSettingsView: React.FC<Props> = ({ state, lang, actor, orgId, onUpdateState, onNotify, part, onChangeLanguage, onChangeFont }) => {
   const data = getOrganisationSettings(state, actor, orgId);
   const [profile, setProfile] = useState(data?.profile);
   const [billing, setBilling] = useState(data?.billingContact);
@@ -49,14 +61,24 @@ export const OrganisationSettingsView: React.FC<Props> = ({ state, lang, actor, 
   return (
     <div className="space-y-4" data-testid="organisation-settings">
       <header className="border-b border-[#D9E0E3] pb-3">
-        <h1 className="text-xl font-semibold">{L(lang, 'Organisation settings', 'Paramètres de l’organisation')}</h1>
+        <h1 className="text-xl font-semibold">{L(lang, TITLES[part][0], TITLES[part][1])}</h1>
         <p className={muted}>{org.name} · {L(lang, 'synthetic data only', 'données synthétiques uniquement')}</p>
-        {!admin && <p className="mt-1 text-xs text-[#93370D]">{L(lang, 'You can read the organisation profile. Members, billing and changes are for administrators.', 'Vous pouvez lire le profil de l’organisation. Les membres, la facturation et les modifications sont réservés aux administrateurs.')}</p>}
+        {!admin && (
+          <p className="mt-1 text-xs text-[#93370D]">
+            {part === 'organization'
+              ? L(lang, 'You can read the organisation profile. Members and changes are for administrators.', 'Vous pouvez lire le profil de l’organisation. Les membres et les modifications sont réservés aux administrateurs.')
+              : part === 'billing'
+                ? L(lang, 'Usage and billing details are for administrators.', 'Les détails d’utilisation et de facturation sont réservés aux administrateurs.')
+                : L(lang, 'Workspace administration is for administrators.', 'L’administration des espaces est réservée aux administrateurs.')}
+          </p>
+        )}
       </header>
       {error && <p role="alert" className="rounded border border-[#F5C2C0] bg-[#FEF2F2] p-3 text-xs text-[#B42318]">{L(lang, ...(ERRORS[error] ?? [error, error]))}</p>}
 
+      {part === 'organization' && (
       <section className={card}>
         <h2 className="text-base font-semibold">{L(lang, 'Organisation profile', 'Profil de l’organisation')}</h2>
+        <p className={muted}>{L(lang, 'Organisation verification', 'Vérification de l’organisation')}: {createTranslator(lang)(`org.claimStatus.${org.claimStatus}`)}</p>
         <p className={muted}>{L(lang, 'Registered name', 'Nom enregistré')}: {org.name}. {L(lang, 'It cannot be changed here.', 'Il ne peut pas être modifié ici.')}</p>
         <fieldset disabled={!admin} className="min-w-0 space-y-2">
           {([
@@ -76,9 +98,9 @@ export const OrganisationSettingsView: React.FC<Props> = ({ state, lang, actor, 
           )}
         </fieldset>
       </section>
+      )}
 
-      {admin && (
-        <>
+      {part === 'organization' && admin && (
           <section className={card}>
             <h2 className="text-base font-semibold">{L(lang, 'Members and access', 'Membres et accès')}</h2>
             {members.map((m) => {
@@ -111,7 +133,13 @@ export const OrganisationSettingsView: React.FC<Props> = ({ state, lang, actor, 
               );
             })}
           </section>
+      )}
 
+      {part === 'billing' && (
+        <p className={`${card} text-xs`}>{L(lang, 'Commercial direction: pay for use with consumption units, without a required subscription. This is prototype information only; no units are sold, metered or priced here.', 'Orientation commerciale : paiement à l’usage au moyen d’unités de consommation, sans abonnement obligatoire. Information de prototype uniquement : aucune unité n’est vendue, mesurée ni tarifée ici.')}</p>
+      )}
+
+      {part === 'billing' && admin && (
           <section className={card} data-testid="billing-overview">
             <h2 className="text-base font-semibold">{L(lang, 'Billing overview and contact', 'Facturation et contact')}</h2>
             <p className="rounded border border-[#FEDF89] bg-[#FFFAEB] p-2 text-xs text-[#93370D]">
@@ -132,7 +160,31 @@ export const OrganisationSettingsView: React.FC<Props> = ({ state, lang, actor, 
               {L(lang, 'Save billing contact', 'Enregistrer le contact')}
             </button>
           </section>
+      )}
 
+      {part === 'workspace' && (
+        <section className={card}>
+          <h2 className="text-base font-semibold">{L(lang, 'Preferences', 'Préférences')}</h2>
+          <p className={muted}>{L(lang, 'These apply to this browser, in every workspace. Evaluation requirements and rubrics stay inside each evaluation.', 'Elles s’appliquent à ce navigateur, dans tous les espaces. Les exigences et grilles d’évaluation restent dans chaque évaluation.')}</p>
+          <label className="block">
+            <span className={muted}>{L(lang, 'Language', 'Langue')}</span>
+            <select className={input} value={lang} onChange={(e) => onChangeLanguage(e.target.value as Language)}>
+              <option value="en">English</option>
+              <option value="fr">Français</option>
+            </select>
+          </label>
+          <label className="block">
+            <span className={muted}>{L(lang, 'Font', 'Police')}</span>
+            <select className={input} value={state.fontPreset} onChange={(e) => onChangeFont(e.target.value as FontPreset)}>
+              <option value="instrument-ibm">Instrument Sans + IBM Plex Sans</option>
+              <option value="geist">Geist</option>
+              <option value="bricolage-inter">Bricolage Grotesque + Inter</option>
+            </select>
+          </label>
+        </section>
+      )}
+
+      {part === 'workspace' && admin && (
           <section className={card}>
             <h2 className="text-base font-semibold">{L(lang, 'Workspace administration', 'Administration des espaces')}</h2>
             <ul className="list-disc pl-5 text-xs">
@@ -152,7 +204,6 @@ export const OrganisationSettingsView: React.FC<Props> = ({ state, lang, actor, 
               </div>
             )}
           </section>
-        </>
       )}
     </div>
   );
