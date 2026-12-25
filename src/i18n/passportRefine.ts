@@ -24,7 +24,8 @@ const en = {
   review: {
     byIssuer: (org: string, date: string) => `Confirmed with the issuer by an authorised reviewer at ${org} on ${date} (simulated review).`,
     byDocument: (org: string, date: string) => `Document looked at by ${org} on ${date}. Not confirmed with the issuer (simulated review).`,
-    notConfirmed: (org: string, date: string) => `Reviewed by ${org} on ${date}: not confirmed (simulated review).`,
+    notConfirmed: (org: string, date: string) => `Reviewed by ${org} on ${date}. Result: the review did not confirm this (simulated review).`,
+    removeResult: (org: string) => `Stop sharing with ${org} and remove its result`,
     scope: 'Scope',
     share: 'Share for review', shareWith: 'Authorised reviewer', shareNote: 'Only this one item is shared, with this organisation. Simulated review.',
     pending: (org: string) => `Shared with ${org}. Waiting for review.`, withdraw: 'Stop sharing',
@@ -94,7 +95,8 @@ const fr: RefineCopy = {
   review: {
     byIssuer: (org, date) => `Confirmé auprès de l’émetteur par une personne habilitée de ${org} le ${date} (examen simulé).`,
     byDocument: (org, date) => `Document consulté par ${org} le ${date}. Non confirmé auprès de l’émetteur (examen simulé).`,
-    notConfirmed: (org, date) => `Examiné par ${org} le ${date} : non confirmé (examen simulé).`,
+    notConfirmed: (org, date) => `Examiné par ${org} le ${date}. Résultat : l’examen ne l’a pas confirmé (examen simulé).`,
+    removeResult: (org: string) => `Arrêter le partage avec ${org} et retirer son résultat`,
     scope: 'Portée',
     share: 'Partager pour examen', shareWith: 'Vérificateur habilité', shareNote: 'Seul cet élément est partagé, avec cette organisation. Examen simulé.',
     pending: (org) => `Partagé avec ${org}. En attente d’examen.`, withdraw: 'Arrêter le partage',

@@ -59,6 +59,16 @@ function recordSkills(state: DemoState, ownerId: Exclude<PersonaId, 'visitor'>):
   ];
 }
 
+/**
+ * The person as an institution's candidate list may show them. A passport that is no longer public
+ * leaves the name only: its headline and location were visible because it was public.
+ */
+export function listedPerson(state: DemoState, person: Person): Person {
+  const shown = publicPerson(state, person);
+  if (isListedPublicly(state, person.id)) return shown;
+  return { ...shown, headlineEn: '', headlineFr: '', city: '', country: '' as Country, sectorEn: '', sectorFr: '', bioEn: '', bioFr: '' };
+}
+
 /** The person as others may see them: hidden fields are emptied, never merely styled away. */
 export function publicPerson(state: DemoState, person: Person): Person {
   const show = (f: PassportField) => isFieldPublic(state, person.id, f);

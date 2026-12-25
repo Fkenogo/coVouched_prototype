@@ -1163,6 +1163,7 @@ function Prototype() {
             apply={(fn) => setState(fn)}
             notify={showToast}
             onExit={() => navigate('for-you')}
+            onClaim={() => navigate('claim-invite', true)}
             onActivated={(mode) => {
               setOnboarding(false);
               setOnboardingJustActivated(true);

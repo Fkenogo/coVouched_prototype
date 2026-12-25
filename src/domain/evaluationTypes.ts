@@ -964,6 +964,8 @@ export interface ReportPerson {
 
 export interface TeamReportRecord {
   dependsOn?: EvidenceDependency[];
+  /** The part of `dependsOn` that was readable when approved: what the report detail can rest on. */
+  detailDependsOn?: EvidenceDependency[];
   version: number;
   approvedAt: string;
   approvedBy: PersonaId;

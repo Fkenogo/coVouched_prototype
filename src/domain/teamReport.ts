@@ -4,7 +4,7 @@
  */
 import type { DemoState, PersonaId } from './types';
 import type { AssignmentRecord, ReportPerson, TeamReportRecord } from './evaluationTypes';
-import { captureInstitutionalSnapshot, conflictBlock, contributionPermitted, dependency, retiredDependencies, detectEvidenceChanges, findAssignment, getPanelMember, type EvaluationResult, isWithdrawn } from './evaluation';
+import { WITHHELD, textWithheld, dependencyReadable, captureInstitutionalSnapshot, conflictBlock, contributionPermitted, dependency, retiredDependencies, detectEvidenceChanges, findAssignment, getPanelMember, type EvaluationResult, isWithdrawn } from './evaluation';
 import { hasInstitutionalPermission } from './institutional';
 import { fieldLabel, roleLabel, sourceLabel } from './contribution';
 import { getCandidateDashboard } from './candidateDashboard';
@@ -165,17 +165,20 @@ export function approveTeamEvaluation(state: DemoState, actor: PersonaId, assign
       refs: evaluation.snapshot.items.map((i) => ({ refId: i.refId, contribution: withContribution.has(i.refId) })),
     }];
   });
+  const dependsOn = [
+    ...matrix.roles.flatMap((r) => r.rows).flatMap(({ member, evaluation }) =>
+      member.personId && evaluation ? evaluation.snapshot.items.map((i) => dependency(i, member.personId!, member.roleId, !member.submitted)) : []
+    ),
+    ...retiredDependencies(state, assignmentId),
+  ];
   const record: TeamReportRecord = {
     version: (assignment.teamReports?.length ?? 0) + 1,
     approvedAt: state.currentReferenceDate,
     approvedBy: actor,
     note: note.trim(),
-    dependsOn: [
-      ...matrix.roles.flatMap((r) => r.rows).flatMap(({ member, evaluation }) =>
-        member.personId && evaluation ? evaluation.snapshot.items.map((i) => dependency(i, member.personId!, member.roleId, !member.submitted)) : []
-      ),
-      ...retiredDependencies(state, assignmentId),
-    ],
+    dependsOn,
+    // What the report text could rest on. Text about evidence already unreadable was left out above.
+    detailDependsOn: dependsOn.filter((d) => dependencyReadable(state, assignmentId, d)),
     submissionId: submissionId ?? teamMembers(state, assignment, submissionId).find((m) => m.submitted)?.submissionId,
     memberKeys: teamMembers(state, assignment, submissionId).map((m) => m.key),
     people,
@@ -215,6 +218,11 @@ export function readApprovedReport(state: DemoState, viewer: PersonaId, assignme
   if (!record) return null;
   if (!hasInstitutionalPermission(state, viewer, matrix.assignment.buyerOrgId, 'report.export') || conflictBlock(state, viewer, assignmentId)) return null;
   // A report that did not record whose evidence it used cannot be re-checked.
-  const restricted = !record.people || record.people.some((p) => !stillPermitted(state, matrix.assignment, record.submissionId, p));
-  return { record, restricted, content: restricted ? record.summary : record.detail };
+  const restricted =
+    !record.people ||
+    record.people.some((p) => !stillPermitted(state, matrix.assignment, record.submissionId, p)) ||
+    // The text also carries history about people no longer in the team.
+    textWithheld(state, assignmentId, record.detailDependsOn ?? record.dependsOn, () => true);
+  if (!restricted) return { record, restricted, content: record.detail };
+  return { record: { ...record, detail: '', note: WITHHELD, dependsOn: undefined, detailDependsOn: undefined }, restricted, content: record.summary };
 }

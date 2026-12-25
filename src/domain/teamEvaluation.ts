@@ -36,7 +36,7 @@ import {
   type EvaluationResult,
 } from './evaluation';
 import { createInstitutionalAssignment } from './institutional';
-import { isListedPublicly } from './passportPublic';
+import { isListedPublicly, publicPerson } from './passportPublic';
 import { degreeLevel, keywordMinimum, needsReview, parseTeamRequirements, requiredContribution } from './teamTor';
 import type {
   EvidenceSnapshot,
@@ -448,7 +448,7 @@ export function findTeamCandidates(
     .map((id) => ({
       personId: id,
       fullName: state.people[id].fullName,
-      headline: state.people[id].headlineEn,
+      headline: publicPerson(state, state.people[id]).headlineEn,
       access: passportAccess(state, assignment, id),
     }));
 }

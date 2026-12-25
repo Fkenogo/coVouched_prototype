@@ -1,4 +1,5 @@
 import { getActiveVersion, resolveEffectiveEvidence } from './evidence';
+import { contributionFields } from './contribution';
 import { findOrganisationByName, normaliseOrgName } from './personalWorkspace';
 import { removeWorkRecord } from './onboarding';
 import { addWorkRecord, editWorkRecord, WorkRecordInput } from './transitions';
@@ -419,6 +420,7 @@ export function updateDraftWorkRecord(
                       sector: clean.sector.trim() || v.sector,
                       description: clean.description.trim(),
                       skills: clean.skills,
+                      ...contributionFields(clean),
                     }
                   : v
               ),

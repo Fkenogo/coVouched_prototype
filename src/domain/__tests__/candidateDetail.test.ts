@@ -54,6 +54,9 @@ import {
   recordCertificateReview,
   reassessInstitutionalShortlistSnapshot,
   recordAssessment,
+  readApprovedReport,
+  getNomineeEvidence,
+  submittedItemsAsNow,
 } from '../index';
 import { DATA_REVISION, staleSave } from '../../services/persistence';
 import { PROTOTYPE_VERSION } from '../fixtures';
@@ -1001,4 +1004,49 @@ test('an issuer confirmation seen by the new baseline and then lost is a real ch
   const e = getEvaluationState(made.nextState);
   const ready: DemoState = { ...made.nextState, evaluation: { ...e, assignments: e.assignments.map((a) => (a.id === assignmentId ? { ...a, status: 'approval' as const, decisions: [{} as never] } : a)) } };
   assert.equal(approveReport(ready, 'buyer-approver', e.reports.at(-1)!.id).error, 'evidence_changed_reassessment_required');
+});
+
+test('editing only the issuer or issue date of a used certificate makes the evaluation stale', () => {
+  const t = team();
+  const { s } = assessed(t);
+  const row = (state: DemoState) => t.matrix(state).roles[0].rows[0];
+  for (const patch of [{ issuerName: 'Another issuer' }, { issuedDate: '2001-01-01' }]) {
+    const edited = { ...s, credentials: s.credentials.map((c) => (c.ownerId === 'aline' ? { ...c, ...patch } : c)) };
+    assert.ok(row(edited).changes.length, Object.keys(patch)[0]);
+    assert.ok(outstandingItems(t.matrix(edited)).some((i) => i.kind === 'reassess'), 'approval waits');
+  }
+});
+
+test('report detail stays closed for history about a person no longer listed in the report', () => {
+  const t = team();
+  const first = assessed(t);
+  let s = ok(assignPanelMember(first.s, 'buyer', t.id, 'buyer-approver', 'approver'));
+  s = ok(declareConflict(s, 'buyer-approver', t.id, false, ''));
+  s = ok(approveTeamEvaluation(s, 'buyer-approver', t.id, 'NOTE', undefined, evidenceNotice(s, t.id)?.token));
+  // As approved after that person had been removed from the team: their evidence is only a dependency.
+  const without: DemoState = {
+    ...s,
+    evaluation: { ...getEvaluationState(s), assignments: getEvaluationState(s).assignments.map((a) => (a.id === t.id ? { ...a, teamReports: a.teamReports!.map((r) => ({ ...r, people: [] })) } : a)) },
+  };
+  assert.equal(readApprovedReport(without, 'buyer', t.id, 1)!.restricted, false);
+  const gone = ok(respondToTeamShare(without, 'aline', t.shares[0], 'revoked'));
+  const read = readApprovedReport(gone, 'buyer', t.id, 1)!;
+  assert.equal(read.restricted, true);
+  assert.ok(!JSON.stringify(read).includes('SENTINEL-WHY'));
+});
+
+test('a submitted nominee with an unanswered request by name contributes no Passport evidence', () => {
+  const s = createInitialDemoState();
+  const e = getEvaluationState(s);
+  const submission = e.submissions.find((x) => x.assignmentId === 'asg-glpa-feasibility' && x.snapshot.items.some((i) => i.evidenceType === 'work_passport_record'))!;
+  const item = submission.snapshot.items.find((i) => i.evidenceType === 'work_passport_record')!;
+  const nominee = submission.nominees.find((n) => item.key.startsWith(`${n.id}:`))!;
+  const asked: DemoState = {
+    ...s,
+    evaluation: { ...e, candidateShares: [...e.candidateShares, { id: 'ask', assignmentId: submission.assignmentId, personId: nominee.personId!, roleId: nominee.roleId, status: 'requested', requestedAt: s.currentReferenceDate, recordIds: [], credentialIds: [] } as never] },
+  };
+  assert.deepEqual(getNomineeEvidence(asked, submission.assignmentId, nominee).records, []);
+  assert.deepEqual(submittedItemsAsNow(asked, submission.assignmentId, nominee, submission.snapshot.items.filter((i) => i.key.startsWith(`${nominee.id}:`))).filter((i) => i.ownerPersonId === nominee.personId), []);
+  assert.ok(detectEvidenceChanges(asked, submission.id).some((c) => c.key === item.key && c.newSummary === 'No longer shared'));
+  assert.deepEqual(getEvaluationState(asked).submissions, e.submissions, 'the stored bid is untouched');
 });

@@ -1069,6 +1069,21 @@ function getGrantedShare(state: DemoState, assignmentId: string, personId: Perso
   return answered?.status === 'granted' && (roleId || !answered.roleId) ? answered : undefined;
 }
 
+/**
+ * A submitted nominee who was asked by name for this position, and has not answered or has declined,
+ * contributes no Work Passport evidence. Requests made to a private email address are not read here:
+ * acting on one would show the institution whose address it was.
+ */
+export function nomineeRefused(state: DemoState, assignmentId: string, personId: string | undefined, roleId: string | undefined): boolean {
+  if (!personId) return false;
+  if (latestAnsweredShare(state, assignmentId, personId as PersonaId, roleId)?.status === 'granted') return false;
+  const named = getEvaluationState(state).candidateShares.filter(
+    (s) => s.assignmentId === assignmentId && s.personId === personId && !s.holderSelects && (!s.roleId || !roleId || s.roleId === roleId)
+  );
+  const answered = named.filter((s) => s.status !== 'requested').at(-1);
+  return answered ? answered.status === 'declined' : named.length > 0;
+}
+
 /** Whether this record's contribution fields may be read now for this position. */
 export function contributionPermitted(state: DemoState, assignmentId: string, personId: Exclude<PersonaId, 'visitor'>, roleId: string, recordId: string): boolean {
   const record = state.workRecords.find((r) => r.id === recordId && r.ownerId === personId);
@@ -1083,7 +1098,7 @@ export function getNomineeEvidence(
   nominee: Nominee
 ): { records: WorkRecord[]; recordsBasis: string; documents: EvidenceDocument[] } {
   const documents = [...nominee.submittedDocs];
-  if (!nominee.personId) {
+  if (!nominee.personId || nomineeRefused(state, assignmentId, nominee.personId, nominee.roleId)) {
     return { records: [], recordsBasis: 'alternative_evidence', documents };
   }
   const grant = getGrantedShare(state, assignmentId, nominee.personId, nominee.roleId);
@@ -2227,6 +2242,7 @@ function subjectItems(state: DemoState, assignmentId: string, submissionId?: str
 export const dependencyReadable = (state: DemoState, assignmentId: string, d: EvidenceDependency) => {
   const item = { key: d.key, refId: d.refId, evidenceType: d.evidenceType, ownerPersonId: d.ownerPersonId, fields: {}, label: '', verificationSource: 'self_declared' } as unknown as EvidenceSnapshotItem;
   if (withdrawnKeys(state, assignmentId, d.roleId, [item]).size) return false;
+  if (!d.viaPassport && d.ownerPersonId === d.personId && nomineeRefused(state, assignmentId, d.personId, d.roleId)) return false;
   if (d.viaPassport) {
     // A record staying public does not keep it readable for an evaluation the holder has left.
     const assignment = findAssignment(state, assignmentId);
@@ -3311,6 +3327,11 @@ export function detectChangesInSnapshot(
         version.startDate !== item.fields.startDate ||
         (version.isOngoing ? 'present' : version.endDate) !== (item.fields.isOngoing ? 'present' : item.fields.endDate) ||
         version.description !== item.fields.description;
+      // Skills and sector decide what a record is relevant to. Older snapshots may hold neither.
+      const sorted = (list: string[]) => JSON.stringify([...list].sort());
+      const relevanceChanged =
+        (item.fields.skills !== undefined && sorted(version.skills) !== sorted(item.fields.skills)) ||
+        (item.fields.sector !== undefined && version.sector !== item.fields.sector);
       // Snapshots taken before contribution fields existed have nothing to compare.
       const now = item.fields.confirmedFields ? snapshotRecordFields(state, record, grant?.includesContribution) : undefined;
       const scopeChanged =
@@ -3335,7 +3356,7 @@ export function detectChangesInSnapshot(
                   (item.verificationSource === 'independently_confirmed' && r.isCurrentlyValid && r.attestation.sourceType === 'supervisor_client' && !r.attestation.affirmedRelationship))
             )
             .map((r) => r.attestation.id);
-      if (changed || scopeChanged || lost.length) {
+      if (changed || relevanceChanged || scopeChanged || lost.length) {
         changes.push({
           key: item.key,
           label: item.label,
@@ -3343,7 +3364,7 @@ export function detectChangesInSnapshot(
           newSummary,
           recordId: record.id,
           scope: JSON.stringify(now ?? null) + lost.join(),
-          ...(lost.length ? { holdsApproval: true } : {}),
+          ...(lost.length || relevanceChanged ? { holdsApproval: true } : {}),
         });
       }
     }
@@ -3355,6 +3376,7 @@ export function detectChangesInSnapshot(
         credential.validity !== item.fields.validity ||
         credential.title !== item.fields.title ||
         credential.expiryDate !== item.fields.expiryDate ||
+        (['issuerName', 'issuedDate'] as const).some((k) => item.fields[k] !== undefined && credential[k] !== item.fields[k]) ||
         credential.verificationSource !== item.verificationSource
       ) {
         const unproven = unprovenStanding(state, item);
@@ -3443,6 +3465,9 @@ export function submittedItemsAsNow(state: DemoState, assignmentId: string, nomi
       : { ...item, verificationSource, fields: { ...item.fields, validity } };
   });
   const withdrawn = withdrawnKeys(state, assignmentId, nominee.roleId, items);
+  if (nomineeRefused(state, assignmentId, nominee.personId, nominee.roleId)) {
+    for (const i of items) if (i.ownerPersonId === nominee.personId) withdrawn.add(i.key);
+  }
   return withPermittedContribution(
     state,
     assignmentId,
@@ -3476,7 +3501,8 @@ function withdrawnSubjects(state: DemoState, assignmentId: string) {
     );
   for (const s of getEvaluationState(state).submissions.filter((x) => x.assignmentId === assignmentId)) {
     for (const n of s.nominees) {
-      if (!gone(n.roleId, s.snapshot.items.filter((i) => i.key.startsWith(`${n.id}:`)))) continue;
+      const own = s.snapshot.items.filter((i) => i.key.startsWith(`${n.id}:`));
+      if (!gone(n.roleId, own) && !(own.length && nomineeRefused(state, assignmentId, n.personId, n.roleId))) continue;
       versions.add(`${s.id}:${n.id}`);
       names.add(`${s.id}:${n.displayName}`);
     }
@@ -3576,6 +3602,11 @@ export function detectEvidenceChanges(state: DemoState, submissionId: string): E
   const assignment = findAssignment(state, submission.assignmentId);
   return submission.nominees.flatMap((nominee) => {
     const items = submission.snapshot.items.filter((i) => i.key.startsWith(`${nominee.id}:`));
+    if (nomineeRefused(state, submission.assignmentId, nominee.personId, nominee.roleId)) {
+      return items
+        .filter((i) => i.ownerPersonId === nominee.personId)
+        .map((i): EvidenceChange => ({ key: i.key, label: i.label, oldSummary: i.scope, newSummary: 'No longer shared', recordId: i.refId, holdsApproval: true }));
+    }
     return sinceBaseline(assignment, `${submission.id}:${nominee.id}`, detectChangesInSnapshot(state, { ...submission.snapshot, items }, submission.assignmentId, nominee.roleId));
   }).concat(
     detectChangesInSnapshot(state, { ...submission.snapshot, items: submission.snapshot.items.filter((i) => !i.key.includes(':')) }, submission.assignmentId)
@@ -4512,7 +4543,8 @@ export function previewReport(
 }
 
 function csvCell(value: string | number | null | undefined): string {
-  const text = value === null || value === undefined ? '' : String(value);
+  let text = value === null || value === undefined ? '' : String(value);
+  if (/^[=+\-@]/.test(text)) text = `'${text}`; // no spreadsheet formulas from imported text
   if (/[",\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
   return text;
 }

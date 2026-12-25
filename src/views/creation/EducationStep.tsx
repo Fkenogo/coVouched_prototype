@@ -112,7 +112,7 @@ export const EducationStep: React.FC<StepProps> = ({ state, lang, c, apply }) =>
                     <p className="text-xs tabular-nums text-[#52616B]" data-testid="qualification-dates">
                       {e.kinds[q.kind]} · {e.statuses[q.status]}
                       {q.startDate || q.endDate
-                        ? ` · ${q.startDate ? formatPartialDate(q.startDate, lang) : '…'} – ${q.endDate ? formatPartialDate(q.endDate, lang) : e.present}`
+                        ? ` · ${q.startDate ? formatPartialDate(q.startDate, lang) : '…'} – ${q.endDate ? formatPartialDate(q.endDate, lang) : q.status === 'in_progress' ? e.present : '…'}`
                         : ''}
                     </p>
                     {(q.skills ?? []).length > 0 && <p className="mt-1 text-xs text-[#3A4953]">{q.skills.join(' · ')}</p>}

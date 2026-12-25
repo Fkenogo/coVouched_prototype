@@ -94,7 +94,11 @@ export const EvidenceBlock: React.FC<{
                         <span>{r.review.pending(state.organisations.find((o) => o.id === review.orgId)?.name ?? '')}</span>
                         <button type="button" onClick={() => apply((s) => withdrawCertificateReview(s, review.id))} className={ghost}>{r.review.withdraw}</button>
                       </p>
-                    ) : null
+                    ) : (
+                      <div key={review.id} className="flex flex-wrap items-center gap-2" data-testid="review-completed">
+                        <button type="button" onClick={() => apply((s) => withdrawCertificateReview(s, review.id))} className={ghost}>{r.review.removeResult(state.organisations.find((o) => o.id === review.orgId)?.name ?? '')}</button>
+                      </div>
+                    )
                   )}
                   {mine.length === 0 &&
                     reviewOrgs.map((o) => (

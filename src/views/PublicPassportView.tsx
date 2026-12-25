@@ -289,7 +289,7 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
                     {(q.startDate || q.endDate) && (
                       <span className="block text-xs tabular-nums text-[#52616B]" data-testid="public-qualification-dates">
                         {q.startDate ? formatPartialDate(q.startDate, lang) : '…'} –{' '}
-                        {q.endDate ? formatPartialDate(q.endDate, lang) : r.date.ongoing}
+                        {q.endDate ? formatPartialDate(q.endDate, lang) : q.status === 'in_progress' ? r.date.ongoing : CREATION_COPY[lang].edu.statuses[q.status]}
                       </span>
                     )}
                     {q.skills.length > 0 && <span className="block text-xs text-[#3A4953]">{q.skills.join(' · ')}</span>}

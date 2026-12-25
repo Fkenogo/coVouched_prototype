@@ -44,7 +44,7 @@ import type {
   SubmissionMatrixSummary,
 } from './institutionalTypes';
 import { isPlatformAccountActive } from './operator';
-import { isListedPublicly, publicPerson } from './passportPublic';
+import { isListedPublicly, listedPerson } from './passportPublic';
 import { isOperatorPersona, isPartnerAccessSuspended } from './operatorExtended';
 import type { EvaluationResult } from './evaluation';
 import {
@@ -66,6 +66,7 @@ import {
   getShortlistProbe,
   getShortlistQualifyingMonths,
   getSnapshotQualifyingMonths,
+  submittedItemsAsNow,
   hasInstitutionalPermissionRaw,
   resolveAssessment,
   suggestEvidenceMatch,
@@ -781,8 +782,8 @@ function buildClientSafeShortlistRows(
       roleTitleFr: role.titleFr,
       candidateName: person.fullName,
       status: entry.status === 'selected' ? 'selected' : 'shortlisted',
-      publicHeadlineEn: publicPerson(state, person).headlineEn,
-      publicHeadlineFr: publicPerson(state, person).headlineFr,
+      publicHeadlineEn: listedPerson(state, person).headlineEn,
+      publicHeadlineFr: listedPerson(state, person).headlineFr,
       mandatoryGaps,
       evidenceGaps,
       pendingVerifications,
@@ -1018,7 +1019,7 @@ function buildCandidateSummary(
   const source = state.people[personId];
   const passport = state.passports.find((p) => p.ownerId === personId);
   if (!source || !passport) return null;
-  const person = publicPerson(state, source);
+  const person = listedPerson(state, source);
   // A candidate who stays on a shortlist after going private keeps their name there, nothing more from their records.
   const listed = isListedPublicly(state, personId);
   const publicRecords = state.workRecords.filter(
@@ -1739,7 +1740,12 @@ export function getInstitutionalEvidenceReview(
           rubric.id
         );
         const months = nominee
-          ? getSnapshotQualifyingMonths(submission, nominee, submission.snapshot.capturedAt)
+          ? getSnapshotQualifyingMonths(
+              // Only what may still be read counts towards the months shown.
+              { ...submission, snapshot: { ...submission.snapshot, items: submittedItemsAsNow(state, submission.assignmentId, nominee, submission.snapshot.items.filter((i) => i.key.startsWith(`${nominee.id}:`))) } },
+              nominee,
+              submission.snapshot.capturedAt
+            )
           : undefined;
         return {
           criterion,

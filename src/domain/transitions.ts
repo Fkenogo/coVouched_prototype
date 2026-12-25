@@ -1177,6 +1177,23 @@ export function completePartnerCandidateClaim(
     ),
   };
 
+  // A passport draft the holder has not reviewed and published stays private: claiming activates
+  // only what was reviewed on the claim screen.
+  const unsubmitted = state.passportDraft;
+  if (unsubmitted && unsubmitted.ownerId === draft.intendedPersonId && !unsubmitted.activatedAs) {
+    const hide = <X extends object>(list: X[]) => list.map((x) => ({ ...x, visibility: 'private' as const }));
+    nextState = {
+      ...nextState,
+      passportDraft: {
+        ...unsubmitted,
+        fields: Object.fromEntries(Object.keys(unsubmitted.fields).map((k) => [k, 'private'])) as typeof unsubmitted.fields,
+        qualifications: hide(unsubmitted.qualifications),
+        languages: hide(unsubmitted.languages),
+      },
+      workRecords: nextState.workRecords.map((r) => (r.ownerId === draft.intendedPersonId ? { ...r, visibility: 'private' } : r)),
+    };
+  }
+
   for (const rec of reviewedRecords) {
     nextState = addWorkRecord(
       nextState,
