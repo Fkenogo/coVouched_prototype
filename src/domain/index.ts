@@ -37,3 +37,4 @@ export * from './bidderTypes';
 export * from './cvIntake';
 export * from './bidder';
 export * from './matching';
+export * from './consultingExample';

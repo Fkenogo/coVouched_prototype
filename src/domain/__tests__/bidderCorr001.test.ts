@@ -160,3 +160,61 @@ test('CORR-E: a CV that states no country of assignment does not match one', () 
   assert.ok(!found(made.s, { workCountry: country }).includes(made.draftId));
   assert.ok(found(made.s, { organisation: 'a' }).includes(made.draftId));
 });
+
+/** The consulting example, built with the same commands the screens use. */
+function consulting() {
+  const made = must(d.createIndependentAssignment(d.createInitialDemoState(), 'bidder', { orgId: FIRM, title: 'Industrial park access works', clientName: 'Synthetic Development Authority', deadline: '2027-02-15' }));
+  const id = (made.data as { assignmentId: string }).assignmentId;
+  const tor = d.TEAM_SAMPLE_TORS.find((t) => t.id === 'consulting')!;
+  const attached = must(d.addManualDocumentText(made.nextState, 'bidder', id, { name: tor.name, category: 'tor', text: tor.text }));
+  const docId = d.findAssignment(attached.nextState, id)!.sourceDocuments!.at(-1)!.id;
+  let s = must(d.draftTeamRequirements(attached.nextState, 'bidder', id, [docId])).nextState;
+  s = must(d.approveTeamRequirements(s, 'bidder', id, { complianceOnly: true, amendmentReason: '' })).nextState;
+  const ids: Record<string, Id> = {};
+  for (const cv of d.SAMPLE_BID_CVS.filter((c) => ['team-lead', 'civil', 'civil-junior', 'environment'].includes(c.id))) {
+    const { notInterpreted, ...profile } = d.parseCv(cv.text);
+    const res = must(d.saveCvDraft(s, 'bidder', FIRM, { profile, notInterpreted, sourceFile: cv.fileName }));
+    s = res.nextState;
+    ids[cv.id] = (res.data as { draftId: Id }).draftId;
+  }
+  const roles = d.getActiveRubric(d.findAssignment(s, id)!)!.roles;
+  const match = (title: RegExp) => {
+    const role = roles.find((r) => title.test(r.titleEn))!;
+    return d.searchWorkPassports(s, 'bidder', FIRM, { assignmentId: id, criteria: d.roleCriteria(s, id, role.id) });
+  };
+  return { s, id, ids, roles, match };
+}
+
+test('CORR-L: the synthetic consulting TOR yields four roles with requirements', () => {
+  const c = consulting();
+  assert.deepEqual(c.roles.map((r) => r.titleEn), ['Team Leader', 'Civil Infrastructure Engineer', 'Environmental Specialist', 'Stakeholder Engagement Specialist']);
+});
+
+test('CORR-D/E: different roles give different results, separating unmet from missing', () => {
+  const c = consulting();
+  const of = (list: d.CandidateMatch[], cv: string) => list.find((m) => m.personId === c.ids[cv])!;
+  const civil = c.match(/Civil/);
+  const environment = c.match(/Environmental/);
+  assert.equal(civil[0].personId, c.ids.civil);
+  assert.equal(of(civil, 'civil').summary.mandatoryNotMet, 0);
+  assert.equal(of(civil, 'civil').summary.missing, 0);
+  assert.ok(of(civil, 'civil-junior').summary.mandatoryNotMet > 0);
+  assert.ok(of(environment, 'environment').summary.missing > 0);
+  assert.equal(of(environment, 'environment').summary.mandatoryNotMet, 0);
+  assert.notDeepEqual(civil.map((m) => m.personId), environment.map((m) => m.personId));
+});
+
+test('CORR preview: the loaded example has reviewed assessments, a confirmed member and a report, once', () => {
+  const made = must(d.loadConsultingExample(d.createInitialDemoState(), 'bidder', FIRM));
+  const s = made.nextState;
+  const id = (made.data as { assignmentId: string }).assignmentId;
+  const plan = d.teamPlan(s, 'bidder', id);
+  const civil = plan.find((r) => /Civil/.test(r.role.titleEn))!;
+  assert.equal(civil.candidates.length, 2);
+  assert.ok(civil.confirmed);
+  assert.equal(civil.confirmed!.reviewed, true);
+  assert.ok(plan.some((r) => !r.confirmed));
+  assert.equal(d.listReports(s, 'bidder', FIRM, id).length, 1);
+  assert.equal(d.loadConsultingExample(s, 'bidder', FIRM).error, 'example_already_loaded');
+  assert.equal(d.loadConsultingExample(d.createInitialDemoState(), 'member-801', FIRM).error, 'institutional_permission_required');
+});

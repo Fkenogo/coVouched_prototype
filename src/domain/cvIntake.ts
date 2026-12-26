@@ -179,6 +179,78 @@ LANGUES
 Français, Kinyarwanda
 `,
   },
+  {
+    id: 'team-lead',
+    fileName: 'CV_Diane_Mukamana_synthetic.txt',
+    en: 'Synthetic CV — team leader',
+    fr: 'CV synthétique — chef d’équipe',
+    text: `Diane Mukamana
+Email: diane.mukamana@example.com
+Location: Kigali, Rwanda
+Headline: Infrastructure programme manager
+
+EXPERIENCE
+Infrastructure Programme Manager — Akagera Infrastructure Partners (Fictional) | 2012-01 – 2024-12 | Kigali
+- Led infrastructure programme management for industrial zones and transport works.
+
+EDUCATION
+Master degree in Engineering Management — Great Lakes University (Fictional) | 2011
+`,
+  },
+  {
+    id: 'civil',
+    fileName: 'CV_Samuel_Nkurunziza_synthetic.txt',
+    en: 'Synthetic CV — civil engineer',
+    fr: 'CV synthétique — ingénieur civil',
+    text: `Samuel Nkurunziza
+Email: samuel.nkurunziza@example.com
+Location: Kigali, Rwanda
+Headline: Civil infrastructure engineer
+
+EXPERIENCE
+Civil Infrastructure Engineer — Ruzizi Works Consortium (Fictional) | 2015-02 – 2024-11 | Kigali
+- Designed civil infrastructure: access roads and drainage, and supervised works.
+
+EDUCATION
+Bachelor degree in Civil Engineering — Great Lakes University (Fictional) | 2014
+
+REGISTRATIONS
+Registered Professional Engineer — Engineers Board (Fictional) | 2018
+`,
+  },
+  {
+    id: 'civil-junior',
+    fileName: 'CV_Yves_Hakizimana_synthetic.txt',
+    en: 'Synthetic CV — junior civil engineer',
+    fr: 'CV synthétique — ingénieur civil junior',
+    text: `Yves Hakizimana
+Email: yves.hakizimana@example.com
+Location: Kigali, Rwanda
+Headline: Junior civil engineer
+
+EXPERIENCE
+Civil Infrastructure Engineer — Nyabarongo Roads Studio (Fictional) | 2023-01 – 2024-10 | Kigali
+- Assisted civil infrastructure design for rural roads.
+
+EDUCATION
+Bachelor degree in Civil Engineering — Great Lakes University (Fictional) | 2022
+`,
+  },
+  {
+    id: 'environment',
+    fileName: 'CV_Solange_Irakoze_synthetic.txt',
+    en: 'Synthetic CV — environment (no degree listed)',
+    fr: 'CV synthétique — environnement (sans diplôme indiqué)',
+    text: `Solange Irakoze
+Email: solange.irakoze@example.com
+Location: Kigali, Rwanda
+Headline: Environmental assessment specialist
+
+EXPERIENCE
+Environmental Assessment Specialist — Kivu Green Advisory (Fictional) | 2017-03 – 2024-09 | Kigali
+- Led environmental assessment studies for road and water projects.
+`,
+  },
 ];
 
 /** Id for an entry a person adds by hand. Never derived from the list length, which shrinks on removal. */

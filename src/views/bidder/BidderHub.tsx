@@ -4,6 +4,8 @@ import {
   addOpportunity,
   createIndependentAssignment,
   createLinkedAssignment,
+  loadConsultingExample,
+  EXAMPLE_TITLE,
   firmCan,
   findAssignment,
   getActiveRubric,
@@ -50,8 +52,10 @@ const unprepared = ({ state, actor, orgId }: ScreenProps) => {
 type OverviewProps = HubProps & { openAssignment: (o: Open) => void; onUploadCvs: () => void; onNewAssignment: () => void };
 
 const Overview: React.FC<OverviewProps> = (props) => {
-  const { state, lang, actor, orgId, onPage, openAssignment } = props;
+  const { state, lang, actor, orgId, onPage, openAssignment, update, notify } = props;
+  const { run, alert } = useRun(lang, update, notify);
   const assignments = listBidderAssignments(state, actor, orgId);
+  const hasExample = assignments.some((a) => findAssignment(state, a.id)?.titleEn === EXAMPLE_TITLE);
   const exercises = unprepared(props);
   const active = assignments.filter((a) => a.stage === 'preparing');
   const activeExercises = exercises.filter((e) => e.status !== 'submitted');
@@ -112,6 +116,13 @@ const Overview: React.FC<OverviewProps> = (props) => {
           <ul className="text-sm">{deadlines.slice(0, 5).map((d) => <li key={d.key} className="break-words"><span className="tabular-nums">{d.date}</span> · {d.name}</li>)}</ul>
         )}
       </section>
+      {!hasExample && firmCan(state, actor, orgId, 'assignments.manage') && (
+        <section className={`${card} space-y-2`}>
+          <p className={muted}>{L(lang, 'Walkthrough aid: adds one synthetic consulting assignment with four CV drafts, assessments and a report.', 'Aide à la démonstration : ajoute une mission de conseil fictive avec quatre brouillons de CV, des évaluations et un rapport.')}</p>
+          {alert}
+          <button type="button" className={secondary} data-testid="load-example" onClick={() => run(loadConsultingExample(state, actor, orgId), L(lang, 'Synthetic example added.', 'Exemple fictif ajouté.'))}>{L(lang, 'Load the synthetic example', 'Charger l’exemple fictif')}</button>
+        </section>
+      )}
       <div className="flex flex-wrap gap-2">
         <button type="button" className={primary} onClick={() => onPage('assignments')}>{L(lang, 'Open assignments and history', 'Ouvrir les missions et l’historique')} ({completed} {L(lang, 'past', 'passées')})</button>
         <button type="button" className={secondary} onClick={() => onPage('discover')}>{L(lang, 'Discover Work Passports', 'Découvrir des Passeports')}</button>
