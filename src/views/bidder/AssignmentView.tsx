@@ -185,7 +185,7 @@ const Shortlist: React.FC<RoleProps> = ({ state, lang, actor, orgId, meta, plan,
           ))}
           <div className="flex flex-wrap gap-2">
             <button type="button" className={secondary} onClick={() => onTab('discovery')}>{L(lang, 'Back to discovery', 'Retour à la découverte')}</button>
-            {r.candidates.length > 1 && <button type="button" className={secondary} onClick={() => onTab('evaluation')}>{L(lang, 'Compare in detail', 'Comparer en détail')}</button>}
+            {r.candidates.length > 0 && <button type="button" className={secondary} onClick={() => onTab('evaluation')}>{L(lang, 'Open evaluation matrix', 'Ouvrir la matrice d’évaluation')}</button>}
           </div>
         </section>
       ))}
@@ -423,7 +423,7 @@ const Reports: React.FC<RoleProps> = ({ state, lang, actor, orgId, meta, plan, u
             </button>
           )}
           <fieldset disabled={meta.stage === 'completed' || meta.stage === 'archived'} className="min-w-0">
-            <BidderWorkspaceView state={state} lang={lang} exerciseId={meta.exerciseId} onUpdateState={(s) => update(syncSubmittedStage(s))} onNotify={notify} />
+            <BidderWorkspaceView state={state} lang={lang} exerciseId={meta.exerciseId} confirmedNominees={plan.flatMap((r) => (r.confirmed ? [r.confirmed.name] : []))} onUpdateState={(s) => update(syncSubmittedStage(s))} onNotify={notify} />
           </fieldset>
         </section>
       )}

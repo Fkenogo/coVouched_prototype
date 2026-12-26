@@ -100,7 +100,7 @@ export const CvReviewFields: React.FC<{ lang: ScreenProps['lang']; organisations
   );
 };
 
-const CvIntake: React.FC<ScreenProps> = ({ state, lang, actor, orgId, update, notify }) => {
+export const CvIntake: React.FC<ScreenProps> = ({ state, lang, actor, orgId, update, notify }) => {
   const [review, setReview] = useState<Review | null>(null);
   const [note, setNote] = useState('');
   const [pasted, setPasted] = useState('');
@@ -247,9 +247,9 @@ const DraftRow: React.FC<{ draft: CvDraft; lang: ScreenProps['lang']; onEdit: ()
   );
 };
 
-export const SavedPassports: React.FC<ScreenProps> = (props) => {
+export const SavedPassports: React.FC<ScreenProps & { initialTab?: 'saved' | 'cv' }> = (props) => {
   const { state, lang, actor, orgId, update, notify } = props;
-  const [tab, setTab] = useState<'saved' | 'cv'>('saved');
+  const [tab, setTab] = useState<'saved' | 'cv'>(props.initialTab ?? 'saved');
   const [query, setQuery] = useState('');
   const [expertise, setExpertise] = useState('');
   const [target, setTarget] = useState('');

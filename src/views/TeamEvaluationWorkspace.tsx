@@ -327,7 +327,7 @@ export const TeamEvaluationWorkspace: React.FC<Props> = ({ state, lang, actor, o
       )}
       {shared && (step === 'requirements' || (step === 'team' && approved)) && (
         <fieldset disabled={viewOnly || Boolean(conflictBlock(state, actor, assignment!.id))} className="min-w-0 disabled:opacity-60">
-          {step === 'requirements' ? <RequirementsStep key={assignment!.id} {...shared} /> : <TeamStep key={assignment!.id} {...shared} />}
+          {step === 'requirements' ? <RequirementsStep key={assignment!.id} {...shared} embedded={Boolean(embedded)} /> : <TeamStep key={assignment!.id} {...shared} />}
         </fieldset>
       )}
       {shared && step === 'matrix' && approved && (
@@ -485,7 +485,7 @@ const kindLabel = (lang: Language, kind: TeamDraftCriterion['kind']) =>
 
 const num = (value: string) => (value.trim() === '' || Number.isNaN(Number(value)) ? null : Number(value));
 
-const RequirementsStep: React.FC<StepProps> = ({ state, lang, actor, assignment, run, go }) => {
+const RequirementsStep: React.FC<StepProps & { embedded?: boolean }> = ({ state, lang, actor, assignment, run, go, embedded }) => {
   const rubric = getActiveRubric(assignment);
   const draft = assignment.teamDraft;
   const [complianceOnly, setComplianceOnly] = useState(false);
@@ -549,7 +549,7 @@ const RequirementsStep: React.FC<StepProps> = ({ state, lang, actor, assignment,
             ))}
             <div className="flex flex-wrap gap-2">
               <button type="button" className={primary} onClick={() => go('team')}>
-                {L(lang, 'Add the proposed team', 'Ajouter l’équipe proposée')}
+                {embedded ? L(lang, 'Find matching candidates', 'Trouver des candidats correspondants') : L(lang, 'Add the proposed team', 'Ajouter l’équipe proposée')}
               </button>
               {canEdit && !assignment.linkedBuyerAssignmentId && (
                 <button type="button" className={secondary} onClick={() => run(amendTeamRequirements(state, actor, assignment.id))}>

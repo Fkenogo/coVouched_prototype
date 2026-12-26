@@ -17,6 +17,7 @@ import {
   type CandidateMatch,
   type SearchFilters,
 } from '../../domain';
+import { CvIntake } from './SavedPassports';
 import { Badge, Field, Heading, L, availabilityLabel, card, input, matchLabel, muted, primary, secondary, sourceLabel, useRun, type ScreenProps } from './ui';
 
 /** The permitted view of one candidate: exactly the evidence the match was made on. */
@@ -141,7 +142,14 @@ export const Discovery: React.FC<ScreenProps & { assignmentId?: string; initialR
   const roles = rubric?.status === 'approved' ? rubric.roles : (record?.teamDraft?.roles.map((r) => ({ id: r.id, titleEn: r.title })) ?? []);
   const activeRole = roles.find((r) => r.id === roleId) ?? (assignmentId ? roles[0] : undefined);
   const criteria = [...(activeRole ? roleCriteria(state, assignmentId, activeRole.id) : []), ...(typed.trim() ? criteriaFromText(typed) : [])];
-  const results = searchWorkPassports(state, actor, orgId, { assignmentId: assignmentId || undefined, criteria, filters });
+  // Matching an assignment role is something the person starts. A change of role or requirements asks again.
+  const version = rubric?.status === 'approved' ? rubric.version : undefined;
+  const key = assignmentId ? JSON.stringify([assignmentId, activeRole?.id, version, criteria.map((c) => c.titleEn)]) : '';
+  const [ran, setRan] = useState('');
+  const [adding, setAdding] = useState(false);
+  const waiting = Boolean(assignmentId) && ran !== key;
+  const results = waiting ? [] : searchWorkPassports(state, actor, orgId, { assignmentId: assignmentId || undefined, criteria, filters });
+  const mayIntake = firmCan(state, actor, orgId, 'passports.intake');
   const shortlisted = new Set((record?.shortlist ?? []).filter((e) => e.status !== 'withdrawn' && e.roleId === activeRole?.id).map((e) => e.personId as string));
   const countries = ['Burundi', 'Rwanda', 'Kenya', 'Uganda', 'Tanzania'];
 
@@ -176,6 +184,24 @@ export const Discovery: React.FC<ScreenProps & { assignmentId?: string; initialR
               </select>
             </Field>
           )}
+        </div>
+        {assignmentId && activeRole && (
+          <div className="space-y-1 rounded border border-[#D9E0E3] p-3 text-xs" data-testid="role-requirements">
+            <p className="font-semibold">
+              {L(lang, 'Requirements used for matching', 'Exigences utilisées pour la correspondance')}{' '}
+              <Badge tone={version ? 'good' : 'warn'}>{version ? `${L(lang, 'Version', 'Version')} ${version} · ${L(lang, 'approved', 'approuvée')}` : L(lang, 'Draft, not yet approved', 'Brouillon non approuvé')}</Badge>
+            </p>
+            {criteria.length === 0 ? <p className={muted}>{L(lang, 'This role has no requirement yet. Add them under Team requirements.', 'Ce rôle n’a pas encore d’exigence. Ajoutez-les dans Exigences.')}</p> : (
+              <ul className="list-disc space-y-0.5 pl-4">
+                {criteria.map((c, i) => (
+                  <li key={`${c.id}-${i}`} className="break-words">{c.titleEn} <span className="text-[#52616B]">· {c.mandatory ? L(lang, 'mandatory', 'obligatoire') : L(lang, 'desirable', 'souhaitable')}</span></li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+        <h3 className="text-xs font-semibold">{L(lang, 'Refine (adds to the requirements, never replaces them)', 'Affiner (s’ajoute aux exigences sans les remplacer)')}</h3>
+        <div className="grid gap-2 sm:grid-cols-2">
           <Field label={L(lang, 'Words to look for', 'Mots à rechercher')}>
             <input className={input} name="query" value={filters.query ?? ''} onChange={(e) => set({ query: e.target.value })} />
           </Field>
@@ -186,7 +212,18 @@ export const Discovery: React.FC<ScreenProps & { assignmentId?: string; initialR
         <details>
           <summary className="cursor-pointer text-xs font-medium text-[#176480]">{L(lang, 'Filters', 'Filtres')}</summary>
           <div className="mt-2 grid gap-2 sm:grid-cols-3">
-            <Field label={L(lang, 'Country', 'Pays')}>
+            {([['position', 'Position held', 'Poste occupé'], ['sector', 'Sector', 'Secteur'], ['organisation', 'Organisation', 'Organisation']] as const).map(([name, en, fr]) => (
+              <Field key={name} label={L(lang, en, fr)}>
+                <input className={input} name={name} value={filters[name] ?? ''} onChange={(e) => set({ [name]: e.target.value })} />
+              </Field>
+            ))}
+            <Field label={L(lang, 'Country of assignment', 'Pays de mission')}>
+              <select className={input} name="workCountry" value={filters.workCountry ?? 'all'} onChange={(e) => set({ workCountry: e.target.value })}>
+                <option value="all">{L(lang, 'All', 'Tous')}</option>
+                {countries.map((c) => <option key={c}>{c}</option>)}
+              </select>
+            </Field>
+            <Field label={L(lang, 'Country of residence', 'Pays de résidence')}>
               <select className={input} name="country" value={filters.country ?? 'all'} onChange={(e) => set({ country: e.target.value })}>
                 <option value="all">{L(lang, 'All', 'Tous')}</option>
                 {countries.map((c) => <option key={c}>{c}</option>)}
@@ -222,10 +259,27 @@ export const Discovery: React.FC<ScreenProps & { assignmentId?: string; initialR
         </details>
       </section>
 
-      <p className={muted} role="status" data-testid="result-count">
+      <p className={muted}>{L(lang, 'Position, sector, organisation and country of assignment are read from work records you may see. A CV draft does not state a sector or a country of assignment, so those two filters leave it out.', 'Poste, secteur, organisation et pays de mission proviennent des expériences consultables. Un brouillon issu d’un CV n’indique ni secteur ni pays de mission : ces deux filtres l’excluent.')}</p>
+      <div className="flex flex-wrap gap-2">
+        {assignmentId && (
+          <button type="button" className={primary} data-testid="find-matches" disabled={!activeRole || criteria.length === 0} onClick={() => setRan(key)}>
+            {L(lang, 'Find matching Work Passports', 'Trouver des Passeports correspondants')}
+          </button>
+        )}
+        {mayIntake && (
+          <button type="button" className={secondary} aria-expanded={adding} data-testid="discovery-add-cv" onClick={() => setAdding(!adding)}>
+            {L(lang, 'Candidate missing? Upload CVs', 'Candidat absent ? Téléverser des CV')}
+          </button>
+        )}
+      </div>
+      {adding && <CvIntake {...props} />}
+
+      {waiting ? (
+        <p className={`${card} ${muted}`} role="status" data-testid="ready-to-match">{L(lang, 'Ready to discover candidates. Run matching with the requirements above; nothing needs to be typed again.', 'Prêt pour la recherche. Lancez la correspondance avec les exigences ci-dessus, sans rien ressaisir.')}</p>
+      ) : <p className={muted} role="status" data-testid="result-count">
         {L(lang, `${results.length} result(s).`, `${results.length} résultat(s).`)}{' '}
         {criteria.length > 0 && L(lang, 'Ordered by unmet, met and unverified requirements. This is a preliminary match, not an evaluation score or a rating.', 'Classés selon les exigences non remplies, remplies et non vérifiées. Correspondance préliminaire : ce n’est ni une note d’évaluation ni une notation.')}
-      </p>
+      </p>}
       {alert}
       <ul className="space-y-3">
         {results.map((match) => (

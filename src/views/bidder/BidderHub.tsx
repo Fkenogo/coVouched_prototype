@@ -28,6 +28,7 @@ import { BidderWorkspaceView } from '../BidderWorkspaceView';
 import { AssignmentView, EngagementPanel, STAGE_TEXT, type AssignmentTab } from './AssignmentView';
 import { Discovery } from './Discovery';
 import { SavedPassports } from './SavedPassports';
+import { WorkPassportTools } from './Tools';
 import { Badge, Field, Heading, L, card, input, muted, primary, responseLabel, secondary, useRun, type ScreenProps } from './ui';
 
 export type BidderPage = 'overview' | 'assignments' | 'discover' | 'saved' | 'enquiries';
@@ -46,7 +47,9 @@ const unprepared = ({ state, actor, orgId }: ScreenProps) => {
   return getBidderExercisesForViewer(state, actor).filter((e) => e.bidderOrgId === orgId && !taken.has(e.id));
 };
 
-const Overview: React.FC<HubProps & { openAssignment: (o: Open) => void }> = (props) => {
+type OverviewProps = HubProps & { openAssignment: (o: Open) => void; onUploadCvs: () => void; onNewAssignment: () => void };
+
+const Overview: React.FC<OverviewProps> = (props) => {
   const { state, lang, actor, orgId, onPage, openAssignment } = props;
   const assignments = listBidderAssignments(state, actor, orgId);
   const exercises = unprepared(props);
@@ -78,8 +81,9 @@ const Overview: React.FC<HubProps & { openAssignment: (o: Open) => void }> = (pr
           </button>
         ))}
       </div>
+      <WorkPassportTools {...props} />
       <section className={`${card} space-y-2`}>
-        <h2 className="text-base font-semibold">{L(lang, 'Team preparation', 'Préparation des équipes')}</h2>
+        <h2 className="text-base font-semibold">{L(lang, 'Continue team preparation', 'Poursuivre la préparation des équipes')}</h2>
         {active.length > 0 && (
           <p className={muted} data-testid="overview-team">
             {L(lang, `${sum('ready')} of ${sum('roles')} roles ready · ${sum('vacant')} vacant · ${sum('withGaps')} with candidates but not ready`, `${sum('ready')} rôles prêts sur ${sum('roles')} · ${sum('vacant')} vacants · ${sum('withGaps')} avec candidats mais non prêts`)}
@@ -93,7 +97,9 @@ const Overview: React.FC<HubProps & { openAssignment: (o: Open) => void }> = (pr
             const next = { requirements: L(lang, 'Set the team requirements', 'Définir les exigences'), discovery: L(lang, 'Fill vacant roles', 'Pourvoir les rôles vacants'), team: L(lang, 'Progress the proposed team', 'Faire avancer l’équipe'), reports: L(lang, 'Prepare the report', 'Préparer le rapport') }[tab as 'requirements'];
             return (
               <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
-                <span className="min-w-0 break-words">{title(state, lang, a.id)} <span className={muted}>· {a.clientName} · {plan.length ? L(lang, `${c.ready}/${c.roles} ready`, `${c.ready}/${c.roles} prêts`) : L(lang, 'no approved requirements', 'exigences non approuvées')}</span></span>
+                <span className="min-w-0 flex-1 break-words">{title(state, lang, a.id)} <span className={muted}>· {a.clientName} · {plan.length ? L(lang, `${c.roles} required role(s) · ${plan.reduce((n, r) => n + r.candidates.length, 0)} shortlisted · ${c.ready}/${c.roles} ready`, `${c.roles} rôle(s) · ${plan.reduce((n, r) => n + r.candidates.length, 0)} présélectionné(s) · ${c.ready}/${c.roles} prêts`) : L(lang, 'no approved requirements', 'exigences non approuvées')}</span>
+                  {plan.length > 0 && <progress className="mt-1 block h-1.5 w-full" max={c.roles} value={c.ready} aria-label={L(lang, `${c.ready} of ${c.roles} roles ready`, `${c.ready} rôles prêts sur ${c.roles}`)} />}
+                </span>
                 <button type="button" className={secondary} onClick={() => openAssignment({ id: a.id, tab })}>{next}</button>
               </li>
             );
@@ -150,9 +156,9 @@ const NewAssignment: React.FC<ScreenProps & { onCreated: (id: string) => void }>
   );
 };
 
-const Assignments: React.FC<HubProps & { openAssignment: (o: Open) => void }> = (props) => {
+const Assignments: React.FC<HubProps & { openAssignment: (o: Open) => void; initial: 'active' | 'new' }> = (props) => {
   const { state, lang, actor, orgId, update, notify, openAssignment } = props;
-  const [filter, setFilter] = useState<'active' | 'past' | 'new'>('active');
+  const [filter, setFilter] = useState<'active' | 'past' | 'new'>(props.initial);
   const [exerciseId, setExerciseId] = useState('');
   const { run, alert } = useRun(lang, update, notify);
   const all = listBidderAssignments(state, actor, orgId);
@@ -187,7 +193,7 @@ const Assignments: React.FC<HubProps & { openAssignment: (o: Open) => void }> = 
                 <div className="flex items-center gap-2">
                   <Badge>{L(lang, ...STAGE_TEXT[a.stage])}</Badge>
                   {a.entry === 'linked' && <Badge tone="warn">{L(lang, 'Linked buyer', 'Acheteur lié')}</Badge>}
-                  <button type="button" className={secondary} onClick={() => openAssignment({ id: a.id, tab: 'details' })}>{L(lang, 'Open', 'Ouvrir')}</button>
+                  <button type="button" className={secondary} onClick={() => openAssignment({ id: a.id, tab: 'details' })}>{L(lang, 'Open assignment', 'Ouvrir la mission')}</button>
                 </div>
               </li>
             );
@@ -201,14 +207,13 @@ const Assignments: React.FC<HubProps & { openAssignment: (o: Open) => void }> = 
                     <p className="break-words text-sm font-semibold">{lang === 'fr' ? e.titleFr : e.titleEn}</p>
                     <p className={muted}>{buyer?.reference} · {e.status === 'submitted' ? L(lang, 'Submitted', 'Soumise') : L(lang, 'In preparation', 'En préparation')} · {buyer?.submissionsDeadline}</p>
                   </div>
-                  <div className="flex flex-wrap gap-2">
-                    <button type="button" className={secondary} aria-expanded={exerciseId === e.id} onClick={() => setExerciseId(exerciseId === e.id ? '' : e.id)}>{L(lang, 'Open bid record', 'Ouvrir le dossier d’offre')}</button>
-                    {mayCreate && e.status !== 'submitted' && (
-                      <button type="button" className={primary} onClick={() => { const res = createLinkedAssignment(state, actor, orgId, e.assignmentId); if (run(res)) openAssignment({ id: (res.data as { assignmentId: string }).assignmentId, tab: 'discovery' }); }}>
-                        {L(lang, 'Set up team preparation', 'Préparer l’équipe')}
-                      </button>
-                    )}
-                  </div>
+                  {mayCreate && e.status !== 'submitted' ? (
+                    <button type="button" className={primary} onClick={() => { const res = createLinkedAssignment(state, actor, orgId, e.assignmentId); if (!res.error && run(res)) openAssignment({ id: (res.data as { assignmentId: string }).assignmentId, tab: 'discovery' }); else setExerciseId(e.id); }}>
+                      {L(lang, 'Continue team preparation', 'Poursuivre la préparation')}
+                    </button>
+                  ) : (
+                    <button type="button" className={primary} aria-expanded={exerciseId === e.id} onClick={() => setExerciseId(exerciseId === e.id ? '' : e.id)}>{L(lang, 'Open assignment', 'Ouvrir la mission')}</button>
+                  )}
                 </div>
                 {exerciseId === e.id && <BidderWorkspaceView state={state} lang={lang} exerciseId={e.id} onUpdateState={update} onNotify={notify} />}
               </li>
@@ -315,10 +320,13 @@ export const BidderHub: React.FC<HubProps> = (props) => {
   const { state, actor, page, onPage } = props;
   const [open, setOpen] = useState<Open>(null);
   const [seen, setSeen] = useState(props.visit);
+  // Where an Overview tool asked to start; forgotten as soon as the navigation is used.
+  const [start, setStart] = useState<{ cv?: boolean; create?: boolean }>({});
   // Choosing a destination in the navigation leaves any open assignment.
   if (seen !== props.visit) {
     setSeen(props.visit);
     setOpen(null);
+    setStart({});
   }
   const openAssignment = (o: Open) => {
     setOpen(o);
@@ -328,9 +336,9 @@ export const BidderHub: React.FC<HubProps> = (props) => {
   if (page === 'assignments' && meta) {
     return <AssignmentView {...props} meta={meta} tab={open!.tab} onTab={(tab) => setOpen({ id: meta.id, tab })} onBack={() => setOpen(null)} />;
   }
-  if (page === 'overview') return <Overview {...props} openAssignment={openAssignment} />;
+  if (page === 'overview') return <Overview {...props} openAssignment={openAssignment} onUploadCvs={() => { setStart({ cv: true }); onPage('saved'); }} onNewAssignment={() => { setStart({ create: true }); onPage('assignments'); }} />;
   if (page === 'discover') return <Discovery {...props} />;
-  if (page === 'saved') return <SavedPassports {...props} />;
+  if (page === 'saved') return <SavedPassports {...props} initialTab={start.cv ? 'cv' : 'saved'} />;
   if (page === 'enquiries') return <Enquiries {...props} openAssignment={openAssignment} />;
-  return <Assignments {...props} openAssignment={openAssignment} />;
+  return <Assignments {...props} openAssignment={openAssignment} initial={start.create ? 'new' : 'active'} />;
 };

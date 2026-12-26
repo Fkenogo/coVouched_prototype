@@ -141,3 +141,22 @@ test('CORR: preparing a submission reports what it added and removed', () => {
   assert.deepEqual(removal.data, { added: 0, removed: 1 });
   assert.equal(active(removal.nextState, p.exerciseId).length, 0);
 });
+
+const found = (s: DemoState, filters: d.SearchFilters) => d.searchWorkPassports(s, 'bidder', FIRM, { filters }).map((m) => m.personId as string);
+
+test('CORR-E: sector, organisation, position and country of assignment filter on the records themselves', () => {
+  const s = d.createInitialDemoState();
+  assert.deepEqual(found(s, { sector: 'information design' }), ['kevin']);
+  assert.deepEqual(found(s, { organisation: 'umoja health' }), ['olivier']);
+  assert.deepEqual(found(s, { position: 'logistics coordinator' }), ['esther']);
+  // Aline lives in Burundi and has one assignment recorded in Rwanda.
+  assert.ok(found(s, { workCountry: 'Rwanda' }).includes('aline'));
+  assert.ok(!found(s, { workCountry: 'Rwanda' }).includes('olivier'));
+});
+
+test('CORR-E: a CV that states no country of assignment does not match one', () => {
+  const made = withDraft(d.createInitialDemoState());
+  const country = d.parseCv(d.SAMPLE_BID_CVS[0].text).country || 'Rwanda';
+  assert.ok(!found(made.s, { workCountry: country }).includes(made.draftId));
+  assert.ok(found(made.s, { organisation: 'a' }).includes(made.draftId));
+});

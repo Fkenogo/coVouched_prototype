@@ -50,6 +50,12 @@ export interface SearchFilters {
   source?: CandidateSource | 'saved' | 'all';
   skill?: string;
   language?: string;
+  /** Matched against the work records the firm may read, never against free text elsewhere. */
+  sector?: string;
+  organisation?: string;
+  position?: string;
+  /** Country of assignment. A CV draft states none, so it cannot match. */
+  workCountry?: string;
   availableOnly?: boolean;
   confirmedOnly?: boolean;
   minYears?: number;
@@ -166,6 +172,10 @@ export function searchWorkPassports(
     if (filters.source === 'saved' ? !saved.has(id) : filters.source && filters.source !== 'all' && source !== filters.source) continue;
     if (filters.skill && !skills.some((s) => s.toLowerCase().includes(filters.skill!.toLowerCase()))) continue;
     if (filters.language && !languages.some((l) => l.toLowerCase().includes(filters.language!.toLowerCase()))) continue;
+    const onRecord = (wanted: string | undefined, read: (v: (typeof versions)[number]) => string) =>
+      !wanted || versions.some((v) => read(v).toLowerCase().includes(wanted.trim().toLowerCase()));
+    if (!onRecord(filters.sector, (v) => v.sector) || !onRecord(filters.organisation, (v) => v.organisationName) || !onRecord(filters.position, (v) => v.roleTitle)) continue;
+    if (filters.workCountry && filters.workCountry !== 'all' && (source === 'cv' || draft || !versions.some((v) => v.country === filters.workCountry))) continue;
     if (filters.availableOnly && (!result.availability || result.availability === 'not_currently_seeking')) continue;
     if (filters.confirmedOnly && !result.confirmedCount) continue;
     if (filters.minYears && result.experienceMonths < filters.minYears * 12) continue;
