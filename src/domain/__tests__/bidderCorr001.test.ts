@@ -135,8 +135,8 @@ test('CORR: preparing a submission reports what it added and removed', () => {
   assert.deepEqual(first.data, { added: 1, removed: 1 });
   assert.deepEqual(must(d.prepareSubmission(first.nextState, 'bidder', p.id)).data, { added: 0, removed: 0 });
   const e = d.listEngagements(first.nextState, 'bidder', FIRM).at(-1)!;
-  // The candidate withdraws their answer, so preparing again only takes them out.
-  const declined = d.respondToEnquiry(first.nextState, 'olivier', e.enquiryId!, 'declined');
+  // The candidate becomes unavailable, so preparing again only takes them out.
+  const declined = must(d.recordResponse(first.nextState, 'bidder', e.id, 'unavailable', 'Withdrew')).nextState;
   const removal = must(d.prepareSubmission(declined, 'bidder', p.id));
   assert.deepEqual(removal.data, { added: 0, removed: 1 });
   assert.equal(active(removal.nextState, p.exerciseId).length, 0);
