@@ -187,7 +187,7 @@ export const TalentDatabase: React.FC<ScreenProps & { initialView?: TalentView; 
                 {(d.status === 'draft' || d.status === 'claim_sent') && (
                   <input type="checkbox" aria-label={L(lang, `Select ${d.fullName}`, `Sélectionner ${d.fullName}`)} checked={selected.includes(d.id)} onChange={(e) => setSelected(e.target.checked ? [...selected, d.id] : selected.filter((x) => x !== d.id))} />
                 )}
-                <span className="min-w-0 flex-1 break-words"><strong className="text-sm">{d.fullName}</strong> <span className={muted}>{[d.headline, d.country, d.email || L(lang, 'no email', 'sans courriel')].filter(Boolean).join(' · ')}</span></span>
+                <span className="min-w-0 flex-1 break-words"><strong className="text-sm">{d.fullName || L(lang, 'Declined invitation', 'Invitation refusée')}</strong> <span className={muted}>{[d.headline, d.country, d.email || L(lang, 'no email', 'sans courriel')].filter(Boolean).join(' · ')}</span></span>
                 <Badge tone={d.status === 'claimed' ? 'good' : 'warn'}>{{ draft: L(lang, 'Private draft', 'Brouillon privé'), claim_sent: L(lang, 'Invited, awaiting claim', 'Invité, en attente'), claimed: L(lang, 'Claimed', 'Revendiqué'), declined: L(lang, 'Declined: data removed', 'Refusé : données supprimées') }[d.status]}</Badge>
                 {d.status === 'draft' && <button type="button" className={secondary} onClick={() => run(deleteCvDraft(state, actor, orgId, d.id), L(lang, 'Draft deleted.', 'Brouillon supprimé.'))}>{L(lang, 'Delete', 'Supprimer')}</button>}
               </li>

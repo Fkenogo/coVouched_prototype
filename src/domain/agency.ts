@@ -92,6 +92,12 @@ export const pendingAgencyCount = (state: DemoState, holder: PersonaId) =>
   myAgencyOpportunities(state, holder).filter((o) => o.status === 'awaiting').length +
   myPresentations(state, holder).filter((p) => p.status === 'awaiting').length;
 
+/** The earlier partner drafts may be changed only by members who may take in passports. */
+export function mayEditPartnerDraft(state: DemoState, actor: PersonaId, draftId: string): boolean {
+  const draft = state.partnerDrafts.find((d) => d.id === draftId);
+  return Boolean(draft && agencyCan(state, actor, draft.partnerOrgId, 'passports.intake'));
+}
+
 // ---------- Opportunities ----------
 
 export const listAgencyOpportunities = (state: DemoState, actor: PersonaId, orgId: string) =>

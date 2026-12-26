@@ -66,6 +66,7 @@ import {
   isBidderFirm,
   isRecruitmentAgency,
   pendingAgencyCount,
+  mayEditPartnerDraft,
   respondToClaim,
   firmSharesOf,
   revokeFirmShare,
@@ -204,6 +205,8 @@ function Prototype() {
   const [routeStack, setRouteStack] = useState<PersonalRouteStack>(['discover']);
   const [orgTab, setOrgTab] = useState<OrgTab>('overview');
   const [partnerTab, setPartnerTab] = useState<PartnerTab>('overview');
+  // Records made in the earlier partner screens are still opened there. Tied to who opened them, so switching closes them.
+  const [legacy, setLegacy] = useState<{ owner: string; tab: PartnerTab } | null>(null);
   const [academicTab, setAcademicTab] = useState<AcademicTab>('verification');
   const [procurementStep, setProcurementStep] = useState<ProcurementStep>('assignment');
   const [selectedPassportId, setSelectedPassportId] = useState<string>('pp-aline');
@@ -666,8 +669,6 @@ function Prototype() {
   const hubOrgId = bidderOrgId ?? agencyOrgId;
   const nav = workspaceNav({ mode: workspaceMode, orgId: activeContext?.orgId, member: Boolean(activeContext), bidderFirm: Boolean(bidderOrgId) });
   // Anything that is not one of the hub's own pages falls back to the Overview.
-  // Records made in the earlier partner screens are still opened there.
-  const legacyPartnerTab = ['reports', 'onboarding', 'invitations', 'partnerships'].includes(partnerTab);
   const hubTab: string = agencyOrgId ? partnerTab : orgTab;
   const bidderPage: BidderPage = (['talent', 'assignments', 'discover', 'saved', 'enquiries', 'clients'] as const).find((p) => p === hubTab) ?? 'overview';
   const activeNavId =
@@ -687,7 +688,9 @@ function Prototype() {
     setNavVisit((n) => n + 1);
     selectNav(id);
   };
+  const legacyOpen = Boolean(agencyOrgId && legacy && !hubPage && legacy.owner === `${activeWorkspaceKey}-${state.activePersona}`);
   const selectNav = (id: string) => {
+    setLegacy(null);
     if (id.startsWith('page:')) {
       setHubPage(id.slice(5) as HubPage);
       return;
@@ -930,13 +933,20 @@ function Prototype() {
         </div>
       )}
 
-      {agencyOrgId && legacyPartnerTab && (
+      {legacyOpen && legacy && (
+        <>
+        <div className="mb-3 flex flex-wrap gap-2" data-testid="earlier-tabs">
+          {([['assignments', 'Assignments', 'Missions'], ['onboarding', 'Onboarding drafts', 'Brouillons d’intégration'], ['invitations', 'Invitations', 'Invitations'], ['reports', 'Reports', 'Rapports'], ['partnerships', 'Partnerships', 'Partenariats']] as const).map(([id, en, fr]) => (
+            <button key={id} type="button" data-testid={`earlier-${id}`} aria-pressed={legacy.tab === id} onClick={() => setLegacy({ ...legacy, tab: id })} className={`min-h-[40px] rounded border px-3 text-xs font-semibold ${legacy.tab === id ? 'border-[#176480] bg-[#176480] text-white' : 'border-[#D9E0E3] bg-white text-[#176480]'}`}>{state.language === 'fr' ? fr : en}</button>
+          ))}
+          <button type="button" data-testid="earlier-back" onClick={() => setLegacy(null)} className="min-h-[40px] px-2 text-xs font-semibold text-[#176480]">{state.language === 'fr' ? 'Retour' : 'Back'}</button>
+        </div>
         <PartnerWorkspaceView
           state={state}
           lang={state.language}
           t={t}
-          activeTab={partnerTab}
-          onChangeTab={setPartnerTab}
+          activeTab={legacy.tab}
+          onChangeTab={(tab) => setLegacy({ ...legacy, tab })}
           onUpdateState={setState}
           onNotify={showToast}
           onStageBatch={(
@@ -963,10 +973,10 @@ function Prototype() {
             return null;
           }}
           onUpdateDraftRecord={(draftId, tempId, patch) =>
-            setState((prev) => updatePartnerDraftRecord(prev, draftId, tempId, patch))
+            setState((prev) => (mayEditPartnerDraft(prev, prev.activePersona, draftId) ? updatePartnerDraftRecord(prev, draftId, tempId, patch) : prev))
           }
           onResolveDuplicate={(draftId, resolution) =>
-            setState((prev) => resolvePartnerDuplicate(prev, draftId, resolution))
+            setState((prev) => (mayEditPartnerDraft(prev, prev.activePersona, draftId) ? resolvePartnerDuplicate(prev, draftId, resolution) : prev))
           }
           onSendInvitation={(draftId) => {
             const res = sendPartnerInvitation(state, draftId, state.activePersona);
@@ -974,7 +984,7 @@ function Prototype() {
             setState(res.nextState);
             return null;
           }}
-          onDeleteDraft={(draftId) => setState((prev) => deletePartnerDraft(prev, draftId))}
+          onDeleteDraft={(draftId) => setState((prev) => (mayEditPartnerDraft(prev, prev.activePersona, draftId) ? deletePartnerDraft(prev, draftId) : prev))}
           onAddShortlist={(partnerOrgId, passportId, assignmentLabel, note) => {
             const res = addToPartnerShortlist(
               state,
@@ -1017,9 +1027,10 @@ function Prototype() {
             setActiveWorkspaceKey('personal');
           }}
         />
+        </>
       )}
 
-      {hubOrgId && !(agencyOrgId && legacyPartnerTab) && (
+      {hubOrgId && !legacyOpen && (
         <BidderHub
           key={`${activeWorkspaceKey}-${state.activePersona}`}
           state={state}
@@ -1029,7 +1040,7 @@ function Prototype() {
           page={hubPage === 'overview' ? 'overview' : bidderPage}
           visit={navVisit}
           onPage={(page) => selectNav(page === 'overview' ? 'page:overview' : page)}
-          onLegacy={() => selectNav('reports')}
+          onLegacy={() => { setHubPage(null); setLegacy({ owner: `${activeWorkspaceKey}-${state.activePersona}`, tab: 'assignments' }); }}
           update={setState}
           notify={showToast}
         />

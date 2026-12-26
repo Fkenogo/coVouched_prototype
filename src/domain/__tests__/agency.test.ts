@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   agencyCan, claimWithAccount, createClientReport, createInitialDemoState, createIndependentAssignment, delegablePermissions, endRepresentation,
-  firmCan, firmView, getAgencyState, getBidderState, getEvaluationState, importBatch, listClientReports, listRepresentations, loadRecruitmentExample,
+  firmCan, firmView, mayEditPartnerDraft, getAgencyState, getBidderState, getEvaluationState, importBatch, listClientReports, listRepresentations, loadRecruitmentExample,
   offerOpportunity, releaseClientReport, requestPresentation, requestRepresentation, resolveImportDuplicate, respondToClaim, respondToOpportunity,
   respondToPresentation, respondToRepresentation, searchWorkPassports, sendClaimInvitation, setAssignmentStage, setRecommended, type DemoState, type PersonaId,
 } from '..';
@@ -141,4 +141,22 @@ test('an agency assignment is a recruitment assignment and never a buyer bid', (
   const id = (made.data as { assignmentId: string }).assignmentId;
   assert.equal(getEvaluationState(ok(made)).assignments.find((a) => a.id === id)!.workspaceType, 'recruitment');
   assert.ok(firmView(s, NF));
+});
+
+test('declining a claim leaves no name, address or reference behind', () => {
+  let s = ok(loadRecruitmentExample(createInitialDemoState(), admin, NF));
+  const draft = getBidderState(s).drafts.find((d) => d.status === 'claim_sent')!;
+  s = ok(respondToClaim(s, draft.claimReference!, { email: draft.email, password: '', accept: false }));
+  const left = getBidderState(s).drafts.find((d) => d.id === draft.id)!;
+  assert.deepEqual([left.status, left.fullName, left.email, left.claimReference], ['declined', '', '', undefined]);
+  assert.ok(!JSON.stringify(getAgencyState(s).batches).includes(draft.fullName));
+});
+
+test('earlier partner drafts cannot be edited without the intake permission', () => {
+  let s = createInitialDemoState();
+  const draft = s.partnerDrafts.find((d) => d.partnerOrgId === NF)!;
+  assert.ok(mayEditPartnerDraft(s, admin, draft.id));
+  assert.ok(!mayEditPartnerDraft(s, 'bidder', draft.id));
+  s = { ...s, institutional: { ...s.institutional!, memberships: s.institutional!.memberships.map((m) => (m.id === 'mem-northfield-daniel' ? { ...m, permissions: ['reports.view' as const] } : m)) } };
+  assert.ok(!mayEditPartnerDraft(s, 'daniel', draft.id));
 });

@@ -131,7 +131,7 @@ export const Recommended: React.FC<Props> = (props) => {
                 {account && permission?.status !== 'awaiting' && permission?.status !== 'granted' && agencyCan(state, actor, orgId, 'clarification.request', 'share.client') && (
                   <button type="button" className={secondary} data-testid="ask-permission" onClick={() => run(requestPresentation(state, actor, meta.id, c.personId), L(lang, 'Permission requested.', 'Autorisation demandée.'))}>{L(lang, 'Ask permission to present', 'Demander l’autorisation')}</button>
                 )}
-                {agencyCan(state, actor, orgId, 'clarification.request') && (
+                {agencyCan(state, actor, orgId, 'clarification.request') && !['awaiting', 'interested', 'confirmed'].includes(engagement?.status ?? '') && (
                   <button type="button" className={secondary} data-testid="ask-interest" onClick={() => run(sendCandidateRequest(state, actor, meta.id, roleId, c.personId, { kinds: ['participation', 'availability'], message: L(lang, 'Are you interested in this role, and when could you start?', 'Ce poste vous intéresse-t-il, et quand seriez-vous disponible ?') }), L(lang, 'Request sent (simulated).', 'Demande envoyée (simulation).'))}>{L(lang, 'Ask interest and availability', 'Demander intérêt et disponibilité')}</button>
                 )}
                 {represented && <button type="button" className={secondary} onClick={() => setOffering(offering === c.personId ? '' : c.personId)}>{L(lang, 'Offer this opportunity', 'Proposer cette opportunité')}</button>}

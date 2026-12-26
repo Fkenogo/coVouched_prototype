@@ -513,7 +513,7 @@ export function respondToClaim(
   const read = readClaim(state, reference, input.email);
   if ('error' in read) return fail(state, read.error);
   const draft = getBidderState(state).drafts.find((d) => d.claimReference === reference.trim().toUpperCase())!;
-  if (!input.accept) return ok(forgetImported(eraseDraft(state, draft.id, draft, { status: 'declined' }), draft.id));
+  if (!input.accept) return ok(forgetImported(eraseDraft(state, draft.id, draft, { status: 'declined', fullName: '', claimReference: undefined }), draft.id));
   if (!checkPassword(input.password).ok) return fail(state, 'invite_password_weak');
   const profile = input.profile ?? read.profile;
   if (!profile.fullName.trim()) return fail(state, 'name_required');

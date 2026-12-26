@@ -102,7 +102,7 @@ export const RecruitmentAgencies: React.FC<{ state: DemoState; lang: Language; u
         <p className={muted}>{L(lang, 'If an agency prepared a draft for your email address, claim it here. Its entries are added as private, self-declared records.', 'Si une agence a préparé un brouillon pour votre adresse, revendiquez-le ici. Son contenu est ajouté comme éléments privés et déclarés.')}</p>
         <div className="flex flex-wrap gap-2">
           <input className={`${input} sm:!w-64`} name="claimReference" aria-label={L(lang, 'Invitation reference', 'Référence')} value={reference} onChange={(e) => { setReference(e.target.value); setPreview(null); }} />
-          <button type="button" className={primary} data-testid="review-claim" disabled={!reference.trim()} onClick={() => { const read = readClaim(state, reference, email); if ('error' in read) run({ nextState: state, error: read.error }); else setPreview(read); }}>{L(lang, 'Review', 'Examiner')}</button>
+          <button type="button" className={primary} data-testid="review-claim" disabled={!reference.trim()} onClick={() => { const read = readClaim(state, reference, email); if ('error' in read || !state.organisations.some((o) => o.name === read.firmName && o.workspaceType === 'recruitment')) run({ nextState: state, error: 'error' in read ? read.error : 'claim_not_found' }); else setPreview(read); }}>{L(lang, 'Review', 'Examiner')}</button>
         </div>
         {preview && (
           <div className="space-y-2 text-xs" data-testid="claim-preview">

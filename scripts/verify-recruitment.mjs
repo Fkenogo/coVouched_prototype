@@ -276,9 +276,17 @@ await journey('M earlier partner records stay reachable', async () => {
   await persona(ADMIN);
   await nav('Recruitment assignments');
   await t('earlier-records').click();
-  const value = await body();
-  check('earlier report screen opens for the administrator', !/access denied/i.test(value) && !(await t('bidder-assignments').count()), value.slice(0, 200));
-  await shot('11-earlier');
+  for (const id of ['assignments', 'onboarding', 'invitations', 'reports', 'partnerships']) {
+    await t(`earlier-${id}`).click();
+    check(`earlier ${id} opens`, !/access denied/i.test(await body()) && (await t('bidder-assignments').count()) === 0);
+    await shot(`11-earlier-${id}`);
+  }
+  await t('earlier-onboarding').click();
+  check('earlier partner draft is reachable', (await body()).includes('Jeanne'));
+  await nav('Overview');
+  check('Overview leaves the earlier screens', (await t('bidder-overview').count()) === 1 && (await t('earlier-tabs').count()) === 0);
+  await nav('Recruitment assignments');
+  check('assignments are the current ones again', (await t('earlier-records').count()) === 1);
 });
 
 await journey('L French and mobile', async () => {

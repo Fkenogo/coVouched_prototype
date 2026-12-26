@@ -757,7 +757,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                         className="flex min-h-[44px] w-full items-center gap-2.5 rounded px-2.5 py-2 text-left text-sm font-medium text-[#101820] hover:bg-[#F8F8F8]"
                       >
                         <Icon className="h-4 w-4 text-[#176480]" aria-hidden="true" />
-                        <span>{item.label}</span>
+                        <span>{item.label}{item.id === 'agencies' && agencyAlertCount > 0 ? ` (${agencyAlertCount})` : ''}</span>
                       </button>
                     );
                   })}

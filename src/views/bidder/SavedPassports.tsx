@@ -222,7 +222,7 @@ const DraftRow: React.FC<{ agency: boolean; draft: CvDraft; lang: ScreenProps['l
   return (
     <li className="space-y-1 py-2 text-xs" data-testid="cv-draft">
       <div className="flex flex-wrap items-center gap-2">
-        <strong className="text-sm">{draft.fullName}</strong>
+        <strong className="text-sm">{draft.fullName || '—'}</strong>
         <Badge tone={draft.status === 'claimed' ? 'good' : draft.status === 'declined' ? 'bad' : 'warn'}>
           {{ draft: L(lang, 'Private, unclaimed', 'Privé, non revendiqué'), claim_sent: L(lang, 'Claim invitation sent', 'Invitation envoyée'), claimed: L(lang, 'Claimed by the individual', 'Revendiqué par la personne'), declined: L(lang, 'Declined: data removed', 'Refusé : données supprimées') }[draft.status]}
         </Badge>
