@@ -170,3 +170,127 @@ Not decided or built here: a standalone formal submission permission, CV retenti
 ## 12. Confirmation
 
 No merge, deployment, force-push, CI or Auto-fix configuration, paid service, production authentication or database, replacement engine, or work in other workspaces.
+
+---
+
+# HOV-01 — COU-WS-BID-001 Bidder prototype acceptance and closure
+
+26 December 2026. Documentation only. Where the record above says the Bidder experience is not accepted, this section supersedes it.
+
+## 1. START-01
+
+[START-01-WS-BID-001-CLOSURE.md](START-01-WS-BID-001-CLOSURE.md), committed before other closure changes. PASS WITH EXPLICIT LIMITATIONS: documentation closure may proceed, merge may not.
+
+## 2. SHAs
+
+| Item | SHA |
+|---|---|
+| Base `main` | `0cd8181367e643041a3f10fa15c033f3dbc14b69` |
+| Buyer implementation included | `47059c886b88f5c36395bed2bcd2f76a10ca90ca` |
+| Reviewed source | `b86ffbef3d05bf01d020154d1cbd24a813e57c65` |
+| PR head at closure start | `a97433e02106c9055534dcd8d4494ace0d4de8d5` |
+| Final head | The documentation commit containing this section; reported in the return and on PR #12 |
+
+## 3. Experience acceptance record
+
+**Source of authority:** the Founder's latest direction, as stated in the closure assignment: the prototype establishes building blocks, interfaces, journeys and relationships; full engine function, accuracy, security and reliability belong to engineering. **Assessment:** the Technical Lead considers the Bidder experience sufficiently aligned for prototype closure.
+
+**Revision:** `b86ffbe`. **Scope:** Overview and four Work Passport tool entry points; independent and linked-buyer assignments; TOR upload and requirements extraction; CV upload and Work Passport extraction; requirements-driven discovery; shortlisting; evaluation matrix; proposed team; reports and submission; saved Work Passports; enquiries and candidate communications; organisation and delegated workspace permissions.
+
+Acceptance concerns experience and building blocks. It is not engine readiness, production readiness or deployment authority, and it extends to no other workspace. The SEZ recognition failure stands against extraction capability and is carried forward. MP-001 gate G3 asks for Founder acceptance of an exact revision; the merge authorisation can confirm `b86ffbe` for that purpose.
+
+## 4. Evidence, re-run at closure
+
+| Check | Result at closure (`a97433e` source, identical to `b86ffbe`) |
+|---|---|
+| Domain tests | 415/415 |
+| Typecheck, production build | clean, succeeds |
+| Workspace browser checks | 91/91, no console, page or network errors |
+| Correction browser checks | 57/57, no errors |
+| Independent R2 | PASS WITH NOTES on `b86ffbe`; [full reports](R2-WS-BID-001-CORR-001.md) |
+| Review threads on PR #12 | 5 of 5 resolved |
+
+Browser checks ran against the local preview build of `b86ffbe`. The original 80 Buyer checks were **not** rerun and are not claimed. Closure changes are documentation only, so the source review still applies; no separate documentation review was commissioned.
+
+## 5. Engineering carry-forward
+
+Recorded in the existing register: [HOV-01-EV-001-Team-Evaluation.md](HOV-01-EV-001-Team-Evaluation.md), section D.
+
+## 6. Shared component inventory (read-only)
+
+"Simulated" means a deterministic or browser-local stand-in. Nothing was refactored.
+
+| Capability | Modules and UI | Consumers now | Recruitment reuse | Status |
+|---|---|---|---|---|
+| Requirements extraction | `teamTor.ts`, `documentIntake.ts`; requirements step in `TeamEvaluationWorkspace` | Buyer, Bidder, Organisation, Recruitment | Already mounted | Simulated (rule-based) |
+| Work Passport extraction from CV | `cvIntake.ts`; `CvIntake` in `bidder/SavedPassports.tsx` | Bidder (Personal has its own `CvImportView`) | Candidate onboarding | Simulated; component lives in a Bidder folder |
+| Candidate discovery | `bidder/Discovery.tsx` | Bidder | Client job search | Implemented; Recruitment uses its own public-only search |
+| Matching | `matching.ts` `searchWorkPassports` | Bidder | Requirements-based matching | Implemented rules; accuracy unproven |
+| Evaluation matrix | `teamEvaluation.ts`, `TeamEvaluationWorkspace` | Buyer, Bidder, Organisation, Recruitment | Already mounted | Implemented prototype |
+| Evidence presentation | `EvidenceBadge`, `TrustChip`, `PublicSummary`, `EvidenceDetailDrawer`, `CandidateEvidencePanel` | All evaluating workspaces | Already partly used | Implemented; verification simulated |
+| Shortlisting | Saved pool in `bidder.ts`; partner shortlist in `transitions.ts` | Bidder; Recruitment (separate) | Two models to reconcile | Implemented, duplicated |
+| Communications | Enquiry commands in `transitions.ts`, `bidder.ts`; `RequestsView` | Bidder, Recruitment, Personal | Reuse replies and purposes | Simulated delivery |
+| Reporting | `teamReport.ts`, `InstitutionalReportsPanel` | Buyer, Bidder, Organisation, Recruitment | Already mounted | Implemented; local export |
+| Organisation management | `OrganisationSettingsView`, `orgSettings.ts` | All institutions | Already mounted | Implemented; no seeded Northfield admin |
+| Invitations and permissions | `permissions.ts`, `orgSettings.ts`, `MemberDirectory`, `PermissionPicker` | All institutions | Already mounted | Client-side enforcement only |
+| Workspace settings | `OrganisationSettingsView`, `workspaceNav.ts` | All | Already mounted | Implemented |
+| Usage and billing | Usage screen in the shared organisation views | All | Already mounted | Interface only; nothing metered |
+
+## 7. Recruitment Agency readiness brief
+
+Existing prototype, **not accepted**. Walked on 26 December 2026 in the preview as Daniel Okello; no console errors. Nothing was changed.
+
+**Navigation:** Overview, Evaluations (client assignments and evaluations; reports and analytics), Organization (profile and members; partnerships), Workspace settings, Usage and billing; tools: Discover talent, Saved profiles, Enquiries, Candidate onboarding, Candidate invitations.
+
+| Area | Exists | Could reuse | Experience gap to review |
+|---|---|---|---|
+| Talent discovery and saved profiles | Public-only search with filters; one private shortlist, labelled "proposed experience" | Bidder discovery and saved passports | Not driven by a client's requirements; saved list is tied to one fictional assignment |
+| Database onboarding | Staged batches, consent gate, duplicates, retention | — | Batch entry is a synthetic wizard |
+| CV to Work Passport | Draft review happens in the candidate's claim journey | Bidder CV upload and extraction | No CV file upload for the agency |
+| Client requirements and assignments | Shared team evaluation: create, upload TOR, requirements, proposed team, matrix, report | Already shared | Client and job framing is generic "team" wording |
+| Requirements-based matching | Not mounted | Bidder "Find matching Work Passports" | Main gap |
+| Evaluation and shortlisting | Matrix; separate discovery shortlist | Shared | Two shortlist concepts |
+| Enquiries and responses | Purpose-specific enquiries with replies | Bidder participation flow | Not linked to an assignment role |
+| Client-facing reports | Reports panel; client-safe shortlist share in the earlier evaluation view | Shared reports | Client sharing is not in the current team flow |
+| Organisation and delegation | Profile readable; members for administrators | Shared | No seeded administrator, so delegation cannot be shown |
+| Usage and billing | Screen exists, administrators only | Shared | Cannot be shown as Daniel |
+
+Also for review: every screen carries an "Access boundary check (Demo)" workspace switcher, which lists the consulting firm alongside the two agencies.
+
+**Preview:** http://127.0.0.1:4198/#/sign-in (build of `b86ffbe`, restart as in section 9 above).
+
+**Personas:** Daniel Okello (agency coordinator); Grace Mutesi and Kevin Mwangi (candidates answering enquiries); Jeanne Habimana (claims an onboarding invitation).
+
+**Walkthrough:** Reset demo data → sign in as Daniel Okello → Overview → Discover talent, open a passport, save it → Saved profiles, send an enquiry → switch to the recipient and answer under Requests → back to Enquiries → Candidate onboarding, resolve Jeanne's duplicate → Candidate invitations → Evaluations, open `NTP-CLT-2026-05` and step through requirements to report → Organization → switch the demo boundary to Rift Valley to see isolation.
+
+## 8. Programme position
+
+| Workspace | Position |
+|---|---|
+| Buyer/Procurement | Founder-accepted and merged (PR #11) |
+| Bidder/Consulting Firm | Experience accepted for prototype closure; merge pending |
+| Recruitment Agency | Next: experience review with the Founder; not authorised for changes |
+| Organisation/Employer, Academic, Personal, Platform Operator, Public | Open, unchanged |
+
+The overall prototype and Evaluation Engine remain open.
+
+## 9. PR and merge status
+
+PR #12 is open, mergeable and clean against `main`, with no status checks configured and no GitHub approval. **Not merged.** Explicit Founder merge authorisation has not been given.
+
+**Founder action required:** state that you authorise merging PR #12 (`feat/bidder-workspace-alignment`, reviewed source `b86ffbe`) into `main`.
+
+## 10. Risks and decisions
+
+- Extraction failed on a real document in the Founder walkthrough; do not present the prototype's extraction as capability.
+- Buyer regression coverage is partial.
+- Invented country default and namesake confirmation must not reach production.
+- Open: standalone formal submission permission, CV retention, privacy notification, account merging, default `reports.view` on invitations, and the unresolved policy table in the register.
+
+## 11. Confirmation
+
+No feature, source, engine, configuration, CI, infrastructure or deployment change. No force-push, no Recruitment Agency change, no merge. Other worktrees were left untouched. Commands run were tests, typecheck, build and local browser checks.
+
+## 12. Next owner
+
+coVouched Technical Lead: Recruitment Agency experience review with the Founder. Founder: merge authorisation above. No next implementation assignment has been started.
