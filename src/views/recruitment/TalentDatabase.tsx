@@ -253,7 +253,7 @@ export const TalentDatabase: React.FC<ScreenProps & { initialView?: TalentView; 
                     <span className="min-w-0 break-words">{i.name || (i.status === 'skipped' ? L(lang, '(details not kept)', '(détails non conservés)') : L(lang, '(no name read)', '(nom non lu)'))} {i.sourceFile && <span className={muted}>· {i.sourceFile}</span>}</span>
                     {i.status === 'possible_duplicate' ? (
                       <span className="flex flex-wrap items-center gap-2">
-                        <Badge tone="warn">{i.matchDraftId ? L(lang, 'Same name as a draft you hold', 'Même nom qu’un brouillon détenu') : L(lang, 'Possible duplicate of a published passport', 'Doublon possible d’un passeport publié')}</Badge>
+                        <Badge tone="warn">{i.nameOnly ? (i.matchDraftId ? L(lang, 'Same name as a draft you hold', 'Même nom qu’un brouillon détenu') : L(lang, 'Waiting: shared a name with a removed draft', 'En attente : même nom qu’un brouillon supprimé')) : L(lang, 'Possible duplicate of a published passport', 'Doublon possible d’un passeport publié')}</Badge>
                         <button type="button" className={secondary} onClick={() => run(resolveImportDuplicate(state, actor, b.id, i.key, true))}>{L(lang, 'Different person: keep draft', 'Autre personne : garder')}</button>
                         <button type="button" className={secondary} onClick={() => run(resolveImportDuplicate(state, actor, b.id, i.key, false))}>{L(lang, 'Skip', 'Ignorer')}</button>
                       </span>

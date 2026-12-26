@@ -235,6 +235,31 @@ await journey('E delegated reports', async () => {
   await shot('corr-08-report-reader');
 });
 
+await journey('E2 delegated panel management', async () => {
+  await nav('Talent database');
+  await t('view-history').click();
+  await t('load-recruitment-example').click();
+  await pause();
+  await delegate('panel.manage');
+  await nav('Recruitment assignments');
+  await button('Open assignment', t('assignment-row').filter({ hasText: 'Lakeshore' })).click();
+  await tab('reports');
+  const panel = t('reviewer-panel');
+  const select = panel.getByLabel('Add a reviewer');
+  const names = await select.locator('option').allInnerTexts();
+  check('panel manager can add others, not themselves', names.includes('Sarah Namukasa') && !names.includes('Daniel Okello'), JSON.stringify(names));
+  await select.selectOption({ label: 'Sarah Namukasa' });
+  await button('Assign', panel).click();
+  await pause();
+  check('reviewer assigned without managing assignments', (await panel.innerText()).includes('Declaration pending'));
+  await shot('corr-08b-panel');
+  await delegate('reports.view');
+  await nav('Recruitment assignments');
+  await button('Open assignment', t('assignment-row').filter({ hasText: 'Lakeshore' })).click();
+  await tab('reports');
+  check('no panel controls without panel management', (await t('reviewer-panel').count()) === 0);
+});
+
 await journey('F restricted member', async () => {
   await delegate('reports.view');
   await nav('Talent database');

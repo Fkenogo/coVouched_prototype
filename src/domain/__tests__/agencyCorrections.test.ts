@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   applyTorExtraction, approveTeamRequirements, assignPanelMember, createBidderReport, createInitialDemoState, createReportDraft, createRubricAmendment,
-  deleteCvDraft, draftTeamRequirements, exportBidderReport, exportEvaluationReport, getInstitutionalEvidenceReview, getInstitutionalMatrix, projectEvaluationAssignment, findAssignment, getActiveRubric, getAgencyState, getAssignmentRole, getBidderState, importBatch, listReports,
+  deleteCvDraft, draftTeamRequirements, exportBidderReport, exportEvaluationReport, exportTeamReport, getInstitutionalEvidenceReview, getInstitutionalMatrix, projectEvaluationAssignment, findAssignment, getActiveRubric, getAgencyState, getAssignmentRole, getBidderState, importBatch, listReports,
   loadRecruitmentExample, resolveImportDuplicate, respondToClaim, sendClaimInvitation, updateRubricRole, type CvProfile, type DemoState, type PersonaId,
 } from '..';
 
@@ -83,6 +83,12 @@ test('a panel manager cannot seat themselves, and a seat alone opens no candidat
   const seated = ok(assignPanelMember(s, admin, id, 'daniel', 'evaluator'));
   assert.equal(projectEvaluationAssignment(daniel(seated, 'panel.manage'), 'daniel', id).authorized, false);
   assert.equal(getInstitutionalMatrix(daniel(seated, 'panel.manage'), 'daniel', id).authorized, false);
+});
+
+test('taking a team report away needs report viewing in an agency', () => {
+  const { s, id } = example();
+  assert.equal(exportTeamReport(daniel(s, 'report.export', 'shortlist.manage'), 'daniel', id, 'csv').ok, false);
+  assert.equal(exportTeamReport(daniel(s, 'report.export', 'shortlist.manage', 'reports.view'), 'daniel', id, 'csv').ok, true);
 });
 
 test('a skipped namesake row keeps nothing about the person', () => {

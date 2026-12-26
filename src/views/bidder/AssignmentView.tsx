@@ -38,7 +38,7 @@ import {
   type RequestKind,
   type RolePlan,
 } from '../../domain';
-import { TeamEvaluationWorkspace } from '../TeamEvaluationWorkspace';
+import { ReviewerPanel, TeamEvaluationWorkspace } from '../TeamEvaluationWorkspace';
 import { BidderWorkspaceView } from '../BidderWorkspaceView';
 import { Discovery } from './Discovery';
 import { ClientReports, DueDiligence, Recommended } from '../recruitment/AgencyStages';
@@ -503,6 +503,7 @@ export const AssignmentView: React.FC<Props> = (props) => {
       {tab === 'recommended' && canSeeAssessments(state, actor, orgId) && (approved ? <Recommended {...props} plan={plan} /> : needs)}
       {tab === 'reports' && agency && <ClientReports {...props} plan={plan} />}
       {tab === 'reports' && <Reports {...props} plan={plan} />}
+      {tab === 'reports' && agency && firmCan(state, actor, orgId, 'panel.manage') && <ReviewerPanel state={state} lang={lang} actor={actor} assignmentId={meta.id} closed={closed} onUpdateState={update} onNotify={notify} />}
     </div>
   );
 };

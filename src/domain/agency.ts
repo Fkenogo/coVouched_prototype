@@ -289,7 +289,7 @@ export function importBatch(
     if (res.error !== 'draft_already_exists') return { ...item, status: 'no_name' };
     const { matchDraftId, sameEmail } = res.data as { matchDraftId: Id; sameEmail: boolean };
     // The same email is the same candidate. A shared name alone waits for a person to decide.
-    return sameEmail ? { ...item, status: 'already_held', draftId: matchDraftId } : { ...item, status: 'possible_duplicate', pending, matchDraftId };
+    return sameEmail ? { ...item, status: 'already_held', draftId: matchDraftId } : { ...item, status: 'possible_duplicate', pending, matchDraftId, nameOnly: true };
   });
   const all = getAgencyState(current).batches;
   const batch: ImportBatch = { id: newId('batch'), orgId, name: input.name.trim() || 'Import', source: input.source, createdAt: state.currentReferenceDate, createdByPersonId: actor, items };

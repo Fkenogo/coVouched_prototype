@@ -87,6 +87,8 @@ export interface ImportItem {
   draftId?: Person;
   /** The held draft an undecided row shares a name with. Deleting that draft leaves this row alone. */
   matchDraftId?: Person;
+  /** Waiting because of a shared name with a held draft, even after that draft is gone. */
+  nameOnly?: boolean;
 }
 
 export interface ImportBatch {

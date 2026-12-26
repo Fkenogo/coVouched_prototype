@@ -74,6 +74,8 @@ import {
   type TeamMatrixRow,
   type TeamRequirementDraft,
   hasInstitutionalPermission,
+  actsByDelegation,
+  getAssignmentRole,
   type InstitutionalPermission,
 } from '../domain';
 import { EvidenceWarning } from '../components/EvidenceWarning';
@@ -117,6 +119,7 @@ const MESSAGES: Record<string, [string, string]> = {
   work_passport_required: ['No Work Passport: this person cannot be evaluated.', 'Pas de Passeport de travail : cette personne ne peut pas être évaluée.'],
   name_required: ['Enter the person’s name.', 'Saisissez le nom de la personne.'],
   reviewer_conflict: ['You declared a conflict of interest. You can read this evaluation, but cannot change it, approve it or export it.', 'Vous avez déclaré un conflit d’intérêts. Vous pouvez lire cette évaluation, mais ni la modifier, ni l’approuver, ni l’exporter.'],
+  self_assignment_not_permitted: ['You cannot seat yourself on this panel. Ask someone else who manages it.', 'Vous ne pouvez pas vous désigner vous-même. Demandez à une autre personne qui gère ce panel.'],
   reviewer_recused: ['You are recused from this evaluation and cannot change or export it.', 'Vous êtes récusé de cette évaluation et ne pouvez ni la modifier ni l’exporter.'],
   conflict_declaration_required: ['Declare your conflict status under Report and Audit before evaluating.', 'Déclarez votre situation de conflit dans Rapport et audit avant d’évaluer.'],
   reassessment_reason_required: ['Give a reason for evaluating again.', 'Indiquez le motif de la réévaluation.'],
@@ -1476,13 +1479,15 @@ const ReviewerSettings: React.FC<StepProps> = ({ state, lang, actor, assignment,
   const [reason, setReason] = useState('');
   const mine = assignment.panel.find((p) => p.personId === actor && p.status === 'assigned');
   const conflicted = conflictBlock(state, actor, assignment.id);
-  const manages = assignment.ownerPersonId === actor || mine?.panelRole === 'chair';
+  // An agency member given panel management acts for others, and cannot seat themselves.
+  const delegated = actsByDelegation(state, actor, assignment, getAssignmentRole(state, actor, assignment));
+  const manages = delegated || assignment.ownerPersonId === actor || mine?.panelRole === 'chair';
   const mayManagePanel = hasInstitutionalPermission(state, actor, assignment.buyerOrgId, 'panel.manage');
   const canReassign = mayManagePanel && !conflicted && (manages || mine?.panelRole === 'approver');
   const [newRole, setNewRole] = useState<'chair' | 'evaluator' | 'approver'>('evaluator');
   const active = assignment.panel.filter((p) => p.status === 'assigned');
   const members = Object.keys(state.people).filter(
-    (id) => !active.some((p) => p.personId === id) && getInstitutionMemberships(state, id as PersonaId).some((m) => m.orgId === assignment.buyerOrgId && m.authorityStatus === 'active')
+    (id) => !(delegated && id === actor) && !active.some((p) => p.personId === id) && getInstitutionMemberships(state, id as PersonaId).some((m) => m.orgId === assignment.buyerOrgId && m.authorityStatus === 'active')
   );
   const fullName = (id: PersonaId) => state.people[id as Exclude<PersonaId, 'visitor'>]?.fullName ?? id;
   // Without management rights, or once conflicted, a reviewer may only act on their own seat.
@@ -1812,6 +1817,28 @@ const ReportAuditStep: React.FC<StepProps> = (props) => {
           <p key={i} className={muted}>{a.at} · {who(a.byPersonId)} · {a.action.replace(/_/g, ' ')} · {a.detail}{a.evidenceAcknowledged && ` · ${L(lang, `evidence change acknowledged (${a.evidenceAcknowledged.withdrawn} withdrawn, ${a.evidenceAcknowledged.superseded} superseded)`, `changement de preuve reconnu (${a.evidenceAcknowledged.withdrawn} retirée(s), ${a.evidenceAcknowledged.superseded} remplacée(s))`)}`}</p>
         ))}
       </section>
+    </div>
+  );
+};
+
+/** The reviewer panel on its own, for a member who manages panels but may not read candidate material: names and seats only. */
+export const ReviewerPanel: React.FC<{ state: DemoState; lang: Language; actor: PersonaId; assignmentId: string; closed: boolean; onUpdateState: (next: DemoState) => void; onNotify: (message: string) => void }> = ({ state, lang, actor, assignmentId, closed, onUpdateState, onNotify }) => {
+  const [error, setError] = useState<string | null>(null);
+  const assignment = findAssignment(state, assignmentId);
+  if (!assignment) return null;
+  const run: Run = (res, done) => {
+    setError(res.error ?? null);
+    if (res.error) return false;
+    onUpdateState(res.nextState);
+    if (done) onNotify(done);
+    return true;
+  };
+  return (
+    <div className="space-y-2" data-testid="reviewer-panel">
+      {error && <p role="alert" className="rounded border border-[#F5C2C0] bg-[#FEF2F2] p-3 text-xs text-[#B42318]">{MESSAGES[error] ? L(lang, ...MESSAGES[error]) : L(lang, 'That could not be done with your access.', 'Cette action n’est pas possible avec vos accès.')}</p>}
+      <fieldset disabled={closed} className="min-w-0">
+        <ReviewerSettings state={state} lang={lang} actor={actor} assignment={assignment} run={run} go={() => {}} onUpdateState={onUpdateState} />
+      </fieldset>
     </div>
   );
 };
