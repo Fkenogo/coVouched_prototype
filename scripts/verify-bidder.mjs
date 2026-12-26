@@ -47,6 +47,8 @@ const nav = async (label) => {
 const tab = async (id) => { await t(`tab-${id}`).click(); await page.waitForTimeout(150); };
 const person = (testId, id) => page.locator(`[data-testid="${testId}"][data-person="${id}"]`).first();
 const roleBox = (i) => t('team-role').nth(i);
+/** Matching an assignment role is an explicit action. */
+const find = async () => { await t('find-matches').click(); await page.waitForTimeout(150); };
 
 async function journey(name, run) {
   console.log(`\n== ${name}`);
@@ -67,7 +69,7 @@ await page.waitForTimeout(400);
 const openAssignment = async (title) => {
   await nav('Assignments & bids');
   await t('filter-active').click().catch(() => {});
-  await button('Open', t('assignment-row').filter({ hasText: title })).click();
+  await button('Open assignment', t('assignment-row').filter({ hasText: title })).click();
 };
 
 await journey('N navigation', async () => {
@@ -110,14 +112,17 @@ await journey('B matching', async () => {
   await tab('discovery');
   const d = t('discovery');
   const names = async () => t('candidate').evaluateAll((els) => els.map((e) => e.dataset.person));
+  check('nothing is searched until asked', (await t('candidate').count()) === 0 && await t('ready-to-match').isVisible());
+  await find();
   const comms = await names();
   check('communications role finds Olivier', comms.includes('olivier'), comms.join());
   await d.locator('select[name="role"]').selectOption({ label: 'Supply and Logistics Specialist' });
+  await find();
   const logistics = await names();
   check('logistics role gives different results', logistics.join() !== comms.join() && logistics.includes('esther'), logistics.join());
   check('reasons and gaps are shown', /mandatory requirements met/.test(await body()) && /(Evidence missing|Evidence unverified|Not met)/.test(await body()));
   check('preliminary basis is explained', (await t('result-count').innerText()).includes('not an evaluation score'));
-  await d.getByText('Filters').click();
+  await d.getByText('Filters', { exact: true }).click();
   await d.locator('input[name="confirmedOnly"]').check();
   const filtered = await names();
   check('a filter changes the results', filtered.length < logistics.length, `${filtered.length} vs ${logistics.length}`);
@@ -140,6 +145,7 @@ await journey('C CV intake', async () => {
   check('private draft saved', (await t('cv-draft').innerText()).includes('Private, unclaimed'));
   await openAssignment('Lake water');
   await tab('discovery');
+  await find();
   const card = person('candidate', 'member-901');
   check('draft is discovered for the role', await card.isVisible());
   check('draft availability is unknown', (await card.innerText()).includes('Availability unknown'));
@@ -172,6 +178,7 @@ await journey('F comparison', async () => {
   await openAssignment('Lake water');
   await tab('discovery');
   await t('discovery').locator('select[name="role"]').selectOption({ label: 'Communications Lead' });
+  await find();
   await button('Add to shortlist', person('candidate', 'olivier')).click();
   await button('Add to shortlist', person('candidate', 'aline')).click();
   await tab('shortlist');
@@ -224,6 +231,7 @@ await journey('H readiness', async () => {
   await openAssignment('Lake water');
   await tab('discovery');
   await t('discovery').locator('select[name="role"]').selectOption({ label: 'Supply and Logistics Specialist' });
+  await find();
   await button('Add to shortlist', person('candidate', 'member-902')).click();
   await button('Add to shortlist', person('candidate', 'esther')).click();
   await tab('shortlist');
@@ -252,7 +260,7 @@ await journey('I reports and history', async () => {
   await button('Mark as completed').click();
   await nav('Assignments & bids');
   await t('filter-past').click();
-  await button('Open', t('assignment-row').filter({ hasText: 'Lake water' })).click();
+  await button('Open assignment', t('assignment-row').filter({ hasText: 'Lake water' })).click();
   await tab('reports');
   await button('Open', t('reports').locator('li').first()).click();
   check('completed assignment keeps its report', (await t('report-content').innerText()) === content);
@@ -289,12 +297,13 @@ await journey('D claim and ownership', async () => {
 await journey('J linked buyer assignment', async () => {
   await nav('Assignments & bids');
   await t('filter-active').click();
-  await button('Set up team preparation', t('exercise-row').first()).click();
+  await button('Continue team preparation', t('exercise-row').first()).click();
   await t('discovery').waitFor();
   await tab('requirements');
   check('buyer requirements are read-only', !(await page.getByRole('button', { name: 'Amend (new version)' }).count()));
   const confirmOlivier = async (message) => {
     await tab('discovery');
+    await find();
     await button('Add to shortlist', person('candidate', 'olivier')).click();
     await tab('shortlist');
     await button('Evaluate').click();
@@ -427,7 +436,7 @@ await journey('O language and mobile', async () => {
   await go('Missions et offres');
   await t('filter-active').click();
   if (await t('assignment-row').count()) {
-    await button('Ouvrir', t('assignment-row').first()).click();
+    await button('Ouvrir la mission', t('assignment-row').first()).click();
     for (const id of ['requirements', 'discovery', 'shortlist', 'evaluation', 'team', 'reports']) {
       await tab(id);
       check(`mobile FR assignment ${id}: no horizontal overflow`, (await overflow()) <= 1, String(await overflow()));

@@ -1,0 +1,87 @@
+
+== CORR-A direct access
+PASS Overview offers Extract team requirements
+PASS Overview offers Extract Work Passports
+PASS Overview offers Match Work Passports
+PASS Overview offers Evaluate candidates
+PASS Extract Work Passports opens CV intake
+PASS Match opens discovery with assignment choice and independent requirements
+PASS Evaluate explains when nothing is eligible
+PASS Upload requirements opens assignment creation
+PASS navigation is not stuck on the tool’s starting point
+
+== CORR-B extraction
+PASS four roles read from the uploaded TOR
+PASS approval leads to candidate discovery
+PASS the correction was saved
+PASS the next action is finding candidates
+
+== CORR-C/D requirements-driven discovery
+PASS requirements and version are shown without retyping
+PASS nothing typed into the extra requirements
+PASS nothing is searched until asked
+PASS CV candidate not yet found
+
+== CORR-F CV extraction into matching
+PASS four private drafts saved
+PASS the uploaded draft is matched without leaving the role
+PASS strong candidate is listed first
+
+== CORR-D/E evidence states
+PASS unmet mandatory requirement is shown
+PASS strong candidate has nothing unmet
+PASS a new role asks to run again
+PASS different roles give different results
+PASS missing evidence is not reported as failure
+
+== CORR-G secondary filters
+PASS organisation filter narrows the results
+PASS position filter keeps position holders only
+PASS duration filter drops the junior
+PASS filters leave the requirements unchanged
+
+== CORR-H shortlist, evaluate, prefer
+PASS contextual entry opens the matrix
+PASS direct entry opens the same matrix
+PASS an authorised assessment is recorded
+PASS preference goes to the eligible candidate
+PASS preference is not confirmation or readiness
+
+== CORR-L participation, team and report
+PASS member confirmed
+PASS report names the confirmed member
+
+== CORR-I unified assignment actions
+PASS each assignment offers one opening action
+PASS the existing bid offers one primary action
+PASS earlier nominations are marked as not confirmed
+PASS there is no second way to pick nominees
+
+== CORR-J buyer sees no private material
+PASS buyer sees no firm CV candidate or assignment
+
+== CORR-K permissions and lifecycle
+PASS search-only member cannot start requirements
+PASS search-only member cannot start passports
+PASS search-only member cannot start evaluate
+PASS a closed assignment has no matching action
+
+== CORR-preview worked example
+PASS example appears with progress
+PASS load button disappears
+PASS completed evaluation example opens
+
+== CORR mobile and French
+PASS mobile FR overview with tools: no horizontal overflow
+PASS tools are in French
+PASS mobile FR discovery: no horizontal overflow
+
+== BUYER reconstructed regression
+PASS buyer keeps its own next step, not the bidder wording
+PASS approval leads to the proposed team step
+PASS buyer sees no bidder matching controls
+PASS buyer must still ask for access or add a permitted passport
+PASS buyer matrix renders
+PASS buyer report renders
+
+57 passed, 0 failed, 0 console/page/network errors

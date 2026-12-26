@@ -351,5 +351,5 @@ export const BidderHub: React.FC<HubProps> = (props) => {
   if (page === 'discover') return <Discovery {...props} />;
   if (page === 'saved') return <SavedPassports {...props} initialTab={start.cv ? 'cv' : 'saved'} />;
   if (page === 'enquiries') return <Enquiries {...props} openAssignment={openAssignment} />;
-  return <Assignments {...props} openAssignment={openAssignment} initial={start.create ? 'new' : 'active'} />;
+  return <Assignments key={props.visit} {...props} openAssignment={openAssignment} initial={start.create ? 'new' : 'active'} />;
 };
