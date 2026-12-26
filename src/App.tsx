@@ -67,6 +67,7 @@ import {
   isRecruitmentAgency,
   pendingAgencyCount,
   mayEditPartnerDraft,
+  agencyCan,
   respondToClaim,
   firmSharesOf,
   revokeFirmShare,
@@ -689,6 +690,8 @@ function Prototype() {
     selectNav(id);
   };
   const legacyOpen = Boolean(agencyOrgId && legacy && !hubPage && legacy.owner === `${activeWorkspaceKey}-${state.activePersona}`);
+  // Onboarding drafts and invitations hold private candidate details: intake permission only.
+  const legacyIntake = Boolean(agencyOrgId && agencyCan(state, state.activePersona, agencyOrgId, 'passports.intake'));
   const selectNav = (id: string) => {
     setLegacy(null);
     if (id.startsWith('page:')) {
@@ -936,7 +939,7 @@ function Prototype() {
       {legacyOpen && legacy && (
         <>
         <div className="mb-3 flex flex-wrap gap-2" data-testid="earlier-tabs">
-          {([['assignments', 'Assignments', 'Missions'], ['onboarding', 'Onboarding drafts', 'Brouillons d’intégration'], ['invitations', 'Invitations', 'Invitations'], ['reports', 'Reports', 'Rapports'], ['partnerships', 'Partnerships', 'Partenariats']] as const).map(([id, en, fr]) => (
+          {([['assignments', 'Assignments', 'Missions'], ['onboarding', 'Onboarding drafts', 'Brouillons d’intégration'], ['invitations', 'Invitations', 'Invitations'], ['reports', 'Reports', 'Rapports'], ['partnerships', 'Partnerships', 'Partenariats']] as const).filter(([id]) => legacyIntake || (id !== 'onboarding' && id !== 'invitations')).map(([id, en, fr]) => (
             <button key={id} type="button" data-testid={`earlier-${id}`} aria-pressed={legacy.tab === id} onClick={() => setLegacy({ ...legacy, tab: id })} className={`min-h-[40px] rounded border px-3 text-xs font-semibold ${legacy.tab === id ? 'border-[#176480] bg-[#176480] text-white' : 'border-[#D9E0E3] bg-white text-[#176480]'}`}>{state.language === 'fr' ? fr : en}</button>
           ))}
           <button type="button" data-testid="earlier-back" onClick={() => setLegacy(null)} className="min-h-[40px] px-2 text-xs font-semibold text-[#176480]">{state.language === 'fr' ? 'Retour' : 'Back'}</button>
@@ -945,7 +948,7 @@ function Prototype() {
           state={state}
           lang={state.language}
           t={t}
-          activeTab={legacy.tab}
+          activeTab={!legacyIntake && (legacy.tab === 'onboarding' || legacy.tab === 'invitations') ? 'assignments' : legacy.tab}
           onChangeTab={(tab) => setLegacy({ ...legacy, tab })}
           onUpdateState={setState}
           onNotify={showToast}
@@ -957,7 +960,7 @@ function Prototype() {
             extractedRecords,
             initialDuplicateStatus
           ) => {
-            if (state.activePersona === 'visitor') return 'partner.denied';
+            if (state.activePersona === 'visitor' || !agencyCan(state, state.activePersona, partnerOrgId, 'passports.intake')) return 'partner.denied';
             const res = stageSyntheticPartnerBatch(
               state,
               partnerOrgId,
@@ -979,6 +982,7 @@ function Prototype() {
             setState((prev) => (mayEditPartnerDraft(prev, prev.activePersona, draftId) ? resolvePartnerDuplicate(prev, draftId, resolution) : prev))
           }
           onSendInvitation={(draftId) => {
+            if (!mayEditPartnerDraft(state, state.activePersona, draftId)) return 'partner.denied';
             const res = sendPartnerInvitation(state, draftId, state.activePersona);
             if (res.errorKey) return res.errorKey;
             setState(res.nextState);

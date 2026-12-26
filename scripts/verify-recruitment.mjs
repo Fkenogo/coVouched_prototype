@@ -209,6 +209,9 @@ await journey('G due diligence', async () => {
 await journey('H opportunity offer and response', async () => {
   await tab('recommended');
   const card = person('recommend-candidate', 'aline');
+  check('an evidence request leaves interest unasked', (await card.innerText()).includes('Not asked'));
+  await card.getByTestId('ask-interest').click();
+  check('interest can still be asked afterwards', (await card.getByTestId('ask-interest').count()) === 0);
   await button('Offer this opportunity', card).click();
   await t('offer-form').locator('textarea[name="offerMessage"]').fill('Would you be interested? Synthetic.');
   await t('send-offer').click();

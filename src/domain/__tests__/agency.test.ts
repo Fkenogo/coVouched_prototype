@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   agencyCan, claimWithAccount, createClientReport, createInitialDemoState, createIndependentAssignment, delegablePermissions, endRepresentation,
-  firmCan, firmView, mayEditPartnerDraft, getAgencyState, getBidderState, getEvaluationState, importBatch, listClientReports, listRepresentations, loadRecruitmentExample,
+  askedToParticipate, sendCandidateRequest, teamPlan, firmCan, firmView, mayEditPartnerDraft, getAgencyState, getBidderState, getEvaluationState, importBatch, listClientReports, listRepresentations, loadRecruitmentExample,
   offerOpportunity, releaseClientReport, requestPresentation, requestRepresentation, resolveImportDuplicate, respondToClaim, respondToOpportunity,
   respondToPresentation, respondToRepresentation, searchWorkPassports, sendClaimInvitation, setAssignmentStage, setRecommended, type DemoState, type PersonaId,
 } from '..';
@@ -145,8 +145,12 @@ test('an agency assignment is a recruitment assignment and never a buyer bid', (
 
 test('declining a claim leaves no name, address or reference behind', () => {
   let s = ok(loadRecruitmentExample(createInitialDemoState(), admin, NF));
-  const draft = getBidderState(s).drafts.find((d) => d.status === 'claim_sent')!;
+  let draft = getBidderState(s).drafts.find((d) => d.status === 'claim_sent')!;
+  // A file named after the person must go too.
+  const named = `${draft.fullName}.pdf`;
+  s = { ...s, bidder: { ...getBidderState(s), drafts: getBidderState(s).drafts.map((d) => (d.id === draft.id ? { ...d, sourceFile: named } : d)) }, agency: { ...getAgencyState(s), batches: getAgencyState(s).batches.map((b) => ({ ...b, items: b.items.map((i) => (i.draftId === draft.id ? { ...i, sourceFile: named } : i)) })) } };
   s = ok(respondToClaim(s, draft.claimReference!, { email: draft.email, password: '', accept: false }));
+  assert.ok(!JSON.stringify([getBidderState(s).drafts, getAgencyState(s).batches]).includes(named));
   const left = getBidderState(s).drafts.find((d) => d.id === draft.id)!;
   assert.deepEqual([left.status, left.fullName, left.email, left.claimReference], ['declined', '', '', undefined]);
   assert.ok(!JSON.stringify(getAgencyState(s).batches).includes(draft.fullName));
@@ -159,4 +163,15 @@ test('earlier partner drafts cannot be edited without the intake permission', ()
   assert.ok(!mayEditPartnerDraft(s, 'bidder', draft.id));
   s = { ...s, institutional: { ...s.institutional!, memberships: s.institutional!.memberships.map((m) => (m.id === 'mem-northfield-daniel' ? { ...m, permissions: ['reports.view' as const] } : m)) } };
   assert.ok(!mayEditPartnerDraft(s, 'daniel', draft.id));
+});
+
+test('asking for evidence is not asking about interest', () => {
+  let s = ok(loadRecruitmentExample(createInitialDemoState(), admin, NF));
+  const id = getBidderState(s).assignments.find((a) => a.orgId === NF)!.id;
+  const role = teamPlan(s, admin, id).find((r) => r.candidates.some((c) => c.personId === 'aline'))!.role.id;
+  const found = () => teamPlan(s, admin, id).flatMap((r) => r.engagements).find((e) => e.personId === 'aline')!;
+  s = ok(sendCandidateRequest(s, admin, id, role, 'aline', { kinds: ['evidence'], message: 'Evidence please' }));
+  assert.equal(askedToParticipate(found()), false);
+  s = ok(sendCandidateRequest(s, admin, id, role, 'aline', { kinds: ['participation', 'availability'], message: 'Interested?' }));
+  assert.equal(askedToParticipate(found()), true);
 });

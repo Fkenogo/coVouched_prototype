@@ -2,6 +2,7 @@
 import React, { useState } from 'react';
 import {
   agencyCan,
+  askedToParticipate,
   createClientReport,
   findAssignment,
   getAgencyState,
@@ -111,6 +112,8 @@ export const Recommended: React.FC<Props> = (props) => {
         const represented = isRepresented(state, orgId, c.personId);
         const offer = getAgencyState(state).opportunities.filter((o) => o.orgId === orgId && o.personId === c.personId && o.assignmentId === meta.id).at(-1);
         const engagement = plan.flatMap((r) => r.engagements).find((e) => e.personId === c.personId);
+        // An evidence or clarification request says nothing about interest.
+        const asked = engagement && askedToParticipate(engagement) ? engagement : undefined;
         const roleId = plan.find((r) => r.candidates.some((x) => x.personId === c.personId))!.role.id;
         const account = hasOwnAccount(state, c.personId);
         return (
@@ -122,7 +125,7 @@ export const Recommended: React.FC<Props> = (props) => {
               {represented && <Badge tone="good">{L(lang, 'Represented', 'Représenté')}</Badge>}
               {rec && <Badge tone="good">{L(lang, 'Recommended', 'Recommandé')}</Badge>}
             </div>
-            <p>{L(lang, 'Interest', 'Intérêt')}: {offer ? { awaiting: L(lang, 'Offer awaiting reply', 'Offre en attente'), interested: L(lang, 'Interested', 'Intéressé'), declined: L(lang, 'Declined', 'Refusé') }[offer.status] : engagement ? responseLabel(lang, engagement.status)[1] : L(lang, 'Not asked', 'Non demandé')}
+            <p>{L(lang, 'Interest', 'Intérêt')}: {offer ? { awaiting: L(lang, 'Offer awaiting reply', 'Offre en attente'), interested: L(lang, 'Interested', 'Intéressé'), declined: L(lang, 'Declined', 'Refusé') }[offer.status] : asked ? responseLabel(lang, asked.status)[1] : L(lang, 'Not asked', 'Non demandé')}
               {' · '}{L(lang, 'Outstanding verification', 'Vérifications en attente')}: {c.unverified.length + c.missing.length}
               {' · '}{L(lang, 'Permission to present', 'Autorisation de présentation')}: {!account ? L(lang, 'Needs a claimed Work Passport', 'Passeport à revendiquer') : permission ? { awaiting: L(lang, 'Awaiting their decision', 'En attente'), granted: L(lang, 'Granted', 'Accordée'), declined: L(lang, 'Declined', 'Refusée'), withdrawn: L(lang, 'Withdrawn', 'Retirée') }[permission.status] : L(lang, 'Not requested', 'Non demandée')}
             </p>
@@ -131,7 +134,7 @@ export const Recommended: React.FC<Props> = (props) => {
                 {account && permission?.status !== 'awaiting' && permission?.status !== 'granted' && agencyCan(state, actor, orgId, 'clarification.request', 'share.client') && (
                   <button type="button" className={secondary} data-testid="ask-permission" onClick={() => run(requestPresentation(state, actor, meta.id, c.personId), L(lang, 'Permission requested.', 'Autorisation demandée.'))}>{L(lang, 'Ask permission to present', 'Demander l’autorisation')}</button>
                 )}
-                {agencyCan(state, actor, orgId, 'clarification.request') && !['awaiting', 'interested', 'confirmed'].includes(engagement?.status ?? '') && (
+                {agencyCan(state, actor, orgId, 'clarification.request') && !['awaiting', 'interested', 'confirmed'].includes(asked?.status ?? '') && (
                   <button type="button" className={secondary} data-testid="ask-interest" onClick={() => run(sendCandidateRequest(state, actor, meta.id, roleId, c.personId, { kinds: ['participation', 'availability'], message: L(lang, 'Are you interested in this role, and when could you start?', 'Ce poste vous intéresse-t-il, et quand seriez-vous disponible ?') }), L(lang, 'Request sent (simulated).', 'Demande envoyée (simulation).'))}>{L(lang, 'Ask interest and availability', 'Demander intérêt et disponibilité')}</button>
                 )}
                 {represented && <button type="button" className={secondary} onClick={() => setOffering(offering === c.personId ? '' : c.personId)}>{L(lang, 'Offer this opportunity', 'Proposer cette opportunité')}</button>}

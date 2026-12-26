@@ -513,7 +513,7 @@ export function respondToClaim(
   const read = readClaim(state, reference, input.email);
   if ('error' in read) return fail(state, read.error);
   const draft = getBidderState(state).drafts.find((d) => d.claimReference === reference.trim().toUpperCase())!;
-  if (!input.accept) return ok(forgetImported(eraseDraft(state, draft.id, draft, { status: 'declined', fullName: '', claimReference: undefined }), draft.id));
+  if (!input.accept) return ok(forgetImported(eraseDraft(state, draft.id, draft, { status: 'declined', fullName: '', sourceFile: '', claimReference: undefined }), draft.id));
   if (!checkPassword(input.password).ok) return fail(state, 'invite_password_weak');
   const profile = input.profile ?? read.profile;
   if (!profile.fullName.trim()) return fail(state, 'name_required');
@@ -561,7 +561,7 @@ export function respondToClaim(
 /** Import history keeps the row, not the name, once a draft is deleted or declined. */
 function forgetImported(state: DemoState, draftId: string): DemoState {
   if (!state.agency) return state;
-  return { ...state, agency: { ...state.agency, batches: state.agency.batches.map((b) => ({ ...b, items: b.items.map((i) => (i.draftId === draftId ? { ...i, name: '' } : i)) })) } };
+  return { ...state, agency: { ...state.agency, batches: state.agency.batches.map((b) => ({ ...b, items: b.items.map((i) => (i.draftId === draftId ? { ...i, name: '', sourceFile: '' } : i)) })) } };
 }
 
 /** An agency that prepared a draft asks, once it is claimed. The owner answers this separately. */
@@ -682,6 +682,10 @@ export interface RolePlan {
 const participationEnquiryId = (engagement: Engagement) =>
   engagement.participationEnquiryId ??
   (engagement.kinds.includes('participation') ? engagement.enquiryId : undefined);
+
+/** Whether the person was ever asked to take part, as opposed to only for evidence or clarification. */
+export const askedToParticipate = (e: Engagement) =>
+  Boolean(participationEnquiryId(e)) || e.history.some((h) => h.kinds?.includes('participation'));
 
 /** Only a participation request can establish interest in the proposed role. */
 export function engagementStatus(state: DemoState, e: Engagement): EngagementStatus {
