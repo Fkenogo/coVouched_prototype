@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   agencyCan, claimWithAccount, createClientReport, createInitialDemoState, createIndependentAssignment, delegablePermissions, endRepresentation,
-  askedToParticipate, sendCandidateRequest, teamPlan, firmCan, firmView, mayEditPartnerDraft, getAgencyState, getBidderState, getEvaluationState, importBatch, listClientReports, listRepresentations, loadRecruitmentExample,
+  askedToParticipate, deleteCvDraft, getAssignmentRole, projectPartnerWorkspace, sendCandidateRequest, teamPlan, firmCan, firmView, mayEditPartnerDraft, getAgencyState, getBidderState, getEvaluationState, importBatch, listClientReports, listRepresentations, loadRecruitmentExample,
   offerOpportunity, releaseClientReport, requestPresentation, requestRepresentation, resolveImportDuplicate, respondToClaim, respondToOpportunity,
   respondToPresentation, respondToRepresentation, searchWorkPassports, sendClaimInvitation, setAssignmentStage, setRecommended, type DemoState, type PersonaId,
 } from '..';
@@ -174,4 +174,32 @@ test('asking for evidence is not asking about interest', () => {
   assert.equal(askedToParticipate(found()), false);
   s = ok(sendCandidateRequest(s, admin, id, role, 'aline', { kinds: ['participation', 'availability'], message: 'Interested?' }));
   assert.equal(askedToParticipate(found()), true);
+});
+
+const daniel = (s: DemoState, permissions: string[]): DemoState => ({ ...s, institutional: { ...s.institutional!, memberships: s.institutional!.memberships.map((m) => (m.id === 'mem-northfield-daniel' ? { ...m, permissions: permissions as never } : m)) } });
+
+test('agency staff without assignment management do not act as owner', () => {
+  const s = ok(loadRecruitmentExample(createInitialDemoState(), admin, NF));
+  const id = getBidderState(s).assignments.find((a) => a.orgId === NF)!.id;
+  const assignment = getEvaluationState(s).assignments.find((a) => a.id === id)!;
+  assert.equal(getAssignmentRole(daniel(s, ['assignments.manage']), 'daniel', assignment), 'owner');
+  assert.equal(getAssignmentRole(daniel(s, ['reports.view']), 'daniel', assignment), 'participant');
+  assert.equal(getAssignmentRole(daniel(s, ['talent.manage']), 'daniel', assignment), null);
+});
+
+test('earlier partner drafts are not handed to staff without intake permission', () => {
+  const s = createInitialDemoState();
+  const full = projectPartnerWorkspace(s, NF, 'daniel');
+  const limited = projectPartnerWorkspace(daniel(s, ['reports.view']), NF, 'daniel');
+  assert.ok(full.authorized && full.drafts.length > 0);
+  assert.ok(limited.authorized && !limited.drafts.length && !limited.batches.length && !limited.enquiries.length);
+});
+
+test('deleting a draft also clears a duplicate row naming the same person', () => {
+  let s = createInitialDemoState();
+  const row = { sourceFile: 'Zawadi Test.pdf', notInterpreted: [], profile: { fullName: 'Zawadi Test', email: 'zawadi@example.com', phone: '', headline: '', country: '' as const, city: '', languages: [], skills: [], records: [], qualifications: [] } };
+  s = ok(importBatch(s, admin, NF, { name: 'one', source: 'database', rows: [row] }));
+  s = ok(importBatch(s, admin, NF, { name: 'two', source: 'database', rows: [row] }));
+  s = ok(deleteCvDraft(s, admin, NF, getBidderState(s).drafts[0].id));
+  assert.ok(!JSON.stringify(getAgencyState(s).batches).includes('Zawadi'));
 });

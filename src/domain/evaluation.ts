@@ -209,10 +209,14 @@ export function getAssignmentRole(
   if (assignment.ownerPersonId === viewerId) return 'owner';
   if (assignment.authorisedParticipantIds.includes(viewerId)) return 'participant';
   // A consulting firm's or agency's own assignments are worked on by its staff; permissions still limit what each may do.
-  // In an agency, membership alone is not enough: an assessing, shortlisting or reporting permission is needed.
-  const staffWorkspace = isBidderFirm(state, assignment.buyerOrgId) || (isRecruitmentAgency(state, assignment.buyerOrgId) &&
-    (['assessment.record', 'shortlist.manage', 'reports.view', 'assignments.manage'] as const).some((p) => hasInstitutionalPermissionRaw(state, viewerId, assignment.buyerOrgId, p)));
-  if (staffWorkspace && (state.institutional?.memberships ?? []).some((m) => m.personId === viewerId && m.orgId === assignment.buyerOrgId && m.authorityStatus === 'active')) return 'owner';
+  // In an agency only an assignment manager acts as owner; assessing, shortlisting or reading staff take part without it.
+  const orgId = assignment.buyerOrgId;
+  const staff = (state.institutional?.memberships ?? []).some((m) => m.personId === viewerId && m.orgId === orgId && m.authorityStatus === 'active');
+  if (staff && isBidderFirm(state, orgId)) return 'owner';
+  if (staff && isRecruitmentAgency(state, orgId)) {
+    if (hasInstitutionalPermissionRaw(state, viewerId, orgId, 'assignments.manage')) return 'owner';
+    if ((['assessment.record', 'shortlist.manage', 'reports.view'] as const).some((p) => hasInstitutionalPermissionRaw(state, viewerId, orgId, p))) return 'participant';
+  }
   return null;
 }
 

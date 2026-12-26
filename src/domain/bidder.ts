@@ -477,7 +477,7 @@ export function deleteCvDraft(state: DemoState, actor: PersonaId, orgId: string,
   if (!draft || !firmCan(state, actor, orgId, 'passports.intake')) return fail(state, 'institutional_permission_required');
   if (!activeDraft(draft)) return fail(state, 'draft_not_editable');
   const next = eraseDraft(state, actor, draft, {});
-  return ok(forgetImported(put(next, { drafts: getBidderState(next).drafts.filter((d) => d.id !== draftId) }), draftId));
+  return ok(forgetImported(put(next, { drafts: getBidderState(next).drafts.filter((d) => d.id !== draftId) }), draft));
 }
 
 export function sendClaimInvitation(state: DemoState, actor: PersonaId, orgId: string, draftId: string): BidderResult {
@@ -513,7 +513,7 @@ export function respondToClaim(
   const read = readClaim(state, reference, input.email);
   if ('error' in read) return fail(state, read.error);
   const draft = getBidderState(state).drafts.find((d) => d.claimReference === reference.trim().toUpperCase())!;
-  if (!input.accept) return ok(forgetImported(eraseDraft(state, draft.id, draft, { status: 'declined', fullName: '', sourceFile: '', claimReference: undefined }), draft.id));
+  if (!input.accept) return ok(forgetImported(eraseDraft(state, draft.id, draft, { status: 'declined', fullName: '', sourceFile: '', claimReference: undefined }), draft));
   if (!checkPassword(input.password).ok) return fail(state, 'invite_password_weak');
   const profile = input.profile ?? read.profile;
   if (!profile.fullName.trim()) return fail(state, 'name_required');
@@ -558,10 +558,16 @@ export function respondToClaim(
   return { ...ok(askRepresentation(next, draft, draft.id)), personId: draft.id };
 }
 
-/** Import history keeps the row, not the name, once a draft is deleted or declined. */
-function forgetImported(state: DemoState, draftId: string): DemoState {
+/** Import history keeps the row, not the person, once a draft is deleted or declined: duplicates included. */
+function forgetImported(state: DemoState, draft: CvDraft): DemoState {
   if (!state.agency) return state;
-  return { ...state, agency: { ...state.agency, batches: state.agency.batches.map((b) => ({ ...b, items: b.items.map((i) => (i.draftId === draftId ? { ...i, name: '', sourceFile: '' } : i)) })) } };
+  const same = (a: string | undefined, b: string) => Boolean(a && b) && a!.trim().toLowerCase() === b.trim().toLowerCase();
+  const theirs = (i: { draftId?: string; name: string; pending?: { profile: CvProfile } }) =>
+    i.draftId === draft.id || same(i.name, draft.fullName) || same(i.pending?.profile.email, draft.email);
+  return {
+    ...state,
+    agency: { ...state.agency, batches: state.agency.batches.map((b) => (b.orgId === draft.orgId ? { ...b, items: b.items.map((i) => (theirs(i) ? { ...i, name: '', sourceFile: '', pending: undefined, status: i.status === 'possible_duplicate' ? ('skipped' as const) : i.status } : i)) } : b)) },
+  };
 }
 
 /** An agency that prepared a draft asks, once it is claimed. The owner answers this separately. */
