@@ -1286,3 +1286,14 @@ Added at COU-WS-BID-001 closure. These are engineering requirements and open not
 
 No open finding was identified by review as a blocking security or data-isolation defect.
 
+
+## E. Recruitment Agency alignment carry-forward (COU-WS-REC-001, 26 December 2026)
+
+Items in D still apply. Added for engineering:
+
+1. Representation, permission-to-present and client-report rules enforced server-side, with consent history and retention.
+2. Partner draft edit, merge, delete, batch staging and invitations are gated in `src/App.tsx`, not in the domain commands.
+3. Real bulk migration: file formats, column mapping, duplicate detection and identity matching.
+4. Earlier partner screens (seeded assignments, reports, onboarding, invitations, partnerships): migrate or retire.
+5. Seeded candidate messages are English only; generated text follows the language in use when it was written.
+6. No notification delivery; individuals see a count in the menu only.
