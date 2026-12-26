@@ -21,6 +21,7 @@ import {
   submittedItemsAsNow,
   withPermittedContribution,
   findAssignment,
+  firmClosed,
   getActiveRubric,
   getAssignmentRole,
   getAssignmentWorkspaceType,
@@ -62,6 +63,7 @@ import type {
 } from './evaluationTypes';
 import type { DemoState, InstitutionWorkspaceType, PersonaId } from './types';
 import { authorisedCredentials } from './qualificationEvidence';
+import { isBidderFirm } from './permissions';
 
 type Person = Exclude<PersonaId, 'visitor'>;
 const fail = (state: DemoState, error: string): EvaluationResult => ({ nextState: state, error });
@@ -88,6 +90,8 @@ function gate(state: DemoState, actor: PersonaId, assignmentId: string, ...permi
   if (!assignment) return { error: 'assignment_not_found' };
   const conflicted = conflictBlock(state, actor, assignmentId);
   if (conflicted) return { error: conflicted };
+  // Reading and exporting stay possible on a closed assignment; changing it does not.
+  if (firmClosed(state, assignmentId) && !permissions.some((p) => p === 'report.export' || p === 'report.create')) return { error: 'assignment_closed' };
   if (!getAssignmentRole(state, actor, assignment)) return { error: 'assignment_not_authorized' };
   if (!permissions.some((p) => hasInstitutionalPermissionRaw(state, actor, assignment.buyerOrgId, p))) {
     return { error: 'institutional_permission_required' };
@@ -162,6 +166,7 @@ export function createTeamEvaluation(
 export function draftTeamRequirements(state: DemoState, actor: PersonaId, assignmentId: string, docIds: string[]): EvaluationResult {
   const { assignment, error } = gate(state, actor, assignmentId, 'rubric.edit');
   if (!assignment) return fail(state, error!);
+  if (assignment.linkedBuyerAssignmentId) return fail(state, 'linked_requirements_fixed');
   const roles: TeamDraftRole[] = [];
   const scoringNotes: string[] = [];
   for (const doc of (assignment.sourceDocuments ?? []).filter((d) => docIds.includes(d.id))) {
@@ -179,6 +184,7 @@ export function draftTeamRequirements(state: DemoState, actor: PersonaId, assign
 export function saveTeamDraft(state: DemoState, actor: PersonaId, assignmentId: string, draft: TeamRequirementDraft): EvaluationResult {
   const { assignment, error } = gate(state, actor, assignmentId, 'rubric.edit');
   if (!assignment) return fail(state, error!);
+  if (assignment.linkedBuyerAssignmentId) return fail(state, 'linked_requirements_fixed');
   return { nextState: putTeamAssignment(state, { ...assignment, teamDraft: draft }, actor, 'requirements_edited', 'Draft corrected by reviewer') };
 }
 
@@ -186,6 +192,7 @@ export function saveTeamDraft(state: DemoState, actor: PersonaId, assignmentId: 
 export function amendTeamRequirements(state: DemoState, actor: PersonaId, assignmentId: string): EvaluationResult {
   const { assignment, error } = gate(state, actor, assignmentId, 'rubric.edit');
   if (!assignment) return fail(state, error!);
+  if (assignment.linkedBuyerAssignmentId) return fail(state, 'linked_requirements_fixed');
   const rubric = getActiveRubric(assignment);
   if (!rubric || rubric.status !== 'approved') return fail(state, 'approved_rubric_required');
   const teamDraft: TeamRequirementDraft = {
@@ -247,7 +254,7 @@ export function hasAnyWeight(draft: TeamRequirementDraft): boolean {
   return draft.roles.some((r) => r.weightPoints !== null || r.criteria.some((c) => c.weightPercent !== null));
 }
 
-function toRubricCriterion(role: TeamDraftRole, c: TeamDraftCriterion, weighted: boolean): RubricCriterion {
+export function toRubricCriterion(role: TeamDraftRole, c: TeamDraftCriterion, weighted: boolean): RubricCriterion {
   const scopedExperience = c.kind === 'experience' && c.keywords.length > 0;
   const category = c.kind === 'experience' ? (scopedExperience ? 'specific_experience' : 'general_experience') : c.kind;
   const keywords = c.kind === 'qualification' && !c.keywords.length ? ['bachelor', 'master', 'bsc', 'msc', 'phd', 'diploma', 'diplôme', 'licence'] : c.keywords;
@@ -610,19 +617,66 @@ export function removeTeamMember(state: DemoState, actor: PersonaId, assignmentI
   const { assignment, error } = gate(state, actor, assignmentId, 'shortlist.manage', 'assignments.manage');
   if (!assignment) return fail(state, error!);
   if (submittedTeams(state, assignmentId).length) return fail(state, 'submitted_team_is_fixed');
+  const entry = assignment.shortlist?.find((item) => item.id === key && item.status !== 'withdrawn');
+  const nextState = putTeamAssignment(
+    state,
+    {
+      ...assignment,
+      awaitingPassport: (assignment.awaitingPassport ?? []).filter((member) => member.id !== key),
+      // Keep the withdrawn entry and its assessment history.
+      shortlist: (assignment.shortlist ?? []).map((item) => item.id === key ? { ...item, status: 'withdrawn' as const } : item),
+    },
+    actor,
+    'member_removed',
+    key
+  );
+  return { nextState: entry ? withdrawBidderNomination(nextState, actor, assignmentId, entry) : nextState };
+}
+
+/** End active nomination state when a shortlist entry is withdrawn, including CV erasure. */
+export function withdrawBidderNomination(
+  state: DemoState,
+  actor: PersonaId,
+  assignmentId: string,
+  entry: { roleId: string; personId: Person }
+): DemoState {
+  const bidder = state.bidder;
+  if (!bidder?.assignments.some((item) => item.id === assignmentId)) return state;
+
+  const sameRole = (item: { assignmentId: string; roleId: string }) =>
+    item.assignmentId === assignmentId && item.roleId === entry.roleId;
+  const preference = bidder.preferences.filter(sameRole).at(-1);
+  const preferences = preference?.order.includes(entry.personId)
+    ? [...bidder.preferences, {
+        ...preference,
+        order: preference.order.filter((personId) => personId !== entry.personId),
+        reason: 'Removed from the shortlist.',
+        byPersonId: actor as Person,
+        at: state.currentReferenceDate,
+      }]
+    : bidder.preferences;
   return {
-    nextState: putTeamAssignment(
-      state,
-      {
-        ...assignment,
-        awaitingPassport: (assignment.awaitingPassport ?? []).filter((m) => m.id !== key),
-        // Withdrawn, not deleted: evaluations and decisions stay in the history.
-        shortlist: (assignment.shortlist ?? []).map((e) => (e.id === key ? { ...e, status: 'withdrawn' as const } : e)),
-      },
-      actor,
-      'member_removed',
-      key
-    ),
+    ...state,
+    bidder: {
+      ...bidder,
+      engagements: bidder.engagements.map((engagement) =>
+        sameRole(engagement) && engagement.personId === entry.personId
+          ? {
+              ...engagement,
+              status: 'not_contacted',
+              enquiryId: undefined,
+              participationEnquiryId: undefined,
+              history: [...engagement.history, {
+                at: state.currentReferenceDate,
+                byPersonId: actor as Person,
+                status: 'not_contacted',
+                note: 'Removed from the shortlist.',
+              }],
+            }
+          : engagement
+      ),
+      preferences,
+    },
   };
 }
 
@@ -1184,6 +1238,10 @@ export function getTeamMatrix(
     !(state.institutional?.memberships ?? []).some((m) => m.personId === viewerId && m.orgId === assignment.buyerOrgId && m.authorityStatus === 'active')
   ) {
     return { authorized: false, reason: 'assignment_not_authorized' };
+  }
+  // A consulting firm's assessments are read only by staff with an assessing, shortlisting or reporting permission.
+  if (isBidderFirm(state, assignment.buyerOrgId) && !['assessment.record', 'shortlist.manage', 'reports.view', 'assignments.manage'].some((p) => hasInstitutionalPermissionRaw(state, viewerId, assignment.buyerOrgId, p))) {
+    return { authorized: false, reason: 'institutional_permission_required' };
   }
   const rubric = getActiveRubric(assignment);
   const approved = rubric?.status === 'approved' ? rubric : undefined;

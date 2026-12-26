@@ -1,0 +1,124 @@
+
+== N navigation
+PASS navigation has Overview
+PASS navigation has Assignments & bids
+PASS navigation has Discover
+PASS navigation has Saved Work Passports
+PASS navigation has Enquiries
+PASS navigation has Organisation
+PASS navigation has Workspace settings
+PASS navigation has Usage and billing
+PASS navigation has no Partnerships
+PASS navigation has no Organisation directory
+PASS navigation has no HR evaluations
+PASS navigation has no Private bid readiness
+PASS navigation has no Reports and analytics
+PASS overview counts the existing bid exercise
+
+== A independent assignment
+PASS organisation suggestions are offered
+PASS a new organisation can be entered
+PASS roles extracted from the TOR
+PASS requirements approved, then discovery opens
+PASS requirements are locked
+
+== B matching
+PASS communications role finds Olivier
+PASS logistics role gives different results
+PASS reasons and gaps are shown
+PASS preliminary basis is explained
+PASS a filter changes the results
+
+== C CV intake
+PASS uncertain lines are listed, not guessed
+PASS private draft saved
+PASS draft is discovered for the role
+PASS draft availability is unknown
+PASS draft shortlisted
+
+== E saved passports
+PASS saved once, then disabled
+PASS saved passport reused in another assignment
+
+== F comparison
+PASS three candidates evaluated
+PASS the shared evaluation matrix compares them
+PASS preference order shown
+
+== G alternative
+PASS first preference awaiting
+PASS unavailable recorded and next identified
+PASS the firm cannot record interest for an account holder
+PASS alternative confirmed
+PASS history preserved
+
+== H readiness
+PASS one confirmed member
+PASS vacant roles are counted
+PASS unreviewed and vacant roles are not ready
+PASS vacant roles are labelled
+PASS a mandatory shortfall is never preferred
+PASS a pending role is shown
+
+== I reports and history
+PASS internal report lists preferences and gaps
+PASS report exports
+PASS completed assignment keeps its report
+PASS historical evaluation is readable
+
+== D claim and ownership
+PASS claimant sees the extracted details only
+PASS private is the default choice
+PASS claimant signed in as owner
+PASS firm can no longer edit the claimed passport
+
+== J linked buyer assignment
+PASS buyer requirements are read-only
+PASS reply from Requests shows as interested
+PASS matrix removal clears the confirmed member
+PASS removed nominee blocks the stale submission
+PASS reply from Requests shows as interested
+PASS authorised snapshot submitted
+PASS buyer sees no private bidder material
+
+== K delegated access
+PASS invited staff can search
+PASS invited staff cannot add CVs
+PASS invited staff cannot create assignments
+PASS revoked permission removes the save action
+
+== L isolation
+PASS other firm has an empty saved pool
+PASS other firm sees no drafts
+PASS other firm sees no assignments of the first
+PASS other firm sees no candidate communications
+
+== M buyer preservation
+PASS buyer evaluation steps unchanged
+PASS buyer matrix renders the walkthrough
+PASS buyer report and audit renders
+PASS buyer organisation management renders
+PASS bidder-only permission not offered to the buyer
+
+== S shared consumers
+PASS recruitment opens without errors
+PASS organisation HR opens without errors
+PASS buyer evaluator opens without errors
+PASS buyer approver opens without errors
+PASS personal opens without errors
+
+== O language and mobile
+PASS French overview
+PASS mobile FR overview: no horizontal overflow
+PASS mobile FR assignments: no horizontal overflow
+PASS mobile FR discover: no horizontal overflow
+PASS mobile FR saved: no horizontal overflow
+PASS mobile FR enquiries: no horizontal overflow
+PASS mobile FR assignment requirements: no horizontal overflow
+PASS mobile FR assignment discovery: no horizontal overflow
+PASS mobile FR assignment shortlist: no horizontal overflow
+PASS mobile FR assignment evaluation: no horizontal overflow
+PASS mobile FR assignment team: no horizontal overflow
+PASS mobile FR assignment reports: no horizontal overflow
+
+90 passed, 0 failed, 0 console/page/network errors

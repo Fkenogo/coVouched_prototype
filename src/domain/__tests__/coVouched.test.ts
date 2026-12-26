@@ -613,7 +613,8 @@ test('v0.2.4 Partner Walkthrough: Public-only shortlist isolation, private bound
   )!;
   assert.equal(createdEnq.status, 'pending');
 
-  state = respondToEnquiry(state, createdEnq.id, 'accepted');
+  assert.equal(respondToEnquiry(state, 'daniel', createdEnq.id, 'accepted'), state);
+  state = respondToEnquiry(state, 'grace', createdEnq.id, 'accepted');
   const afterRespond = projectPartnerWorkspace(state, 'org-northfield', 'daniel');
   assert.equal(afterRespond.authorized, true);
   if (afterRespond.authorized) {

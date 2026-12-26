@@ -290,7 +290,7 @@ export function updateDraftProfile(state: DemoState, patch: Partial<DraftProfile
 
 /* ------------------------------------------------------------------ Directory reuse */
 
-function ensureOrganisation(
+export function ensureOrganisation(
   state: DemoState,
   name: string,
   id: string | undefined,
