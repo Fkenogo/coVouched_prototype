@@ -456,7 +456,8 @@ function eraseDraft(state: DemoState, draft: CvDraft, keep: Partial<CvDraft>): D
       ),
     },
   };
-  return next;
+  // Kept reports fall back to names and outcomes; the CV's details are removed with the draft.
+  return put(next, { reports: getBidderState(next).reports.map((r) => (r.people.some((x) => x.personId === draft.id) ? { ...r, detail: r.summary } : r)) });
 }
 
 export function deleteCvDraft(state: DemoState, actor: PersonaId, orgId: string, draftId: string): BidderResult {
@@ -551,7 +552,17 @@ export function shortlistCandidate(state: DemoState, actor: PersonaId, assignmen
 export function removeCandidate(state: DemoState, actor: PersonaId, assignmentId: string, memberKey: string): BidderResult {
   const { meta, error } = editable(state, actor, assignmentId, 'shortlist.manage');
   if (!meta) return fail(state, error!);
-  return onView(state, meta.orgId, (view) => removeTeamMember(view, actor, assignmentId, memberKey));
+  const entry = findAssignment(state, assignmentId)?.shortlist?.find((e) => e.id === memberKey);
+  const res = onView(state, meta.orgId, (view) => removeTeamMember(view, actor, assignmentId, memberKey));
+  if (res.error || !entry) return res;
+  const b = getBidderState(res.nextState);
+  return ok(put(res.nextState, {
+    engagements: b.engagements.map((e) =>
+      e.assignmentId === assignmentId && e.roleId === entry.roleId && e.personId === entry.personId
+        ? { ...e, status: 'not_contacted' as const, enquiryId: undefined, history: [...e.history, { at: state.currentReferenceDate, byPersonId: actor as Id, status: 'not_contacted' as const, note: 'Removed from the shortlist.' }] }
+        : e
+    ),
+  }));
 }
 
 export type Eligibility = 'eligible' | 'provisional' | 'ineligible' | 'not_evaluated';
@@ -784,6 +795,32 @@ export const listEngagements = (state: DemoState, actor: PersonaId, orgId: strin
 
 // ---------- Linked submission ----------
 
+/** A confirmed member who is still shortlisted and not ruled out. Nobody else may be submitted. */
+const submittable = (r: RolePlan) => (r.confirmed && (r.confirmed.eligibility === 'eligible' || r.confirmed.eligibility === 'provisional') ? r.confirmed : undefined);
+
+type Nominated = { roleId: string; personId?: PersonaId; displayName: string };
+const isMemberOf = (nominee: Nominated, member: RankedCandidate) => (nominee.personId ? nominee.personId === member.personId : nominee.displayName === member.name);
+
+/**
+ * Why an exercise belonging to one of the firm's assignments may not be submitted. Checked by the
+ * submission command itself, so a nominee left behind by a later change cannot reach the buyer.
+ */
+export function submissionBlock(state: DemoState, actor: PersonaId, exerciseId: string): string | null {
+  const meta = getBidderState(state).assignments.find((a) => a.exerciseId === exerciseId);
+  if (!meta) return null;
+  if (meta.stage === 'completed' || meta.stage === 'archived') return 'assignment_closed';
+  const plan = teamPlan(state, actor, meta.id);
+  if (!plan.length) return 'institutional_permission_required';
+  const exercise = getEvaluationState(state).bidExercises.find((e) => e.id === exerciseId)!;
+  const unconfirmed = exercise.nominees.some((n) => {
+    if (n.status === 'replaced') return false;
+    const role = plan.find((r) => r.role.id === n.roleId);
+    const member = role && submittable(role);
+    return !member || !isMemberOf(n, member);
+  });
+  return unconfirmed ? 'nominees_not_confirmed' : null;
+}
+
 /**
  * Puts the confirmed team into the firm's submission exercise. Nothing is sent: the existing
  * authorised-snapshot step does that. Rankings, alternatives, notes and unshared drafts stay behind.
@@ -792,10 +829,18 @@ export function prepareSubmission(state: DemoState, actor: PersonaId, assignment
   const { meta, error } = editable(state, actor, assignmentId, 'bid.prepare');
   if (!meta) return fail(state, error!);
   if (!meta.exerciseId) return fail(state, 'submission_not_linked');
-  const confirmed = teamPlan(state, actor, assignmentId).filter((r) => r.confirmed);
-  if (!confirmed.length) return fail(state, 'nominees_required');
+  const plan = teamPlan(state, actor, assignmentId);
+  const confirmed = plan.flatMap((r) => { const c = submittable(r); return c ? [{ role: r.role, confirmed: c }] : []; });
   const view = firmView(state, meta.orgId);
-  let next = state;
+  const current = getEvaluationState(state).bidExercises.find((e) => e.id === meta.exerciseId)!;
+  if (current.status === 'submitted') return fail(state, 'bid_already_submitted');
+  // Anyone no longer in the confirmed team comes out of the draft first.
+  const stale = new Set(current.nominees.filter((n) => n.status !== 'replaced' && !confirmed.some((c) => c.role.id === n.roleId && isMemberOf(n, c.confirmed))).map((n) => n.id));
+  if (!confirmed.length && !stale.size) return fail(state, 'nominees_required');
+  const evaluation = getEvaluationState(state);
+  let next: DemoState = stale.size
+    ? { ...state, evaluation: { ...evaluation, bidExercises: evaluation.bidExercises.map((e) => (e.id === current.id ? { ...e, nominees: e.nominees.map((n) => (stale.has(n.id) ? { ...n, status: 'replaced' as const } : n)) } : e)) } }
+    : state;
   for (const { role, confirmed: c } of confirmed) {
     const exercise = getEvaluationState(next).bidExercises.find((e) => e.id === meta.exerciseId)!;
     const held = exercise.nominees.find((n) => n.roleId === role.id && n.status !== 'replaced');

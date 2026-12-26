@@ -4,6 +4,7 @@ import { canRead, passportAccess } from './teamEvaluation';
 import { authorisedCredentials, type AuthorisedCredential } from './qualificationEvidence';
 import { isListedPublicly } from './passportPublic';
 import { isIndependent, confirmedFieldsOf, currentConfirmations, datesConfirmedOn, independentConfirmations, roleLabel, rolesOf, sourceOf, versionForViewer } from './contribution';
+import { submissionBlock } from './bidder';
 import type { ContributionRole, DemoState, InstitutionWorkspaceType, PersonaId, WorkRecord, WorkRecordVersion } from './types';
 import { getActiveVersion, hasImpreciseDates, resolveEffectiveEvidence } from './evidence';
 import { BROAD_WORD, degreeLevel, formatYears } from './teamTor';
@@ -124,6 +125,10 @@ function getPerson(state: DemoState, id: PersonaId) {
   return id === 'visitor' ? undefined : state.people[id];
 }
 
+/** A firm's completed or archived assignment is read-only for every command, not only its own screens. */
+export const firmClosed = (state: DemoState, assignmentId: string) =>
+  Boolean(state.bidder?.assignments.some((a) => a.id === assignmentId && (a.stage === 'completed' || a.stage === 'archived')));
+
 export function findAssignment(state: DemoState, assignmentId: string): AssignmentRecord | undefined {
   return getEvaluationState(state).assignments.find((a) => a.id === assignmentId);
 }
@@ -193,7 +198,7 @@ export function getAssignmentRole(
   if (assignment.ownerPersonId === viewerId) return 'owner';
   if (assignment.authorisedParticipantIds.includes(viewerId)) return 'participant';
   // A consulting firm's own assignments are worked on by its staff; permissions still limit what each may do.
-  if (isBidderFirm(state, assignment.buyerOrgId) && (state.institutional?.memberships ?? []).some((m) => m.personId === viewerId && m.orgId === assignment.buyerOrgId && m.authorityStatus === 'active')) return 'participant';
+  if (isBidderFirm(state, assignment.buyerOrgId) && (state.institutional?.memberships ?? []).some((m) => m.personId === viewerId && m.orgId === assignment.buyerOrgId && m.authorityStatus === 'active')) return 'owner';
   return null;
 }
 
@@ -321,6 +326,8 @@ export function createRubricAmendment(
   if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
+  if (firmClosed(state, assignment.id)) return { nextState: state, error: 'assignment_closed' };
+  if (assignment.linkedBuyerAssignmentId) return { nextState: state, error: 'linked_requirements_fixed' };
   const role = getAssignmentRole(state, actor, assignment);
   if (role !== 'owner' && role !== 'chair') return { nextState: state, error: 'assignment_not_authorized' };
   if (lacks(state, actor, assignment, 'rubric.edit')) return refused(state);
@@ -3236,6 +3243,8 @@ export function submitBidExercise(
   if (!canAccessBidExercise(state, actor, exercise)) return { nextState: state, error: 'bid_not_authorized' };
   if (lacksBidAccess(state, actor, exercise.bidderOrgId)) return refused(state);
   if (exercise.status === 'submitted') return { nextState: state, error: 'bid_already_submitted' };
+  const blocked = submissionBlock(state, actor, exerciseId);
+  if (blocked) return { nextState: state, error: blocked };
   if (!confirmAuthorised) return { nextState: state, error: 'authorised_snapshot_confirmation_required' };
   const assignment = findAssignment(state, exercise.assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };

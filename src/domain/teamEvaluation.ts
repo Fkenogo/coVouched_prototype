@@ -21,6 +21,7 @@ import {
   submittedItemsAsNow,
   withPermittedContribution,
   findAssignment,
+  firmClosed,
   getActiveRubric,
   getAssignmentRole,
   getAssignmentWorkspaceType,
@@ -89,6 +90,8 @@ function gate(state: DemoState, actor: PersonaId, assignmentId: string, ...permi
   if (!assignment) return { error: 'assignment_not_found' };
   const conflicted = conflictBlock(state, actor, assignmentId);
   if (conflicted) return { error: conflicted };
+  // Reading and exporting stay possible on a closed assignment; changing it does not.
+  if (firmClosed(state, assignmentId) && !permissions.some((p) => p === 'report.export' || p === 'report.create')) return { error: 'assignment_closed' };
   if (!getAssignmentRole(state, actor, assignment)) return { error: 'assignment_not_authorized' };
   if (!permissions.some((p) => hasInstitutionalPermissionRaw(state, actor, assignment.buyerOrgId, p))) {
     return { error: 'institutional_permission_required' };

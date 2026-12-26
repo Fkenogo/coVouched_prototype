@@ -343,3 +343,62 @@ test('security: ids are not reused, a claim share is fixed and revocable, intere
   const byEmail = d.possibleDuplicate(t, { fullName: 'Someone Else' });
   assert.equal(byEmail, undefined);
 });
+
+test('R2 B1: a removed or unconfirmed person cannot reach the buyer, and removal ends a confirmation', () => {
+  const made = must(d.createLinkedAssignment(d.createInitialDemoState(), 'bidder', FIRM, 'asg-glpa-2026-019'));
+  const id = idOf(made);
+  let s = made.nextState;
+  const meta = d.getBidderState(s).assignments[0];
+  const roleId = d.getActiveRubric(d.findAssignment(s, id)!)!.roles[0].id;
+  s = evaluate(s, id, roleId, 'olivier');
+  s = must(d.sendCandidateRequest(s, 'bidder', id, roleId, 'olivier', { kinds: ['participation'], message: 'm' })).nextState;
+  const e = d.listEngagements(s, 'bidder', FIRM)[0];
+  s = d.respondToEnquiry(s, e.enquiryId!, 'accepted');
+  s = must(d.recordResponse(s, 'bidder', e.id, 'confirmed', '')).nextState;
+  s = must(d.prepareSubmission(s, 'bidder', id)).nextState;
+
+  const key = d.teamPlan(s, 'bidder', id)[0].candidates[0].memberKey;
+  s = must(d.removeCandidate(s, 'bidder', id, key)).nextState;
+  assert.equal(d.submitBidExercise(s, 'bidder', meta.exerciseId!, true).error, 'nominees_not_confirmed');
+  s = must(d.prepareSubmission(s, 'bidder', id)).nextState;
+  const left = d.getEvaluationState(s).bidExercises.find((x) => x.id === meta.exerciseId)!.nominees.filter((n) => n.status !== 'replaced');
+  assert.equal(left.length, 0);
+  // Re-adding does not bring the confirmation back.
+  s = evaluate(s, id, roleId, 'olivier');
+  assert.equal(d.teamPlan(s, 'bidder', id)[0].confirmed, undefined);
+  assert.equal(d.createRubricAmendment(s, 'bidder', id, { reason: 'r', authority: 'a' }).error, 'linked_requirements_fixed');
+});
+
+test('R2 B2: a colleague with the permissions does TOR intake on an assignment someone else created', () => {
+  const p = prepared();
+  let s = must(d.addInvitation(p.s, 'bidder', FIRM, { name: 'Colleague', permissions: ['tor.manage', 'rubric.edit'] })).nextState;
+  const accepted = d.acceptInvitation(s, s.orgInvitations![0].reference, { email: 'colleague@example.com', password: PASS });
+  s = must(accepted).nextState;
+  must(d.addManualDocumentText(s, accepted.personId!, p.id, { name: 'b.txt', category: 'tor', text: TOR }));
+});
+
+test('R2 B3 and closed assignments: another firm’s id widens nothing, and closed records refuse engine commands', () => {
+  const p = prepared();
+  assert.equal(d.searchWorkPassports(p.s, 'member-801', OTHER, { assignmentId: p.id }).length, 0);
+  let s = evaluate(p.s, p.id, p.comms, 'olivier');
+  s = must(d.setAssignmentStage(s, 'bidder', p.id, 'completed')).nextState;
+  const key = d.getEvaluationState(s).assignments.find((a) => a.id === p.id)!.shortlist![0].id;
+  assert.equal(d.addTeamMember(s, 'bidder', p.id, p.comms, 'aline').error, 'assignment_closed');
+  assert.equal(d.evaluateTeamMember(s, 'bidder', p.id, key, 'again').error, 'assignment_closed');
+  assert.equal(d.amendTeamRequirements(s, 'bidder', p.id).error, 'assignment_closed');
+  assert.equal(d.addManualDocumentText(s, 'bidder', p.id, { name: 'c', category: 'tor', text: TOR }).error, 'assignment_closed');
+  assert.ok(d.exportTeamMatrix(s, 'bidder', p.id, 'markdown').ok);
+});
+
+test('R2 known: claiming after another firm deleted a draft changes only the claimant’s row, and erasure reaches reports', () => {
+  const p = prepared();
+  let { s, draftId } = withDraft(p.s);
+  s = evaluate(s, p.id, p.comms, draftId);
+  s = must(d.createBidderReport(s, 'bidder', p.id, 'internal')).nextState;
+  assert.match(d.getBidderState(s).reports[0].detail, /Umoja Health Network/);
+  s = must(d.deleteCvDraft(s, 'bidder', FIRM, draftId)).nextState;
+  assert.equal(d.getBidderState(s).reports[0].detail.includes('Umoja Health Network'), false);
+  const cv = d.parseCv(d.SAMPLE_BID_CVS[1].text);
+  const theirs = must(d.saveCvDraft(s, 'member-801', OTHER, { profile: cv, notInterpreted: [], sourceFile: 'x' }));
+  assert.notEqual((theirs.data as { draftId: string }).draftId, draftId);
+});

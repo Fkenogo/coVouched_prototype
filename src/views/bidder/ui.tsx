@@ -53,6 +53,7 @@ const MESSAGES: Record<string, [string, string]> = {
   request_fields_required: ['Choose what you are asking and write a message.', 'Choisissez l’objet de la demande et rédigez un message.'],
   shortlist_first: ['Shortlist this person for the role first.', 'Présélectionnez d’abord cette personne pour le rôle.'],
   candidate_has_declined: ['This person has declined or is unavailable.', 'Cette personne a refusé ou n’est pas disponible.'],
+  nominees_not_confirmed: ['The submission names someone who is not a confirmed team member. Bring the confirmed team into the submission again.', 'La soumission désigne une personne qui n’est pas un membre confirmé. Reprenez l’équipe confirmée dans la soumission.'],
   candidate_must_answer: ['This person has an account: only their own answer under Requests counts as interest.', 'Cette personne a un compte : seule sa réponse dans Demandes vaut intérêt.'],
   interest_required_before_confirmation: ['Record that the person is interested before confirming them.', 'Consignez l’intérêt de la personne avant de la confirmer.'],
   role_already_confirmed: ['Someone is already confirmed for this role.', 'Une personne est déjà confirmée pour ce rôle.'],

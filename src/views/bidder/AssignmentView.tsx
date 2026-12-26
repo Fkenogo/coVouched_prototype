@@ -394,7 +394,7 @@ const Reports: React.FC<RoleProps> = ({ state, lang, actor, orgId, meta, plan, u
           <h2 className="text-base font-semibold">{L(lang, 'Submission to the buyer', 'Soumission à l’acheteur')}</h2>
           <p className={muted}>{L(lang, 'Only the confirmed team goes into the authorised snapshot. Rankings, alternatives, private notes and unshared drafts stay with your firm. Unclaimed CV candidates are named without a Work Passport.', 'Seule l’équipe confirmée entre dans l’instantané autorisé. Classements, alternatives, notes privées et brouillons non partagés restent dans votre cabinet. Les candidats issus de CV non revendiqués sont nommés sans Passeport.')}</p>
           {exercise?.status !== 'submitted' && firmCan(state, actor, orgId, 'bid.prepare') && (
-            <button type="button" className={primary} disabled={!plan.some((r) => r.confirmed)} data-testid="prepare-submission" onClick={() => run(prepareSubmission(state, actor, meta.id), L(lang, 'Confirmed team added to the submission draft.', 'Équipe confirmée ajoutée au brouillon de soumission.'))}>
+            <button type="button" className={primary} data-testid="prepare-submission" onClick={() => run(prepareSubmission(state, actor, meta.id), L(lang, 'Confirmed team added to the submission draft.', 'Équipe confirmée ajoutée au brouillon de soumission.'))}>
               {L(lang, 'Bring the confirmed team into the submission', 'Reprendre l’équipe confirmée dans la soumission')}
             </button>
           )}

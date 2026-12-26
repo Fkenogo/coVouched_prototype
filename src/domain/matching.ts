@@ -92,6 +92,8 @@ export function searchWorkPassports(
 ): CandidateMatch[] {
   // General discovery needs the search permission; looking through the saved pool needs pool access.
   if (!canSeePool(state, actor, orgId)) return [];
+  // Only this firm's own assignment may widen what the search reads.
+  if (input.assignmentId && !getBidderState(state).assignments.some((a) => a.id === input.assignmentId && a.orgId === orgId)) return [];
   const view = firmView(state, orgId);
   const scope = input.assignmentId ?? SEARCH_SCOPE;
   const filters = input.filters ?? {};
