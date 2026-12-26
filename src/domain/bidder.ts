@@ -914,6 +914,8 @@ export function prepareSubmission(state: DemoState, actor: PersonaId, assignment
     ? { ...state, evaluation: { ...evaluation, bidExercises: evaluation.bidExercises.map((e) => (e.id === current.id ? { ...e, nominees: e.nominees.map((n) => (stale.has(n.id) ? { ...n, status: 'replaced' as const } : n)) } : e)) } }
     : state;
   let added = 0;
+  // Of those added, the ones replacing an old entry for the same person: updated, not swapped.
+  let updated = 0;
   for (const { role, expected } of confirmed) {
     const exercise = getEvaluationState(next).bidExercises.find((e) => e.id === meta.exerciseId)!;
     const held = exercise.nominees.find((n) => n.roleId === role.id && n.status !== 'replaced');
@@ -924,9 +926,8 @@ export function prepareSubmission(state: DemoState, actor: PersonaId, assignment
     if (res.error) return fail(state, res.error);
     next = res.nextState;
     added++;
+    if (current.nominees.some((n) => stale.has(n.id) && n.roleId === role.id && n.displayName === expected.displayName)) updated++;
   }
-    // Someone taken out and put straight back under new wording was updated, not swapped.
-  const updated = current.nominees.filter((n) => stale.has(n.id) && confirmed.some((c) => c.role.id === n.roleId && c.expected.displayName === n.displayName)).length;
   return ok(next, { added: added - updated, removed: stale.size - updated, updated });
 }
 

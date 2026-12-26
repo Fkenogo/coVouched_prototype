@@ -58,6 +58,7 @@ export function loadConsultingExample(state: DemoState, actor: PersonaId, orgId:
     const member = teamPlan(s, actor, id).find((r) => r.role.id === roleId)?.candidates.find((c) => c.personId === personId);
     if (!member || failed) break;
     shared((view) => evaluateTeamMember(view, actor, id, member.memberKey));
+    if (failed) break;
     if (!confirm) continue;
     // The reviewer records each suggested outcome as their own decision.
     for (const result of findAssignment(s, id)!.teamEvaluations!.at(-1)!.results) {

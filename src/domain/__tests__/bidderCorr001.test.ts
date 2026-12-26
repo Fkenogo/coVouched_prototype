@@ -273,3 +273,18 @@ test('R2-10: re-staging the same person is reported as an update, not an additio
   const reworded = { ...s, evaluation: { ...evaluation, bidExercises: evaluation.bidExercises.map((e) => (e.id === p.exerciseId ? { ...e, nominees: e.nominees.map((n) => (n.personId === 'olivier' ? { ...n, personId: undefined, hasWorkPassport: false } : n)) } : e)) } };
   assert.deepEqual(must(d.prepareSubmission(reworded, 'bidder', p.id)).data, { added: 0, removed: 0, updated: 1 });
 });
+
+test('R2-N1: duplicate entries for one person never produce a negative or invented count', () => {
+  const p = confirmed('olivier');
+  const s = must(d.prepareSubmission(p.s, 'bidder', p.id)).nextState;
+  const staged = active(s, p.exerciseId)[0];
+  const evaluation = d.getEvaluationState(s);
+  const old = (id: string) => ({ ...staged, id, personId: undefined, hasWorkPassport: false });
+  const draft = (nominees: (rest: typeof staged[]) => typeof staged[]) => ({ ...s, evaluation: { ...evaluation, bidExercises: evaluation.bidExercises.map((e) => (e.id === p.exerciseId ? { ...e, nominees: nominees(e.nominees) } : e)) } });
+  // Two old entries, no correct one: one is updated, the spare one is removed.
+  const two = draft((all) => [...all.filter((n) => n.id !== staged.id), old('old-1'), old('old-2')]);
+  assert.deepEqual(must(d.prepareSubmission(two, 'bidder', p.id)).data, { added: 0, removed: 1, updated: 1 });
+  // The correct entry plus a stale one: only a removal happened.
+  const extra = draft((all) => [...all, old('old-1')]);
+  assert.deepEqual(must(d.prepareSubmission(extra, 'bidder', p.id)).data, { added: 0, removed: 1, updated: 0 });
+});

@@ -249,7 +249,7 @@ await journey('CORR-I unified assignment actions', async () => {
   await t('discovery').waitFor();
   await tab('reports');
   const linked = t('linked-submission');
-  check('earlier nominations are marked as not confirmed', (await linked.getByTestId('nominee-standing').first().innerText()).includes('Earlier nomination'));
+  check('earlier nominations are marked as not confirmed', (await linked.getByTestId('nominee-standing').first().innerText()).includes('Does not match the confirmed team'));
   check('there is no second way to pick nominees', !(await linked.innerText()).includes('Add nominee or alternative'));
   await shot('09-linked');
 });

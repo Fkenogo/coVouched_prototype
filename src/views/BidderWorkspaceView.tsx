@@ -368,7 +368,7 @@ export const BidderWorkspaceView: React.FC<BidderWorkspaceViewProps> = ({
                       <p className={teamPreparation.standings[nom.id] === 'earlier' ? 'text-[#8A4B00]' : 'text-[#35642B]'} data-testid="nominee-standing">
                         {{
                           confirmed: L(lang, 'Confirmed through team preparation', 'Confirmé par la préparation d’équipe'),
-                          earlier: L(lang, 'Earlier nomination: not evaluated and confirmed through team preparation', 'Nomination antérieure : non évaluée ni confirmée par la préparation d’équipe'),
+                          earlier: L(lang, 'Does not match the confirmed team: an earlier nomination, or out of date', 'Ne correspond pas à l’équipe confirmée : nomination antérieure ou périmée'),
                           replaced: L(lang, 'Replaced', 'Remplacé'),
                           submitted: L(lang, 'As submitted', 'Tel que soumis'),
                         }[teamPreparation.standings[nom.id]]}
