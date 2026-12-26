@@ -7,7 +7,7 @@
  * person's Work Passport, and nothing here makes the agency a verifier.
  */
 import type { DemoState, InstitutionalPermission, PersonaId } from './types';
-import type { AgencyState, AgencyClient, ImportBatch, ImportItem, Representation } from './agencyTypes';
+import type { AgencyState, AgencyClient, ClientReport, ImportBatch, ImportItem, Representation } from './agencyTypes';
 import type { CvProfile } from './bidderTypes';
 import { candidateSource, findBidderAssignment, firmCan, firmView, getBidderState, saveCvDraft, sendClaimInvitation, type BidderResult } from './bidder';
 import { findAssignment } from './evaluation';
@@ -21,7 +21,8 @@ const ok = (nextState: DemoState, data?: unknown): BidderResult => ({ nextState,
 const EMPTY: AgencyState = { representations: [], clients: [], opportunities: [], presentations: [], recommendations: [], clientReports: [], batches: [] };
 export const getAgencyState = (state: DemoState): AgencyState => state.agency ?? EMPTY;
 const put = (state: DemoState, patch: Partial<AgencyState>): DemoState => ({ ...state, agency: { ...getAgencyState(state), ...patch } });
-const next = (prefix: string, list: { id: string }[]) => `${prefix}-${list.length + 1}-${list.filter((x) => x.id.startsWith(prefix)).length + 1}`;
+// Random, so that removing a record can never hand its id to a later one.
+const newId = (prefix: string) => `${prefix}-${Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, '0')).join('')}`;
 
 export const agencyCan = (state: DemoState, actor: PersonaId, orgId: string, ...permissions: InstitutionalPermission[]) =>
   isRecruitmentAgency(state, orgId) && firmCan(state, actor, orgId, ...permissions);
@@ -55,7 +56,7 @@ export function requestRepresentation(state: DemoState, actor: PersonaId, orgId:
   const formerly = getAgencyState(state).representations.some((r) => r.orgId === orgId && r.personId === personId);
   if (!hasOwnAccount(state, personId) || !(source === 'public' || source === 'shared' || claimedFromUs || saved || formerly)) return fail(state, 'passport_not_available');
   const all = getAgencyState(state).representations;
-  const entry: Representation = { id: next('rep-n', all), orgId, personId, status: 'pending', message: message.trim(), requestedAt: state.currentReferenceDate, requestedByPersonId: actor };
+  const entry: Representation = { id: newId('rep'), orgId, personId, status: 'pending', message: message.trim(), requestedAt: state.currentReferenceDate, requestedByPersonId: actor };
   return ok(put(state, { representations: [...all, entry] }), { representationId: entry.id });
 }
 
@@ -107,7 +108,7 @@ export function offerOpportunity(
   for (const personId of personIds) {
     if (all.some((o) => o.orgId === orgId && o.personId === personId && o.title === input.title.trim() && o.status === 'awaiting')) continue;
     all.push({
-      id: next('opp-n', all), orgId, personId, title: input.title.trim(), clientName: input.clientName.trim(), message: input.message.trim(),
+      id: newId('opp'), orgId, personId, title: input.title.trim(), clientName: input.clientName.trim(), message: input.message.trim(),
       assignmentId: input.assignmentId, status: 'awaiting', sentAt: state.currentReferenceDate, sentByPersonId: actor,
     });
   }
@@ -117,6 +118,7 @@ export function offerOpportunity(
 export function respondToOpportunity(state: DemoState, actor: PersonaId, id: string, interested: boolean): BidderResult {
   const found = getAgencyState(state).opportunities.find((o) => o.id === id);
   if (!found || found.personId !== actor) return fail(state, 'representation_owner_only');
+  if (found.status !== 'awaiting' || !isRepresented(state, found.orgId, found.personId)) return fail(state, 'stage_not_allowed');
   return ok(put(state, { opportunities: getAgencyState(state).opportunities.map((o) => (o.id === id ? { ...o, status: interested ? 'interested' : 'declined', respondedAt: state.currentReferenceDate } : o)) }));
 }
 
@@ -133,7 +135,7 @@ export function saveClient(state: DemoState, actor: PersonaId, orgId: string, in
   if (all.some((c) => c.orgId === orgId && c.id !== input.id && c.name.toLowerCase() === name.toLowerCase())) return fail(state, 'client_exists');
   if (input.id && !all.some((c) => c.id === input.id && c.orgId === orgId)) return fail(state, 'institutional_permission_required');
   const clientOrgId = input.clientOrgId ?? state.organisations.find((o) => o.name.toLowerCase() === name.toLowerCase())?.id;
-  const client: AgencyClient = { ...input, name, clientOrgId, id: input.id ?? next('client-n', all), orgId };
+  const client: AgencyClient = { ...input, name, clientOrgId, id: input.id ?? newId('client'), orgId };
   return ok(put(state, { clients: input.id ? all.map((c) => (c.id === input.id ? client : c)) : [...all, client] }));
 }
 
@@ -153,7 +155,7 @@ export function requestPresentation(state: DemoState, actor: PersonaId, assignme
   const current = presentationFor(state, assignmentId, personId);
   if (current?.status === 'awaiting' || current?.status === 'granted') return fail(state, 'already_requested');
   const all = getAgencyState(state).presentations;
-  return ok(put(state, { presentations: [...all, { id: next('pres-n', all), orgId: meta.orgId, assignmentId, personId, status: 'awaiting', requestedAt: state.currentReferenceDate }] }));
+  return ok(put(state, { presentations: [...all, { id: newId('pres'), orgId: meta.orgId, assignmentId, personId, status: 'awaiting', requestedAt: state.currentReferenceDate }] }));
 }
 
 /** The individual grants, declines or later withdraws permission to be presented. */
@@ -184,8 +186,19 @@ export const presentable = (state: DemoState, assignmentId: string): Id[] =>
 
 export const listClientReports = (state: DemoState, actor: PersonaId, assignmentId: string) => {
   const meta = findBidderAssignment(state, actor, assignmentId);
-  return meta && agencyCan(state, actor, meta.orgId, 'reports.view') ? getAgencyState(state).clientReports.filter((r) => r.assignmentId === assignmentId) : [];
+  if (!meta || !agencyCan(state, actor, meta.orgId, 'reports.view')) return [];
+  // A report that is out of date keeps its history entry but no longer shows its contents.
+  return getAgencyState(state).clientReports
+    .filter((r) => r.assignmentId === assignmentId)
+    .map((r) => (reportProblem(state, r) ? { ...r, content: '' } : r));
 };
+
+/** Why a stored report may no longer be read or released: a permission or a record's visibility changed. */
+function reportProblem(state: DemoState, report: ClientReport): string | null {
+  if (report.people.some((p) => presentationFor(state, report.assignmentId, p)?.status !== 'granted')) return 'permission_withdrawn';
+  const meta = getBidderState(state).assignments.find((a) => a.id === report.assignmentId);
+  return meta && reportText(state, report.assignmentId, meta.clientName, report.people) === report.content ? null : 'report_out_of_date';
+}
 
 function reportText(state: DemoState, assignmentId: string, clientName: string, people: Id[]) {
   const assignment = findAssignment(state, assignmentId)!;
@@ -216,14 +229,15 @@ export function createClientReport(state: DemoState, actor: PersonaId, assignmen
   if (!people.length) return fail(state, 'nothing_presentable');
   const all = getAgencyState(state).clientReports;
   const version = all.filter((r) => r.assignmentId === assignmentId).length + 1;
-  return ok(put(state, { clientReports: [...all, { id: next('crep-n', all), orgId: meta.orgId, assignmentId, version, createdAt: state.currentReferenceDate, createdByPersonId: actor, content: reportText(state, assignmentId, meta.clientName, people), people }] }));
+  return ok(put(state, { clientReports: [...all, { id: newId('crep'), orgId: meta.orgId, assignmentId, version, createdAt: state.currentReferenceDate, createdByPersonId: actor, content: reportText(state, assignmentId, meta.clientName, people), people }] }));
 }
 
 /** Sharing and export both re-check that everyone named still permits it. */
 export function releaseClientReport(state: DemoState, actor: PersonaId, id: string, how: 'share' | 'export'): BidderResult {
   const report = getAgencyState(state).clientReports.find((r) => r.id === id);
   if (!report || !agencyCan(state, actor, report.orgId, how === 'share' ? 'share.client' : 'report.export')) return fail(state, 'institutional_permission_required');
-  if (report.people.some((p) => presentationFor(state, report.assignmentId, p)?.status !== 'granted')) return fail(state, 'permission_withdrawn');
+  const problem = reportProblem(state, report);
+  if (problem) return fail(state, problem);
   if (how === 'export') return ok(state, { filename: `recommendations-v${report.version}.md`, content: report.content });
   return ok(put(state, { clientReports: getAgencyState(state).clientReports.map((r) => (r.id === id ? { ...r, sharedAt: state.currentReferenceDate } : r)) }));
 }
@@ -241,29 +255,32 @@ export function importBatch(
   if (!input.rows.length) return fail(state, 'import_empty');
   let current = state;
   const items: ImportItem[] = input.rows.map((row, i) => {
+    // Only an unresolved duplicate keeps the imported details; otherwise they live on the draft alone.
+    const item = { key: `item-${i + 1}`, sourceFile: row.sourceFile, name: row.profile.fullName };
     const res = saveCvDraft(current, actor, orgId, row);
     if (!res.error) {
       current = res.nextState;
-      return { ...row, key: `item-${i + 1}`, status: 'imported', draftId: (res.data as { draftId: Id }).draftId };
+      return { ...item, status: 'imported', draftId: (res.data as { draftId: Id }).draftId };
     }
-    return { ...row, key: `item-${i + 1}`, status: res.error === 'possible_duplicate' ? 'possible_duplicate' : res.error === 'draft_already_exists' ? 'already_held' : 'no_name' };
+    if (res.error === 'possible_duplicate') return { ...item, status: 'possible_duplicate', pending: { profile: row.profile, notInterpreted: row.notInterpreted } };
+    return { ...item, status: res.error === 'draft_already_exists' ? 'already_held' : 'no_name' };
   });
   const all = getAgencyState(current).batches;
-  const batch: ImportBatch = { id: next('batch-n', all), orgId, name: input.name.trim() || 'Import', source: input.source, createdAt: state.currentReferenceDate, createdByPersonId: actor, items };
+  const batch: ImportBatch = { id: newId('batch'), orgId, name: input.name.trim() || 'Import', source: input.source, createdAt: state.currentReferenceDate, createdByPersonId: actor, items };
   return ok(put(current, { batches: [...all, batch] }), { batchId: batch.id });
 }
 
 export function resolveImportDuplicate(state: DemoState, actor: PersonaId, batchId: string, key: string, keep: boolean): BidderResult {
   const batch = getAgencyState(state).batches.find((b) => b.id === batchId);
-  const item = batch?.items.find((i) => i.key === key && i.status === 'possible_duplicate');
+  const item = batch?.items.find((i) => i.key === key && i.status === 'possible_duplicate' && i.pending);
   if (!batch || !item || !agencyCan(state, actor, batch.orgId, 'passports.intake')) return fail(state, 'institutional_permission_required');
   let current = state;
-  let patch: Partial<ImportItem> = { status: 'skipped' };
+  let patch: Partial<ImportItem> = { status: 'skipped', pending: undefined };
   if (keep) {
-    const res = saveCvDraft(state, actor, batch.orgId, { ...item, keepSeparate: true });
+    const res = saveCvDraft(state, actor, batch.orgId, { ...item.pending!, sourceFile: item.sourceFile, keepSeparate: true });
     if (res.error) return res;
     current = res.nextState;
-    patch = { status: 'imported', draftId: (res.data as { draftId: Id }).draftId };
+    patch = { status: 'imported', pending: undefined, draftId: (res.data as { draftId: Id }).draftId };
   }
   return ok(put(current, { batches: getAgencyState(current).batches.map((b) => (b.id === batchId ? { ...b, items: b.items.map((i) => (i.key === key ? { ...i, ...patch } : i)) } : b)) }));
 }

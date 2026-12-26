@@ -56,6 +56,7 @@ export type PersonalRoute =
   | 'claim-invite'
   | 'requests'
   | 'connections'
+  | 'agencies'
   | 'share'
   | 'settings';
 
@@ -80,6 +81,8 @@ export type PartnerTab =
   | 'discover'
   | 'saved'
   | 'enquiries'
+  | 'talent'
+  | 'clients'
   | 'partnerships'
   | 'onboarding'
   | 'invitations'
@@ -224,6 +227,7 @@ export const AppShell: React.FC<AppShellProps> = ({
     discover: { label: t('nav.discover'), icon: Compass },
     requests: { label: t('nav.requests'), icon: Inbox },
     connections: { label: t('nav.relationships'), icon: Users },
+    agencies: { label: language === 'fr' ? 'Agences de recrutement' : 'Recruitment Agencies', icon: Briefcase },
     share: { label: t('nav.share'), icon: Share2 },
     settings: { label: t('nav.settings'), icon: Settings },
   };
@@ -258,6 +262,8 @@ export const AppShell: React.FC<AppShellProps> = ({
     discover: Compass,
     saved: Bookmark,
     enquiries: Mail,
+    talent: Users,
+    clients: Briefcase,
   };
   const toolIcons: Record<string, React.ComponentType<{ className?: string }>> = {
     requests: ClipboardCheck,
@@ -775,6 +781,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                       ['kevin', 'Kevin Mwangi · Kenya'],
                       ['mariam', 'Mariam Niyonzima · Verifier'],
                       ['samuel', 'Samuel Kato · Cedar Bridge'],
+                      ['agency-admin', language === 'fr' ? 'Sarah Namukasa · Administratrice Northfield' : 'Sarah Namukasa · Northfield administrator'],
                       ['daniel', language === 'fr' ? 'Daniel Okello · Agence Northfield' : 'Daniel Okello · Northfield Recruitment Agency'],
                       ['buyer', language === 'fr' ? 'Diane Uwase · Acheteuse / Présidente' : 'Diane Uwase · Buyer / Chair'],
                       ['buyer-evaluator', 'Hassan Ndayishimiye · Evaluator'],

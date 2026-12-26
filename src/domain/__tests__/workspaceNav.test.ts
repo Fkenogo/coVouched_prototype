@@ -14,10 +14,15 @@ test('every organization workspace lands on Overview', () => {
   assert.equal(activeNavSection(legacy, landingNavId(legacy)!)?.id, 'overview');
 });
 
-test('buyer and recruiter share the five destinations in order', () => {
-  const five = ['overview', 'evaluations', 'organization', 'workspace', 'billing'];
-  assert.deepEqual(sectionIds('procurement'), five);
-  assert.deepEqual(sectionIds('recruitment'), five);
+test('buyer keeps the five destinations in order', () => {
+  assert.deepEqual(sectionIds('procurement'), ['overview', 'evaluations', 'organization', 'workspace', 'billing']);
+});
+
+test('a recruitment agency has its ten destinations, with no function listed twice', () => {
+  const nav = workspaceNav({ mode: 'recruitment', member: true });
+  assert.deepEqual(nav.sections.map((s) => s.id), ['overview', 'talent', 'assignments', 'discover', 'saved', 'enquiries', 'clients', 'organization', 'workspace', 'billing']);
+  const all = [...nav.sections.flatMap((s) => s.entries), ...nav.tools].map((e) => e.id);
+  assert.equal(new Set(all).size, all.length);
 });
 
 test('a bidder firm has its own eight destinations and no standalone directory or partnerships', () => {
@@ -40,7 +45,8 @@ test('no existing workspace function is lost', () => {
   };
   const has = (set: Set<string>, expected: string[]) => expected.forEach((id) => assert.ok(set.has(id), id));
   has(ids('organisation'), ['evaluations', 'bidprep', 'reports', 'partnerships', 'directory']);
-  has(ids('recruitment'), ['assignments', 'discover', 'saved', 'enquiries', 'partnerships', 'onboarding', 'invitations', 'reports']);
+  // Onboarding and invitations now live in the talent database; reports live inside each assignment.
+  has(ids('recruitment'), ['talent', 'assignments', 'discover', 'saved', 'enquiries', 'clients']);
   has(ids('academic'), ['verification', 'issuance', 'partnerships', 'audit']);
   has(ids('organisation', false), ['overview', 'requests', 'offers', 'directory', 'settings']);
 });

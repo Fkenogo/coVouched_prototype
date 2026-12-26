@@ -1,4 +1,4 @@
-import { runsTalentTools, membershipEnded } from './permissions';
+import { isBidderFirm, isRecruitmentAgency, membershipEnded } from './permissions';
 import { calculateMaxPossibleMonths } from './evidence';
 import { canRead, passportAccess } from './teamEvaluation';
 import { authorisedCredentials, type AuthorisedCredential } from './qualificationEvidence';
@@ -208,8 +208,11 @@ export function getAssignmentRole(
   }
   if (assignment.ownerPersonId === viewerId) return 'owner';
   if (assignment.authorisedParticipantIds.includes(viewerId)) return 'participant';
-  // A consulting firm's own assignments are worked on by its staff; permissions still limit what each may do.
-  if (runsTalentTools(state, assignment.buyerOrgId) && (state.institutional?.memberships ?? []).some((m) => m.personId === viewerId && m.orgId === assignment.buyerOrgId && m.authorityStatus === 'active')) return 'owner';
+  // A consulting firm's or agency's own assignments are worked on by its staff; permissions still limit what each may do.
+  // In an agency, membership alone is not enough: an assessing, shortlisting or reporting permission is needed.
+  const staffWorkspace = isBidderFirm(state, assignment.buyerOrgId) || (isRecruitmentAgency(state, assignment.buyerOrgId) &&
+    (['assessment.record', 'shortlist.manage', 'reports.view', 'assignments.manage'] as const).some((p) => hasInstitutionalPermissionRaw(state, viewerId, assignment.buyerOrgId, p)));
+  if (staffWorkspace && (state.institutional?.memberships ?? []).some((m) => m.personId === viewerId && m.orgId === assignment.buyerOrgId && m.authorityStatus === 'active')) return 'owner';
   return null;
 }
 

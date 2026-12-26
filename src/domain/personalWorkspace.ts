@@ -50,6 +50,7 @@ export type PersonalNavId =
   | 'discover'
   | 'requests'
   | 'connections'
+  | 'agencies'
   | 'share'
   | 'settings';
 
@@ -63,7 +64,7 @@ export function personalNavIds(opts: { hasPassport: boolean }): {
   }
   return {
     primary: ['for-you', 'my-passport', 'discover', 'requests'],
-    secondary: ['connections', 'share', 'settings'],
+    secondary: ['connections', 'agencies', 'share', 'settings'],
   };
 }
 

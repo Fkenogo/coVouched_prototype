@@ -555,7 +555,34 @@ export function respondToClaim(
       d.id === draft.id ? { ...d, fullName: profile.fullName.trim(), email: '', phone: '', headline: '', country: '', city: '', languages: [], skills: [], records: [], qualifications: [], notInterpreted: [], status: 'claimed', claimedAt: state.currentReferenceDate, firmShare: choice === 'firm', sharedRefIds, claimVisibility: choice } : d
     ),
   });
-  return { ...ok(next), personId: draft.id };
+  return { ...ok(askRepresentation(next, draft, draft.id)), personId: draft.id };
+}
+
+/** An agency that prepared a draft asks, once it is claimed. The owner answers this separately. */
+function askRepresentation(state: DemoState, draft: CvDraft, personId: Id): DemoState {
+  const agency = state.agency;
+  if (!agency || !isRecruitmentAgency(state, draft.orgId) || agency.representations.some((r) => r.orgId === draft.orgId && r.personId === personId && (r.status === 'pending' || r.status === 'active'))) return state;
+  return {
+    ...state,
+    agency: {
+      ...agency,
+      representations: [...agency.representations, { id: `rep-claim-${draft.id}`, orgId: draft.orgId, personId, status: 'pending', message: 'May we represent you? This is separate from claiming your Work Passport.', requestedAt: state.currentReferenceDate, requestedByPersonId: draft.createdByPersonId }],
+    },
+  };
+}
+
+/** Claiming an agency draft into an account the person already has. Entries arrive private and self-declared. */
+export function claimWithAccount(state: DemoState, actor: PersonaId, reference: string): BidderResult {
+  const draft = getBidderState(state).drafts.find((d) => d.claimReference === reference.trim().toUpperCase());
+  const mine = actor === 'visitor' ? undefined : state.people[actor];
+  // One answer for an unknown reference and for someone else's invitation.
+  if (actor === 'visitor' || !mine || !draft || draft.status !== 'claim_sent' || !isRecruitmentAgency(state, draft.orgId) || mine.privateEmail.toLowerCase() !== draft.email) return fail(state, 'claim_not_found');
+  const erased = eraseDraft(state, actor, draft, { status: 'claimed', claimedAt: state.currentReferenceDate, claimVisibility: 'private' });
+  return ok(askRepresentation({
+    ...erased,
+    workRecords: [...erased.workRecords, ...draftRecords(erased, actor, draft, 'private')],
+    credentials: [...erased.credentials, ...draftCredentials(actor, draft, 'private')],
+  }, draft, actor));
 }
 
 /** Firms this person let keep using their reviewed records. Only the holder sees or ends it. */

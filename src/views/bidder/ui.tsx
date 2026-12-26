@@ -4,6 +4,12 @@ import { teamMessage } from '../TeamEvaluationWorkspace';
 
 export const L = (lang: Language, en: string, fr: string) => (lang === 'fr' ? fr : en);
 
+/** Shared screens say "firm"; a recruitment agency reads "agency". */
+export const own = (agency: boolean, text: string) =>
+  agency
+    ? text.replace(/\bfirm’s\b/g, 'agency’s').replace(/\bfirm\b/g, 'agency').replace(/votre cabinet/g, 'votre agence').replace(/Votre cabinet/g, 'Votre agence').replace(/de votre cabinet/g, 'de votre agence').replace(/du cabinet/g, 'de l’agence').replace(/au cabinet/g, 'à l’agence').replace(/le cabinet/g, 'l’agence')
+    : text;
+
 export const card = 'rounded-lg border border-[#D9E0E3] bg-white p-4';
 export const input = 'min-h-[40px] w-full min-w-0 rounded border border-[#D9E0E3] bg-white px-2 text-sm text-[#101820]';
 export const primary = 'min-h-[40px] rounded bg-[#176480] px-3 text-xs font-medium text-white disabled:opacity-40';
@@ -66,6 +72,17 @@ const MESSAGES: Record<string, [string, string]> = {
   invite_email_in_use: ['That email address already has an account here. The draft stays private to the firm and is not merged.', 'Cette adresse possède déjà un compte ici. Le brouillon reste privé au cabinet et n’est pas fusionné.'],
   approved_rubric_required: ['Approve the team requirements first.', 'Approuvez d’abord les exigences de l’équipe.'],
   already_in_team: ['Already shortlisted for that role.', 'Déjà présélectionnée pour ce rôle.'],
+  representation_exists: ['A representation request or relationship already exists.', 'Une demande ou une représentation existe déjà.'],
+  representation_required: ['Only people you currently represent can be offered opportunities.', 'Seules les personnes représentées peuvent recevoir des opportunités.'],
+  claim_required: ['This person must claim their Work Passport first.', 'La personne doit d’abord revendiquer son Passeport.'],
+  already_requested: ['Permission has already been requested.', 'L’autorisation a déjà été demandée.'],
+  nothing_presentable: ['No recommended candidate has permitted presentation yet.', 'Aucun candidat recommandé n’a encore autorisé sa présentation.'],
+  permission_withdrawn: ['Someone in this report no longer permits presentation. Prepare a new report.', 'Une personne n’autorise plus sa présentation. Préparez un nouveau rapport.'],
+  report_out_of_date: ['A record in this report changed. Prepare a new report.', 'Un élément de ce rapport a changé. Préparez un nouveau rapport.'],
+  client_exists: ['This client is already recorded.', 'Ce client figure déjà.'],
+  name_required: ['Enter a name.', 'Saisissez un nom.'],
+  import_empty: ['Nothing is selected.', 'Aucune sélection.'],
+  example_already_loaded: ['The example is already loaded.', 'L’exemple est déjà chargé.'],
   institutional_permission_required: ['Your access does not allow this action.', 'Vos accès ne permettent pas cette action.'],
   assignment_not_receiving_submissions: ['The buyer is no longer receiving submissions.', 'L’acheteur ne reçoit plus de soumissions.'],
   late_submission_not_allowed: ['The submission deadline has passed.', 'La date limite de soumission est dépassée.'],

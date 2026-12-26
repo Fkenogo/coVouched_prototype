@@ -64,6 +64,7 @@ import {
   type HubPage,
   acceptInvitation,
   isBidderFirm,
+  isRecruitmentAgency,
   respondToClaim,
   firmSharesOf,
   revokeFirmShare,
@@ -118,7 +119,7 @@ import { OrganisationDirectoryView } from './views/OrganisationDirectoryView';
 import { OrganisationWorkspaceView } from './views/OrganisationWorkspaceView';
 import { OrganisationSettingsView } from './views/OrganisationSettingsView';
 import { WorkspaceOverview } from './views/WorkspaceOverview';
-import { PartnerWorkspaceView } from './views/PartnerWorkspaceView';
+import { RecruitmentAgencies } from './views/RecruitmentAgenciesView';
 import { OperatorConsoleView } from './views/OperatorConsoleView';
 import { ProcurementWorkspaceView } from './views/ProcurementWorkspaceView';
 import { BidderHub, type BidderPage } from './views/bidder/BidderHub';
@@ -298,7 +299,7 @@ function Prototype() {
   // A shared page covering the workspace's own view; null shows that view. Entering lands on Overview.
   const [hubPage, setHubPage] = useState<HubPage | null>('overview');
   const [navVisit, setNavVisit] = useState(0);
-  const enterHub = (mode: string) => setHubPage(mode === 'recruitment' ? null : 'overview');
+  const enterHub = (_mode: string) => setHubPage('overview');
 
   const activeContext: InstitutionWorkspaceContext | undefined = useMemo(() => {
     if (!activeWorkspaceKey.startsWith('ctx:')) return undefined;
@@ -658,13 +659,17 @@ function Prototype() {
     : undefined;
 
   const bidderOrgId = activeContext?.workspaceType === 'organisation' && workspaceMode === 'organisation' && isBidderFirm(state, activeContext.orgId) ? activeContext.orgId : undefined;
+  const agencyOrgId = activeContext?.workspaceType === 'recruitment' && workspaceMode === 'recruitment' && isRecruitmentAgency(state, activeContext.orgId) ? activeContext.orgId : undefined;
+  // The consulting-firm and agency workspaces share one hub.
+  const hubOrgId = bidderOrgId ?? agencyOrgId;
   const nav = workspaceNav({ mode: workspaceMode, orgId: activeContext?.orgId, member: Boolean(activeContext), bidderFirm: Boolean(bidderOrgId) });
-  // Anything that is not one of the firm's own pages falls back to the Overview.
-  const bidderPage: BidderPage = (['assignments', 'discover', 'saved', 'enquiries'] as const).find((p) => p === orgTab) ?? 'overview';
+  // Anything that is not one of the hub's own pages falls back to the Overview.
+  const hubTab: string = agencyOrgId ? partnerTab : orgTab;
+  const bidderPage: BidderPage = (['talent', 'assignments', 'discover', 'saved', 'enquiries', 'clients'] as const).find((p) => p === hubTab) ?? 'overview';
   const activeNavId =
-    activeContext && hubPage && !(bidderOrgId && hubPage === 'overview')
+    activeContext && hubPage && !(hubOrgId && hubPage === 'overview')
       ? `page:${hubPage}`
-      : bidderOrgId
+      : hubOrgId
         ? bidderPage === 'overview' ? 'page:overview' : bidderPage
         : workspaceMode === 'organisation'
         ? orgTab
@@ -881,7 +886,7 @@ function Prototype() {
         />
       )}
 
-      {activeContext && hubPage === 'overview' && !bidderOrgId ? (
+      {activeContext && hubPage === 'overview' && !hubOrgId ? (
         <>
           {(workspaceMode === 'organisation' || workspaceMode === 'academic') && (
             <div className="mb-4 empty:hidden">
@@ -920,13 +925,13 @@ function Prototype() {
         </div>
       )}
 
-      {bidderOrgId && (
+      {hubOrgId && (
         <BidderHub
           key={`${activeWorkspaceKey}-${state.activePersona}`}
           state={state}
           lang={state.language}
           actor={state.activePersona}
-          orgId={bidderOrgId}
+          orgId={hubOrgId}
           page={hubPage === 'overview' ? 'overview' : bidderPage}
           visit={navVisit}
           onPage={(page) => selectNav(page === 'overview' ? 'page:overview' : page)}
@@ -1076,94 +1081,6 @@ function Prototype() {
         />
       )}
 
-      {workspaceMode === 'recruitment' && (
-        <PartnerWorkspaceView
-          state={state}
-          lang={state.language}
-          t={t}
-          activeTab={partnerTab}
-          onChangeTab={setPartnerTab}
-          onUpdateState={setState}
-          onNotify={showToast}
-          onStageBatch={(
-            partnerOrgId,
-            title,
-            consentConfirmed,
-            basisNote,
-            extractedRecords,
-            initialDuplicateStatus
-          ) => {
-            if (state.activePersona === 'visitor') return 'partner.denied';
-            const res = stageSyntheticPartnerBatch(
-              state,
-              partnerOrgId,
-              state.activePersona,
-              title,
-              consentConfirmed,
-              basisNote,
-              extractedRecords,
-              initialDuplicateStatus
-            );
-            if (res.errorKey) return res.errorKey;
-            setState(res.nextState);
-            return null;
-          }}
-          onUpdateDraftRecord={(draftId, tempId, patch) =>
-            setState((prev) => updatePartnerDraftRecord(prev, draftId, tempId, patch))
-          }
-          onResolveDuplicate={(draftId, resolution) =>
-            setState((prev) => resolvePartnerDuplicate(prev, draftId, resolution))
-          }
-          onSendInvitation={(draftId) => {
-            const res = sendPartnerInvitation(state, draftId, state.activePersona);
-            if (res.errorKey) return res.errorKey;
-            setState(res.nextState);
-            return null;
-          }}
-          onDeleteDraft={(draftId) => setState((prev) => deletePartnerDraft(prev, draftId))}
-          onAddShortlist={(partnerOrgId, passportId, assignmentLabel, note) => {
-            const res = addToPartnerShortlist(
-              state,
-              partnerOrgId,
-              state.activePersona,
-              passportId,
-              assignmentLabel,
-              note
-            );
-            if (res.errorKey) return res.errorKey;
-            setState(res.nextState);
-            return null;
-          }}
-          onRemoveShortlist={(partnerOrgId, shortlistId) => {
-            const res = removeFromPartnerShortlist(
-              state,
-              partnerOrgId,
-              state.activePersona,
-              shortlistId
-            );
-            if (res.errorKey) return res.errorKey;
-            setState(res.nextState);
-            return null;
-          }}
-          onSendPartnerEnquiry={(partnerOrgId, toPersonId, purpose, message) => {
-            const res = sendPartnerEnquiry(
-              state,
-              partnerOrgId,
-              state.activePersona,
-              toPersonId,
-              purpose,
-              message
-            );
-            if (res.errorKey) return res.errorKey;
-            setState(res.nextState);
-            return null;
-          }}
-          onBackToPersonal={() => {
-            setWorkspaceMode('personal');
-            setActiveWorkspaceKey('personal');
-          }}
-        />
-      )}
 
       {workspaceMode === 'academic' && activeContext?.workspaceType === 'academic' && (
         <AcademicWorkspaceView
@@ -1442,6 +1359,10 @@ function Prototype() {
             if (!res.error) setState(res.nextState);
           }}
         />
+      )}
+
+      {workspaceMode === 'personal' && currentPersonalRoute === 'agencies' && (
+        <RecruitmentAgencies state={state} lang={state.language} update={setState} notify={showToast} />
       )}
 
       {workspaceMode === 'personal' && currentPersonalRoute === 'connections' && (

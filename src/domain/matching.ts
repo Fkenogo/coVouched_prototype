@@ -39,6 +39,7 @@ export interface CandidateMatch {
   languages: string[];
   records: { title: string; organisation: string; period: string; confirmed: boolean }[];
   credentials: string[];
+  confirmedCredentials: string[];
   confirmedCount: number;
   experienceMonths: number;
   matches: CriterionMatch[];
@@ -155,6 +156,7 @@ export function searchWorkPassports(
       languages,
       records: versions.map((v, i) => ({ title: v.roleTitle, organisation: v.organisationName, period: `${v.startDate} – ${v.isOngoing ? '…' : v.endDate ?? ''}`, confirmed: confirmed(records[i].id) })),
       credentials: snapshot.items.filter((i) => i.evidenceType === 'credential').map((i) => i.fields.title ?? i.label),
+      confirmedCredentials: snapshot.items.filter((i) => i.evidenceType === 'credential' && i.verificationSource === 'independently_confirmed').map((i) => i.fields.title ?? i.label),
       confirmedCount: snapshot.items.filter((i) => i.verificationSource === 'independently_confirmed').length,
       experienceMonths: coveredMonths(versions, state.currentReferenceDate),
       matches,

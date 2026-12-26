@@ -3,6 +3,11 @@ import {
   candidateHeadline,
   criteriaFromText,
   findAssignment,
+  isRecruitmentAgency,
+  agencyCan,
+  hasOwnAccount,
+  liveRepresentation,
+  requestRepresentation,
   firmCan,
   firmView,
   getActiveRubric,
@@ -18,7 +23,7 @@ import {
   type SearchFilters,
 } from '../../domain';
 import { CvIntake } from './SavedPassports';
-import { Badge, Field, Heading, L, availabilityLabel, card, input, matchLabel, muted, primary, secondary, sourceLabel, useRun, type ScreenProps } from './ui';
+import { Badge, own, Field, Heading, L, availabilityLabel, card, input, matchLabel, muted, primary, secondary, sourceLabel, useRun, type ScreenProps } from './ui';
 
 /** The permitted view of one candidate: exactly the evidence the match was made on. */
 export const PassportDetail: React.FC<ScreenProps & { match: CandidateMatch }> = ({ lang, match }) => (
@@ -48,6 +53,8 @@ export const CandidateCard: React.FC<ScreenProps & { match: CandidateMatch; chil
   const { run, alert } = useRun(lang, update, notify);
   const saved = state.partnerShortlists.some((s) => s.partnerOrgId === orgId && s.ownerId === match.personId);
   const s = match.summary;
+  const agency = isRecruitmentAgency(state, orgId);
+  const representation = agency ? liveRepresentation(state, orgId, match.personId) : undefined;
   const canEnquire = match.source === 'public' && firmCan(state, actor, orgId, 'clarification.request') && firmCan(state, actor, orgId, 'shortlist.manage') && projectPublicPassport(state, match.passportId, 'visitor').authorized;
   return (
     <li className={`${card} space-y-2`} data-testid="candidate" data-person={match.personId}>
@@ -57,7 +64,8 @@ export const CandidateCard: React.FC<ScreenProps & { match: CandidateMatch; chil
           <p className={muted}>{match.headline || candidateHeadline(firmView(state, orgId), match.personId)}</p>
         </div>
         <div className="flex flex-wrap gap-1">
-          <Badge>{sourceLabel(lang, match.source)}</Badge>
+          <Badge>{own(agency, sourceLabel(lang, match.source))}</Badge>
+          {representation && <Badge tone={representation.status === 'active' ? 'good' : 'warn'}>{representation.status === 'active' ? L(lang, 'Represented', 'Représenté') : L(lang, 'Representation requested', 'Représentation demandée')}</Badge>}
           <Badge tone={match.availability ? 'plain' : 'warn'}>{availabilityLabel(lang, match.availability)}</Badge>
           {match.confirmedCount > 0 && <Badge tone="good">{match.confirmedCount} {L(lang, 'confirmed item(s)', 'élément(s) confirmé(s)')}</Badge>}
         </div>
@@ -95,6 +103,11 @@ export const CandidateCard: React.FC<ScreenProps & { match: CandidateMatch; chil
             {saved ? L(lang, 'Saved', 'Enregistré') : L(lang, 'Save', 'Enregistrer')}
           </button>
         )}
+        {agency && !representation && match.source !== 'cv' && hasOwnAccount(state, match.personId) && agencyCan(state, actor, orgId, 'representation.manage') && (
+          <button type="button" className={secondary} data-testid="request-representation" onClick={() => run(requestRepresentation(state, actor, orgId, match.personId, L(lang, 'We would like to represent you.', 'Nous souhaitons vous représenter.')), L(lang, 'Representation requested. It waits for their decision.', 'Représentation demandée, en attente de sa décision.'))}>
+            {L(lang, 'Request representation', 'Demander la représentation')}
+          </button>
+        )}
         {canEnquire && (
           <button type="button" className={secondary} onClick={() => setEnquiry(enquiry === null ? '' : null)}>
             {L(lang, 'Send enquiry', 'Envoyer une demande')}
@@ -111,7 +124,7 @@ export const CandidateCard: React.FC<ScreenProps & { match: CandidateMatch; chil
             type="button"
             className={primary}
             onClick={() => {
-              const res = sendPartnerEnquiry(state, orgId, actor, match.personId, L(lang, 'Enquiry from a bid team', 'Demande d’une équipe de soumission'), enquiry);
+              const res = sendPartnerEnquiry(state, orgId, actor, match.personId, agency ? L(lang, 'Enquiry from a recruitment agency', 'Demande d’une agence de recrutement') : L(lang, 'Enquiry from a bid team', 'Demande d’une équipe de soumission'), enquiry);
               if (run({ nextState: res.nextState, error: res.errorKey ? (res.errorKey.includes('Fields') ? 'request_fields_required' : 'institutional_permission_required') : undefined }, L(lang, 'Enquiry sent.', 'Demande envoyée.'))) setEnquiry(null);
             }}
           >
@@ -134,6 +147,8 @@ export const Discovery: React.FC<ScreenProps & { assignmentId?: string; initialR
   const [filters, setFilters] = useState<SearchFilters>({});
   const { run, alert } = useRun(lang, update, notify);
   const set = (patch: SearchFilters) => setFilters({ ...filters, ...patch });
+  const agency = isRecruitmentAgency(state, orgId);
+  const within = filters.within ?? ['represented', 'saved', 'drafts', 'wider'];
 
   const assignments = listBidderAssignments(state, actor, orgId).filter(isOpen);
   const assignmentId = fixedAssignment ?? chosen;
@@ -150,7 +165,7 @@ export const Discovery: React.FC<ScreenProps & { assignmentId?: string; initialR
   const [ran, setRan] = useState('');
   const [adding, setAdding] = useState(false);
   const waiting = Boolean(assignmentId) && ran !== key;
-  const results = waiting ? [] : searchWorkPassports(state, actor, orgId, { assignmentId: assignmentId || undefined, criteria, filters });
+  const results = waiting ? [] : searchWorkPassports(state, actor, orgId, { assignmentId: assignmentId || undefined, criteria, filters: agency ? { ...filters, within } : filters });
   const mayIntake = firmCan(state, actor, orgId, 'passports.intake');
   const shortlisted = new Set((record?.shortlist ?? []).filter((e) => e.status !== 'withdrawn' && e.roleId === activeRole?.id).map((e) => e.personId as string));
   const countries = ['Burundi', 'Rwanda', 'Kenya', 'Uganda', 'Tanzania'];
@@ -162,7 +177,7 @@ export const Discovery: React.FC<ScreenProps & { assignmentId?: string; initialR
   return (
     <div className="space-y-3" data-testid="discovery">
       {!fixedAssignment && (
-        <Heading title={L(lang, 'Discover', 'Découvrir')} note={L(lang, 'Public Work Passports, records shared with your firm, and your firm’s own private drafts. Synthetic data only.', 'Passeports publics, éléments partagés avec votre cabinet et brouillons privés de votre cabinet. Données synthétiques uniquement.')} />
+        <Heading title={L(lang, 'Discover', 'Découvrir')} note={own(agency, L(lang, 'Public Work Passports, records shared with your firm, and your firm’s own private drafts. Synthetic data only.', 'Passeports publics, éléments partagés avec votre cabinet et brouillons privés de votre cabinet. Données synthétiques uniquement.'))} />
       )}
       <section className={`${card} space-y-3`}>
         <div className="grid gap-2 sm:grid-cols-2">
@@ -202,6 +217,16 @@ export const Discovery: React.FC<ScreenProps & { assignmentId?: string; initialR
             )}
           </div>
         )}
+        {agency && (
+          <fieldset className="flex flex-wrap gap-x-4 text-xs" data-testid="search-within">
+            <legend className="font-semibold">{L(lang, 'Search within', 'Rechercher parmi')}</legend>
+            {([['represented', 'Represented talent', 'Talents représentés'], ['saved', 'Saved Work Passports', 'Passeports enregistrés'], ['drafts', 'Imported candidate drafts (private)', 'Brouillons importés (privés)'], ['wider', 'Wider coVouched network, subject to visibility', 'Réseau coVouched, selon la visibilité']] as const).map(([id, en, fr]) => (
+              <label key={id} className="flex min-h-[32px] items-center gap-2">
+                <input type="checkbox" name={`within-${id}`} checked={within.includes(id)} onChange={(e) => set({ within: e.target.checked ? [...within, id] : within.filter((x) => x !== id) })} /> {L(lang, en, fr)}
+              </label>
+            ))}
+          </fieldset>
+        )}
         <h3 className="text-xs font-semibold">{L(lang, 'Refine (adds to the requirements, never replaces them)', 'Affiner (s’ajoute aux exigences sans les remplacer)')}</h3>
         <div className="grid gap-2 sm:grid-cols-2">
           <Field label={L(lang, 'Words to look for', 'Mots à rechercher')}>
@@ -235,7 +260,7 @@ export const Discovery: React.FC<ScreenProps & { assignmentId?: string; initialR
               <select className={input} name="source" value={filters.source ?? 'all'} onChange={(e) => set({ source: e.target.value as SearchFilters['source'] })}>
                 <option value="all">{L(lang, 'All permitted', 'Tout ce qui est autorisé')}</option>
                 <option value="public">{sourceLabel(lang, 'public')}</option>
-                <option value="shared">{sourceLabel(lang, 'shared')}</option>
+                <option value="shared">{own(agency, sourceLabel(lang, 'shared'))}</option>
                 <option value="cv">{sourceLabel(lang, 'cv')}</option>
                 <option value="saved">{L(lang, 'Saved', 'Enregistrés')}</option>
               </select>

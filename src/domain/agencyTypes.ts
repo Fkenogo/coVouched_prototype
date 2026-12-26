@@ -78,8 +78,9 @@ export interface ClientReport {
 export interface ImportItem {
   key: string;
   sourceFile: string;
-  profile: CvProfile;
-  notInterpreted: string[];
+  name: string;
+  /** Held only while a possible duplicate awaits a decision. */
+  pending?: { profile: CvProfile; notInterpreted: string[] };
   status: 'imported' | 'possible_duplicate' | 'already_held' | 'skipped' | 'no_name';
   draftId?: Person;
 }
