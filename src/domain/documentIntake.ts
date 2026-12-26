@@ -24,6 +24,7 @@ import {
   assignmentMutationBlock,
   getActiveRubric,
   getAssignmentRole,
+  actsByDelegation,
   getEvaluationState,
   getLatestDraftRubric,
   validateRubric,
@@ -1193,7 +1194,7 @@ function requireBuyerPermission(
   const mutationBlock = assignmentMutationBlock(state, assignment, true);
   if (mutationBlock) return { error: mutationBlock };
   const role = getAssignmentRole(state, actor, assignment);
-  if (role !== 'owner' && role !== 'chair') return { error: 'assignment_not_authorized' };
+  if (role !== 'owner' && role !== 'chair' && !actsByDelegation(state, actor, assignment, role)) return { error: 'assignment_not_authorized' };
   if (!hasInstitutionalPermission(state, actor, assignment.buyerOrgId, permission)) {
     return { error: 'institutional_permission_required' };
   }

@@ -234,7 +234,7 @@ export const TeamEvaluationWorkspace: React.FC<Props> = ({ state, lang, actor, o
   const can = (...ids: InstitutionalPermission[]) => ids.some((id) => hasInstitutionalPermission(state, actor, orgId, id));
   const viewOnly =
     Boolean(embedded?.readOnly) ||
-    (step === 'requirements' && !can('rubric.edit') && !can('rubric.approve')) ||
+    (step === 'requirements' && !can('tor.manage') && !can('rubric.edit') && !can('rubric.approve')) ||
     (step === 'team' && !can('shortlist.manage', 'assignments.manage', 'clarification.request'));
 
   return (

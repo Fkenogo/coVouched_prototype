@@ -193,6 +193,20 @@ function isAccountActive(state: DemoState, personId: PersonaId): boolean {
   return !suspended.includes(personId) && Boolean(state.people[personId]);
 }
 
+/** Any one of these lets an agency staff member take part in the agency's assignments; each action still checks its own. */
+const AGENCY_EVALUATION_PERMISSIONS = [
+  'assessment.record', 'shortlist.manage', 'reports.view', 'tor.manage', 'rubric.edit', 'rubric.approve', 'panel.manage',
+  'clarification.request', 'clarification.manage', 'reassess.manage', 'report.create', 'report.approve', 'report.export', 'decision.record',
+] as const;
+
+/**
+ * Agency staff acting on a delegated permission without managing assignments. Every caller then checks that permission.
+ * A panel seat takes precedence in getAssignmentRole, so evaluators, approvers and recused members gain nothing here.
+ */
+export const actsByDelegation = (state: DemoState, actor: PersonaId, assignment: AssignmentRecord, role: ReturnType<typeof getAssignmentRole>) =>
+  role === 'participant' && isRecruitmentAgency(state, assignment.buyerOrgId) &&
+  (state.institutional?.memberships ?? []).some((m) => m.personId === actor && m.orgId === assignment.buyerOrgId && m.authorityStatus === 'active');
+
 export function getAssignmentRole(
   state: DemoState,
   viewerId: PersonaId,
@@ -215,7 +229,7 @@ export function getAssignmentRole(
   if (staff && isBidderFirm(state, orgId)) return 'owner';
   if (staff && isRecruitmentAgency(state, orgId)) {
     if (hasInstitutionalPermissionRaw(state, viewerId, orgId, 'assignments.manage')) return 'owner';
-    if ((['assessment.record', 'shortlist.manage', 'reports.view'] as const).some((p) => hasInstitutionalPermissionRaw(state, viewerId, orgId, p))) return 'participant';
+    if (AGENCY_EVALUATION_PERMISSIONS.some((p) => hasInstitutionalPermissionRaw(state, viewerId, orgId, p))) return 'participant';
   }
   return null;
 }
@@ -347,7 +361,7 @@ export function createRubricAmendment(
   const mutationBlock = assignmentMutationBlock(state, assignment, true);
   if (mutationBlock) return { nextState: state, error: mutationBlock };
   const role = getAssignmentRole(state, actor, assignment);
-  if (role !== 'owner' && role !== 'chair') return { nextState: state, error: 'assignment_not_authorized' };
+  if ((role !== 'owner' && role !== 'chair') && !actsByDelegation(state, actor, assignment, role)) return { nextState: state, error: 'assignment_not_authorized' };
   if (lacks(state, actor, assignment, 'rubric.edit')) return refused(state);
   if (!input.reason.trim() || !input.authority.trim()) return { nextState: state, error: 'amendment_reason_authority_required' };
   const active = getActiveRubric(assignment);
@@ -415,7 +429,7 @@ export function updateRubricCriterion(
   const mutationBlock = assignmentMutationBlock(state, assignment, true);
   if (mutationBlock) return { nextState: state, error: mutationBlock };
   const role = getAssignmentRole(state, actor, assignment);
-  if (role !== 'owner' && role !== 'chair') return { nextState: state, error: 'assignment_not_authorized' };
+  if ((role !== 'owner' && role !== 'chair') && !actsByDelegation(state, actor, assignment, role)) return { nextState: state, error: 'assignment_not_authorized' };
   if (lacks(state, actor, assignment, 'rubric.edit')) return refused(state);
   const draft = getLatestDraftRubric(assignment);
   if (!draft) return { nextState: state, error: 'draft_rubric_required' };
@@ -465,7 +479,7 @@ export function updateRubricRole(
   const mutationBlock = assignmentMutationBlock(state, assignment, true);
   if (mutationBlock) return { nextState: state, error: mutationBlock };
   const role = getAssignmentRole(state, actor, assignment);
-  if (role !== 'owner' && role !== 'chair') return { nextState: state, error: 'assignment_not_authorized' };
+  if ((role !== 'owner' && role !== 'chair') && !actsByDelegation(state, actor, assignment, role)) return { nextState: state, error: 'assignment_not_authorized' };
   if (lacks(state, actor, assignment, 'rubric.edit')) return refused(state);
   const draft = getLatestDraftRubric(assignment);
   if (!draft) return { nextState: state, error: 'draft_rubric_required' };
@@ -500,7 +514,7 @@ export function approveRubric(
   const mutationBlock = assignmentMutationBlock(state, assignment, true);
   if (mutationBlock) return { nextState: state, error: mutationBlock };
   const role = getAssignmentRole(state, actor, assignment);
-  if (role !== 'owner' && role !== 'chair') return { nextState: state, error: 'assignment_not_authorized' };
+  if ((role !== 'owner' && role !== 'chair') && !actsByDelegation(state, actor, assignment, role)) return { nextState: state, error: 'assignment_not_authorized' };
   if (lacks(state, actor, assignment, 'rubric.approve')) return refused(state);
   const draft = getLatestDraftRubric(assignment);
   if (!draft) return { nextState: state, error: 'draft_rubric_required' };
@@ -866,7 +880,7 @@ export function assignPanelMember(
   const mutationBlock = assignmentMutationBlock(state, assignment, true);
   if (mutationBlock) return { nextState: state, error: mutationBlock };
   const role = getAssignmentRole(state, actor, assignment);
-  if (role !== 'owner' && role !== 'chair') return { nextState: state, error: 'assignment_not_authorized' };
+  if ((role !== 'owner' && role !== 'chair') && !actsByDelegation(state, actor, assignment, role)) return { nextState: state, error: 'assignment_not_authorized' };
   if (lacks(state, actor, assignment, 'panel.manage')) return refused(state);
   const blocked = conflictBlock(state, actor, assignmentId);
   if (blocked) return { nextState: state, error: blocked };
@@ -951,7 +965,7 @@ export function recuseReviewer(
   if (mutationBlock) return { nextState: state, error: mutationBlock };
   const actorRole = getAssignmentRole(state, actor, assignment);
   if (actor !== memberPersonId) {
-    if (actorRole !== 'owner' && actorRole !== 'chair') return { nextState: state, error: 'assignment_not_authorized' };
+    if (actorRole !== 'owner' && actorRole !== 'chair' && !actsByDelegation(state, actor, assignment, actorRole)) return { nextState: state, error: 'assignment_not_authorized' };
     const blocked = conflictBlock(state, actor, assignmentId);
     if (blocked) return { nextState: state, error: blocked };
     if (lacks(state, actor, assignment, 'panel.manage')) return refused(state);
@@ -992,7 +1006,7 @@ export function reassignReviewer(
   const blocked = conflictBlock(state, actor, assignmentId);
   if (blocked) return { nextState: state, error: blocked };
   if (lacks(state, actor, assignment, 'panel.manage')) return refused(state);
-  if (actor === oldPersonId || (actorRole !== 'owner' && actorRole !== 'chair' && actorRole !== 'approver')) {
+  if (actor === oldPersonId || (actorRole !== 'owner' && actorRole !== 'chair' && actorRole !== 'approver' && !actsByDelegation(state, actor, assignment, actorRole))) {
     return { nextState: state, error: 'assignment_not_authorized' };
 
   }
@@ -2632,7 +2646,7 @@ export function requestClarification(
   const mutationBlock = assignmentMutationBlock(state, assignment, true);
   if (mutationBlock) return { nextState: state, error: mutationBlock };
   const role = getAssignmentRole(state, actor, assignment);
-  if (!['owner', 'chair'].includes(role ?? '')) return { nextState: state, error: 'assignment_not_authorized' };
+  if ((!['owner', 'chair'].includes(role ?? '')) && !actsByDelegation(state, actor, assignment, role)) return { nextState: state, error: 'assignment_not_authorized' };
   if (lacks(state, actor, assignment, 'clarification.request')) return refused(state);
   if (!question.trim()) return { nextState: state, error: 'clarification_question_required' };
   const evaluation = getEvaluationState(state);
@@ -2734,7 +2748,7 @@ export function closeClarification(
     const conflicted = conflictBlock(state, actor, assignment.id);
     if (conflicted) return { nextState: state, error: conflicted };
     const role = getAssignmentRole(state, actor, assignment);
-    if (role !== 'owner' && role !== 'chair') return { nextState: state, error: 'assignment_not_authorized' };
+    if ((role !== 'owner' && role !== 'chair') && !actsByDelegation(state, actor, assignment, role)) return { nextState: state, error: 'assignment_not_authorized' };
     if (lacks(state, actor, assignment, 'clarification.manage')) return refused(state);
     if (clarification.status === 'closed') return { nextState: state, error: 'unchanged' };
     const nextAssignment: AssignmentRecord = {
@@ -3773,7 +3787,7 @@ export function requestReassessment(
   const mutationBlock = assignmentMutationBlock(state, assignment, true);
   if (mutationBlock) return { nextState: state, error: mutationBlock };
   const role = getAssignmentRole(state, actor, assignment);
-  if (!role || !['owner', 'chair'].includes(role)) return { nextState: state, error: 'assignment_not_authorized' };
+  if ((!role || !['owner', 'chair'].includes(role)) && !actsByDelegation(state, actor, assignment, role)) return { nextState: state, error: 'assignment_not_authorized' };
   if (lacks(state, actor, assignment, 'reassess.manage')) return refused(state);
   const changes = detectEvidenceChanges(state, submissionId);
   if (!changes.length) return { nextState: state, error: 'no_evidence_change' };
@@ -3823,7 +3837,7 @@ export function openReassessment(
   const mutationBlock = assignmentMutationBlock(state, assignment, true);
   if (mutationBlock) return { nextState: state, error: mutationBlock };
   const role = getAssignmentRole(state, actor, assignment);
-  if (!role || !['owner', 'chair'].includes(role)) return { nextState: state, error: 'assignment_not_authorized' };
+  if ((!role || !['owner', 'chair'].includes(role)) && !actsByDelegation(state, actor, assignment, role)) return { nextState: state, error: 'assignment_not_authorized' };
   if (lacks(state, actor, assignment, 'reassess.manage')) return refused(state);
   const rubric = getActiveRubric(assignment);
   if (!rubric) return { nextState: state, error: 'approved_rubric_required' };
@@ -4542,7 +4556,7 @@ export function createReportDraft(
   const mutationBlock = assignmentMutationBlock(state, assignment);
   if (mutationBlock) return { nextState: state, error: mutationBlock };
   const role = getAssignmentRole(state, actor, assignment);
-  if (!role || !['owner', 'chair', 'approver'].includes(role)) {
+  if ((!role || !['owner', 'chair', 'approver'].includes(role)) && !actsByDelegation(state, actor, assignment, role)) {
     return { nextState: state, error: 'report_permission_required' };
   }
   if (lacks(state, actor, assignment, 'report.create')) return refused(state);
@@ -4687,7 +4701,7 @@ export function previewReport(
   const role = getAssignmentRole(state, viewerId, assignment);
   if (!role || lacks(state, viewerId, assignment, 'reports.view')) return { authorized: false, reason: 'report_permission_required' };
   const canExport =
-    ['owner', 'chair', 'approver'].includes(role) && report.status !== 'draft' && !lacks(state, viewerId, assignment, 'report.export');
+    (['owner', 'chair', 'approver'].includes(role) || actsByDelegation(state, viewerId, assignment, role)) && report.status !== 'draft' && !lacks(state, viewerId, assignment, 'report.export');
   return { authorized: true, report: reportAsReadable(state, report), canExport };
 }
 
@@ -4713,7 +4727,7 @@ export function exportEvaluationReport(
   const assignment = findAssignment(state, report.assignmentId);
   if (!assignment) return { ok: false, error: 'assignment_not_found' };
   const role = getAssignmentRole(state, viewerId, assignment);
-  if (!role || !['owner', 'chair', 'approver'].includes(role) || lacks(state, viewerId, assignment, 'report.export')) {
+  if (!role || (!['owner', 'chair', 'approver'].includes(role) && !actsByDelegation(state, viewerId, assignment, role)) || lacks(state, viewerId, assignment, 'report.export')) {
     return { ok: false, error: 'report_export_denied' };
   }
   if (report.status === 'draft') return { ok: false, error: 'report_not_approved' };
@@ -5090,7 +5104,7 @@ export function applyTorExtraction(
   const mutationBlock = assignmentMutationBlock(state, assignment, true);
   if (mutationBlock) return { nextState: state, error: mutationBlock };
   const role = getAssignmentRole(state, actor, assignment);
-  if (role !== 'owner' && role !== 'chair') return { nextState: state, error: 'assignment_not_authorized' };
+  if ((role !== 'owner' && role !== 'chair') && !actsByDelegation(state, actor, assignment, role)) return { nextState: state, error: 'assignment_not_authorized' };
   // Combined TOR extraction and rubric drafting: each side needs its own permission.
   if (lacksAll(state, actor, assignment, 'tor.manage', 'rubric.edit')) return refused(state);
   const draft = getLatestDraftRubric(assignment);

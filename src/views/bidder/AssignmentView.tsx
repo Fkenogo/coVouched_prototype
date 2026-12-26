@@ -390,21 +390,22 @@ const Reports: React.FC<RoleProps> = ({ state, lang, actor, orgId, meta, update,
     <div className="space-y-3">
       <section className={`${card} space-y-2`} data-testid="reports">
         <h2 className="text-base font-semibold">{L(lang, 'Reports', 'Rapports')}</h2>
+        {/* Creating and reading are separate permissions, so each shows on its own. */}
+        {meta.stage !== 'completed' && meta.stage !== 'archived' && firmCan(state, actor, orgId, 'report.create') && (
+          <div className="flex flex-wrap gap-2">
+            {(isRecruitmentAgency(state, orgId) ? (['internal'] as const) : (['internal', 'team'] as const)).map((k) => (
+              <button key={k} type="button" className={secondary} data-testid={`make-report-${k}`} onClick={() => run(createBidderReport(state, actor, meta.id, k), L(lang, 'Report prepared.', 'Rapport préparé.'))}>
+                {L(lang, 'Prepare', 'Préparer')}: {kindText(k)}
+              </button>
+            ))}
+          </div>
+        )}
+        {alert}
         {!firmCan(state, actor, orgId, 'reports.view') ? (
           <p role="status" className={muted}>{L(lang, 'Your access does not include reading reports.', 'Vos accès ne comprennent pas la consultation des rapports.')}</p>
         ) : (
           <>
             <p className={muted}>{L(lang, 'A report is kept as written. Nothing is sent to anyone: export it yourself if you are authorised.', 'Un rapport est conservé tel qu’il a été rédigé. Rien n’est envoyé : exportez-le vous-même si vous y êtes autorisé.')}</p>
-            {meta.stage !== 'completed' && meta.stage !== 'archived' && firmCan(state, actor, orgId, 'report.create') && (
-              <div className="flex flex-wrap gap-2">
-                {(isRecruitmentAgency(state, orgId) ? (['internal'] as const) : (['internal', 'team'] as const)).map((k) => (
-                  <button key={k} type="button" className={secondary} data-testid={`make-report-${k}`} onClick={() => run(createBidderReport(state, actor, meta.id, k), L(lang, 'Report prepared.', 'Rapport préparé.'))}>
-                    {L(lang, 'Prepare', 'Préparer')}: {kindText(k)}
-                  </button>
-                ))}
-              </div>
-            )}
-            {alert}
             {reports.length === 0 && <p className={muted}>{L(lang, 'No report yet.', 'Aucun rapport pour le moment.')}</p>}
             <ul className="divide-y divide-[#D9E0E3] text-xs">
               {reports.map((r) => (

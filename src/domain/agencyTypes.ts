@@ -85,6 +85,8 @@ export interface ImportItem {
   pending?: { profile: CvProfile; notInterpreted: string[] };
   status: 'imported' | 'possible_duplicate' | 'already_held' | 'skipped' | 'no_name';
   draftId?: Person;
+  /** The held draft an undecided row shares a name with. Deleting that draft leaves this row alone. */
+  matchDraftId?: Person;
 }
 
 export interface ImportBatch {

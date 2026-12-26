@@ -195,7 +195,7 @@ test('earlier partner drafts are not handed to staff without intake permission',
   assert.ok(limited.authorized && !limited.drafts.length && !limited.batches.length && !limited.enquiries.length);
 });
 
-test('deleting a draft also clears a duplicate row naming the same person', () => {
+test('deleting a draft also clears a repeat import of the same email', () => {
   let s = createInitialDemoState();
   const row = { sourceFile: 'Zawadi Test.pdf', notInterpreted: [], profile: { fullName: 'Zawadi Test', email: 'zawadi@example.com', phone: '', headline: '', country: '' as const, city: '', languages: [], skills: [], records: [], qualifications: [] } };
   s = ok(importBatch(s, admin, NF, { name: 'one', source: 'database', rows: [row] }));

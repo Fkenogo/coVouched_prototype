@@ -283,8 +283,12 @@ export function importBatch(
       current = res.nextState;
       return { ...item, status: 'imported', draftId: (res.data as { draftId: Id }).draftId };
     }
-    if (res.error === 'possible_duplicate') return { ...item, status: 'possible_duplicate', pending: { profile: row.profile, notInterpreted: row.notInterpreted } };
-    return { ...item, status: res.error === 'draft_already_exists' ? 'already_held' : 'no_name' };
+    const pending = { profile: row.profile, notInterpreted: row.notInterpreted };
+    if (res.error === 'possible_duplicate') return { ...item, status: 'possible_duplicate', pending };
+    if (res.error !== 'draft_already_exists') return { ...item, status: 'no_name' };
+    const { matchDraftId, sameEmail } = res.data as { matchDraftId: Id; sameEmail: boolean };
+    // The same email is the same candidate. A shared name alone waits for a person to decide.
+    return sameEmail ? { ...item, status: 'already_held', draftId: matchDraftId } : { ...item, status: 'possible_duplicate', pending, matchDraftId };
   });
   const all = getAgencyState(current).batches;
   const batch: ImportBatch = { id: newId('batch'), orgId, name: input.name.trim() || 'Import', source: input.source, createdAt: state.currentReferenceDate, createdByPersonId: actor, items };
@@ -296,12 +300,12 @@ export function resolveImportDuplicate(state: DemoState, actor: PersonaId, batch
   const item = batch?.items.find((i) => i.key === key && i.status === 'possible_duplicate' && i.pending);
   if (!batch || !item || !agencyCan(state, actor, batch.orgId, 'passports.intake')) return fail(state, 'institutional_permission_required');
   let current = state;
-  let patch: Partial<ImportItem> = { status: 'skipped', pending: undefined };
+  let patch: Partial<ImportItem> = { status: 'skipped', pending: undefined, matchDraftId: undefined };
   if (keep) {
     const res = saveCvDraft(state, actor, batch.orgId, { ...item.pending!, sourceFile: item.sourceFile, keepSeparate: true });
     if (res.error) return res;
     current = res.nextState;
-    patch = { status: 'imported', pending: undefined, draftId: (res.data as { draftId: Id }).draftId };
+    patch = { status: 'imported', pending: undefined, matchDraftId: undefined, draftId: (res.data as { draftId: Id }).draftId };
   }
   return ok(put(current, { batches: getAgencyState(current).batches.map((b) => (b.id === batchId ? { ...b, items: b.items.map((i) => (i.key === key ? { ...i, ...patch } : i)) } : b)) }));
 }
