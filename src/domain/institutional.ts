@@ -307,6 +307,12 @@ export function createInstitutionalAssignment(
   if (!context || !context.permissions.includes('assignments.manage')) {
     return { nextState: state, error: 'institutional_permission_required' };
   }
+  if (
+    (Object.prototype.hasOwnProperty.call(input, 'torTitle') || Object.prototype.hasOwnProperty.call(input, 'torText')) &&
+    !hasInstitutionalPermissionRaw(state, actor, input.orgId, 'tor.manage')
+  ) {
+    return { nextState: state, error: 'institutional_permission_required' };
+  }
   const org = state.organisations.find((o) => o.id === input.orgId);
   if (!org || org.claimStatus !== 'approved') {
     return { nextState: state, error: 'institution_not_approved' };
@@ -2192,7 +2198,8 @@ export function getInstitutionAnalytics(
         reason: entry.reason,
       });
     }
-    for (const report of evaluation.reports.filter((r) => r.assignmentId === assignment.id)) {
+    const mayViewReports = hasInstitutionalPermission(state, viewerId, orgId, 'reports.view');
+    for (const report of evaluation.reports.filter((r) => mayViewReports && r.assignmentId === assignment.id)) {
       reports.push({
         id: report.id,
         assignmentReference: assignment.reference,

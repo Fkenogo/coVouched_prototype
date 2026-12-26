@@ -1,4 +1,5 @@
 import type { DemoState, PersonaId } from './types';
+import { hasInstitutionalPermission } from './institutional';
 import type {
   AmbiguityFlag,
   AssignmentRecord,
@@ -1180,11 +1181,19 @@ function updateAssignment(state: DemoState, assignment: AssignmentRecord): DemoS
   };
 }
 
-function requireBuyerEditor(state: DemoState, actor: PersonaId, assignmentId: string): { assignment?: AssignmentRecord; error?: string } {
+function requireBuyerPermission(
+  state: DemoState,
+  actor: PersonaId,
+  assignmentId: string,
+  permission: 'tor.manage' | 'rubric.edit'
+): { assignment?: AssignmentRecord; error?: string } {
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { error: 'assignment_not_found' };
   const role = getAssignmentRole(state, actor, assignment);
   if (role !== 'owner' && role !== 'chair') return { error: 'assignment_not_authorized' };
+  if (!hasInstitutionalPermission(state, actor, assignment.buyerOrgId, permission)) {
+    return { error: 'institutional_permission_required' };
+  }
   return { assignment };
 }
 
@@ -1208,7 +1217,7 @@ export function attachSourceDocument(
 ): EvaluationResult {
   const conflicted = conflictBlock(state, actor, assignmentId);
   if (conflicted) return { nextState: state, error: conflicted };
-  const check = requireBuyerEditor(state, actor, assignmentId);
+  const check = requireBuyerPermission(state, actor, assignmentId, 'tor.manage');
   if (check.error || !check.assignment) return { nextState: state, error: check.error };
   const assignment = check.assignment;
   const existing = assignment.sourceDocuments ?? [];
@@ -1291,7 +1300,7 @@ export function generateInstrumentFromDocuments(
 ): EvaluationResult {
   const conflicted = conflictBlock(state, actor, assignmentId);
   if (conflicted) return { nextState: state, error: conflicted };
-  const check = requireBuyerEditor(state, actor, assignmentId);
+  const check = requireBuyerPermission(state, actor, assignmentId, 'rubric.edit');
   if (check.error || !check.assignment) return { nextState: state, error: check.error };
   const assignment = check.assignment;
   const docs = (assignment.sourceDocuments ?? []).filter((d) => docIds.includes(d.id));
@@ -1343,7 +1352,7 @@ export function updateProposedRoleWeight(
 ): EvaluationResult {
   const conflicted = conflictBlock(state, actor, assignmentId);
   if (conflicted) return { nextState: state, error: conflicted };
-  const check = requireBuyerEditor(state, actor, assignmentId);
+  const check = requireBuyerPermission(state, actor, assignmentId, 'rubric.edit');
   if (check.error || !check.assignment) return { nextState: state, error: check.error };
   const draft = check.assignment.instrumentDraft;
   if (!draft) return { nextState: state, error: 'instrument_draft_not_found' };
@@ -1386,7 +1395,7 @@ export function updateProposedRequirement(
 ): EvaluationResult {
   const conflicted = conflictBlock(state, actor, assignmentId);
   if (conflicted) return { nextState: state, error: conflicted };
-  const check = requireBuyerEditor(state, actor, assignmentId);
+  const check = requireBuyerPermission(state, actor, assignmentId, 'rubric.edit');
   if (check.error || !check.assignment) return { nextState: state, error: check.error };
   const draft = check.assignment.instrumentDraft;
   if (!draft) return { nextState: state, error: 'instrument_draft_not_found' };
@@ -1456,7 +1465,7 @@ export function addProposedRequirement(
 ): EvaluationResult {
   const conflicted = conflictBlock(state, actor, assignmentId);
   if (conflicted) return { nextState: state, error: conflicted };
-  const check = requireBuyerEditor(state, actor, assignmentId);
+  const check = requireBuyerPermission(state, actor, assignmentId, 'rubric.edit');
   if (check.error || !check.assignment) return { nextState: state, error: check.error };
   const existingDraft: GeneratedInstrumentDraft = check.assignment.instrumentDraft ?? {
     id: `instdraft-${assignmentId}-manual`,
@@ -1508,7 +1517,7 @@ export function removeProposedRequirement(
 ): EvaluationResult {
   const conflicted = conflictBlock(state, actor, assignmentId);
   if (conflicted) return { nextState: state, error: conflicted };
-  const check = requireBuyerEditor(state, actor, assignmentId);
+  const check = requireBuyerPermission(state, actor, assignmentId, 'rubric.edit');
   if (check.error || !check.assignment) return { nextState: state, error: check.error };
   const draft = check.assignment.instrumentDraft;
   if (!draft) return { nextState: state, error: 'instrument_draft_not_found' };
@@ -1531,7 +1540,7 @@ export function applyInstrumentDraftToRubric(
 ): EvaluationResult {
   const conflicted = conflictBlock(state, actor, assignmentId);
   if (conflicted) return { nextState: state, error: conflicted };
-  const check = requireBuyerEditor(state, actor, assignmentId);
+  const check = requireBuyerPermission(state, actor, assignmentId, 'rubric.edit');
   if (check.error || !check.assignment) return { nextState: state, error: check.error };
   const assignment = check.assignment;
   const draft = assignment.instrumentDraft;

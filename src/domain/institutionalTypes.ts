@@ -48,7 +48,8 @@ export interface InstitutionalAuditEntry {
     | 'org_billing_contact_saved'
     | 'org_member_access_changed'
     | 'org_invitation_added'
-    | 'org_invitation_cancelled';
+    | 'org_invitation_cancelled'
+    | 'org_invitation_accepted';
   detail: string;
 }
 

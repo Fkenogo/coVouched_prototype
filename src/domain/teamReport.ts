@@ -102,8 +102,12 @@ function reviewProcess(state: DemoState, assignment: AssignmentRecord, matrix: T
   };
 }
 
-export function exportTeamReport(state: DemoState, viewer: PersonaId, assignmentId: string, format: 'csv' | 'markdown', submissionId?: string) {
-  const base = exportTeamMatrix(state, viewer, assignmentId, format, submissionId);
+/** The draft report on screen. Creating it is its own permission; downloading still needs export. */
+export const previewTeamReport = (state: DemoState, viewer: PersonaId, assignmentId: string, submissionId?: string) =>
+  exportTeamReport(state, viewer, assignmentId, 'markdown', submissionId, ['report.create', 'report.export']);
+
+export function exportTeamReport(state: DemoState, viewer: PersonaId, assignmentId: string, format: 'csv' | 'markdown', submissionId?: string, allowed?: string[]) {
+  const base = exportTeamMatrix(state, viewer, assignmentId, format, submissionId, allowed);
   if (!base.ok) return base;
   const matrix = getTeamMatrix(state, viewer, assignmentId, submissionId);
   if (!matrix.authorized) return { ok: false, error: matrix.reason };
@@ -216,7 +220,7 @@ export function readApprovedReport(state: DemoState, viewer: PersonaId, assignme
   // The matrix carries no report content; it is read from the record only after the checks below.
   const record = findAssignment(state, assignmentId)?.teamReports?.find((r) => r.version === version);
   if (!record) return null;
-  if (!hasInstitutionalPermission(state, viewer, matrix.assignment.buyerOrgId, 'report.export') || conflictBlock(state, viewer, assignmentId)) return null;
+  if (!hasInstitutionalPermission(state, viewer, matrix.assignment.buyerOrgId, 'reports.view') || conflictBlock(state, viewer, assignmentId)) return null;
   // A report that did not record whose evidence it used cannot be re-checked.
   const restricted =
     !record.people ||

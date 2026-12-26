@@ -1,5 +1,5 @@
 import { DemoState } from './types';
-import { createInitialEvaluationState, withSeededEvaluationWorkflows } from './evaluationFixtures';
+import { createInitialEvaluationState, withSeededEvaluationWorkflows, withSeededReports } from './evaluationFixtures';
 import { withSeededInstitutionalState } from './institutionalFixtures';
 import { DEMO_PEOPLE, withDemoPassports } from './demoPassports';
 import { withSeededTeamEvaluation } from './teamSeed';
@@ -1329,5 +1329,5 @@ export function createInitialDemoState(): DemoState {
       },
     ],
   };
-  return withSeededTeamEvaluation(withDemoPassports(withSeededInstitutionalState(withSeededEvaluationWorkflows(baseState))));
+  return withSeededTeamEvaluation(withDemoPassports(withSeededReports(withSeededInstitutionalState(withSeededEvaluationWorkflows(baseState)))));
 }

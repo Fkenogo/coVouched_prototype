@@ -32,3 +32,4 @@ export * from './demoPassports';
 export * from './teamSeed';
 export * from './orgAuthority';
 export * from './workspaceNav';
+export * from './permissions';

@@ -21,6 +21,8 @@ interface DemoControlsBarProps {
   activePersona: PersonaId;
   /** Name of the simulated new registrant, if one exists; replaces the seeded Jeanne label. */
   registrantName?: string;
+  /** People who joined through an invitation in this prototype session. */
+  joinedMembers?: { id: PersonaId; name: string }[];
   language: Language;
   fontPreset: FontPreset;
   isOnline: boolean;
@@ -82,6 +84,7 @@ const DEMO_CLAIM_TOKENS: { token: string; labelEn: string; labelFr: string }[] =
 export const DemoControlsBar: React.FC<DemoControlsBarProps> = ({
   activePersona,
   registrantName,
+  joinedMembers = [],
   language,
   fontPreset,
   isOnline,
@@ -98,7 +101,7 @@ export const DemoControlsBar: React.FC<DemoControlsBarProps> = ({
   const [mobileExpanded, setMobileExpanded] = useState(false);
   const [showTokens, setShowTokens] = useState(false);
 
-  const personaOptions = registrantName
+  const seededOptions = registrantName
     ? PERSONA_OPTIONS.map((p) =>
         p.id === 'jeanne'
           ? {
@@ -109,6 +112,7 @@ export const DemoControlsBar: React.FC<DemoControlsBarProps> = ({
           : p
       )
     : PERSONA_OPTIONS;
+  const personaOptions = [...seededOptions, ...joinedMembers.map((m) => ({ id: m.id, labelEn: `${m.name} (Invited member)`, labelFr: `${m.name} (Membre invité)` }))];
   const activeOption = personaOptions.find((p) => p.id === activePersona) ?? personaOptions[0];
 
   return (

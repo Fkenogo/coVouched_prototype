@@ -541,13 +541,69 @@ const SIGN_IN_GROUPS: {
   },
 ];
 
+/** Returns the refusal code, if the invitation could not be accepted. */
+export type AcceptInvitation = (reference: string, credentials: { email: string; password: string }) => string | undefined;
+
+const ACCEPT_ERRORS: Record<string, [string, string]> = {
+  invite_not_found: ['No pending invitation has that reference.', 'Aucune invitation en attente ne porte cette référence.'],
+  org_email_invalid: ['Enter a valid email address.', 'Saisissez une adresse électronique valide.'],
+  invite_password_weak: ['Use a stronger password: at least 8 characters with letters and numbers.', 'Choisissez un mot de passe plus robuste : au moins 8 caractères, avec des lettres et des chiffres.'],
+  invite_email_in_use: ['That email address already has an account here.', 'Cette adresse électronique possède déjà un compte.'],
+  invite_no_longer_authorised: ['This invitation is no longer valid. Ask for a new one.', 'Cette invitation n’est plus valable. Demandez-en une nouvelle.'],
+};
+
+const InvitationAcceptance: React.FC<{ lang: Language; onAccept: AcceptInvitation }> = ({ lang, onAccept }) => {
+  const L = (en: string, fr: string) => (lang === 'fr' ? fr : en);
+  const [values, setValues] = useState({ reference: '', email: '', password: '' });
+  const [error, setError] = useState<string | undefined>(undefined);
+  const field = (key: keyof typeof values, label: string, type: string, autoComplete: string) => (
+    <label className="block text-sm">
+      <span className="font-medium text-[#101820]">{label}</span>
+      <input
+        type={type}
+        autoComplete={autoComplete}
+        value={values[key]}
+        onChange={(e) => setValues({ ...values, [key]: e.target.value })}
+        className="mt-1 min-h-[48px] w-full rounded-lg border border-[#B9C4CA] bg-white px-3 text-base text-[#101820]"
+      />
+    </label>
+  );
+  return (
+    <details data-testid="accept-invitation" className="mt-6 rounded-2xl border border-[#D9E0E3] bg-white p-5">
+      <summary className="cursor-pointer text-base font-semibold text-[#101820]">{L('Have an invitation reference?', 'Vous avez une référence d’invitation ?')}</summary>
+      <form
+        noValidate
+        className="mt-4 space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setError(onAccept(values.reference, values));
+        }}
+      >
+        <p className="text-sm text-[#52616B]">{L('Choose your own sign-in details. Simulated: use a made-up email and password. The password is not saved.', 'Choisissez vos propres identifiants. Simulation : utilisez une adresse et un mot de passe fictifs. Le mot de passe n’est pas enregistré.')}</p>
+        {error && (
+          <p role="alert" className="rounded-lg border border-[#F5C2C0] bg-[#FEF2F2] px-3 py-2 text-sm font-medium text-[#B42318]">
+            {ACCEPT_ERRORS[error] ? L(...ACCEPT_ERRORS[error]) : error}
+          </p>
+        )}
+        {field('reference', L('Invitation reference', 'Référence d’invitation'), 'text', 'off')}
+        {field('email', L('Your email address', 'Votre adresse électronique'), 'email', 'email')}
+        {field('password', L('Choose a password', 'Choisissez un mot de passe'), 'password', 'new-password')}
+        <button type="submit" className="min-h-[48px] w-full rounded-lg bg-[#176480] px-5 py-2.5 text-base font-semibold text-white hover:bg-[#125066] sm:w-auto">
+          {L('Accept invitation', 'Accepter l’invitation')}
+        </button>
+      </form>
+    </details>
+  );
+};
+
 export const SignInPage: React.FC<
   FlowProps & {
     returnPassportId?: string;
     onSignIn: (id: Exclude<PersonaId, 'visitor'>, returnPassportId?: string) => void;
     onSignInWithPassword: (input: { email: string; password: string }) => boolean;
+    onAcceptInvitation: AcceptInvitation;
   }
-> = ({ c, lang, go, returnPassportId, onSignIn, onSignInWithPassword }) => {
+> = ({ c, lang, go, returnPassportId, onSignIn, onSignInWithPassword, onAcceptInvitation }) => {
   const s = c.signIn;
   const a = AUTH_COPY[lang].signIn;
   const [em, setEm] = useState('');
@@ -637,6 +693,8 @@ export const SignInPage: React.FC<
           </a>
         </p>
       </form>
+
+      <InvitationAcceptance lang={lang} onAccept={onAcceptInvitation} />
 
       <div className="mt-10 rounded-2xl border border-dashed border-[#B9C4CA] bg-[#F8F8F8] p-5">
         <h2 className="text-base font-semibold text-[#101820]">{a.demoTitle}</h2>

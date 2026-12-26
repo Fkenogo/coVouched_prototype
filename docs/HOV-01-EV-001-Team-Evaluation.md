@@ -725,3 +725,532 @@ All data is fictional. Open `http://localhost:4191`; if the stale-data notice ap
 3. As **Aline**, in **Requests**, withdraw sharing for `EV-2026-0001`. As Diane, check the matrix (25.5 / 100), her detail view and the CSV.
 
 **Recommended next action:** Technical Lead assesses this candidate, decides limitation 1, then runs the Founder walkthrough.
+
+# Closure addendum — COU-WS-ORG-IA-002 (PR #10)
+
+Recorded 2026-12-25. PR #10 is **Founder accepted** and **merged** to `main` at `c588347f82af73fbdd726aec49e4b56bb62e6401`. It is **not deployed**. The IA-002 section above describes the state before acceptance and merge and is left as written. Acceptance is recorded on the authority of the IA-003 assignment.
+
+# HOV-01 — COU-WS-ORG-IA-003 Organization member access clarity
+
+Synthetic prototype only. **Next owner: Technical Lead** (assessment), then Founder (walkthrough and acceptance).
+
+| State | |
+| --- | --- |
+| Implemented | `1f7f02133088472d899aac5c8acbd466ff866f81` on `feat/org-member-access-clarity` |
+| Tested | Type check, 338/338 domain tests, production build (`assets/index-CY_LYsM1.js`), 29 browser checks |
+| Independently reviewed (R2) | **PASS** on `1f7f021`, no blocking findings. Separate read-only agent |
+| Founder accepted | No |
+| Merged | No |
+| Deployed | No |
+
+## START-01 receipt
+Observed 2026-12-25, before edits. Gate: **pass.**
+
+| Item | Observed |
+| --- | --- |
+| Live `main` | `c588347f82af73fbdd726aec49e4b56bb62e6401`, equal to the expected starting SHA |
+| Open PRs | none; PR #10 merged |
+| Working tree (main checkout) | `dev-dist/sw.js` modified; `.claude/`, `package-lock.json` untracked. Left untouched |
+| Isolation | worktree `.claude/worktrees/ws-org-ia-003`, branch from `origin/main` |
+| Instructions | no `AGENTS.md` or `CLAUDE.md` in the repository |
+
+## Changed
+- `src/views/MemberDirectory.tsx` (new): search by name or role title (ignores case and accents), All/Active/Suspended membership filter, and a "View access details" disclosure per member with role title, membership status, platform account, whether permissions are in effect and why not, scope note, and the stored permissions grouped for display.
+- `src/views/OrganisationSettingsView.tsx`: uses the directory. Member actions call `setMemberAccess` as before.
+- A suspended platform account now has its own "Account suspended" badge, addressing the IA-002 limitation.
+- This document and `screenshots/ws-org-ia-003/`.
+
+No domain, access-policy, invitation, billing, evaluation or navigation code changed. No tests added: the change is view-only.
+
+## Browser checks
+Local production build of `1f7f021`, headless Chrome, buyer (administrator) and evaluator (non-administrator) in Great Lakes Procurement Authority. 29 passed, no page or console errors: search and filters, no email search, disclosure and visible focus by keyboard, exact stored permissions, suspend/restore and administrator controls changing the same stored values, membership-suspended and platform-suspended states, invitation notice, French, non-administrator view, no horizontal scroll at 1280, 375 and 320 px. The platform suspension was seeded in browser storage.
+
+Screenshots in `screenshots/ws-org-ia-003/`: `before-*` from a build of `c588347`, `after-*` from `1f7f021`.
+
+## Limitations and deferred (R2, non-blocking)
+- A revoked membership shows "Revoked" and appears only under All. None is seeded.
+- With a status filter on, suspending or restoring removes the row and keyboard focus is lost.
+- Some labels are looser than the operation behind them: "Share with clients" (an authorised shortlist summary only), "Review academic records" (verify or reject qualification requests), and the French for "Issue records".
+- Some stored permissions have no code gate that R2 found (`panel.manage`, `clarification.manage`, `report.create`, `reports.view`, `verify.records`, `issue.records`). "In effect" means the membership is not blocked.
+- The partner-access-suspended and revoked wording was not exercised in a browser.
+- Not done: other browsers, real devices, screen reader, native-speaker review of the French.
+- No hosted preview was set up; the checks ran on the build machine.
+
+# Correction — COU-WS-ORG-IA-003-CORR-001 Keyboard focus and access wording
+
+Same PR (#11) and branch. **Next owner: Technical Lead** (reassessment), then Founder. This section supersedes the IA-003 candidate, status table, and the focus and label limitations above; that section is left as written.
+
+| State | |
+| --- | --- |
+| Implemented | Final code `b245ba5af31533025c1dde06ba96d042a8ccded0` |
+| Tested | Type check, 338/338 domain tests, production build (`assets/index-BOyyGesh.js`), browser checks below |
+| Independently reviewed (R2) | **PASS** on `b245ba5`, no blocking findings. `c7a24a9` and `23706e1` also passed, with a finding each that the next commit fixed |
+| Founder accepted | No |
+| Merged | No |
+| Deployed | No |
+
+## START-01 receipt
+Observed 2026-12-25, before edits. Gate: **pass.** PR #11 open and mergeable, head `fe37153720f4f0bae9e045fded9bd461c39ecc28`, base and `origin/main` `c588347f82af73fbdd726aec49e4b56bb62e6401`; no other open PR; existing worktree on the PR branch, clean; no `AGENTS.md` or `CLAUDE.md`. The main checkout's local changes recorded above were not touched.
+
+## Changed (`src/views/MemberDirectory.tsx` only)
+- **Focus:** reproduced on `fe37153` (focus fell to the page body). When a suspend or restore filters the row out, focus now goes to the next visible member's control, otherwise to the active filter. The existing result count announces the change.
+- **Held Enter:** ignored on suspend/restore. Without this, the focus move let one long press suspend several members (reproduced, then fixed).
+- **Status wording:** "Permissions in effect" is now "Access blocked by a status". The list is "Permissions recorded on this demo membership", with a note that a recorded permission does not by itself make an action available.
+- **Unchecked values:** `panel.manage`, `clarification.manage`, `report.create`, `reports.view`, `verify.records` and `issue.records` are marked "recorded only; no action checks it".
+- **Labels:** `share.client`, `academic.review` (EN and FR) and the French for `issue.records` corrected.
+
+No domain, permission, invitation, billing or navigation change.
+
+## Checks on `b245ba5` (local production build, headless Chrome)
+- 95 assertions, EN and FR at 1280 and 375 px: focus under All, Active and Suspended, with another row following and with the only result; stored statuses; counts; new wording; no horizontal scroll; no page or console errors.
+- Held Enter suspends one member; held Tab still moves on.
+- The 29 earlier IA-003 checks, with expected wording updated, passed.
+
+Screenshots in `screenshots/ws-org-ia-003/corr-001/`, taken from `b245ba5`. `wording-labels-*.png` use **injected permissions**: the three corrected labels were written into one member in browser storage to display them.
+
+## Limitations (open)
+- `UNCHECKED` is maintained by hand and must be revisited if a permission gains or loses a check.
+- After two identical refused actions a pending focus target could remain; R2 found no way to reach this from the page.
+- The revoked and partner-access-suspended states were not exercised in a browser.
+- Not done: other browsers, physical devices, screen reader, native-speaker review of the French.
+
+# HOV-01 — COU-WS-ACCESS-001 Workspace permission management and delegation
+
+States: implemented and tested; independently reviewed (see below); **not** Founder-accepted, **not** merged, **not** deployed. Next owner: Technical Lead, then Founder walkthrough.
+
+## START-01 receipt (2026-12-25)
+
+- Branch `feat/org-member-access-clarity`, PR #11 open, head `3e0e511a38f2fb056e12003f17bd7b8431ae09a4`; `main` `c588347f82af73fbdd726aec49e4b56bb62e6401`. Both matched the assignment.
+- Authority: COU-WS-ACCESS-001 and the Founder direction of 25 Dec 2026; MILEDGE-ECCL-005 (START-01/HOV-01); coVouched-MP-001 v0.5 (working programme, stage 4 experience prototype). coVouched-DR-001 records no permission or delegation decision.
+- **Baseline discrepancy:** the "accepted invitation experience" (name and role, generated reference, invitee's own sign-in, acceptance) was not present on any branch. PR #10 recorded name, email and profile with no acceptance. It was built here as specified; treat it as new behaviour.
+
+## What changed
+
+- One permission catalogue (`src/domain/permissions.ts`) drives the editor, invitations and directory.
+- "Edit access" in the member directory: role title, grouped permissions, presets, resulting-access summary, save and cancel.
+- Invitations by name and role with a random reference; acceptance on the sign-in page creates the person and membership with exactly the invited permissions. Delegated inviters need `members.invite` and cannot pass on that or administration.
+- Actions that previously checked only assignment role now also check permissions. Seeded chairs and approvers received the permissions their existing actions need.
+- Saved demo data from earlier revisions shows the reset notice (`ws-access-001`).
+
+## Permission coverage matrix
+
+Scope is always one membership: (person, organisation, workspace type). O = organisation, R = recruitment partner, P = procurement, A = academic. Platform operator permissions are separate and unchanged.
+
+| Function (EN / FR) | Identifier | Types | Enforced by | Member screen / state |
+|---|---|---|---|---|
+| Manage members and organisation / Gérer les membres et l’organisation | `manage.representatives` | O R P A | organisation settings, member edits | Organization |
+| Invite members / Inviter des membres | `members.invite` | O R P A | invite, cancel, accept | Organization (new) |
+| Manage partnerships / Gérer les partenariats | `partnerships.manage` | O R A | partnership actions | Partnerships |
+| Create and manage evaluations / Créer et gérer les évaluations | `assignments.manage` | O R P | create, edit, stage changes, team building | Team evaluation |
+| Manage terms of reference / Gérer les termes de référence | `tor.manage` | O R P | extraction, requirement drafting, document intake | Requirements |
+| Edit rubrics / Modifier les grilles | `rubric.edit` | O R P | rubric edits and amendments | Requirements |
+| Approve rubrics / Approuver les grilles | `rubric.approve` | O R P | requirement approval | Requirements |
+| Manage evaluation panels / Gérer les panels | `panel.manage` (was recorded only) | O R P | assign, reassign, recuse others | Report and Audit |
+| Search for candidates / Rechercher des candidats | `discovery.search` | O R | search projection | not on current screens |
+| View bid readiness / Consulter l’état de préparation | `readiness.view` | O R | readiness projection | Bid preparation |
+| Manage shortlists and teams / Gérer les présélections et équipes | `shortlist.manage` | O R P | team building, partner-firm actions | Proposed team |
+| Review evidence / Examiner les justificatifs | `evidence.review` | O R | evidence decisions and reads | not on current screens |
+| Record assessments / Consigner des évaluations | `assessment.record` | O R P | assessments and decisions per requirement | Evaluation matrix |
+| Request clarifications / Demander des clarifications | `clarification.request` | O R P | clarification and evidence requests | Proposed team (access requests) |
+| Close clarifications / Clôturer les clarifications | `clarification.manage` (was recorded only) | O R P | close | not on current screens |
+| Prepare bids (partner-firm staff) / Préparer des offres | `bid.prepare` | O R | bid exercise changes | only for people with a partner-firm profile |
+| Share with clients / Partager avec les clients | `share.client` | O R | share and revoke | not on current screens |
+| View reports / Consulter les rapports | `reports.view` (was recorded only) | O R P | report list, previews, approved reports | Reports; Report and Audit |
+| Create reports / Créer des rapports | `report.create` (was recorded only) | O R P | draft team report preview | Report and Audit |
+| Approve reports / Approuver des rapports | `report.approve` | O R P | approval (panel approver only) | Report and Audit |
+| Export reports / Exporter des rapports | `report.export` | O R P | downloads | Report and Audit |
+| Record decisions / Consigner des décisions | `decision.record` | O R P | final decision | not on current screens |
+| Manage reassessments / Gérer les réévaluations | `reassess.manage` | O R P | request and open | not on current screens |
+| Review verification requests / Examiner les demandes de vérification | `academic.review` | A | verification review | Academic |
+| Issue academic records / Délivrer des titres | `academic.issue` | A | issue | Academic |
+| Verify records / Vérifier des dossiers | `verify.records` | none | — | **not offered** |
+| Issue records / Émettre des dossiers | `issue.records` | none | — | **not offered** |
+
+## Verification
+
+- `npx tsx --test src/domain/__tests__/*.test.ts`: 364 tests, 364 pass (baseline 338). `npx tsc --noEmit` and `npm run build`: clean, on `57bd0df`.
+- Headless Chromium on the local production build: 37 scripted checks of journeys A–H, all pass, no page errors, using only on-screen controls. The script is not committed. Desktop 1280×900; 390×844 checked for the French editor's layout only.
+- Screenshots: `screenshots/ws-access-001/` (`before-*` from `3e0e511`).
+- Changed files: the catalogue and picker (`permissions.ts`, `PermissionPicker.tsx`), domain checks (`evaluation.ts`, `orgSettings.ts`, `transitions.ts`, `teamReport.ts`, `teamEvaluation.ts`, `documentIntake.ts`, `institutional.ts`, `projections.ts`, seeds, types), screens (directory, organisation settings, sign-in, evaluation workspaces, demo bar) and `workspacePermissions.test.ts`. Full list: `git diff --stat 3e0e511 57bd0df`.
+- Not checked in a browser: platform-account and partner-access suspension, the partner-firm actions, academic and recruitment editors, physical devices, screen readers.
+
+## Independent review (R2)
+
+A separate reviewer agent that did not write the code reviewed exact revisions.
+
+| Revision | Disposition | Main findings, fixed in the next revision |
+|---|---|---|
+| `79aa13c` | CHANGES REQUIRED | invitation references could be reissued (a cancelled one could join with another invitee’s permissions, including administration); assessment recording and document intake unchecked; partner-firm actions open to suspended members |
+| `2e8ba04`, `f09ae44` | PASS WITH NOTES | firm clarification answers open to suspended members; evidence review offered in procurement although nothing checked it |
+| `b3e0ed8` | PASS WITH NOTES | firm evidence requests and workspace read open to suspended members |
+| `7d5cd0f` | PASS WITH NOTES | bid exercise list still shown to suspended members |
+| `57bd0df` | **PASS WITH NOTES** | no further code change required |
+
+An automated commit scan also found two defects, both fixed: held bid preparation access could not be removed (`f09ae44`), and a person holding both a buyer role and a bid skipped both checks on evidence requests (`10d004c`).
+
+**Final reviewed implementation: `57bd0df390c1671c8207ef26ae4330bc40f911c9`.** Later commits change only this document and screenshots. The reviewer ran no browser checks.
+
+## Limitations and production deferrals
+
+- Prototype only: permissions are client-side data, with no authentication or server enforcement. Accepted invitees' passwords are not stored, so they return through the demo persona switcher.
+- Two tabs do not share live state; a stale tab keeps its old view until reloaded.
+- Invitations do not expire. One refused because the inviter lost authority becomes usable again if that authority returns.
+- Northfield (recruitment) and Horizon (academic) have no seeded administrator, so the editor cannot be shown there.
+- Invited members of a partner firm get no partner-firm profile: the partner search, enquiry and bid tools stay closed to them.
+- `tor.manage` without `rubric.edit` can still rewrite a rubric draft, including an amendment draft; approval still needs `rubric.approve`.
+- `assignments.manage` without `tor.manage` creates an evaluation but cannot add its terms of reference.
+- Partner onboarding and enquiries require `shortlist.manage`, which its label does not say.
+- The seeded GLPA administrator does not hold `shortlist.manage`, so nobody there can grant it. Only an administrator who holds `bid.prepare` can remove it.
+
+## Decisions for the Technical Lead
+
+1. Should `tor.manage` alone be able to apply a rubric draft? And should `verify.records` / `issue.records` ever be membership permissions? Today verified representative authority governs them.
+2. Delegated inviters cannot grant `members.invite` or administration. Confirm.
+3. "Delegable authority" is read as the permissions the administrator holds (plus `members.invite`). Confirm.
+4. Report approval, decisions and other guarded actions now need the permission as well as the panel role. Confirm.
+
+## Founder walkthrough (local)
+
+```bash
+cd .claude/worktrees/ws-org-ia-003 && npm run build && npx vite preview --host 127.0.0.1 --port 4191 --strictPort
+```
+
+Open `http://127.0.0.1:4191/#/sign-in`. Sign in as Diane Uwase → Organization → Edit access on Hassan Ndayishimiye. Use the persona switcher to see the result as Hassan. To let Hassan assess the walkthrough evaluation, add them first: Evaluations → EV-2026-0001 → Report and Audit → Add a reviewer. For invitations: Organization → Invite member, copy the reference, switch to Visitor, then "Have an invitation reference?" with a made-up email and password. After a reload, use Switch workspace to return to the organisation.
+
+# Closure and acceptance record — COU-WS-ACCESS-001 (Buyer/Procurement prototype)
+
+Recorded 2026-12-25 on the authority of COU-WS-ACCESS-001. This is a documentation and verification record only. No source file changed in this pass, nothing was deployed, and PR #11 is **not merged**.
+
+## Return
+
+| Field | Value |
+|---|---|
+| Assignment | COU-WS-ACCESS-001 — Buyer/Procurement Prototype Acceptance and Closure |
+| Authority | Founder experience acceptance and scope clarification, 25 December 2026, as stated in the assignment. Merge remains subject to explicit Founder authorisation. |
+| START-01 | Receipt at the top of the COU-WS-ACCESS-001 section; re-checked before this record: local/remote `main` `c588347f82af73fbdd726aec49e4b56bb62e6401`, PR #11 head `a1e764349cddd8d01cb598f9d4ddb833c3b5c9e3`, merge base `c588347...`, PR open and mergeable against `main`, no other open PR; existing worktree clean on the PR branch; main checkout's protected local changes untouched. |
+| Starting `main` | `c588347f82af73fbdd726aec49e4b56bb62e6401` |
+| Reviewed implementation | `57bd0df390c1671c8207ef26ae4330bc40f911c9` |
+| Independent review | R2 (separate agent that wrote no code): `79aa13c` CHANGES REQUIRED; `2e8ba04`, `f09ae44`, `b3e0ed8`, `7d5cd0f` PASS WITH NOTES; **`57bd0df` PASS WITH NOTES**, no further code change required. Reviewer ran no browser checks. |
+| Pre-closure PR head | `a1e764349cddd8d01cb598f9d4ddb833c3b5c9e3` (after `57bd0df`: this document and seven screenshots only) |
+| Closure record candidate | Docs-only commit on `feat/org-member-access-clarity`; exact final PR head SHA is reported in the HOV-01 return. Source, tests, configuration and build inputs are unchanged from `57bd0df`. |
+| Resulting `main` | `c588347f82af73fbdd726aec49e4b56bb62e6401` (unchanged) |
+| PR #11 | Open, mergeable, base `main`, branch `feat/org-member-access-clarity`. **Not merged:** explicit Founder authorisation to merge was not found in the authority repository, PR #11 or the assignment. The assignment requires stopping and returning on missing authority. |
+| Deployment | None. No hosted preview, infrastructure, service, data or release change. |
+| New functional implementation | None. This closure pass adds documentation only. |
+| Next owner | Founder: explicit merge authorisation and decisions below. Technical Lead: resolve the material policy conflict and carry-forward items. |
+
+## Founder acceptance boundary
+
+The experience acceptance recorded by this task is **limited to the Buyer/Procurement prototype experience**:
+
+- member directory and access details; editable role titles; configurable permissions; grouped permissions and presets; resulting-access summary; save and cancel; invitation by name and role; invitee-controlled sign-in and membership acceptance with the intended permissions; prototype permission enforcement; member suspension and administrator controls;
+- the Buyer/Procurement evaluation experience already accepted in earlier records (matrices, candidate evidence, assessments, reports, organisation navigation), preserved without retrospective change.
+
+This record does **not** accept:
+
+- any other workspace (Bidder/Consulting Firm, Recruitment Agency, Organisation/Employer, Academic Institution, Personal/Individual, Platform Operator, public visitor/onboarding), whether or not it consumes shared components;
+- unaccepted features in shared components merely because those components are in this PR;
+- production readiness, deployment, real-data processing, prices or any policy recommendation below;
+- the open permission-definition conflicts below as settled policy.
+
+Other workspaces remain open and require their own walkthrough and acceptance record. Shared components may be merged only with explicit Founder authorisation and do not imply acceptance of their other consumers.
+
+## Material conflict and corrections
+
+- **Invitation acceptance was not previously implemented.** The earlier assumption that an accepted invitation experience existed was inaccurate: PR #10 recorded name, email and profile with no acceptance. Invitee-controlled sign-in and membership acceptance are new COU-WS-ACCESS-001 prototype functionality, reviewed at `57bd0df`.
+- **Material permission conflict (unresolved):** `tor.manage` without `rubric.edit` can currently apply or generate requirement drafts that rewrite a rubric draft, including an amendment draft (`documentIntake.ts` `requireBuyerEditor`, `applyInstrumentDraftToRubric`, `generateInstrumentFromDocuments`; `teamEvaluation.ts` gates). The catalogue presents "manage terms of reference" and "edit rubrics" as distinct permissions. This is not recorded as accepted policy. Whether it blocks the accepted Buyer/Procurement permission-enforcement experience is a Technical Lead/Founder decision; it must be resolved before production or any expansion of acceptance. PR #11 is unmerged in any event because merge authorisation is absent.
+- Related definition gaps: `assignments.manage` without `tor.manage` creates an evaluation but cannot add its terms of reference; `shortlist.manage` also gates partner onboarding and enquiries without its label saying so; the seeded GLPA administrator lacks `shortlist.manage`, so nobody there can grant it; `verify.records` and `issue.records` are catalogue entries with no workspace type and govern no membership action, remaining with verified representative authority.
+- R2 findings fixed in the reviewed implementation: reusable invitation references (cancelled reference could join with another invitee's permissions, including administration), unchecked assessment recording and document intake, suspended partner-firm access gaps, and two automated-scan defects (held bid preparation access could not be removed; dual buyer/bid role skipped evidence-request checks).
+- **Terminology for "Partner":** existing code uses `isPartnerWorkspace` for Recruitment Agency organisations and for the consulting firm `org-kigali-advisory`; the legacy `PartnerWorkspaceView` is mounted only in Recruitment Agency mode. "Partner" is therefore ambiguous between Recruitment Agency, consulting/bid firm and general directory relationship. This record does not rename or re-model anything; see the carry-forward register.
+
+## Final verification on the closure candidate
+
+Performed in the existing worktree on the docs-only candidate (no source change since `57bd0df`):
+
+- `npx tsx --test src/domain/__tests__/*.test.ts`: **364 tests, 364 pass, 0 fail**, 0 cancelled, 0 skipped.
+- `npx tsc --noEmit`: clean.
+- `npm run build`: clean production build; PWA generated (23 precache entries). Only the pre-existing large-chunk warning.
+- `git diff --name-status 57bd0df390c1671c8207ef26ae4330bc40f911c9..HEAD`: `docs/HOV-01-EV-001-Team-Evaluation.md` and `screenshots/ws-access-001/*.png` only; no source, test, config or fixture files differ. The closure candidate adds this document change only.
+- Earlier implementation verification stands: 37 scripted headless Chromium checks of journeys A–H on the local production build of `57bd0df`, all pass, no page errors, screenshots in `screenshots/ws-access-001/`. They were not repeated in this docs-only pass. Not checked in a browser: platform-account and partner-access suspension, partner-firm actions, academic and recruitment editors, physical devices, screen readers, other browsers, native-speaker French review.
+
+## Shared capability inventory
+
+No refactor, extraction or new shared architecture was performed. Classification is about what exists now, not what is accepted.
+
+| Capability | Existing component / domain | Current consumers | Limitations / integration gaps | Classification |
+|---|---|---|---|---|
+| Permission catalogue, groups, presets, type scoping | `src/domain/permissions.ts` (`PERMISSION_CATALOGUE`, `PERMISSION_GROUPS`, `PERMISSION_PRESETS`, `permissionsFor`, `membershipEnded`) | `PermissionPicker`, `MemberDirectory`, `OrganisationSettingsView`, `orgSettings` invitations/admin checks | "No current screen" list is hand-maintained; `verify.records`/`issue.records` have no type and are not offered; catalogue declares applicability, individual commands enforce their own gates; validation of the full matrix is domain tests plus Buyer browser journeys, not every workspace. | Implemented shared domain. |
+| Member directory, access details, editor, summary | `src/views/MemberDirectory.tsx`, `PermissionPicker.tsx` (`AccessSummary`) | `OrganisationSettingsView` for all institutional workspace types through Profile and members / Workspace settings | Buyer journey exercised in browser; Northfield and Horizon have no seeded administrator to demonstrate it; self-edit blocked; role title descriptive; `bid.prepare` only delegable for a person with a partner-firm profile; suspended/revoked states partly unexercised. Acceptance claimed only for Buyer/Procurement. | Implemented shared UI component with Buyer-specific acceptance evidence. |
+| Member, role-title and permission mutations; suspension and admin controls | `src/domain/orgSettings.ts` (`updateMemberAccess`, `setMemberAccess`, `delegablePermissions`) | All institutional workspace types via settings; suspension also affects scoped representative authority and active workspace contexts | Domain-enforced admin checks, no self-edit, suspended membership cannot be restored by editing permissions; client-side prototype only; no concurrency or last-admin race protection; other workspace admin flows not browser-verified. | Implemented shared domain. |
+| Invitations and invitee acceptance | `orgSettings.ts` (`addInvitation`, `cancelInvitation`, `acceptInvitation`); `src/public/PublicFlows.tsx` sign-in invitation form | All institutional workspace types via Organization; invitee path on public sign-in | Random reference, revalidates inviter authority and delegability at acceptance; no expiry, revocation list, single-use replay protection or server atomicity; invitee password not stored; new invitation lifecycle is not shared with legacy Partner draft invitations; accepted applicant becomes demo member with no partner-firm profile. | Implemented shared prototype capability; production engineering required. |
+| Workspace nav, overview and switcher | `src/domain/workspaceNav.ts`, `src/components/AppShell.tsx`, `src/views/WorkspaceOverview.tsx`, `src/App.tsx` | All six workspace modes | Grouping only and grants no access; each workspace view still owns its actions and checks; some workspace-specific tools live outside shared sections. | Implemented shared IA shell; does not transfer acceptance. |
+| Five-step evaluation engine and panels | `evaluation.ts`, `teamEvaluation.ts`, `teamReport.ts`, `documentIntake.ts`, `InstitutionalEvaluationWorkspace.tsx`, `TeamEvaluationWorkspace.tsx`, `ProcurementWorkspaceView.tsx`; panels `BidReadinessPanel`, `InstitutionalReportsPanel`, `InstitutionalPartnershipsPanel`, `DocumentIntakePanel`, `EvidenceDetailDrawer`, `CandidateEvidenceDashboard`, `ExperienceTotal` | Organisation HR (Cedar Bridge), Kigali firm's own team evaluations, Recruitment Agency (Northfield), Procurement Agency (GLPA) | Procurement-specific restrictions (submitted nominees only, sealed financial envelope, clarification enforcement) are not generic; `tor.manage`/`rubric.edit` conflict; `assignments.manage`/`tor.manage` coupling; `shortlist.manage` bundle; permission checks only prototype-local. | Implemented shared domain and panels with workspace-type gates; Buyer/Procurement earlier evaluation acceptance preserved. |
+| Private bid preparation (Bidder) | `BidderWorkspaceView.tsx`; bid-exercise commands and projections in `evaluation.ts`; seeded `org-kigali-advisory` | Eric Mugisha only (`bidder`), as Organisation workspace tab `bidprep` | Not a workspace type; requires `partnerOrgId`; `bid.prepare` permission; invited staff lack firm profile; partner-firm search/shortlist/enquiry projection exists in domain but is not mounted for a consulting firm; not all bidder actions browser-verified. | Bid-preparation module inside Organisation workspace; not Buyer-shared and not a general Bidder workspace. |
+| Recruitment Agency / Partner workspace | `PartnerWorkspaceView.tsx`; partner domain in `transitions.ts`, `projections.ts`; shared evaluation panels embedded | Northfield (`org-northfield`), Daniel Okello; isolated second partner `org-riftvalley` in fixtures | Partner onboarding/enquiries rely on `shortlist.manage`; no seeded Northfield administrator; `Partner` name overlaps consulting firm; legacy onboarding pending/declined/expired states are separate from new membership invitations; not browser-revalidated here. | Existing Recruitment prototype; not accepted in this closure. |
+| Academic workspace | `AcademicWorkspaceView` in `InstitutionalEvaluationWorkspace.tsx`; academic commands in `institutional.ts`; `CertificateReviewQueue`; `academic.review`/`academic.issue` | Horizon (`org-horizon`), Claudine's academic membership; suspended Mariam seed | No seeded Horizon administrator; no browser check of academic editor; verification/issuance authority remains separate from membership permissions. | Existing Academic prototype; not accepted in this closure. |
+| Organisation / employer verification and offers | `OrganisationWorkspaceView.tsx`, `OrganisationDirectoryView.tsx`, verification/offer commands in `transitions.ts` | Cedar Bridge legacy representative Samuel; directory public claims; shared evaluation panel for HR | Separate legacy representative path alongside institutional memberships; no automatic verification; duplicate authority concepts; not accepted in this closure. | Existing Organisation prototype; preserved. |
+| Operator Console | `OperatorConsoleView.tsx`, `Operator*.tsx` panels, `operator.ts`, `operatorExtended.ts`, `operatorAnalytics.ts` | Alex Nkurunziza (admin), Maya Niyonzima (support), David Mugisha (commercial) | Separate 23-permission operator model and role templates, not the institutional membership catalogue; metadata-only evaluation oversight; broad open Founder decisions recorded in v0.2.7. | Separate existing prototype; not shared membership and not accepted in this closure. |
+| Personal workspace and public visitor / onboarding | Personal views (`MyPassportView`, `ForYouView`, `DiscoverView`, `CvImportView`, `ClaimPartnerInviteView`, `RequestsView`, `ConnectionsView`, `SharePrivacyView`, `SettingsView`); `PublicSite.tsx`, `PublicFlows.tsx`, `PublicUi.tsx`, `onboarding.ts`, public passport/directory views | Individuals (Aline, Grace, Kevin, Jeanne, others), visitor, public invitee | Demo registration/sign-in and simulated digest only; unrelated to institutional membership acceptance; public discover excludes unclaimed/private data per existing records; no browser re-check in this closure. | Existing Personal/public prototype; not accepted or changed here. |
+| Shared UI primitives | `EvidenceBadge`, `TrustChip`, `DatePickers`, `SkillCombobox`, `ExperienceTotal`, i18n dictionaries and workspace shell patterns | Across workspaces including Buyer/Procurement | Accessibility, cross-browser and native French review remain incomplete; no design-system extraction performed or proposed by this closure. | Implemented existing components. |
+
+## Workspace status register
+
+Status is evidence in this prototype only. Absence of acceptance is not a defect against this PR unless the workspace is inside the Buyer/Procurement boundary.
+
+| Workspace | Current model, route/entry and personas | Implemented capability | Acceptance status | Open gaps / next owner |
+|---|---|---|---|---|
+| **Buyer/Procurement** | `WorkspaceMode`/`InstitutionWorkspaceType` `procurement`; `org-glpa`; Diane Uwase (`buyer`, Chair/admin), Hassan Ndayishimiye (`buyer-evaluator`), Solange Iradukunda (`buyer-approver`); enters via persona switch / Workspace settings | Five-step institutional evaluation (submitted nominees only, sealed financial envelope, clarifications, per-submission weighted matrix, evidence, reports/exports/approval); member directory/access editor, permissions/presets, invitations and acceptance, suspension/admin controls through Organization | **Founder-accepted Buyer/Procurement prototype experience** on the authority of COU-WS-ACCESS-001; verified at `57bd0df`; CORR-001 verified at `47059c8`; merge of PR #11 authorised (see Final closure record, 26 December 2026); production open. | `tor.manage`/`rubric.edit` conflict resolved by CORR-001 for the implemented prototype surface. Still open: `shortlist.manage` naming/default admin, invitation lifecycle and production requirements. Owner: Technical Lead then Founder. |
+| **Bidder/Consulting Firm** | Not a distinct workspace type; seeded as Organisation workspace (`isPartnerWorkspace: true`, `workspaceType: organisation`) for `org-kigali-advisory`; Eric Mugisha (`bidder`); default tab `bidprep`; shared evaluation entry for own-firm team evaluation | Private bid exercises, nominees/alternatives, private notes, firm/proposal documents, internal clarifications, buyer clarification responses for own submission, authorised snapshot submission, private readiness estimate; own-firm team evaluations (D14); organisation member admin/invitation scaffolding; domain firm-search/shortlist/enquiry projection behind partner profile + permissions | **Not accepted in this closure.** Prototype exists; Bidder review brief below; shares Organisation shell but no first-class mode. | First-class workspace taxonomy/firm profile/firm staff onboarding; UI for firm partner operations; seeded colleagues; browser verification; production isolation. Owner: Technical Lead and Founder. |
+| **Recruitment Agency** | `WorkspaceMode`/type `recruitment`; `org-northfield` (and isolated `org-riftvalley`); Daniel Okello (`daniel`); `PartnerWorkspaceView` plus embedded shared evaluation panels | Client assignments/evaluations, public discovery, saved shortlist, private enquiries, candidate onboarding batches/duplicates, invitations/retention, readiness, client-safe shortlist shares, partnerships, reports | Existing prototype; **not accepted in this closure** and not reopened. | No seeded administrator; `shortlist.manage` bundle naming; shared invitation model vs legacy partner onboarding; terminology. Owner: Technical Lead. |
+| **Organisation/Employer** | `WorkspaceMode`/type `organisation`; `org-cedar` (Claudine `hr` HR evaluation membership; Samuel Kato legacy representative), `org-kigali-advisory` bidder variant | HR evaluations via shared engine, reports, partnerships, directory; legacy verification queue/record offers/directory/representatives; member access editor for members | Existing prototype; **not accepted in this closure**. | Dual legacy representative vs membership authority; browser recheck of HR editor; policy boundaries on verification/issuance. Owner: Technical Lead. |
+| **Academic Institution** | `WorkspaceMode`/type `academic`; `org-horizon`; Claudine Mukamana (`hr`, second membership), Mariam Niyonzima suspended seed | Qualification verification queue with human note, credential issuance (private default), limited partnerships, audit history; member settings/editor shell | Existing prototype; **not accepted in this closure**. | No seeded administrator; browser check of editor and suspended/revoked states missing; verification/issuance policy authority. Owner: Technical Lead. |
+| **Personal/Individual** | `WorkspaceMode` `personal`; Aline, Grace, Kevin, Jeanne, Olivier, Esther and others; public passport + personal routes (`for-you`, `my-passport`, `discover`, `cv-import`, `claim-invite`, `requests`, `connections`, `share`, `settings`) | Passport ownership, visibility/share controls, requests/enquiries, connections, CV import, individual invitations/claims, settings | Existing prototype; **not accepted in this closure**. | Real account/auth and data rights; cross-workspace consistency of access requests/evidence; production privacy. Owner: Technical Lead/Founder. |
+| **Platform Operator** | `WorkspaceMode` `operator`; Alex Nkurunziza, Maya Niyonzima, David Mugisha; separate console | Role templates/permissions, platform accounts, operators, organisations, partners, onboarding, analytics, support, commercial proposals, health/release simulation, configuration, audit | Existing prototype per v0.2.7 records; **not accepted in this closure**. | Separate operator Founder decisions remain as recorded; production identity/audit; no authority over private evidence. Owner: Founder/Technical Lead. |
+| **Public visitor/onboarding** | Public site routes (`home`, `how`, `individuals`, `institutions`, `explore`, `passport`, `register`, `register-institution`, `sign-in`); visitor persona, demo persona buttons and public invitation acceptance form | Public discovery of approved public passports, public passport view, registration/sign-in simulation, institution entry hints, invitation-reference acceptance | Existing prototype; **not accepted in this closure** beyond invitation acceptance included in Buyer boundary. | Real authentication/authorisation, no hosted preview evidence, public privacy controls, invitation expiry/replay protection. Owner: Technical Lead. |
+
+### "Partner" terminology reconciliation
+
+- Current code: `Organisation.isPartnerWorkspace` is set for Northfield and Rift Valley (recruitment agencies) and Kigali Engineering Advisory (consulting firm), and is used by operator lists, directory filters, legacy `PartnerWorkspaceView` and evaluation workspace-type fallback. `Person.partnerOrgId` attaches a person to that organisation for bid/firm projections.
+- Legacy prototype language calls the recruitment onboarding workspace "Partner Workspace"; EV-001 also refers to recruitment partners and consulting firms as separate participant types.
+- Recommended clarification for a future product/IA decision, **not implemented here**: reserve **Recruitment Agency** for the `recruitment` workspace, **Bidder / Consulting Firm** for private bid preparation, and use "partner" only for a directory/relationship description (retaining internal flags as legacy until authorised replacement). No acceptance of either workspace follows from this record.
+
+## Carry-forward register
+
+### A. Other-workspace prototype gaps (prototype scope; not automatically engineering backlog)
+
+These need a Founder/Technical Lead decision on whether to commission further prototype work; they are not silently deferred to engineering.
+
+1. **Bidder/Consulting Firm first-class experience:** decide whether it remains a private module inside Organisation or becomes its own workspace type; define firm profile, firm staff onboarding, partner-operations UI, and navigation. Currently only `org-kigali-advisory`/Eric is seeded and organisation mode is used.
+2. **Firm staff invitation gap:** invited members accepted through `acceptInvitation` do not receive `partnerOrgId`, so partner-firm search/enquiry/bid tools and `bid.prepare` stay closed; decide intended firm-staff invitation flow before demonstrating it as a capability.
+3. **Seeded administrator gaps:** Northfield and Horizon have no seeded administrator, so the member access editor cannot be demonstrated there (although the shared settings view is wired).
+4. **Browser coverage gaps:** academic and recruitment member editors, platform-account and partner-access suspension, partner-firm actions, revoked membership, other browsers/devices, screen readers and native French review are not covered by the 37 checks or this closure pass.
+5. **Permission definition and naming gaps:** `tor.manage` vs `rubric.edit` (resolved by CORR-001 for the implemented prototype surface); `assignments.manage` without `tor.manage` cannot add TOR; `shortlist.manage` bundles partner onboarding/enquiries under a misleading label; seeded GLPA admin cannot grant `shortlist.manage`; decide whether `verify.records`/`issue.records` ever become membership permissions; keep `NO_MEMBER_SCREEN` list maintained.
+6. **Terminology and IA:** reconcile "Partner" labels/README/legacy views with Recruitment Agency, Bidder/Consulting Firm and directory relationships; do not rename as part of this closure.
+7. **Other-workspace acceptance:** each remaining workspace needs its own walkthrough/acceptance record; earlier prototype records are preserved as written and are not reopened here.
+
+### B. Production engineering requirements (separate engineering authority required)
+
+1. Real identity and authentication: server-side accounts, secure password hashing/KDF, MFA/SSO options for institutions, session management, recovery, rate limiting; replace demo persona switching and simulated digest.
+2. Invitation lifecycle: server-generated high-entropy references, expiry, single-use atomic consumption, revocation, replay protection, safe delivery and acceptance transaction; revalidate inviter authority at acceptance; never rely on client storage.
+3. Authorisation and isolation: enforce every command and projection server-side; tenancy and per-membership isolation; versioned permission policy; last-administrator and self-edit safeguards under concurrency; platform-account and partner-access suspension enforced across all reads/writes; no buyer/bidder leakage of private notes, scores, drafts, evidence or competitor data.
+4. Data and audit: durable database with migrations/backups, tamper-evident append-only audit, retention/deletion and data-residency rules, secrets management, observability/monitoring, incident response; production-grade file intake for TOR/documents with malware scanning, storage, OCR provenance and size limits.
+5. Evaluation integrity: server-enforced frozen rubric/submission snapshots, conflict-of-interest controls, separation of human decision from calculation, report version/approval/export provenance and sealed-envelope handling for financial stages.
+6. Quality and accessibility: automated and manual accessibility audit (keyboard, focus, screen readers), EN/FR native review, cross-browser/device testing, security testing/threat model, performance and offline/PWA cache governance; no deployment until gates and explicit authority are satisfied.
+
+### C. Unresolved policy decisions and owners
+
+| Decision | Current prototype behaviour | Recommendation (not implemented) | Owner |
+|---|---|---|---|
+| TOR vs rubric editing separation | **Resolved by CORR-001** for the implemented prototype surface (previously `tor.manage` alone could apply/generate rubric or amendment drafts) | Keep `tor.manage` for TOR/intake/requirement drafting; require `rubric.edit` to change rubric/amendment drafts; approval remains `rubric.approve`. Resolve conflict before production or wider acceptance. | Founder + Technical Lead |
+| `verify.records` / `issue.records` | In catalogue but offered to no workspace type; verified representative authority governs record verification/issuance | Keep them out of membership permissions unless a separate policy decides otherwise; do not infer verification authority from workspace permissions. | Founder |
+| Delegated inviter limit and delegable authority | Admin may invite; inviter needs `members.invite`; delegated inviter cannot grant `members.invite` or `manage.representatives`; delegable = permissions held by actor | Confirm this limit and definition; keep authority check at acceptance; define any reserved authorities. | Technical Lead/Founder |
+| Evaluation decisions and report approvals | Require functional permission (`decision.record`, `report.approve`, etc.) **and** assignment/panel role | Confirm dual requirement for decisions, approvals, reassessments and clarifications; keep conflict-of-interest checks. | Technical Lead/Founder |
+| Invitation expiry, single use and revocation | No expiry/revocation list; reference reusable until inviter loses authority (then usable again if authority returns); acceptance revalidates delegability | Define expiry, single-use/revocation semantics and display of pending invitations for production and prototype consistency. | Technical Lead |
+| `shortlist.manage` naming and bundled partner actions; assignment creation/TOR coupling | `shortlist.manage` gates shortlist, team building, partner onboarding/enquiries; `assignments.manage` creates evaluation without TOR capability; GLPA admin lacks `shortlist.manage` | Separate or relabel permissions only after decision; seed an administrator who can grant the intended set in demos. | Technical Lead |
+| Bidder/Consulting Firm taxonomy and "Partner" terminology | Bidder lives in Organisation mode with partner flag; Recruitment uses Partner view | Treat Bidder/Consulting Firm as a distinct experience or explicitly retain module-in-Organisation; clarify terms before any redesign. | Founder (product decision) |
+| Suspension and authority cascade | Membership suspension blocks that membership and cascades only scoped representative authority; other institutions unaffected | Confirm desired cascade and whether any suspended membership may retain legacy representative authority; keep no self-restore. | Technical Lead/Founder |
+| Scope of this acceptance and other-workspace acceptance | Acceptance recorded only for Buyer/Procurement experience; shared components unaccepted for other consumers | Confirm boundary; commission separate acceptance per workspace. | Founder |
+
+## Bidder review brief (read-only; no acceptance implied)
+
+**Status:** existing prototype evidence only; not accepted by COU-WS-ACCESS-001; no new implementation in this review.
+
+### What exists today
+
+- **Type/mode:** not a WorkspaceMode or `InstitutionWorkspaceType`. It is an Organisation workspace (`org-kigali-advisory`, `isPartnerWorkspace: true`, `workspaceType: 'organisation'`) for `bidder` Eric Mugisha, with `partnerOrgId: 'org-kigali-advisory'`, default tab `bidprep` and a separate `Evaluations` entry for the firm's own team evaluations under the shared engine.
+- **Private bid workspace (`BidderWorkspaceView`):** seeded `GLPA-2026-014` bid exercises (`bidex-kigali-014`, plus `019`); create private exercise from an open approved assignment; add nominees/alternatives (with optional Work Passport link or alternative evidence note); private internal notes; separate firm and proposal document metadata; internal nominee clarifications; authorised snapshot submission; buyer clarification responses only for own submissions; private estimate/readiness computed in the projection. Buyer and operator views are denied; access requires active account, active membership, partner profile and `bid.prepare` on changes; suspended firm membership blocks exercise list and reads (last R2 fixes at `57bd0df`).
+- **Own-firm evaluations:** shared D14 team evaluation workspace is reachable from the firm Organisation workspace for its own team evaluations (`assignments.manage`, `tor.manage`, `rubric.edit`, `rubric.approve`, `assessment.record`, `report.export` seeded on Eric), with no buyer assignment access.
+- **Member administration:** because Eric holds `manage.representatives`, the shared organisational settings/member page is available to him as a prototype administrator. Invited/joined members do not receive a partner-firm profile, so they cannot use the bid workspace or firm tools by default; `bid.prepare` is only delegable to someone already having the firm profile and is listed for removal on existing staff.
+- **Partner-firm projections in domain:** `projectPartnerWorkspace`, partner shortlist and enquiry commands work for a partner-profile person against a partner workspace organisation (`org-kigali-advisory` is authorised when active), but the UI mounts `PartnerWorkspaceView` only in `recruitment` mode. There is no dedicated consulting-firm discovery/shortlist/enquiry screen for Eric in the current shell.
+
+### Existing vs missing (review checklist)
+
+| Area | Existing | Missing / gap |
+|---|---|---|
+| Workspace identity and onboarding | Seeded Organisation workspace for one consulting firm; persona selector entry; shared workspace shell/overview | First-class Bidder/Consulting Firm type or explicit product decision to remain module; firm self-onboarding/claim path; seeded multi-member firm; dedicated route/landing; unambiguous separation of buyer and bidder contexts. |
+| Private bid preparation | Exercises, nominees/alternatives, notes, documents, internal clarifications, buyer clarification responses, snapshot submission, private estimate | Browser verification of all bidder journeys and permission variations; production isolation/encryption; conflict/dual-role UX testing; expiry/deadline edge-case UX; audit/export for bidder. |
+| Own-firm team evaluation | Shared evaluation engine embedded for Organisation workspace under D14 | Permission coverage and browser validation in bidder context; distinction from buyer evaluations in navigation/labels; buyer-specific procurement restrictions must not be assumed or bypassed. |
+| Firm search, shortlist, enquiries, onboarding | Domain projections/commands `projectPartnerWorkspace`, shortlist/enquiry functions with partner profile + permissions | No consulting-firm UI mounting of these partner operations; invited staff lack firm profile; seeded Northfield Partner view is Recruitment Agency-specific and has no seeded admin; clarify whether these tools are in Bidder scope at all. |
+| Members, access, invitations | Shared member directory/editor/settings and invitation acceptance reachable where the user has admin/invite permission; Eric holds `manage.representatives` | Invited member gets no `partnerOrgId` so firm tools remain closed; no seeded second firm member/admin demo; `bid.prepare` gating and removal edge cases need visible explanation; browser walkthrough for firm editor not done. |
+| Shared Buyer components that may be reused without transferring Buyer authority | Permission catalogue/presets/groups, `MemberDirectory`, `PermissionPicker`, `AccessSummary`, `OrganisationSettingsView`, domain `orgSettings` membership/invitation commands, workspace nav/overview shell, invitation acceptance form, shared evaluation panels | Reuse must be configured for bidder/consulting type and permissions, not by granting Buyer roles or procurement rules; procurement-only restrictions (submitted nominees, sealed financial envelope, buyer decision/report authority) stay with Buyer; private bid notes/estimates must never leak to buyers; invited staff/profile gap must be solved; no refactor/extraction performed. |
+| Public directory and personal records | Public discovery and public passport views, individual requests/evidence responses | Bidder-specific colleague/company profile, verification of firm credentials, and production identity/data controls are not built; do not infer acceptance from personal/public prototype records. |
+
+### Suggested preview and walkthrough (local synthetic build only)
+
+```bash
+cd .claude/worktrees/ws-org-ia-003 && npm run build && npx vite preview --host 127.0.0.1 --port 4191 --strictPort
+```
+
+Open `http://127.0.0.1:4191/#/sign-in` (or the app root and Demo controls). Use **Reset demo data** if the stale-save notice appears.
+
+1. **Bidder:** choose **Eric Mugisha (Bidder · Kigali Advisory)**. Confirm landing in the Organisation workspace for Kigali Engineering Advisory with **Private bid readiness** first and **HR evaluations and shortlists** alongside; switch workspace menu shows authorised context(s) only. Open bid exercises, add a nominee and private note, view private estimate, and confirm no Buyer workspace is exposed.
+2. **Buyer denial:** switch to **Diane Uwase** (Buyer · Chair · GLPA); confirm Procurement workspace opens and bidder-only/private bid notes are not shown. Switch back to Eric and confirm the buyer workspace/evaluations outside the firm are not accessible.
+3. **Firm evaluations:** as Eric open the firm's team evaluation entry; confirm own-firm evaluation view is distinct from private bid prep and no buyer evaluation is listed.
+4. **Members/invitations:** as Eric open Organization → member list (self-edit is blocked); invite a member, copy the reference, switch to **Visitor**, use **Have an invitation reference?** on `#/sign-in` with a made-up email/password, and confirm the joined member appears in the demo switcher but cannot open private bid tools (no firm profile). Use **Daniel Okello** for Recruitment Agency comparison and **Claudine Mukamana** if reviewing Organisation/Academic contexts.
+5. **Public/visitor:** select **Visitor (Signed out)** and confirm public routes/passport views only; no Buyer or bidder private data.
+
+Not covered by this suggested walkthrough: a hosted preview (none exists), real devices/screen readers/other browsers, native French review, or production authentication/isolation. This brief adds no feature and grants no acceptance.
+
+## Confirmation
+
+- No functional implementation, source edit, policy change, refactor, shared architecture extraction, CI/auto-fix, infrastructure change or deployment was performed in this closure pass.
+- Documentation is the only change in the closure candidate; reviewed implementation remains `57bd0df390c1671c8207ef26ae4330bc40f911c9`.
+- PR #11 remains **open and unmerged**; `main` remains `c588347f82af73fbdd726aec49e4b56bb62e6401`. Merge requires explicit Founder authorisation, which was not found; the material `tor.manage`/`rubric.edit` conflict is also unresolved.
+- The overall coVouched prototype, Evaluation Engine, and every other workspace remain open and unclosed. No deployment or production claim is made.
+
+
+---
+
+# COU-WS-ACCESS-001-CORR-001 — Permission separation correction (TOR management / rubric editing / rubric approval)
+
+**Status:** implemented, tested, independently reviewed, documented and pushed to PR #11 as a reviewed successor. **Not merged; not deployed; not overall prototype closure.** Next owner: coVouched Technical Lead for final closure assessment.
+
+## START-01 compliance exception and recovery receipt (2026-12-25)
+
+**Compliance exception recorded:** implementation of CORR-001 began before the required Founder approval was evidenced. The original START-01 for CORR-001 is **not** retrospectively recorded as passed.
+
+**Recovery checkpoint observed before further implementation:**
+
+| Item | Observed / disposition |
+|---|---|
+| Authority | Founder Authorisation of 25 December 2026 explicitly approved the permission separation direction, assignment creation under `assignments.manage` including generated defaults, requiring `tor.manage` for explicit TOR content, the permission-sensitive evaluation-creation UI correction, CORR-001 completion, functional verification, independent R2 review, and committing/pushing the reviewed successor to PR #11. No further Founder approval was required inside the defined scope. Merge and deployment were expressly not authorised. |
+| Branch / remote refs | Worktree on `feat/org-member-access-clarity`; local HEAD and remote `origin/feat/org-member-access-clarity` both `a72690a1f0e6267330b51dbd5286f2d48be14eb4`; `main` and `origin/main` both `c588347f82af73fbdd726aec49e4b56bb62e6401`. |
+| PR #11 | Open, unmerged, mergeable clean, base `main`; starting head `a72690a1f0e6267330b51dbd5286f2d48be14eb4`. |
+| Uncommitted inventory | Seven modified source files (`documentIntake.ts`, `evaluation.ts`, `institutional.ts`, `teamEvaluation.ts`, `DocumentIntakePanel.tsx`, `ProcurementWorkspaceView.tsx`, `TeamEvaluationWorkspace.tsx`) and one untracked test (`permissionSeparation.test.ts`). Assessed against the approved mapping: conforming work was retained, not reset, discarded or overwritten. |
+| Protection | Main checkout and unrelated local changes were left untouched; all implementation and verification occurred in worktree `.claude/worktrees/ws-org-ia-003`. |
+| Authority conflicts / unexpected changes | None found. Recovery disposition: proceed within the bounded correction; continue preserving approved Buyer/Procurement experience and prior evidence. |
+
+**Original conflict reproduced in the interrupted CORR-001 run before correction:** with the seeded Buyer membership narrowed through the access-editor command, `tor.manage` without `rubric.edit` allowed `applyTorExtraction` (17 rubric criteria added), `addManualDocumentText` and `generateInstrumentFromDocuments`; `rubric.edit` without `tor.manage` allowed `addManualDocumentText` and `applyTorExtraction` (which wrote `torSourceDoc`); `draftTeamRequirements` and `saveTeamDraft` succeeded with `tor.manage` only. Those results motivated the bounded correction.
+
+## Founder-approved permission mapping implemented
+
+| Permission / operation | Approved behaviour |
+|---|---|
+| `assignments.manage` | Assignment creation and applicable assignment-management functions. Generated default TOR metadata may remain part of assignment creation. Does not grant explicit TOR editing, rubric editing or approval. |
+| `tor.manage` | TOR/source-document intake and explicit TOR metadata or content changes. Explicit `torTitle` and `torText` on assignment creation and update require this permission. Does not independently permit rubric generation, application, editing or amendment. |
+| `rubric.edit` | Instrument and requirement generation, proposed-requirement editing, removal, weights, rubric application, criterion/role editing, amendment creation, and team requirement drafting/saving/amendment. Does not grant TOR source intake or approval. |
+| `rubric.approve` | Approval only, subject to existing assignment role, conflict-of-interest and lifecycle safeguards. Does not grant editing. |
+| Combined `applyTorExtraction` | Requires both `tor.manage` and `rubric.edit`. |
+| Team requirements | `draftTeamRequirements`, `saveTeamDraft` and `amendTeamRequirements` require `rubric.edit`; `approveTeamRequirements` requires `rubric.approve` with existing applicable authority. |
+
+No new permission identifiers were introduced. Assignment role, conflict, lifecycle and active-membership checks remain in place.
+
+## Implementation
+
+- **Starting committed candidate:** `a72690a1f0e6267330b51dbd5286f2d48be14eb4`.
+- **Final implementation SHA:** `47059c886b88f5c36395bed2bcd2f76a10ca90ca` — two commits over the starting candidate:
+  - `7630460bed2316c66dedd8a5a5303efe15fc6fda` — `fix(ws-access): separate TOR management from rubric editing`.
+  - `47059c886b88f5c36395bed2bcd2f76a10ca90ca` — `fix(ws-access): close CORR-001 review findings` (fixes from the first R2 review; no source change after this revision).
+- **Handover head:** the docs-only commit after `47059c886b88f5c36395bed2bcd2f76a10ca90ca` that adds this HOV-01 CORR-001 record (no source or test change after the reviewed implementation SHA); pushed to PR #11.
+
+**Changed files (implementation, `a72690a..47059c8`):**
+
+- `src/domain/documentIntake.ts`: `requireBuyerEditor` replaced by permission-specific `requireBuyerPermission`; `attachSourceDocument` requires `tor.manage`; generation, proposed-requirement editing/adding/removal and `applyInstrumentDraftToRubric` require `rubric.edit`.
+- `src/domain/evaluation.ts`: added all-required helper; explicit `torTitle`/`torText` own properties on `createAssignmentDraft` and `updateAssignmentDraft` require `tor.manage` (including explicit `undefined`, closing the patch bypass); `applyTorExtraction` requires both `tor.manage` and `rubric.edit`.
+- `src/domain/institutional.ts`: explicit own-property `torTitle`/`torText` on `createInstitutionalAssignment` require `tor.manage`; generated defaults remain under `assignments.manage`.
+- `src/views/InstitutionalEvaluationWorkspace.tsx`: the legacy institutional creation form gates the TOR text field on `tor.manage`, shows a read-only notice otherwise, and omits `torText` when the member lacks `tor.manage` so default-metadata assignment creation still works.
+- `src/domain/teamEvaluation.ts`: `draftTeamRequirements` and `saveTeamDraft` require `rubric.edit`; existing `amendTeamRequirements` remains `rubric.edit` and approval remains `rubric.approve` with safeguards.
+- `src/views/DocumentIntakePanel.tsx`: separate `tor.manage` intake fieldset and read-only notice from `rubric.edit` review/apply fieldsets and read-only notice; generate button and document selection require `rubric.edit`; read-only rubric notice also appears before an instrument draft exists.
+- `src/views/ProcurementWorkspaceView.tsx`: extract buttons require both permissions; amendment inputs and button are disabled without `rubric.edit`; approval remains gated on `rubric.approve`.
+- `src/views/TeamEvaluationWorkspace.tsx`: requirements view-only state separated from approval; requirements edit controls and amendment action require `rubric.edit`; approval controls require `rubric.approve`; creation UI distinguishes combined TOR + rubric entry, rubric-edit-only manual entry, assignment-only "Create evaluation" with explanation, and read-only visibility. Corresponding English and French wording added.
+- `src/domain/__tests__/permissionSeparation.test.ts` (new): focused tests for positive/negative separation, combined operations, approval-only safeguards, revocation, approved-data preservation, generated defaults, and explicit TOR fields on `createAssignmentDraft`, `updateAssignmentDraft` and `createInstitutionalAssignment`.
+
+## Acceptance criteria A–I mapping
+
+| Criterion | Evidence |
+|---|---|
+| A — Negative and positive permission separation | `permissionSeparation.test.ts`: `tor.manage` allows TOR intake only and refuses rubric generation/edits/application/amendments; `rubric.edit` allows instrument/rubric/requirement work and refuses TOR intake/approval; `tor.manage`/`rubric.edit` checks use the normal `updateMemberAccess` editor commands. Browser scenarios A, B, E. |
+| B — Combined TOR + rubric workflow | `applyTorExtraction` requires both domain permissions; team combined create/extract UI requires both; combined access succeeds and single-permission absence refuses. Domain combined test; browser scenario C. |
+| C — Approval-only | `approveRubric` and `approveTeamRequirements` allow approval with `rubric.approve` but refuse editing/amendments; role, conflict and lifecycle safeguards retain existing refusals. Domain approval test; browser scenario D (approve and lock valid requirements; no edit/amend controls). |
+| D — No bypass through intake, generation, amendment or direct commands | `attachSourceDocument`/`addManualDocumentText`, `generateInstrumentFromDocuments`, proposed-requirement edits/add/remove/weights, `applyInstrumentDraftToRubric`, `updateRubricCriterion`, `updateRubricRole`, `createRubricAmendment`, `applyTorExtraction`, `createAssignmentDraft`, `updateAssignmentDraft`, `createInstitutionalAssignment`, team draft/save/amend/approve covered by domain tests; UI controls and read-only notices checked in browser scenarios A, B, E. |
+| E — Revocation blocks subsequent changes from a previously opened/prepared screen | Domain test revokes `rubric.edit` after draft generation and confirms subsequent edit/apply commands refuse and leave data unchanged; browser scenario A creates a draft under full permissions, revokes `rubric.edit` through the normal admin/access-editor workflow, then confirms the existing draft is read-only and has no apply/amend action. Supported-model limitation recorded below. |
+| F — Existing approved rubrics, scores and snapshots unchanged | Domain revocation test compares approved rubric versions, assessments and submissions before/after refused operations; approval test confirms prior approved rubric content and approval metadata preserved while a new version is approved; full existing suite passes. |
+| G — Buyer workflows pass | Browser scenarios A–F exercise Buyer/Procurement: prepared draft and approved read-only views, manual requirements entry, combined TOR extraction, approval-only locking, assignment creation without rubric editing, read-only visibility, matrix/report viewing, and French label/notice wording. |
+| H — Shared consumers do not gain access or regress | Full domain suite (370/370) includes existing workspace-permission/shared-consumer tests. Browser regression smoke scenarios G–J exercise Organisation/HR, Recruitment, Bidder own-firm evaluation and Academic workspace entry without page errors; only unaffected controls and read access render. |
+| I — Preservation of Founder-accepted Buyer/Procurement experience and existing data | Existing Buyer/Procurement flows and layout preserved with permission-sensitive controls/notices only; no redesign, new permission identifiers, production/infra change, deployment or merge. Prior `57bd0df` verification evidence retained; no existing approved data changed by refusals. |
+
+## Verification on the final implementation SHA
+
+Run in worktree `.claude/worktrees/ws-org-ia-003` with `PATH=/opt/homebrew/bin:$PATH` on implementation `47059c886b88f5c36395bed2bcd2f76a10ca90ca` (later commits change documentation only):
+
+- `npx tsx --test src/domain/__tests__/*.test.ts`: **370 tests, 370 pass, 0 fail**, 0 cancelled, 0 skipped, 0 todo. This includes 6 new tests in `permissionSeparation.test.ts`; the previously reported **369-test intermediate result** from the interrupted run is recorded separately and is not the final verification result.
+- `npx tsc --noEmit`: clean, no output.
+- `npm run build`: clean production build; generated `dist/assets/index-CeYxQBJu.js` and `dist/assets/index-CRLBKwJC.css`; PWA generated 23 precache entries. Only pre-existing Vite config-loader and chunk-size warnings.
+- Headless Chromium browser verification (Playwright Core 1.63.0, Chrome channel, headless) against the local production build (`assets/index-CeYxQBJu.js`) served at `http://127.0.0.1:4191`: **10 scenarios, 80 PASS checks, 0 scenario failures, 0 page/console errors**. Script executed from temporary storage and not committed. Scenarios: A tor-only/revocation prepared draft; B rubric-edit-only manual path and positive amendment action; C combined TOR+rubric extraction; D approval-only approve-and-lock; E assignment creation without rubric editing plus English/French wording; F read-only visibility plus approved matrix/report; G shared Organisation/HR; H shared Recruitment; I shared Bidder own-firm evaluation; J shared Academic workspace smoke. All permission changes were made through the normal on-screen administrator/access-editor workflow; no browser permission injection was used.
+- Shared-consumer regression scope: the domain suite covers shared commands and workspace permissions; browser smoke confirms affected shared workspaces still render and preserve combined extraction controls where seeded permissions allow, without claiming acceptance for those workspaces.
+
+**Prior evidence preserved, not rerun as CORR-001 evidence:** the earlier COU-WS-ACCESS-001 candidate `57bd0df390c1671c8207ef26ae4330bc40f911c9` recorded 364/364 domain tests, clean typecheck, production build and 37 scripted browser checks; those remain prior evidence only. The earlier R2 review was on `57bd0df` and is not relied on for these source changes.
+
+## Independent R2 review
+
+**R2 disposition on final source revision `47059c886b88f5c36395bed2bcd2f76a10ca90ca`: PASS WITH NOTES.**
+
+- The independent R2 reviewer (separate agent, no implementation role, read-only, no edits/commits/pushes/merges) first reviewed `7630460bed2316c66dedd8a5a5303efe15fc6fda` and returned **CHANGES REQUIRED** with two blocking findings: (1) `updateAssignmentDraft` accepted explicit own-property `{ torTitle: undefined }` / `{ torText: undefined }` under `assignments.manage` + `rubric.edit`, erasing TOR fields without `tor.manage`; (2) the legacy institutional creation form unconditionally sent `torText: ''`, preventing assignment creation under `assignments.manage` without `tor.manage`. Both were fixed in `47059c886b88f5c36395bed2bcd2f76a10ca90ca` with regression tests and re-reviewed.
+- R2 confirmed both blocking findings resolved with custom domain probes and full diff review: own-property TOR gating on creation/update, explicit `undefined` denial without `tor.manage` with fields intact, generated defaults still allowed, explicit TOR fields allowed with `tor.manage`, and institutional creation UI omits unavailable TOR text and shows an EN/FR read-only notice.
+- R2 independently ran on `47059c8`: `npx tsx --test src/domain/__tests__/*.test.ts` — 370 tests, 370 pass, 0 fail; `npx tsc --noEmit` — pass. R2 did not re-run the production build in the second round (they ran it on `7630460` and it passed; the implementer's build on `47059c8` passed). R2 ran no browser checks; browser checks are implementer-run evidence.
+- R2 non-blocking notes: with `tor.manage`, explicit `undefined` TOR properties remain permitted and could write `undefined` through the spread (authorised, no permission bypass; field-invariant hardening optional); `InstitutionalEvaluationWorkspace` checks the current workspace membership while the domain checks any active membership in the organisation (conservative under-show, not an over-grant); there are no component-level UI tests for those views; browser verification is implementer-run.
+- Earlier R2 `PASS WITH NOTES` on `57bd0df` was not relied on for CORR-001 source changes.
+
+## Limitations and production deferrals
+
+- **Revocation model:** the prototype stores state in browser localStorage and has no live cross-tab state synchronisation. Revocation was verified through the normal administrator/access-editor update and subsequent supported state/route render (and at domain command level against the revoked state), not as live cross-tab revocation. Production server-side authorisation and session handling remain engineering work.
+- **Legacy `DocumentIntakePanel` / earlier Procurement view:** their controls were corrected and compiled, and their shared domain commands are covered by tests. Current seeded member journeys mount `TeamEvaluationWorkspace`, so those legacy earlier-view screens were not reachable through normal seeded member journeys for browser exercise in this pass; this is not claimed as a browser-verified legacy screen.
+- **Browser scope:** desktop 1360×900 in headless Chrome only; mobile/responsive layouts, other browsers/devices, screen readers and native-speaker French review were not performed. French checks cover the new creation label/explanation wording in scenario E.
+- **Prototype-only controls:** membership permissions and UI checks are client-side prototype demonstrations, with no server enforcement, durable audit, concurrency/last-admin protection, invitation lifecycle expiry/single-use or production identity. No new workspace feature was implemented to facilitate this correction.
+- **Other workspaces:** Bidder, Recruitment, Organisation/HR, Academic, Personal and Operator remain outside the Buyer/Procurement acceptance boundary; smoke/domain checks are not acceptance reviews.
+- **Unchanged carry-forward decisions:** the existing workspace status register, shared capability inventory, Bidder review brief and remaining carry-forward policy recommendations above are preserved. The `tor.manage`/`rubric.edit` conflict is resolved by this correction for the implemented prototype surface; other carry-forward items remain open.
+
+## Merge, deployment and acceptance status
+
+- **PR #11:** open, unmerged; reviewed successor pushed to `feat/org-member-access-clarity`; remote head verified as the docs-only handover commit after `47059c886b88f5c36395bed2bcd2f76a10ca90ca` (final implementation SHA); base `main` remains `c588347f82af73fbdd726aec49e4b56bb62e6401`; mergeability verified clean at handover. The exact pushed PR head is returned in the final HOV-01 receipt.
+- **Merge authority:** explicit Founder merge authorisation is **not** given in this assignment; PR #11 remains unmerged. No deployment or infrastructure change was made.
+- **Acceptance boundary:** Buyer/Procurement prototype acceptance boundary is preserved; CORR-001 is a permission-separation correction within that prototype scope, not overall prototype closure. Next owner: coVouched Technical Lead for final closure assessment.
+
+
+---
+
+# Final closure record — Buyer/Procurement prototype (COU-WS-ACCESS-001 Final Closure)
+
+Recorded 2026-12-26. Documentation only. Earlier records above are preserved as written; where they say PR #11 is unmerged, awaiting authority, or that the `tor.manage`/`rubric.edit` conflict is open, this record supersedes them.
+
+## Closed within the Buyer/Procurement acceptance boundary
+
+- COU-WS-ORG-IA-003 (including COU-WS-ORG-IA-003-CORR-001)
+- COU-WS-ACCESS-001
+- COU-WS-ACCESS-001-CORR-001: completed, verified and independently reviewed (independent TOR management, rubric editing and rubric approval permissions; assignment creation with generated default metadata; explicit TOR-field permission enforcement; combined-operation permission checks; permission-sensitive creation interface; approved evaluation data and accepted workflows preserved)
+
+The acceptance boundary is unchanged from "Founder acceptance boundary" above. This does not close the overall prototype, the Evaluation Engine or any other workspace, and no other workspace's acceptance state changes.
+
+## Authority
+
+- **Technical Lead:** disposition PASS, cleared for merge subject to explicit Founder authorisation.
+- **Founder:** merge authorisation as stated in the Final Closure assignment ("Explicit Founder merge authorisation accompanying this assignment"), submitted to the coding agent in the working session by the repository owner on 26 December 2026. No separate authorisation text was attached.
+- **Founder-approved CORR-001 permission mapping:** 25 December 2026.
+
+## START-01 receipt (2026-12-26, before any change)
+
+| Check | Result |
+|---|---|
+| Remote `main` | `c588347f82af73fbdd726aec49e4b56bb62e6401` |
+| PR #11 head / remote branch | `9c08dbdd069985bd46284e6ca562b2a8e416ffc0` |
+| PR #11 state | Open, not draft, `MERGEABLE` / `CLEAN`, base `main`; no status checks configured |
+| Source and tests since `47059c886b88f5c36395bed2bcd2f76a10ca90ca` | Unchanged; only this document differs |
+| Worktrees | Closure worktree clean; main checkout's local changes (`dev-dist/sw.js`, `.claude/`, `package-lock.json`) left untouched |
+| Blocking issues | None identified |
+
+The CORR-001 START-01 compliance exception and recovery receipt above stands; that original checkpoint is not marked as passed.
+
+## Final verification evidence (implementation `47059c886b88f5c36395bed2bcd2f76a10ca90ca`)
+
+- 370/370 domain tests passed; clean typecheck; successful production build.
+- 10 browser scenarios, 80 passed checks. These were run by the implementer.
+- Independent R2: PASS WITH NOTES. Both initial blocking findings were corrected and re-reviewed. The reviewer independently ran the domain tests and typecheck and ran no browser checks.
+- The browser and independent review cycle was not repeated for this documentation-only closure.
+
+## Carried forward, not implemented
+
+The workspace status register, shared capability inventory, Bidder review brief and unresolved policy register above are preserved. Remaining limitations: production authorisation and session handling; invitation lifecycle and concurrency safeguards; data-integrity hardening; legacy view reconciliation; browser test reproducibility (the CORR-001 browser script was not committed); broader accessibility and device coverage; Bidder firm-profile and invited-staff access gaps; recruitment and academic workspace coverage. Shared-component regression checks do not accept any other workspace.
+
+## Merge, deployment and next owner
+
+PR #11 is merged by merge commit after this record is pushed. The resulting `main` SHA cannot be contained in the commit it identifies, so it is reported in the HOV-01 return and recorded by PR #11 itself. No deployment. No Bidder implementation is authorised. Next owner: coVouched Technical Lead and Founder, jointly reviewing the Bidder/Consulting Firm experience.

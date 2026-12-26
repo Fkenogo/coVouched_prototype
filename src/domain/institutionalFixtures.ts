@@ -45,6 +45,8 @@ export function withSeededInstitutionalState(baseState: DemoState): DemoState {
       'HR Manager',
       'Responsable RH',
       [
+        'panel.manage',
+        'clarification.manage',
         'manage.representatives',
         'assignments.manage',
         'tor.manage',
@@ -88,6 +90,8 @@ export function withSeededInstitutionalState(baseState: DemoState): DemoState {
       'Recruitment Partner Coordinator',
       'Coordinateur partenaire de recrutement',
       [
+        'panel.manage',
+        'clarification.manage',
         'assignments.manage',
         'tor.manage',
         'rubric.edit',
@@ -125,7 +129,6 @@ export function withSeededInstitutionalState(baseState: DemoState): DemoState {
         'rubric.edit',
         'rubric.approve',
         'panel.manage',
-        'evidence.review',
         'assessment.record',
         'clarification.request',
         'clarification.manage',
@@ -146,7 +149,7 @@ export function withSeededInstitutionalState(baseState: DemoState): DemoState {
       'procurement',
       'Technical Evaluator',
       'Évaluateur technique',
-      ['evidence.review', 'assessment.record', 'reports.view'],
+      ['assessment.record', 'reports.view'],
       'Assignment-specific technical evaluation for GLPA-2026-014 only, subject to panel assignment and conflict-of-interest checks.',
       'Évaluation technique propre à GLPA-2026-014 uniquement, sous réserve d’affectation au panel et de contrôle des conflits d’intérêts.'
     ),
@@ -157,7 +160,7 @@ export function withSeededInstitutionalState(baseState: DemoState): DemoState {
       'procurement',
       'Approving Authority',
       'Autorité d’approbation',
-      ['evidence.review', 'decision.record', 'report.approve', 'report.export', 'reports.view'],
+      ['panel.manage', 'decision.record', 'report.approve', 'report.export', 'reports.view'],
       'Reasoned human decision and report approval for delegated GLPA procurement assignments.',
       'Décision humaine motivée et approbation des rapports pour les missions GLPA déléguées.'
     ),
@@ -169,6 +172,8 @@ export function withSeededInstitutionalState(baseState: DemoState): DemoState {
       'Bid Manager',
       'Responsable des offres',
       [
+        'panel.manage',
+        'report.create',
         'manage.representatives',
         'bid.prepare', 'readiness.view', 'discovery.search', 'shortlist.manage', 'evidence.review', 'reports.view',
         // Own team evaluations in the firm's workspace (D14). No buyer assignment access.

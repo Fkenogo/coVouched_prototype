@@ -40,6 +40,7 @@ import {
   evidenceNotice,
   approveTeamEvaluation,
   exportTeamReport,
+  previewTeamReport,
   outstandingItems,
   readApprovedReport,
   summariseTeamMatrix as summariseForReport,
@@ -72,6 +73,8 @@ import {
   type TeamDraftRole,
   type TeamMatrixRow,
   type TeamRequirementDraft,
+  hasInstitutionalPermission,
+  type InstitutionalPermission,
 } from '../domain';
 import { EvidenceWarning } from '../components/EvidenceWarning';
 import { CandidateDetail } from '../components/CandidateEvidenceDashboard';
@@ -222,6 +225,11 @@ export const TeamEvaluationWorkspace: React.FC<Props> = ({ state, lang, actor, o
     setStep(next);
   };
   const shared = assignment ? { state, lang, actor, assignment, run, go, onUpdateState } : null;
+  // What this member may change on each step. The domain operations check the same permissions.
+  const can = (...ids: InstitutionalPermission[]) => ids.some((id) => hasInstitutionalPermission(state, actor, orgId, id));
+  const viewOnly =
+    (step === 'requirements' && !can('rubric.edit') && !can('rubric.approve')) ||
+    (step === 'team' && !can('shortlist.manage', 'assignments.manage', 'clarification.request'));
 
   return (
     <div className="space-y-4" data-testid="team-evaluation">
@@ -281,13 +289,24 @@ export const TeamEvaluationWorkspace: React.FC<Props> = ({ state, lang, actor, o
         </p>
       )}
 
+      {viewOnly && (
+        <p role="status" data-testid="view-only" className="rounded border border-[#D9E0E3] bg-[#F8F8F8] p-3 text-xs text-[#52616B]">
+          {L(lang, 'You can view this step. Your access does not let you change it.', 'Vous pouvez consulter cette étape. Vos accès ne permettent pas de la modifier.')}
+        </p>
+      )}
+
       {error && (
         <div role="alert" className="rounded border border-[#F5C2C0] bg-[#FEF2F2] p-3 text-xs text-[#B42318]">
           {teamMessage(lang, error)}
         </div>
       )}
 
-      {step === 'create' && (
+      {step === 'create' && !can('assignments.manage') && (
+        <p role="status" data-testid="create-not-permitted" className={`${card} ${muted}`}>
+          {L(lang, 'Your access does not include creating evaluations.', 'Vos accès ne comprennent pas la création d’évaluations.')}
+        </p>
+      )}
+      {step === 'create' && can('assignments.manage') && (
         <CreateStep
           {...{ state, lang, actor, orgId, workspaceType, run, onUpdateState }}
           onCreated={(id) => {
@@ -297,7 +316,7 @@ export const TeamEvaluationWorkspace: React.FC<Props> = ({ state, lang, actor, o
         />
       )}
       {shared && (step === 'requirements' || (step === 'team' && approved)) && (
-        <fieldset disabled={Boolean(conflictBlock(state, actor, assignment!.id))} className="min-w-0 disabled:opacity-60">
+        <fieldset disabled={viewOnly || Boolean(conflictBlock(state, actor, assignment!.id))} className="min-w-0 disabled:opacity-60">
           {step === 'requirements' ? <RequirementsStep key={assignment!.id} {...shared} /> : <TeamStep key={assignment!.id} {...shared} />}
         </fieldset>
       )}
@@ -325,6 +344,9 @@ const CreateStep: React.FC<
   const [text, setText] = useState('');
   const [textName, setTextName] = useState('');
   const [file, setFile] = useState<File | null>(null);
+  const canManageTor = hasInstitutionalPermission(state, actor, orgId, 'tor.manage');
+  const canEditRubric = hasInstitutionalPermission(state, actor, orgId, 'rubric.edit');
+  const canExtract = canManageTor && canEditRubric;
 
   const create = async (manualOnly: boolean) => {
     const created = createTeamEvaluation(state, actor, { orgId, workspaceType, title, externalReference });
@@ -376,39 +398,69 @@ const CreateStep: React.FC<
         </label>
       </div>
       <p className={muted}>{L(lang, 'A permanent evaluation reference is generated when you create it.', 'Une référence d’évaluation permanente est générée à la création.')}</p>
-      <label className="block">
-        <span className={muted}>{L(lang, 'Upload the terms of reference (TXT, DOCX, PDF, CSV)', 'Téléverser les termes de référence (TXT, DOCX, PDF, CSV)')}</span>
-        <input type="file" accept=".txt,.docx,.pdf,.csv" className="block w-full text-xs" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-      </label>
-      <div>
-        <div className="flex flex-wrap gap-2 pb-1">
-          {TEAM_SAMPLE_TORS.map((sample) => (
-            <button
-              key={sample.id}
-              type="button"
-              className={secondary}
-              onClick={() => {
-                setText(sample.text);
-                setTextName(sample.name);
-                setFile(null);
-              }}
-            >
-              {L(lang, sample.en, sample.fr)}
-            </button>
-          ))}
-        </div>
-        <label className="block">
-          <span className={muted}>{L(lang, 'Or paste the team requirements', 'Ou collez les exigences de l’équipe')}</span>
-          <textarea className={`${input} min-h-[140px] py-2 font-mono text-xs`} value={text} onChange={(e) => setText(e.target.value)} />
-        </label>
-      </div>
+      {canEditRubric && canManageTor && (
+        <>
+          <label className="block">
+            <span className={muted}>{L(lang, 'Upload the terms of reference (TXT, DOCX, PDF, CSV)', 'Téléverser les termes de référence (TXT, DOCX, PDF, CSV)')}</span>
+            <input type="file" accept=".txt,.docx,.pdf,.csv" className="block w-full text-xs" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+          </label>
+          <div>
+            <div className="flex flex-wrap gap-2 pb-1">
+              {TEAM_SAMPLE_TORS.map((sample) => (
+                <button
+                  key={sample.id}
+                  type="button"
+                  className={secondary}
+                  onClick={() => {
+                    setText(sample.text);
+                    setTextName(sample.name);
+                    setFile(null);
+                  }}
+                >
+                  {L(lang, sample.en, sample.fr)}
+                </button>
+              ))}
+            </div>
+            <label className="block">
+              <span className={muted}>{L(lang, 'Or paste the team requirements', 'Ou collez les exigences de l’équipe')}</span>
+              <textarea className={`${input} min-h-[140px] py-2 font-mono text-xs`} value={text} onChange={(e) => setText(e.target.value)} />
+            </label>
+          </div>
+        </>
+      )}
+      {canEditRubric && !canManageTor && (
+        <p role="status" data-testid="create-tor-readonly" className={muted}>
+          {L(
+            lang,
+            'Uploading or extracting requirements from a TOR requires the Manage terms of reference permission. You can create the evaluation and enter requirements by hand.',
+            'Téléverser ou extraire des exigences à partir d’un TDR exige la permission Gérer les termes de référence. Vous pouvez créer l’évaluation et saisir les exigences à la main.'
+          )}
+        </p>
+      )}
+      {!canEditRubric && (
+        <p role="status" data-testid="create-evaluation-readonly" className={muted}>
+          {L(
+            lang,
+            'Your access allows creating the evaluation. Requirements must be defined by an authorised member with Edit rubrics access.',
+            'Vos accès permettent de créer l’évaluation. Les exigences doivent être définies par un membre autorisé disposant de la permission Modifier les grilles.'
+          )}
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={primary} disabled={!file && !text.trim()} onClick={() => void create(false)}>
-          {L(lang, 'Create and extract team requirements', 'Créer et extraire les exigences')}
-        </button>
-        <button type="button" className={secondary} onClick={() => void create(true)}>
-          {L(lang, 'Create and enter requirements by hand', 'Créer et saisir les exigences à la main')}
-        </button>
+        {canExtract && (
+          <button type="button" className={primary} disabled={!file && !text.trim()} onClick={() => void create(false)}>
+            {L(lang, 'Create and extract team requirements', 'Créer et extraire les exigences')}
+          </button>
+        )}
+        {canEditRubric ? (
+          <button type="button" className={canExtract ? secondary : primary} onClick={() => void create(true)}>
+            {L(lang, 'Create and enter requirements by hand', 'Créer et saisir les exigences à la main')}
+          </button>
+        ) : (
+          <button type="button" className={primary} onClick={() => void create(true)}>
+            {L(lang, 'Create evaluation', 'Créer l’évaluation')}
+          </button>
+        )}
       </div>
     </section>
   );
@@ -424,6 +476,8 @@ const RequirementsStep: React.FC<StepProps> = ({ state, lang, actor, assignment,
   const draft = assignment.teamDraft;
   const [complianceOnly, setComplianceOnly] = useState(false);
   const [reason, setReason] = useState('');
+  const canEdit = hasInstitutionalPermission(state, actor, assignment.buyerOrgId, 'rubric.edit');
+  const canApprove = hasInstitutionalPermission(state, actor, assignment.buyerOrgId, 'rubric.approve');
 
   const save = (next: TeamRequirementDraft) => run(saveTeamDraft(state, actor, assignment.id, next));
   const setRole = (id: string, patch: Partial<TeamDraftRole>) =>
@@ -483,18 +537,27 @@ const RequirementsStep: React.FC<StepProps> = ({ state, lang, actor, assignment,
               <button type="button" className={primary} onClick={() => go('team')}>
                 {L(lang, 'Add the proposed team', 'Ajouter l’équipe proposée')}
               </button>
-              <button type="button" className={secondary} onClick={() => run(amendTeamRequirements(state, actor, assignment.id))}>
-                {L(lang, 'Amend (new version)', 'Modifier (nouvelle version)')}
-              </button>
+              {canEdit && (
+                <button type="button" className={secondary} onClick={() => run(amendTeamRequirements(state, actor, assignment.id))}>
+                  {L(lang, 'Amend (new version)', 'Modifier (nouvelle version)')}
+                </button>
+              )}
             </div>
           </>
         ) : (
           <>
             <p className="text-sm">{L(lang, 'No requirements yet.', 'Aucune exigence pour le moment.')}</p>
-            <button type="button" className={primary} onClick={addRole}>
-              <Plus className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />
-              {L(lang, 'Add a role', 'Ajouter un rôle')}
-            </button>
+            {!canEdit && (
+              <p role="status" data-testid="requirements-edit-readonly" className="rounded border border-[#D9E0E3] bg-[#F8F8F8] p-3 text-xs text-[#52616B]">
+                {L(lang, 'Read-only: requirements must be defined by an authorised member with Edit rubrics access.', 'Lecture seule : les exigences doivent être définies par un membre autorisé disposant de la permission Modifier les grilles.')}
+              </p>
+            )}
+            {canEdit && (
+              <button type="button" className={primary} onClick={addRole}>
+                <Plus className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />
+                {L(lang, 'Add a role', 'Ajouter un rôle')}
+              </button>
+            )}
           </>
         )}
       </section>
@@ -526,6 +589,12 @@ const RequirementsStep: React.FC<StepProps> = ({ state, lang, actor, assignment,
         )}
       </div>
 
+      {!canEdit && (
+        <p role="status" data-testid="requirements-edit-readonly" className="rounded border border-[#D9E0E3] bg-[#F8F8F8] p-3 text-xs text-[#52616B]">
+          {L(lang, 'Read-only: changing requirements requires the Edit rubrics permission.', 'Lecture seule : modifier les exigences exige la permission Modifier les grilles.')}
+        </p>
+      )}
+      <fieldset disabled={!canEdit} className="min-w-0 space-y-3 disabled:opacity-60">
       {draft.roles.map((role) => (
         <div key={role.id} className={`${card} space-y-2`}>
           <div className="grid gap-2 sm:grid-cols-[1fr_140px_auto]">
@@ -690,6 +759,7 @@ const RequirementsStep: React.FC<StepProps> = ({ state, lang, actor, assignment,
         <Plus className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />
         {L(lang, 'Add a role', 'Ajouter un rôle')}
       </button>
+      </fieldset>
 
       <div className={`${card} space-y-2`}>
         <p className="text-xs">
@@ -699,14 +769,14 @@ const RequirementsStep: React.FC<StepProps> = ({ state, lang, actor, assignment,
         </p>
         {weights && (
           <label className="flex items-center gap-2 text-xs">
-            <input type="checkbox" checked={complianceOnly} onChange={(e) => setComplianceOnly(e.target.checked)} />
+            <input type="checkbox" checked={complianceOnly} disabled={!canApprove} onChange={(e) => setComplianceOnly(e.target.checked)} />
             {L(lang, 'Ignore weights and assess compliance only', 'Ignorer les pondérations et évaluer la conformité seule')}
           </label>
         )}
         {rubric?.status === 'approved' && (
           <label className="block">
             <span className={muted}>{L(lang, 'Reason for the amendment', 'Motif de la modification')}</span>
-            <input className={input} value={reason} onChange={(e) => setReason(e.target.value)} />
+            <input className={input} value={reason} disabled={!canApprove} onChange={(e) => setReason(e.target.value)} />
           </label>
         )}
         {issues.length > 0 && (
@@ -716,10 +786,15 @@ const RequirementsStep: React.FC<StepProps> = ({ state, lang, actor, assignment,
             ))}
           </ul>
         )}
+        {!canApprove && (
+          <p role="status" data-testid="requirements-approve-readonly" className="text-xs text-[#52616B]">
+            {L(lang, 'Approving requires the Approve rubrics permission.', 'L’approbation exige la permission Approuver les grilles.')}
+          </p>
+        )}
         <button
           type="button"
           className={primary}
-          disabled={issues.length > 0}
+          disabled={issues.length > 0 || !canApprove}
           onClick={() => {
             const ok = run(
               approveTeamRequirements(state, actor, assignment.id, { complianceOnly, amendmentReason: reason }),
@@ -1383,7 +1458,8 @@ const ReviewerSettings: React.FC<StepProps> = ({ state, lang, actor, assignment,
   const mine = assignment.panel.find((p) => p.personId === actor && p.status === 'assigned');
   const conflicted = conflictBlock(state, actor, assignment.id);
   const manages = assignment.ownerPersonId === actor || mine?.panelRole === 'chair';
-  const canReassign = !conflicted && (manages || mine?.panelRole === 'approver');
+  const mayManagePanel = hasInstitutionalPermission(state, actor, assignment.buyerOrgId, 'panel.manage');
+  const canReassign = mayManagePanel && !conflicted && (manages || mine?.panelRole === 'approver');
   const [newRole, setNewRole] = useState<'chair' | 'evaluator' | 'approver'>('evaluator');
   const active = assignment.panel.filter((p) => p.status === 'assigned');
   const members = Object.keys(state.people).filter(
@@ -1391,7 +1467,7 @@ const ReviewerSettings: React.FC<StepProps> = ({ state, lang, actor, assignment,
   );
   const fullName = (id: PersonaId) => state.people[id as Exclude<PersonaId, 'visitor'>]?.fullName ?? id;
   // Without management rights, or once conflicted, a reviewer may only act on their own seat.
-  const recusable = manages && !conflicted ? active : active.filter((p) => p.personId === actor);
+  const recusable = manages && mayManagePanel && !conflicted ? active : active.filter((p) => p.personId === actor);
   const seats = canReassign ? assignment.panel.filter((p) => p.status !== 'replaced') : recusable;
   const chosen = seats.find((p) => p.personId === seat);
   const canRecuse = recusable.some((p) => p.personId === seat);
@@ -1429,7 +1505,7 @@ const ReviewerSettings: React.FC<StepProps> = ({ state, lang, actor, assignment,
             {p.recusalReason && ` — ${p.recusalReason}`}
           </p>
         ))}
-        {manages && !conflicted && members.length > 0 && (
+        {manages && mayManagePanel && !conflicted && members.length > 0 && (
           <div className="flex flex-wrap items-end gap-2">
             <label className="min-w-[200px] flex-1">
               <span className={muted}>{L(lang, 'Add a reviewer', 'Ajouter un évaluateur')}</span>
@@ -1579,7 +1655,8 @@ const ReportAuditStep: React.FC<StepProps> = (props) => {
   const decisions = rows
     .flatMap(({ row }) => row.cells.flatMap((c) => c.history.map((d) => ({ d, label: `${row.member.name} · ${c.criterion.titleEn}` }))))
     .sort((a, b) => a.d.updatedAt.localeCompare(b.d.updatedAt));
-  const exportable = exportTeamReport(state, actor, assignment.id, 'markdown', submissionId);
+  const draftReport = previewTeamReport(state, actor, assignment.id, submissionId);
+  const mayExport = exportTeamReport(state, actor, assignment.id, 'markdown', submissionId).ok;
   const exportAs = (format: 'csv' | 'markdown') => {
     const res = exportTeamReport(state, actor, assignment.id, format, submissionId);
     if (!res.ok) return run({ nextState: state, error: res.error });
@@ -1687,20 +1764,20 @@ const ReportAuditStep: React.FC<StepProps> = (props) => {
 
       <section className={`${card} space-y-2`}>
         <h2 className="text-base font-semibold">{L(lang, 'Report preview and exports', 'Aperçu du rapport et exports')}</h2>
-        {exportable.ok ? (
+        {draftReport.ok ? (
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={secondary} onClick={() => setPreview({ title: L(lang, 'Current draft', 'Projet actuel'), content: exportable.content! })}>
+            <button type="button" className={secondary} onClick={() => setPreview({ title: L(lang, 'Current draft', 'Projet actuel'), content: draftReport.content! })}>
               {L(lang, 'Preview report', 'Aperçu du rapport')}
             </button>
-            <button type="button" className={secondary} onClick={() => exportAs('csv')}>
+            <button type="button" className={secondary} hidden={!mayExport} onClick={() => exportAs('csv')}>
               <Download className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />CSV
             </button>
-            <button type="button" className={secondary} onClick={() => exportAs('markdown')}>
+            <button type="button" className={secondary} hidden={!mayExport} onClick={() => exportAs('markdown')}>
               <Download className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />{L(lang, 'Report', 'Rapport')}
             </button>
           </div>
         ) : (
-          <p className={muted}>{teamMessage(lang, exportable.error!)}</p>
+          <p className={muted}>{teamMessage(lang, draftReport.error!)}</p>
         )}
         {preview && (
           <div>

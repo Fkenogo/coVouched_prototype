@@ -96,6 +96,8 @@ export type CredentialValidity = 'current' | 'expired' | 'revoked' | 'unknown';
 
 export type PersonaId =
   | 'visitor'
+  /** A person who joined a workspace by accepting a demo invitation. */
+  | `member-${number}`
   | 'aline'
   | 'daniel'
   | 'grace'
@@ -263,6 +265,7 @@ export type InstitutionalPermission =
   | 'tor.manage'
   | 'rubric.edit'
   | 'rubric.approve'
+  | 'members.invite'
   | 'shortlist.manage'
   | 'discovery.search'
   | 'evidence.review'
@@ -292,16 +295,21 @@ export interface OrganisationSettings {
 }
 
 /** A role offered in a demo invitation. A label only: it grants no permission. */
-export type AccessProfile = 'administrator' | 'evaluator' | 'approver';
 
-/** Synthetic pending invitation. Nothing is sent and no membership is created. */
+/** Synthetic pending invitation. It grants nothing until accepted with its reference. */
 export interface OrganisationInvitation {
   id: string;
   orgId: string;
   name: string;
-  email: string;
-  profile: AccessProfile;
+  /** Generated; the invitee quotes it when accepting. */
+  reference: string;
+  roleTitle: string;
+  permissions: InstitutionalPermission[];
+  workspaceType: InstitutionWorkspaceType;
+  invitedByPersonId: PersonaId;
   invitedAt: string;
+  /** Kept only on invitations saved by the earlier form, which asked for it. */
+  email?: string;
 }
 
 export interface InstitutionMembership {

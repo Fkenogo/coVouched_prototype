@@ -24,6 +24,7 @@ import {
   attachSourceDocument,
   extractTextFromBytes,
   generateInstrumentFromDocuments,
+  hasInstitutionalPermission,
   removeProposedRequirement,
   updateProposedRequirement,
   updateProposedRoleWeight,
@@ -80,6 +81,9 @@ export const DocumentIntakePanel: React.FC<DocumentIntakePanelProps> = ({
 
   const docs = assignment.sourceDocuments ?? [];
   const draft = assignment.instrumentDraft;
+  // Terms of reference and rubric drafts are separate permissions. The domain checks the same ones.
+  const canManageTor = hasInstitutionalPermission(state, actor, assignment.buyerOrgId, 'tor.manage');
+  const canEditRubric = hasInstitutionalPermission(state, actor, assignment.buyerOrgId, 'rubric.edit');
   const validation = draft
     ? validateInstrumentDraft(draft, assignment.evaluationMethod)
     : null;
@@ -145,6 +149,16 @@ export const DocumentIntakePanel: React.FC<DocumentIntakePanelProps> = ({
       )}
 
       {/* Upload & manual entry */}
+      {!canManageTor && (
+        <p role="status" data-testid="tor-manage-readonly" className="rounded border border-[#D9E0E3] bg-[#F8F8F8] px-3 py-2 text-xs text-[#52616B]">
+          {L(
+            lang,
+            'Read-only: uploading terms of reference and source documents requires the Manage terms of reference permission.',
+            'Lecture seule : le téléversement des termes de référence et des documents sources exige la permission Gérer les termes de référence.'
+          )}
+        </p>
+      )}
+      <fieldset disabled={!canManageTor} className="min-w-0 space-y-4 disabled:opacity-60">
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="rounded-lg border border-[#D9E0E3] bg-white p-4 space-y-3">
           <h2 className="flex items-center gap-1.5 text-sm font-semibold text-[#101820]">
@@ -220,6 +234,7 @@ export const DocumentIntakePanel: React.FC<DocumentIntakePanelProps> = ({
           </button>
         </section>
       </div>
+      </fieldset>
 
       {/* Attached documents list */}
       <section className="rounded-lg border border-[#D9E0E3] bg-white p-4 space-y-3">
@@ -227,31 +242,33 @@ export const DocumentIntakePanel: React.FC<DocumentIntakePanelProps> = ({
           <h2 className="text-sm font-semibold text-[#101820]">
             {L(lang, 'Attached source documents', 'Documents sources joints')} ({docs.length})
           </h2>
-          <button
-            type="button"
-            disabled={selectedDocIds.length === 0}
-            onClick={() => {
-              const res = generateInstrumentFromDocuments(state, actor, assignment.id, selectedDocIds);
-              if (res.error) {
-                setErrorMsg(res.error);
-                return;
-              }
-              setValidationMessages([]);
-              setErrorMsg(null);
-              onUpdateState(res.nextState);
-              onNotify(
-                L(
-                  lang,
-                  `Generated ${(res.data as { itemCount?: number })?.itemCount ?? 0} proposed requirement(s) for human review.`,
-                  `${(res.data as { itemCount?: number })?.itemCount ?? 0} exigence(s) proposée(s) générée(s) pour revue humaine.`
-                )
-              );
-            }}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded bg-[#176480] px-3 text-xs font-medium text-white disabled:opacity-40"
-          >
-            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            {L(lang, 'Generate proposed instrument', 'Générer l’instrument proposé')}
-          </button>
+          {canEditRubric && (
+            <button
+              type="button"
+              disabled={selectedDocIds.length === 0}
+              onClick={() => {
+                const res = generateInstrumentFromDocuments(state, actor, assignment.id, selectedDocIds);
+                if (res.error) {
+                  setErrorMsg(res.error);
+                  return;
+                }
+                setValidationMessages([]);
+                setErrorMsg(null);
+                onUpdateState(res.nextState);
+                onNotify(
+                  L(
+                    lang,
+                    `Generated ${(res.data as { itemCount?: number })?.itemCount ?? 0} proposed requirement(s) for human review.`,
+                    `${(res.data as { itemCount?: number })?.itemCount ?? 0} exigence(s) proposée(s) générée(s) pour revue humaine.`
+                  )
+                );
+              }}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded bg-[#176480] px-3 text-xs font-medium text-white disabled:opacity-40"
+            >
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              {L(lang, 'Generate proposed instrument', 'Générer l’instrument proposé')}
+            </button>
+          )}
         </div>
 
         {docs.length === 0 ? (
@@ -270,7 +287,7 @@ export const DocumentIntakePanel: React.FC<DocumentIntakePanelProps> = ({
                       <input
                         type="checkbox"
                         checked={checked}
-                        disabled={!doc.extractedText.trim()}
+                        disabled={!canEditRubric || !doc.extractedText.trim()}
                         onChange={() => toggleDoc(doc.id)}
                         className="mt-0.5"
                       />
@@ -325,6 +342,16 @@ export const DocumentIntakePanel: React.FC<DocumentIntakePanelProps> = ({
         )}
       </section>
 
+      {!draft && !canEditRubric && (
+        <p role="status" data-testid="rubric-edit-readonly" className="rounded border border-[#D9E0E3] bg-[#F8F8F8] px-3 py-2 text-xs text-[#52616B]">
+          {L(
+            lang,
+            'Read-only: generating, editing or applying a proposed rubric requires the Edit rubrics permission.',
+            'Lecture seule : générer, modifier ou appliquer une grille proposée exige la permission Modifier les grilles.'
+          )}
+        </p>
+      )}
+
       {/* Editable Generated Instrument Review */}
       {draft && (
         <section className="rounded-lg border border-[#D9E0E3] bg-white p-4 space-y-4">
@@ -368,6 +395,16 @@ export const DocumentIntakePanel: React.FC<DocumentIntakePanelProps> = ({
             </div>
           )}
 
+          {!canEditRubric && (
+            <p role="status" data-testid="rubric-edit-readonly" className="rounded border border-[#D9E0E3] bg-[#F8F8F8] px-3 py-2 text-xs text-[#52616B]">
+              {L(
+                lang,
+                'Read-only: generating, editing or applying a proposed rubric requires the Edit rubrics permission.',
+                'Lecture seule : générer, modifier ou appliquer une grille proposée exige la permission Modifier les grilles.'
+              )}
+            </p>
+          )}
+          <fieldset disabled={!canEditRubric} className="min-w-0 disabled:opacity-60">
           <div className="rounded border border-[#D9E0E3] bg-[#F8F8F8] p-3 space-y-2">
             <div>
               <h3 className="text-xs font-semibold text-[#101820]">
@@ -444,6 +481,7 @@ export const DocumentIntakePanel: React.FC<DocumentIntakePanelProps> = ({
               })}
             </div>
           </div>
+          </fieldset>
 
           <div className="space-y-2.5">
             {draft.items.map((item) => (
@@ -457,6 +495,7 @@ export const DocumentIntakePanel: React.FC<DocumentIntakePanelProps> = ({
                       : 'border-[#D9E0E3] bg-white'
                 }`}
               >
+                <fieldset disabled={!canEditRubric} className="min-w-0 disabled:opacity-60">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
                     <span className="text-[11px] font-medium text-[#176480]">{item.roleTitleEn}</span>
@@ -517,6 +556,7 @@ export const DocumentIntakePanel: React.FC<DocumentIntakePanelProps> = ({
                     </button>
                   </div>
                 </div>
+                </fieldset>
 
                 {item.ambiguityFlags.length > 0 && (
                   <div className="flex flex-wrap gap-1">
@@ -528,6 +568,7 @@ export const DocumentIntakePanel: React.FC<DocumentIntakePanelProps> = ({
                   </div>
                 )}
 
+                <fieldset disabled={!canEditRubric} className="min-w-0 disabled:opacity-60">
                 <div className="grid gap-2 sm:grid-cols-5">
                   <label className="space-y-0.5 text-[10px] text-[#52616B]">
                     <span>{L(lang, 'Type', 'Type')}</span>
@@ -622,6 +663,7 @@ export const DocumentIntakePanel: React.FC<DocumentIntakePanelProps> = ({
                     />
                   </label>
                 </div>
+                </fieldset>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#52616B]">
                   <button
@@ -651,6 +693,7 @@ export const DocumentIntakePanel: React.FC<DocumentIntakePanelProps> = ({
           </div>
 
           {/* Add manual requirement */}
+          <fieldset disabled={!canEditRubric} className="min-w-0 disabled:opacity-60">
           <div className="rounded border border-[#D9E0E3] bg-[#F8F8F8] p-3 space-y-2">
             <h3 className="flex items-center gap-1.5 text-xs font-semibold text-[#101820]">
               <Plus className="h-3.5 w-3.5 text-[#176480]" aria-hidden="true" />
@@ -703,8 +746,10 @@ export const DocumentIntakePanel: React.FC<DocumentIntakePanelProps> = ({
               {L(lang, 'Add requirement', 'Ajouter l’exigence')}
             </button>
           </div>
+          </fieldset>
 
           {/* Apply validated draft to rubric / amendment */}
+          <fieldset disabled={!canEditRubric} className="min-w-0 disabled:opacity-60">
           <div className="rounded border border-[#C5DEC0] bg-[#EEF5EC] p-3 space-y-2">
             <div className="grid gap-2 sm:grid-cols-2">
               <input
@@ -751,6 +796,7 @@ export const DocumentIntakePanel: React.FC<DocumentIntakePanelProps> = ({
               {L(lang, 'Apply validated instrument to draft rubric', 'Appliquer à la grille brouillon')}
             </button>
           </div>
+          </fieldset>
         </section>
       )}
     </div>

@@ -6,7 +6,7 @@ import { DemoControlsBar } from '../components/DemoControlsBar';
 import { DiscoverView } from '../views/DiscoverView';
 import { PublicPassportView } from '../views/PublicPassportView';
 import { HomePage, HowPage, IndividualsPage, InstitutionsPage } from './PublicPages';
-import { InstitutionKind, InstitutionRegisterPage, RegisterAttempt, RegisterPage, SignInPage } from './PublicFlows';
+import { AcceptInvitation, InstitutionKind, InstitutionRegisterPage, RegisterAttempt, RegisterPage, SignInPage } from './PublicFlows';
 import { PublicRoute, parseHash, routeToHash } from './PublicUi';
 import { TaxonomyNotice } from '../components/TaxonomyNotice';
 
@@ -20,6 +20,7 @@ interface PublicSiteProps {
   onReplaceRegistrant: (input: { fullName: string; email: string; password: string }) => void;
   onSignInWithPassword: (input: { email: string; password: string }) => boolean;
   onEnterInstitution: (kind: InstitutionKind) => void;
+  onAcceptInvitation: AcceptInvitation;
 }
 
 const DEMO_OPEN_KEY = 'covouched_public_demo_tools_open';
@@ -34,6 +35,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
   onReplaceRegistrant,
   onSignInWithPassword,
   onEnterInstitution,
+  onAcceptInvitation,
 }) => {
   const lang = state.language;
   const c = PUBLIC_COPY[lang];
@@ -223,6 +225,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
           returnPassportId={route.returnPassportId}
           onSignIn={onSignIn}
           onSignInWithPassword={onSignInWithPassword}
+          onAcceptInvitation={onAcceptInvitation}
         />
       );
       break;

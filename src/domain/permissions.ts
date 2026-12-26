@@ -1,0 +1,87 @@
+/**
+ * The one list of workspace permissions: what each is called, which workspace types it applies to,
+ * and whether any action in this prototype checks it. The editor, invitations and directory read it.
+ */
+import type { DemoState, InstitutionalPermission, InstitutionWorkspaceType, PersonaId } from './types';
+
+export type PermissionGroup = 'organisation' | 'evaluation' | 'assessment' | 'decision' | 'records';
+export type PermissionKind = 'view' | 'act' | 'admin';
+
+export const PERMISSION_GROUPS: Record<PermissionGroup, [string, string]> = {
+  organisation: ['Organisation', 'Organisation'],
+  evaluation: ['Evaluation setup', 'Préparation des évaluations'],
+  assessment: ['Candidates and assessment', 'Candidats et évaluation'],
+  decision: ['Decisions and reports', 'Décisions et rapports'],
+  records: ['Records', 'Dossiers'],
+};
+
+export interface PermissionDefinition {
+  id: InstitutionalPermission;
+  group: PermissionGroup;
+  kind: PermissionKind;
+  en: string;
+  fr: string;
+  /** Workspace types with a function this permission controls. Empty: no function here checks it. */
+  types: InstitutionWorkspaceType[];
+  /** The action is checked, but no screen a member can open today offers it. */
+  noScreen?: boolean;
+}
+
+const EVALUATING: InstitutionWorkspaceType[] = ['organisation', 'recruitment', 'procurement'];
+const SEARCHING: InstitutionWorkspaceType[] = ['organisation', 'recruitment'];
+const EVERY: InstitutionWorkspaceType[] = ['organisation', 'recruitment', 'procurement', 'academic'];
+
+const p = (id: InstitutionalPermission, group: PermissionGroup, kind: PermissionKind, en: string, fr: string, types: InstitutionWorkspaceType[]): PermissionDefinition =>
+  ({ id, group, kind, en, fr, types });
+
+export const PERMISSION_CATALOGUE: PermissionDefinition[] = [
+  p('manage.representatives', 'organisation', 'admin', 'Manage members and organisation', 'Gérer les membres et l’organisation', EVERY),
+  p('members.invite', 'organisation', 'act', 'Invite members', 'Inviter des membres', EVERY),
+  p('partnerships.manage', 'organisation', 'act', 'Manage partnerships', 'Gérer les partenariats', ['organisation', 'recruitment', 'academic']),
+  p('assignments.manage', 'evaluation', 'act', 'Create and manage evaluations', 'Créer et gérer les évaluations', EVALUATING),
+  p('tor.manage', 'evaluation', 'act', 'Manage terms of reference', 'Gérer les termes de référence', EVALUATING),
+  p('rubric.edit', 'evaluation', 'act', 'Edit rubrics', 'Modifier les grilles d’évaluation', EVALUATING),
+  p('rubric.approve', 'evaluation', 'act', 'Approve rubrics', 'Approuver les grilles d’évaluation', EVALUATING),
+  p('panel.manage', 'evaluation', 'act', 'Manage evaluation panels', 'Gérer les panels d’évaluation', EVALUATING),
+  p('discovery.search', 'assessment', 'view', 'Search for candidates', 'Rechercher des candidats', SEARCHING),
+  p('readiness.view', 'assessment', 'view', 'View bid readiness', 'Consulter l’état de préparation des offres', SEARCHING),
+  p('shortlist.manage', 'assessment', 'act', 'Manage shortlists and teams', 'Gérer les présélections et les équipes', EVALUATING),
+  p('evidence.review', 'assessment', 'act', 'Review evidence', 'Examiner les justificatifs', SEARCHING),
+  p('assessment.record', 'assessment', 'act', 'Record assessments', 'Consigner des évaluations', EVALUATING),
+  p('clarification.request', 'assessment', 'act', 'Request clarifications', 'Demander des clarifications', EVALUATING),
+  p('clarification.manage', 'assessment', 'act', 'Close clarifications', 'Clôturer les clarifications', EVALUATING),
+  p('bid.prepare', 'assessment', 'act', 'Prepare bids (partner-firm staff)', 'Préparer des offres (personnel du cabinet partenaire)', SEARCHING),
+  p('share.client', 'assessment', 'act', 'Share authorised shortlist summaries with clients', 'Partager avec les clients des résumés de présélection autorisés', SEARCHING),
+  p('reports.view', 'decision', 'view', 'View reports', 'Consulter les rapports', EVALUATING),
+  p('report.create', 'decision', 'act', 'Create reports', 'Créer des rapports', EVALUATING),
+  p('report.approve', 'decision', 'act', 'Approve reports', 'Approuver des rapports', EVALUATING),
+  p('report.export', 'decision', 'act', 'Export reports', 'Exporter des rapports', EVALUATING),
+  p('decision.record', 'decision', 'act', 'Record decisions', 'Consigner des décisions', EVALUATING),
+  p('reassess.manage', 'decision', 'act', 'Manage reassessments', 'Gérer les réévaluations', EVALUATING),
+  p('academic.review', 'records', 'act', 'Review qualification verification requests and shared certificates', 'Examiner les demandes de vérification de qualification et les certificats partagés', ['academic']),
+  p('academic.issue', 'records', 'act', 'Issue academic records', 'Délivrer des titres académiques', ['academic']),
+  // Record verification and issuance rest on verified representative authority, not on membership.
+  p('verify.records', 'records', 'act', 'Verify records', 'Vérifier des dossiers', []),
+  p('issue.records', 'records', 'act', 'Issue records', 'Émettre des dossiers', []),
+];
+
+// ponytail: a hand-kept list; drop an entry when its action gets a member screen.
+const NO_MEMBER_SCREEN: InstitutionalPermission[] = ['decision.record', 'reassess.manage', 'clarification.manage', 'share.client', 'discovery.search', 'evidence.review'];
+for (const d of PERMISSION_CATALOGUE) if (NO_MEMBER_SCREEN.includes(d.id)) d.noScreen = true;
+
+export const permissionDefinition = (id: InstitutionalPermission) => PERMISSION_CATALOGUE.find((d) => d.id === id);
+export const permissionsFor = (type: InstitutionWorkspaceType) => PERMISSION_CATALOGUE.filter((d) => d.types.includes(type));
+
+/** Starting points only. The saved permissions are what count. */
+export const PERMISSION_PRESETS: { id: 'view' | 'evaluator' | 'approver' | 'coordinator'; en: string; fr: string; permissions: InstitutionalPermission[] }[] = [
+  { id: 'view', en: 'View only', fr: 'Consultation seule', permissions: ['reports.view'] },
+  { id: 'evaluator', en: 'Evaluator', fr: 'Évaluateur', permissions: ['evidence.review', 'assessment.record', 'reports.view'] },
+  { id: 'approver', en: 'Approver', fr: 'Approbateur', permissions: ['evidence.review', 'decision.record', 'report.approve', 'report.export', 'reports.view'] },
+  { id: 'coordinator', en: 'Coordinator', fr: 'Coordonnateur', permissions: ['members.invite', 'assignments.manage', 'shortlist.manage', 'panel.manage', 'reports.view'] },
+];
+
+/** Someone whose every recorded membership of this organisation is suspended or revoked. */
+export const membershipEnded = (state: DemoState, personId: PersonaId, orgId: string) => {
+  const held = (state.institutional?.memberships ?? []).filter((m) => m.personId === personId && m.orgId === orgId);
+  return held.length > 0 && !held.some((m) => m.authorityStatus === 'active');
+};

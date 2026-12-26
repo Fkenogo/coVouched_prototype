@@ -1789,6 +1789,7 @@ const EarlierInstitutionalWorkspace: React.FC<InstitutionalWorkspaceProps> = ({ 
     (m) => m.orgId === orgId && m.workspaceType === workspaceType && m.authorityStatus === 'active'
   );
   const permissions = new Set(membership?.permissions ?? []);
+  const canManageTor = permissions.has('tor.manage');
 
   const handleResult = (res: { nextState: DemoState; error?: string; data?: unknown }, successEn: string, successFr: string) => {
     if (res.error) {
@@ -1826,7 +1827,7 @@ const EarlierInstitutionalWorkspace: React.FC<InstitutionalWorkspaceProps> = ({ 
       reference: refCode,
       titleEn,
       titleFr,
-      torText,
+      ...(canManageTor ? { torText } : {}),
       clientOrgId: workspaceType === 'recruitment' ? clientOrgId : undefined,
       submissionsDeadline: deadline,
     });
@@ -1996,15 +1997,25 @@ const EarlierInstitutionalWorkspace: React.FC<InstitutionalWorkspaceProps> = ({ 
               </label>
             )}
           </div>
-          <label className="block">
-            <span className="font-medium text-[#52616B]">{L(lang, 'Role description or TOR text', 'Description du rôle ou texte du TDR')}</span>
-            <textarea
-              rows={3}
-              value={torText}
-              onChange={(e) => setTorText(e.target.value)}
-              className="mt-1 w-full rounded border border-[#D9E0E3] p-2"
-            />
-          </label>
+          {canManageTor ? (
+            <label className="block">
+              <span className="font-medium text-[#52616B]">{L(lang, 'Role description or TOR text', 'Description du rôle ou texte du TDR')}</span>
+              <textarea
+                rows={3}
+                value={torText}
+                onChange={(e) => setTorText(e.target.value)}
+                className="mt-1 w-full rounded border border-[#D9E0E3] p-2"
+              />
+            </label>
+          ) : (
+            <p role="status" data-testid="institutional-tor-readonly" className="rounded border border-[#D9E0E3] bg-[#F8F8F8] px-3 py-2 text-xs text-[#52616B]">
+              {L(
+                lang,
+                'Read-only: entering or changing TOR text requires the Manage terms of reference permission. The assignment will be created with generated default metadata.',
+                'Lecture seule : saisir ou modifier le texte du TDR exige la permission Gérer les termes de référence. La mission sera créée avec les métadonnées par défaut générées.'
+              )}
+            </p>
+          )}
           <button
             type="button"
             onClick={createAssignment}
@@ -2719,6 +2730,7 @@ const EarlierInstitutionalWorkspace: React.FC<InstitutionalWorkspaceProps> = ({ 
                   </label>
                 </div>
                 <button
+                    hidden={!permissions.has('decision.record')}
                   type="button"
                   onClick={() => {
                     const res = recordFinalDecision(state, actor, assignmentId, decision, decisionReason, authorityNote);
@@ -2740,6 +2752,7 @@ const EarlierInstitutionalWorkspace: React.FC<InstitutionalWorkspaceProps> = ({ 
                     />
                   </label>
                   <button
+                    hidden={!permissions.has('report.create')}
                     type="button"
                     onClick={() => {
                       const res = createReportDraft(state, actor, assignmentId, reportNote);
@@ -2787,6 +2800,7 @@ const EarlierInstitutionalWorkspace: React.FC<InstitutionalWorkspaceProps> = ({ 
                             <div className="flex flex-wrap gap-1.5">
                               {report.status === 'draft' && (
                                 <button
+                    hidden={!permissions.has('report.approve')}
                                   type="button"
                                   onClick={() => {
                                     const res = approveReport(state, actor, report.id, approvalNote);
