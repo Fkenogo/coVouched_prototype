@@ -16,10 +16,25 @@ Authority for all entries: Founder-approved assignment COU-WS-REC-001.
 | D21 | A recommendation is not a hiring decision. Clients need no coVouched account; the client directory is a short list tied to assignments, not a CRM. | `src/views/recruitment/AgencyStages.tsx`, `Clients.tsx` |
 | D22 | Agency members use the existing member and delegation framework (COU-WS-ACCESS-001). Added permissions: talent database, representation requests, clients. | `src/domain/permissions.ts`, `institutionalFixtures.ts` |
 
-## Points for Founder confirmation
+## Founder direction with COU-WS-REC-001-CORR-001
 
-These follow from the prototype and are not decided above.
+Recorded as given in the assignment, which applies it subject to the Founder forwarding it as approved; it was forwarded to the implementation agent on 26 December 2026. For incorporation with D16–D22.
 
-- Claiming an agency's invitation raises a representation request automatically; the person still has to answer it.
-- A person with an existing account claims from their Recruitment Agencies page; the reference must match their email address.
-- The agency menu has no Partnerships entry. The earlier partner screens (seeded assignments, reports, onboarding drafts, invitations, partnerships) are reachable from Recruitment assignments → Earlier partner records. Retiring or migrating them needs a decision.
+| Direction | Prototype behaviour |
+|---|---|
+| Claiming an agency invitation raises a representation request, which the person separately accepts or declines. | Retained |
+| A person with an existing account claims through it, with the email identity check. | Retained |
+| Earlier partner records stay accessible; consolidation, migration and retirement are deferred to engineering. | Retained |
+| Representation, opportunity interest, permission to present and private evidence sharing are separate consents. | Retained |
+| The individual owns their Work Passport. Representation confers no verification authority. | Retained |
+| A delegated permission works without general assignment management, within access, panel, approval, membership and account-status limits (CORR-A). | Implemented |
+| Candidates who share a name are separate records; matching uses record identifiers or email, never the name alone (CORR-B). | Implemented |
+
+Implementation choices for the Technical Lead to confirm:
+
+- In an agency, reading candidate material needs an assessing, shortlisting, report-viewing or assignment-management permission, whatever the member's panel seat.
+- A member cannot seat themselves on a panel by delegation.
+- Creating a report does not include reading it; exporting needs both viewing and export.
+- A shared name with no distinguishing email waits for a person to decide.
+
+D16–D22 remain proposed: numbering to be reconciled by the Technical Lead. The product repository was not modified.

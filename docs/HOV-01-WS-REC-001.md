@@ -1,95 +1,98 @@
-# HOV-01 — COU-WS-REC-001 Recruitment Agency workspace alignment
+# HOV-01 — COU-WS-REC-001 and CORR-001, Recruitment Agency workspace
 
-Experience prototype: browser-local, synthetic data, simulated extraction, invitations and messages. **Not merged, not deployed.** Stops at Technical Lead review and Founder acceptance.
+Experience prototype: browser-local, synthetic data, simulated extraction, invitations and messages. **Not merged, not deployed.** Stops at Technical Lead review and Founder acceptance. Next owner: Technical Lead.
 
-## 1. Agent and receipts
-Claude Code (Claude Sonnet 5.6), implementation author, under MILEDGE-ECCL-005. START-01/PRG-01: `START-01-WS-REC-001.md` (PASS). Independent R2 by a separate reviewer agent that wrote none of the code.
+## 1. Agent and START-01
+Claude Code (Claude Sonnet 5.6), implementation author, under MILEDGE-ECCL-005. Receipts: `START-01-WS-REC-001.md` and `START-01-WS-REC-001-CORR-001.md` (both PASS). Independent R2 by a separate reviewer agent that wrote none of the code.
 
 ## 2. Source
 | Item | Value |
 |---|---|
-| Starting SHA (main) | `16c150c738c0ef15459fc3bd65ff7924b5eac19d` (merge of PR #12, COU-WS-BID-001 closure) |
-| Branch | `feat/recruitment-agency-workspace-alignment` |
-| Reviewed source SHA | `99261b1ce2fc4d1f2c6aec0fda8f60b77344fc09` |
-| Final PR head | the documentation-only commit adding this file, on top of the reviewed SHA |
+| Main baseline | `16c150c738c0ef15459fc3bd65ff7924b5eac19d` |
+| CORR-001 starting candidate | `764c0987bdb8b5537f62de3c8bf1b40854a25fd9` |
+| Previously reviewed source | `99261b1ce2fc4d1f2c6aec0fda8f60b77344fc09` |
+| Implementation and reviewed SHA | `e9ba0e4b03799b7babf03e58be8f7df31c416e24` |
+| Pushed head | the documentation-only commit adding this text, on top of the reviewed SHA |
 
-## 3. Decisions and programme
-`DECISIONS-WS-REC-001.md`: proposed D16–D22 and three points for Founder confirmation. The product repository `Fkenogo/coVouched` was **not** modified; the Technical Lead is asked to incorporate the records after re-checking numbering (D14 in its PR #9, D15 in PR #10).
+## 3. Correction outcomes
+**CORR-A, independent delegation.** Requirements, rubric editing and approval, panel management, reassessment and report creation, viewing and export each work on their own permission; none needs `assignments.manage`, and nobody was granted it. Panel seats, conflicts, membership and account status still apply. Controls follow permissions, including intake controls in the talent database and panel controls on the Reports tab. Reassessment is verified in the domain only: an agency has no reassessment screen.
 
-## 4. Delivered and journey results
-`scripts/verify-recruitment.mjs`, run on the reviewed source: **76 passed, 0 failed**.
+**CORR-B, namesakes.** Candidates with the same name and different emails import as separate drafts. Without a distinguishing email, the row waits for a decision. Deleting or declining one erases only its own rows (matched by draft id or email) within one agency. Skipped rows keep nothing.
 
-| Journey | Result |
+**Also changed:** a phone shows the Recruitment Agencies alert count on the account menu button.
+
+## 4. Test evidence (reviewed source)
+| Command | Result |
 |---|---|
-| A Overview and quick tools | Pass |
-| B Bulk import, review, invitation, claim, acceptance | Pass |
-| C Single CV onboarding | Pass |
-| D Existing Work Passport: request, accept, Represented talent | Pass |
-| E Decline, end from either side, non-exclusive | Pass |
-| F Client assignment, requirements, match, shortlist, evaluate | Pass |
-| G Due diligence and requests | Pass |
-| H Opportunity offer and response | Pass |
-| I Recommendation, permission, client report and sharing | Pass |
-| J Administrator and restricted member | Pass |
-| K Buyer and Bidder intact | Pass |
-| L French and mobile width | Pass (one screen checked for width) |
-| M Earlier partner records | Pass |
+| `npx tsx --test src/domain/__tests__/*.test.ts` | 444/444 |
+| `npx tsc --noEmit` | clean |
+| `npx vite build` | succeeds |
+| `scripts/verify-recruitment-corr.mjs` (new, blob `29c40e3c`) | 48/48 |
+| `scripts/verify-recruitment.mjs` (blob `b15e73a1`) | 76/76 |
+| `scripts/verify-bidder.mjs` (blob `b027a016`) | 91/91 |
+| `scripts/verify-bidder-corr.mjs` (blob `b2215b24`) | 57/57 |
 
-## 5. Reuse inventory
-| Reused | Adapted | New |
-|---|---|---|
-| Matching, CV and requirements extraction, evaluation, team evaluation, private drafts and claim, candidate requests, member and delegation screens, organisation settings, navigation shell | Bidder hub, assignment view, Discovery (search within, request representation), saved passports, Work Passport tools, claim screen, wording, permissions | Representation, clients, offers, permission to present, recommendations, client reports, bulk import; Talent database, Clients, due diligence, recommended candidates, individual Recruitment Agencies page |
+Browser commands, against `npx vite preview --host 127.0.0.1 --port 4194 --strictPort`, Node 22.23.2, installed Chrome, `PLAYWRIGHT_CORE` set to a local `playwright-core`:
+`STEP_TIMEOUT_MS=30000 node scripts/verify-recruitment-corr.mjs <screenshot-dir>`; the other three were run from temporary copies with the 6 s default timeout raised to 30 s.
 
-## 6. Test evidence (reviewed source)
-- `npx tsx --test src/domain/__tests__/*.test.ts`: 432/432
-- `npx tsc --noEmit`: clean · `npx vite build`: succeeds
-- Recruitment journeys 76/76 · Bidder `verify-bidder.mjs` 91/91 · `verify-bidder-corr.mjs` 57/57, no console or network errors
-- One earlier correction run stopped on a screenshot timeout; it passed 57/57 when run without screenshots.
-- On the final source, Google Fonts was unreachable from the test machine, so the three scripts were run from temporary copies with a 30 s step limit instead of 6 s. No other change.
+Environment limits: Google Fonts was unreachable from the test machine, so pages loaded slowly in fallback fonts and some screenshots timed out (the checks themselves ran).
 
-## 7. Independent R2
+Delegation and namesake tests: `src/domain/__tests__/agencyCorrections.test.ts`. Browser journeys: claim with an existing account (A), decline (B), namesakes (C), delegated requirements, reports and panel (D, E, E2), restricted member (F), one complete assignment with consent withdrawal (G), phone alert count (H), Buyer shared screens (I).
+
+**Buyer coverage** is targeted: journey I, journey M of `verify-bidder.mjs` and the domain tests. It is not the original 80-check suite, which was not re-run.
+
+Screenshots from the final run are kept outside the repository (path given in the handover message).
+
+## 5. Independent R2
 | Candidate | Verdict |
 |---|---|
-| `11393a8` | FAIL: report release after removal, closed assignments writable, no interest request, earlier screen removed |
-| `e7bf8e9` | FAIL: earlier records still mostly unreachable, menu trapped, draft edits ungated |
-| `b497e85` | FAIL: evidence request blocked the interest request |
-| `6a9879c` | PASS WITH NOTES; a later push security review then raised agency staff access to evaluations and older drafts, and incomplete erasure |
-| `99261b1` | **PASS WITH NOTES** |
+| `11393a8`, `e7bf8e9`, `b497e85` | FAIL (original assignment) |
+| `99261b1` | PASS WITH NOTES (original assignment) |
+| `75c9f06` | FAIL: delegated panel management had no screen |
+| `e9ba0e4` | **PASS WITH NOTES** |
 
-Note on the pass: intake gates for partner draft actions sit in the app layer, not the commands. The reviewer ran type-check, tests and probes on the final SHA, not a browser; browser evidence is the author's. Findings from the automated security reviews were fixed in the same line of commits.
+Automated commit security reviews raised six further points during CORR-001 (export without viewing, requirement-only members reading candidate material, skipped rows keeping names, self-seating, analytics). All are fixed in the reviewed source.
 
-Open notes on `99261b1` (not fixed):
-1. An agency member given `report.create`, `rubric.edit`, `rubric.approve`, panel, reassessment or requirements permissions **without** `assignments.manage` is refused by those commands, and the report button still shows. No seeded member is affected. Decide whether such delegation should work.
-2. Deleting or declining a draft also blanks import-history rows of a namesake in the same agency, and marks a namesake's unresolved duplicate as skipped.
+## 6. Limitations and engineering deferrals
+- Domain functions `listInstitutionAssignments` and `assignmentReports` return raw records, including shortlists, to members who only edit requirements or create reports. No screen shows them; a server must enforce this.
+- Import rows saved by an earlier preview lack record links and can keep a name after deletion. **Reset demo data** clears them.
+- No agency reassessment control.
+- Intake gates for earlier partner draft actions sit in the app layer, not the commands.
+- Consolidation, migration and retirement of earlier partner records.
+- Carried forward: real-document extraction, unknown country handling, identity confirmation, incomplete Buyer regression coverage, production authentication, messaging and storage (section E of `HOV-01-EV-001-Team-Evaluation.md`).
 
-Outstanding, not verified in a browser: claim with an existing account (preview, claim, decline), the mobile alert count, and the hidden tabs for a member without intake permission. The first is covered by domain tests.
+Open notes from R2 on `e9ba0e4` (not fixed):
+- A member with `assignments.manage` who did not create an assignment and holds no chair seat gets no "Add a reviewer" control, although the command accepts them. This predates CORR-001 and errs towards refusing.
+- With `report.create` but no `reports.view`, the older Report and Audit screen can show the raw code `report_permission_required` instead of a draft preview.
+- An approver without `reports.view` is refused at approval after the button is offered. The seeded approver access includes it.
+- A name-only waiting row saved by an intermediate preview would be labelled as a published-passport duplicate. **Reset demo data** clears it.
 
-## 8. Carry-forward
-Section E of `HOV-01-EV-001-Team-Evaluation.md`. Earlier known limitations still apply: real-document extraction, unknown country handling, identity confirmation, incomplete Buyer regression coverage (the original 80 checks were not re-run).
+R2 ran type-check, domain tests and `verify-recruitment-corr.mjs` on `e9ba0e4`; the other three browser scripts and the build are author evidence.
 
-## 9. Local preview
-`http://127.0.0.1:4194/#/sign-in`, served by `npx vite preview --host 127.0.0.1 --port 4194 --strictPort` from worktree `.claude/worktrees/ws-rec-001`, built from the reviewed source. Data revision `ws-rec-001`.
+## 7. Decisions
+`DECISIONS-WS-REC-001.md`: proposed D16–D22, Founder direction from CORR-001 and four choices to confirm. `Fkenogo/coVouched` was **not** modified.
 
-## 10. Personas
+## 8. Local preview and personas
+`http://127.0.0.1:4194/#/sign-in`, served from worktree `.claude/worktrees/ws-rec-001`, built from the reviewed source.
+
 | Persona | Role |
 |---|---|
 | Sarah Namukasa | Northfield agency administrator |
-| Daniel Okello | Northfield member, restricted |
+| Daniel Okello | Northfield member; change their access under Organisation |
 | Aline Ndayizeye | Individual: represented by Northfield, request from Rift Valley, one offer |
 | Olivier Ndikumana | Individual with a pending Northfield request |
 | Esther Uwimana | Individual with no agency |
 
-## 11. PR, merge, deployment
-One prototype PR from the feature branch. Not to be merged under this assignment. Nothing deployed.
-
-## 12. Founder walkthrough
+## 9. Founder acceptance walkthrough
 Choose **Reset demo data** first.
-1. Sign in as Sarah. Read the Overview, then choose **Load the synthetic example**.
-2. Talent database: the four views; Bulk import candidates with the synthetic database; select one draft and invite.
-3. Sign out, then on the sign-in page open "Invited to claim a Work Passport?" with the reference shown under Invitations. Claim, then accept representation.
-4. As Sarah: Discover → request representation from Esther. As Esther: Recruitment Agencies → accept.
-5. As Aline: Recruitment Agencies → decline Rift Valley, express interest in the offer.
-6. As Sarah: Recruitment assignments → open the example → Due diligence → Recommended candidates (ask interest, ask permission, recommend).
-7. As Aline: allow presentation. As Sarah: Reports and client sharing → prepare and share; then Clients.
-8. As Daniel: confirm ending representation and editing clients are not offered.
-9. Switch to the Bidder and Buyer personas to confirm they are unchanged; try FR and a narrow window.
+1. Sign in as Sarah. Talent database → Bulk import candidates. Paste two rows named `Sam Lee` with different emails and import. Delete one draft; the other and its history stay.
+2. Import `Esther Synthetic,esther@example.com` (with the header row), invite, and note the reference. As Esther: Recruitment Agencies → enter it → Claim, then accept or decline representation.
+3. As Sarah: create a client assignment, extract and approve requirements, find candidates, shortlist Aline, evaluate, review due diligence.
+4. Recommended candidates: ask permission, recommend. As Aline: allow. As Sarah: prepare the client report and share it.
+5. As Aline: withdraw permission. As Sarah: the old report's contents are withheld, sharing it is refused and a new one cannot include Aline.
+6. As Sarah: Organisation → Daniel → Edit access. Give only **Create reports**; as Daniel, prepare a report (reading it is refused). Repeat with only **Manage evaluation panels**: assign a reviewer on the Reports tab; Daniel cannot choose themselves.
+7. Give Daniel only **View reports**: no intake, report creation or panel controls.
+8. Switch to the Bidder and Buyer personas; try FR and a narrow window.
+
+## 10. PR and merge
+PR #13 (`Fkenogo/coVouched_prototype`), open. Not merged and not to be merged under this assignment. Nothing deployed; no CI or Auto-fix configured.
