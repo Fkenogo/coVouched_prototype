@@ -210,7 +210,18 @@ test('F, G, H: preference order, a declined first choice, the next candidate and
   assert.equal(counts.roles, 2);
   assert.equal(counts.vacant, 1);
   assert.equal(counts.confirmed, 1);
-  assert.equal(counts.ready, plan[0].confirmed!.eligibility === 'eligible' ? 1 : 0);
+  assert.equal(counts.ready, 0, 'suggested evidence does not make a confirmed role ready');
+  const view = d.firmView(s, FIRM);
+  const matrix = d.getTeamMatrix(view, 'bidder', p.id);
+  assert.ok(matrix.authorized);
+  const row = matrix.roles[0].rows.find((item) => item.member.personId === second.personId)!;
+  let reviewed = view;
+  for (const cell of row.cells.filter((item) => item.criterion.mandatory)) {
+    reviewed = must(d.recordTeamDecision(reviewed, 'bidder', p.id, row.member.key, cell.criterion.id, {
+      status: 'met', rationale: 'Evidence reviewed for the synthetic assignment.',
+    })).nextState;
+  }
+  assert.equal(d.teamPlan(d.stripFirmView(reviewed), 'bidder', p.id)[0].stage, 'ready');
 });
 
 test('F: a high score never makes someone eligible when a mandatory requirement is not met', () => {
@@ -233,6 +244,7 @@ test('I: reports need permission, are kept and closed assignments are read-only'
   s = must(d.setAssignmentStage(s, 'bidder', p.id, 'completed')).nextState;
   assert.equal(d.shortlistCandidate(s, 'bidder', p.id, p.comms, 'aline').error, 'assignment_closed');
   assert.equal(d.readBidderReport(s, 'bidder', id)!.content, before);
+  assert.equal(d.createBidderReport(s, 'bidder', p.id, 'internal').error, 'assignment_closed');
   assert.ok('content' in d.exportBidderReport(s, 'bidder', id));
 });
 
@@ -344,7 +356,8 @@ test('security: ids are not reused, a claim share is fixed and revocable, intere
   assert.equal(byEmail, undefined);
 });
 
-test('R2 B1: a removed or unconfirmed person cannot reach the buyer, and removal ends a confirmation', () => {
+for (const remove of [d.removeCandidate, d.removeTeamMember]) {
+test(`R2 B1: ${remove.name} ends a confirmation and blocks a stale nominee`, () => {
   const made = must(d.createLinkedAssignment(d.createInitialDemoState(), 'bidder', FIRM, 'asg-glpa-2026-019'));
   const id = idOf(made);
   let s = made.nextState;
@@ -358,7 +371,9 @@ test('R2 B1: a removed or unconfirmed person cannot reach the buyer, and removal
   s = must(d.prepareSubmission(s, 'bidder', id)).nextState;
 
   const key = d.teamPlan(s, 'bidder', id)[0].candidates[0].memberKey;
-  s = must(d.removeCandidate(s, 'bidder', id, key)).nextState;
+  s = must(d.setPreferenceOrder(s, 'bidder', id, roleId, ['olivier'], 'Preferred candidate')).nextState;
+  s = must(remove(s, 'bidder', id, key)).nextState;
+  assert.deepEqual(d.getBidderState(s).preferences.at(-1)?.order, []);
   assert.equal(d.submitBidExercise(s, 'bidder', meta.exerciseId!, true).error, 'nominees_not_confirmed');
   s = must(d.prepareSubmission(s, 'bidder', id)).nextState;
   const left = d.getEvaluationState(s).bidExercises.find((x) => x.id === meta.exerciseId)!.nominees.filter((n) => n.status !== 'replaced');
@@ -366,8 +381,11 @@ test('R2 B1: a removed or unconfirmed person cannot reach the buyer, and removal
   // Re-adding does not bring the confirmation back.
   s = evaluate(s, id, roleId, 'olivier');
   assert.equal(d.teamPlan(s, 'bidder', id)[0].confirmed, undefined);
-  assert.equal(d.createRubricAmendment(s, 'bidder', id, { reason: 'r', authority: 'a' }).error, 'linked_requirements_fixed');
+  assert.equal(d.createRubricAmendment(s, 'bidder', id, { reason: 'r', authority: 'a' }).error, 'linked_requirements_fixed');  assert.equal(d.updateRubricRole(s, 'bidder', id, roleId, { titleEn: 'Changed' }).error, 'linked_requirements_fixed');
+  assert.equal(d.approveRubric(s, 'bidder', id).error, 'linked_requirements_fixed');
+  assert.equal(d.addManualDocumentText(s, 'bidder', id, { name: 'linked.txt', category: 'tor', text: TOR }).error, 'linked_requirements_fixed');
 });
+}
 
 test('R2 B2: a colleague with the permissions does TOR intake on an assignment someone else created', () => {
   const p = prepared();
@@ -387,6 +405,8 @@ test('R2 B3 and closed assignments: another firm’s id widens nothing, and clos
   assert.equal(d.evaluateTeamMember(s, 'bidder', p.id, key, 'again').error, 'assignment_closed');
   assert.equal(d.amendTeamRequirements(s, 'bidder', p.id).error, 'assignment_closed');
   assert.equal(d.addManualDocumentText(s, 'bidder', p.id, { name: 'c', category: 'tor', text: TOR }).error, 'assignment_closed');
+  assert.equal(d.updateRubricRole(s, 'bidder', p.id, p.comms, { titleEn: 'Changed' }).error, 'assignment_closed');
+  assert.equal(d.approveRubric(s, 'bidder', p.id).error, 'assignment_closed');
   assert.ok(d.exportTeamMatrix(s, 'bidder', p.id, 'markdown').ok);
 });
 
@@ -413,6 +433,7 @@ test('security: a request made before claiming is not the holder’s answer, and
   const e = d.listEngagements(s, 'bidder', FIRM)[0];
   assert.equal(d.recordResponse(s, 'bidder', e.id, 'interested', '').error, 'candidate_must_answer');
   assert.equal(d.recordResponse(s, 'bidder', e.id, 'confirmed', '').error, 'candidate_must_answer');
+  assert.equal(e.status, 'not_contacted');
   const kept = d.getBidderState(s).drafts[0];
   assert.equal(kept.records.length + kept.qualifications.length + kept.email.length + kept.headline.length, 0);
 });

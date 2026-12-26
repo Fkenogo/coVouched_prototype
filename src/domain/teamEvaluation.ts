@@ -617,19 +617,65 @@ export function removeTeamMember(state: DemoState, actor: PersonaId, assignmentI
   const { assignment, error } = gate(state, actor, assignmentId, 'shortlist.manage', 'assignments.manage');
   if (!assignment) return fail(state, error!);
   if (submittedTeams(state, assignmentId).length) return fail(state, 'submitted_team_is_fixed');
+  const entry = assignment.shortlist?.find((item) => item.id === key && item.status !== 'withdrawn');
+  const nextState = putTeamAssignment(
+    state,
+    {
+      ...assignment,
+      awaitingPassport: (assignment.awaitingPassport ?? []).filter((member) => member.id !== key),
+      // Keep the withdrawn entry and its assessment history.
+      shortlist: (assignment.shortlist ?? []).map((item) => item.id === key ? { ...item, status: 'withdrawn' as const } : item),
+    },
+    actor,
+    'member_removed',
+    key
+  );
+  return { nextState: entry ? withdrawBidderNomination(nextState, actor, assignmentId, entry) : nextState };
+}
+
+/** End active nomination state when a shortlist entry is withdrawn, including CV erasure. */
+export function withdrawBidderNomination(
+  state: DemoState,
+  actor: PersonaId,
+  assignmentId: string,
+  entry: { roleId: string; personId: Person }
+): DemoState {
+  const bidder = state.bidder;
+  if (!bidder?.assignments.some((item) => item.id === assignmentId)) return state;
+
+  const sameRole = (item: { assignmentId: string; roleId: string }) =>
+    item.assignmentId === assignmentId && item.roleId === entry.roleId;
+  const preference = bidder.preferences.filter(sameRole).at(-1);
+  const preferences = preference?.order.includes(entry.personId)
+    ? [...bidder.preferences, {
+        ...preference,
+        order: preference.order.filter((personId) => personId !== entry.personId),
+        reason: 'Removed from the shortlist.',
+        byPersonId: actor as Person,
+        at: state.currentReferenceDate,
+      }]
+    : bidder.preferences;
   return {
-    nextState: putTeamAssignment(
-      state,
-      {
-        ...assignment,
-        awaitingPassport: (assignment.awaitingPassport ?? []).filter((m) => m.id !== key),
-        // Withdrawn, not deleted: evaluations and decisions stay in the history.
-        shortlist: (assignment.shortlist ?? []).map((e) => (e.id === key ? { ...e, status: 'withdrawn' as const } : e)),
-      },
-      actor,
-      'member_removed',
-      key
-    ),
+    ...state,
+    bidder: {
+      ...bidder,
+      engagements: bidder.engagements.map((engagement) =>
+        sameRole(engagement) && engagement.personId === entry.personId
+          ? {
+              ...engagement,
+              status: 'not_contacted',
+              enquiryId: undefined,
+              history: [...engagement.history, {
+                at: state.currentReferenceDate,
+                byPersonId: actor as Person,
+                status: 'not_contacted',
+                note: 'Removed from the shortlist.',
+              }],
+            }
+          : engagement
+      ),
+      preferences,
+    },
   };
 }
 

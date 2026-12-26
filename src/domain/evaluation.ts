@@ -129,6 +129,12 @@ function getPerson(state: DemoState, id: PersonaId) {
 export const firmClosed = (state: DemoState, assignmentId: string) =>
   Boolean(state.bidder?.assignments.some((a) => a.id === assignmentId && (a.stage === 'completed' || a.stage === 'archived')));
 
+export function assignmentMutationBlock(state: DemoState, assignment: AssignmentRecord, buyerControlled = false) {
+  if (firmClosed(state, assignment.id)) return 'assignment_closed';
+  if (buyerControlled && assignment.linkedBuyerAssignmentId) return 'linked_requirements_fixed';
+  return null;
+}
+
 export function findAssignment(state: DemoState, assignmentId: string): AssignmentRecord | undefined {
   return getEvaluationState(state).assignments.find((a) => a.id === assignmentId);
 }
@@ -326,8 +332,8 @@ export function createRubricAmendment(
   if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
-  if (firmClosed(state, assignment.id)) return { nextState: state, error: 'assignment_closed' };
-  if (assignment.linkedBuyerAssignmentId) return { nextState: state, error: 'linked_requirements_fixed' };
+  const mutationBlock = assignmentMutationBlock(state, assignment, true);
+  if (mutationBlock) return { nextState: state, error: mutationBlock };
   const role = getAssignmentRole(state, actor, assignment);
   if (role !== 'owner' && role !== 'chair') return { nextState: state, error: 'assignment_not_authorized' };
   if (lacks(state, actor, assignment, 'rubric.edit')) return refused(state);
@@ -394,6 +400,8 @@ export function updateRubricCriterion(
   if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
+  const mutationBlock = assignmentMutationBlock(state, assignment, true);
+  if (mutationBlock) return { nextState: state, error: mutationBlock };
   const role = getAssignmentRole(state, actor, assignment);
   if (role !== 'owner' && role !== 'chair') return { nextState: state, error: 'assignment_not_authorized' };
   if (lacks(state, actor, assignment, 'rubric.edit')) return refused(state);
@@ -442,6 +450,8 @@ export function updateRubricRole(
   if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
+  const mutationBlock = assignmentMutationBlock(state, assignment, true);
+  if (mutationBlock) return { nextState: state, error: mutationBlock };
   const role = getAssignmentRole(state, actor, assignment);
   if (role !== 'owner' && role !== 'chair') return { nextState: state, error: 'assignment_not_authorized' };
   if (lacks(state, actor, assignment, 'rubric.edit')) return refused(state);
@@ -475,6 +485,8 @@ export function approveRubric(
   if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
+  const mutationBlock = assignmentMutationBlock(state, assignment, true);
+  if (mutationBlock) return { nextState: state, error: mutationBlock };
   const role = getAssignmentRole(state, actor, assignment);
   if (role !== 'owner' && role !== 'chair') return { nextState: state, error: 'assignment_not_authorized' };
   if (lacks(state, actor, assignment, 'rubric.approve')) return refused(state);
@@ -702,6 +714,8 @@ export function updateAssignmentDraft(
   }
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
+  const mutationBlock = assignmentMutationBlock(state, assignment, true);
+  if (mutationBlock) return { nextState: state, error: mutationBlock };
   if (assignment.status !== 'draft') return { nextState: state, error: 'assignment_locked' };
   const role = getAssignmentRole(state, actor, assignment);
   if (role !== 'owner' && role !== 'chair') return { nextState: state, error: 'assignment_not_authorized' };
@@ -738,6 +752,8 @@ export function transitionAssignment(
   if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
+  const mutationBlock = assignmentMutationBlock(state, assignment, true);
+  if (mutationBlock) return { nextState: state, error: mutationBlock };
   const role = getAssignmentRole(state, actor, assignment);
   if (!role) return { nextState: state, error: 'assignment_not_authorized' };
   if (lacks(state, actor, assignment, 'assignments.manage')) return refused(state);
@@ -835,6 +851,8 @@ export function assignPanelMember(
 ): EvaluationResult {
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
+  const mutationBlock = assignmentMutationBlock(state, assignment, true);
+  if (mutationBlock) return { nextState: state, error: mutationBlock };
   const role = getAssignmentRole(state, actor, assignment);
   if (role !== 'owner' && role !== 'chair') return { nextState: state, error: 'assignment_not_authorized' };
   if (lacks(state, actor, assignment, 'panel.manage')) return refused(state);
@@ -876,6 +894,8 @@ export function declareConflict(
 ): EvaluationResult {
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
+  const mutationBlock = assignmentMutationBlock(state, assignment, true);
+  if (mutationBlock) return { nextState: state, error: mutationBlock };
   const member = assignment.panel.find((m) => m.personId === actor && m.status !== 'replaced');
   if (!member) return { nextState: state, error: 'reviewer_not_assigned' };
   if (member.status === 'recused') return { nextState: state, error: 'reviewer_recused' };
@@ -915,6 +935,8 @@ export function recuseReviewer(
 ): EvaluationResult {
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
+  const mutationBlock = assignmentMutationBlock(state, assignment, true);
+  if (mutationBlock) return { nextState: state, error: mutationBlock };
   const actorRole = getAssignmentRole(state, actor, assignment);
   if (actor !== memberPersonId) {
     if (actorRole !== 'owner' && actorRole !== 'chair') return { nextState: state, error: 'assignment_not_authorized' };
@@ -951,6 +973,8 @@ export function reassignReviewer(
 ): EvaluationResult {
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
+  const mutationBlock = assignmentMutationBlock(state, assignment, true);
+  if (mutationBlock) return { nextState: state, error: mutationBlock };
   const actorRole = getAssignmentRole(state, actor, assignment);
   // Nobody picks their own successor: replacement needs an independent owner, chair or approver.
   const blocked = conflictBlock(state, actor, assignmentId);
@@ -2153,6 +2177,8 @@ export function recordAssessment(
   if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, input.assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
+  const mutationBlock = assignmentMutationBlock(state, assignment, true);
+  if (mutationBlock) return { nextState: state, error: mutationBlock };
   if (lacks(state, actor, assignment, 'assessment.record')) return refused(state);
   const evaluation = getEvaluationState(state);
   const submission = evaluation.submissions.find((s) => s.id === input.submissionId);
@@ -2435,6 +2461,8 @@ export function recordInstitutionalAssessment(
   if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, input.assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
+  const mutationBlock = assignmentMutationBlock(state, assignment, true);
+  if (mutationBlock) return { nextState: state, error: mutationBlock };
   const workspaceType = getAssignmentWorkspaceType(state, assignment);
   if (workspaceType === 'procurement') {
     return recordAssessment(state, actor, {
@@ -2540,6 +2568,8 @@ export function recordFinalDecision(
   if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
+  const mutationBlock = assignmentMutationBlock(state, assignment, true);
+  if (mutationBlock) return { nextState: state, error: mutationBlock };
   const member = getAssignedPanelMember(assignment, actor, ['approver']);
   const institutionalApprover =
     getAssignmentWorkspaceType(state, assignment) !== 'procurement' &&
@@ -2587,6 +2617,8 @@ export function requestClarification(
   if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
+  const mutationBlock = assignmentMutationBlock(state, assignment, true);
+  if (mutationBlock) return { nextState: state, error: mutationBlock };
   const role = getAssignmentRole(state, actor, assignment);
   if (!['owner', 'chair'].includes(role ?? '')) return { nextState: state, error: 'assignment_not_authorized' };
   if (lacks(state, actor, assignment, 'clarification.request')) return refused(state);
@@ -2739,6 +2771,8 @@ export function requestCandidateEvidence(
   if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, input.assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
+  const mutationBlock = assignmentMutationBlock(state, assignment);
+  if (mutationBlock) return { nextState: state, error: mutationBlock };
   if (!state.people[input.targetPersonId] || !input.question.trim() || !input.criterionLabel.trim()) {
     return { nextState: state, error: 'evidence_request_fields_required' };
   }
@@ -3074,6 +3108,8 @@ export function addExerciseNominee(
   if (!exercise) return { nextState: state, error: 'exercise_not_found' };
   if (!canAccessBidExercise(state, actor, exercise)) return { nextState: state, error: 'bid_not_authorized' };
   if (lacksBidAccess(state, actor, exercise.bidderOrgId)) return refused(state);
+  const linkedFirmAssignment = state.bidder?.assignments.find((item) => item.exerciseId === exerciseId);
+  if (linkedFirmAssignment && firmClosed(state, linkedFirmAssignment.id)) return { nextState: state, error: 'assignment_closed' };
   if (exercise.status === 'submitted') return { nextState: state, error: 'bid_already_submitted' };
   const assignment = findAssignment(state, exercise.assignmentId);
   const rubric = assignment ? getActiveRubric(assignment) : undefined;
@@ -3125,6 +3161,8 @@ export function replaceExerciseNominee(
   if (!exercise) return { nextState: state, error: 'exercise_not_found' };
   if (!canAccessBidExercise(state, actor, exercise)) return { nextState: state, error: 'bid_not_authorized' };
   if (lacksBidAccess(state, actor, exercise.bidderOrgId)) return refused(state);
+  const linkedFirmAssignment = state.bidder?.assignments.find((item) => item.exerciseId === exerciseId);
+  if (linkedFirmAssignment && firmClosed(state, linkedFirmAssignment.id)) return { nextState: state, error: 'assignment_closed' };
   if (exercise.status === 'submitted') return { nextState: state, error: 'replacement_after_submission_blocked' };
   const old = exercise.nominees.find((n) => n.id === oldNomineeId && n.status !== 'replaced');
   if (!old) return { nextState: state, error: 'nominee_not_found' };
@@ -3220,6 +3258,8 @@ export function updateExerciseNotes(
   if (!exercise) return { nextState: state, error: 'exercise_not_found' };
   if (!canAccessBidExercise(state, actor, exercise)) return { nextState: state, error: 'bid_not_authorized' };
   if (lacksBidAccess(state, actor, exercise.bidderOrgId)) return refused(state);
+  const linkedFirmAssignment = state.bidder?.assignments.find((item) => item.exerciseId === exerciseId);
+  if (linkedFirmAssignment && firmClosed(state, linkedFirmAssignment.id)) return { nextState: state, error: 'assignment_closed' };
   if (exercise.status === 'submitted') return { nextState: state, error: 'bid_already_submitted' };
   return {
     nextState: withEvaluation(state, {
@@ -3712,6 +3752,8 @@ export function requestReassessment(
   if (!submission) return { nextState: state, error: 'submission_not_found' };
   const assignment = findAssignment(state, submission.assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
+  const mutationBlock = assignmentMutationBlock(state, assignment, true);
+  if (mutationBlock) return { nextState: state, error: mutationBlock };
   const role = getAssignmentRole(state, actor, assignment);
   if (!role || !['owner', 'chair'].includes(role)) return { nextState: state, error: 'assignment_not_authorized' };
   if (lacks(state, actor, assignment, 'reassess.manage')) return refused(state);
@@ -3760,6 +3802,8 @@ export function openReassessment(
   const submission = evaluation.submissions.find((s) => s.id === reassessment.submissionId);
   const assignment = submission ? findAssignment(state, submission.assignmentId) : undefined;
   if (!submission || !assignment) return { nextState: state, error: 'submission_not_found' };
+  const mutationBlock = assignmentMutationBlock(state, assignment, true);
+  if (mutationBlock) return { nextState: state, error: mutationBlock };
   const role = getAssignmentRole(state, actor, assignment);
   if (!role || !['owner', 'chair'].includes(role)) return { nextState: state, error: 'assignment_not_authorized' };
   if (lacks(state, actor, assignment, 'reassess.manage')) return refused(state);
@@ -4477,6 +4521,8 @@ export function createReportDraft(
   if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
+  const mutationBlock = assignmentMutationBlock(state, assignment);
+  if (mutationBlock) return { nextState: state, error: mutationBlock };
   const role = getAssignmentRole(state, actor, assignment);
   if (!role || !['owner', 'chair', 'approver'].includes(role)) {
     return { nextState: state, error: 'report_permission_required' };
@@ -4527,6 +4573,8 @@ export function approveReport(
   if (!report) return { nextState: state, error: 'report_not_found' };
   const assignment = findAssignment(state, report.assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
+  const mutationBlock = assignmentMutationBlock(state, assignment, true);
+  if (mutationBlock) return { nextState: state, error: mutationBlock };
   const member = getAssignedPanelMember(assignment, actor, ['approver']);
   const institutionalApprover =
     getAssignmentWorkspaceType(state, assignment) !== 'procurement' &&
@@ -5021,6 +5069,8 @@ export function applyTorExtraction(
   if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
+  const mutationBlock = assignmentMutationBlock(state, assignment, true);
+  if (mutationBlock) return { nextState: state, error: mutationBlock };
   const role = getAssignmentRole(state, actor, assignment);
   if (role !== 'owner' && role !== 'chair') return { nextState: state, error: 'assignment_not_authorized' };
   // Combined TOR extraction and rubric drafting: each side needs its own permission.

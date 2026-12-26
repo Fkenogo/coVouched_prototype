@@ -11,7 +11,7 @@ import type { DemoState, InstitutionalPermission, PersonaId, VisibilityLevel, Cr
 import type { AssignmentRecord, CandidateShare, EvaluationState, RubricRole, RubricVersion } from './evaluationTypes';
 import type { AssignmentStage, BidderAssignment, BidderReport, BidderState, CvDraft, CvProfile, Engagement, EngagementStatus, Opportunity, RequestKind } from './bidderTypes';
 import { getEvaluationState, findAssignment, getActiveRubric, hasInstitutionalPermissionRaw, createBidExercise, addExerciseNominee, replaceExerciseNominee, canAccessBidExercise } from './evaluation';
-import { createTeamEvaluation, putTeamAssignment, addTeamMember, removeTeamMember, passportAccess, canRead, getTeamMatrix, mandatoryText, type TeamMatrixRow } from './teamEvaluation';
+import { createTeamEvaluation, putTeamAssignment, addTeamMember, removeTeamMember, withdrawBidderNomination, passportAccess, canRead, getTeamMatrix, mandatoryText, type TeamMatrixRow } from './teamEvaluation';
 import { previewTeamReport } from './teamReport';
 import { checkPassword } from './onboarding';
 import { findOrganisationByName } from './personalWorkspace';
@@ -433,7 +433,7 @@ export function saveCvDraft(
 }
 
 /** Removes a draft's personal data and every reference the firm held to it. */
-function eraseDraft(state: DemoState, draft: CvDraft, keep: Partial<CvDraft>): DemoState {
+function eraseDraft(state: DemoState, actor: PersonaId, draft: CvDraft, keep: Partial<CvDraft>): DemoState {
   const b = getBidderState(state);
   const blank: CvProfile = { fullName: draft.fullName, email: '', phone: '', headline: '', country: '', city: '', languages: [], skills: [], records: [], qualifications: [] };
   let next = put(state, { drafts: b.drafts.map((d) => (d.id === draft.id ? { ...d, ...blank, notInterpreted: [], ...keep } : d)) });
@@ -456,6 +456,14 @@ function eraseDraft(state: DemoState, draft: CvDraft, keep: Partial<CvDraft>): D
       ),
     },
   };
+  for (const assignment of evaluation.assignments) {
+    if (assignment.buyerOrgId !== draft.orgId) continue;
+    for (const entry of assignment.shortlist ?? []) {
+      if (entry.personId === draft.id && entry.status !== 'withdrawn') {
+        next = withdrawBidderNomination(next, actor, assignment.id, entry);
+      }
+    }
+  }
   // Kept reports fall back to names and outcomes; the CV's details are removed with the draft.
   return put(next, { reports: getBidderState(next).reports.map((r) => (r.people.some((x) => x.personId === draft.id) ? { ...r, detail: r.summary } : r)) });
 }
@@ -464,7 +472,7 @@ export function deleteCvDraft(state: DemoState, actor: PersonaId, orgId: string,
   const draft = getBidderState(state).drafts.find((d) => d.id === draftId && d.orgId === orgId);
   if (!draft || !firmCan(state, actor, orgId, 'passports.intake')) return fail(state, 'institutional_permission_required');
   if (!activeDraft(draft)) return fail(state, 'draft_not_editable');
-  const next = eraseDraft(state, draft, {});
+  const next = eraseDraft(state, actor, draft, {});
   return ok(put(next, { drafts: getBidderState(next).drafts.filter((d) => d.id !== draftId) }));
 }
 
@@ -501,7 +509,7 @@ export function respondToClaim(
   const read = readClaim(state, reference, input.email);
   if ('error' in read) return fail(state, read.error);
   const draft = getBidderState(state).drafts.find((d) => d.claimReference === reference.trim().toUpperCase())!;
-  if (!input.accept) return ok(eraseDraft(state, draft, { status: 'declined' }));
+  if (!input.accept) return ok(eraseDraft(state, draft.id, draft, { status: 'declined' }));
   if (!checkPassword(input.password).ok) return fail(state, 'invite_password_weak');
   const profile = input.profile ?? read.profile;
   if (!profile.fullName.trim()) return fail(state, 'name_required');
@@ -522,6 +530,22 @@ export function respondToClaim(
   };
   const sharedRefIds = choice === 'firm' ? [...next.workRecords, ...next.credentials].filter((x) => x.ownerId === draft.id).map((x) => x.id) : [];
   next = put(next, {
+    // A pre-claim simulation cannot become the account holder's response.
+    engagements: getBidderState(next).engagements.map((engagement) =>
+      engagement.personId === draft.id && ['awaiting', 'interested', 'confirmed'].includes(engagement.status)
+        ? {
+            ...engagement,
+            status: 'not_contacted',
+            enquiryId: undefined,
+            history: [...engagement.history, {
+              at: state.currentReferenceDate,
+              byPersonId: draft.id,
+              status: 'not_contacted',
+              note: 'Claimed a Work Passport. A new participation request is required.',
+            }],
+          }
+        : engagement
+    ),
     drafts: getBidderState(next).drafts.map((d) =>
       d.id === draft.id ? { ...d, fullName: profile.fullName.trim(), email: '', phone: '', headline: '', country: '', city: '', languages: [], skills: [], records: [], qualifications: [], notInterpreted: [], status: 'claimed', claimedAt: state.currentReferenceDate, firmShare: choice === 'firm', sharedRefIds, claimVisibility: choice } : d
     ),
@@ -552,17 +576,7 @@ export function shortlistCandidate(state: DemoState, actor: PersonaId, assignmen
 export function removeCandidate(state: DemoState, actor: PersonaId, assignmentId: string, memberKey: string): BidderResult {
   const { meta, error } = editable(state, actor, assignmentId, 'shortlist.manage');
   if (!meta) return fail(state, error!);
-  const entry = findAssignment(state, assignmentId)?.shortlist?.find((e) => e.id === memberKey);
-  const res = onView(state, meta.orgId, (view) => removeTeamMember(view, actor, assignmentId, memberKey));
-  if (res.error || !entry) return res;
-  const b = getBidderState(res.nextState);
-  return ok(put(res.nextState, {
-    engagements: b.engagements.map((e) =>
-      e.assignmentId === assignmentId && e.roleId === entry.roleId && e.personId === entry.personId
-        ? { ...e, status: 'not_contacted' as const, enquiryId: undefined, history: [...e.history, { at: state.currentReferenceDate, byPersonId: actor as Id, status: 'not_contacted' as const, note: 'Removed from the shortlist.' }] }
-        : e
-    ),
-  }));
+  return onView(state, meta.orgId, (view) => removeTeamMember(view, actor, assignmentId, memberKey));
 }
 
 export type Eligibility = 'eligible' | 'provisional' | 'ineligible' | 'not_evaluated';
@@ -598,7 +612,7 @@ export function eligibilityOf(row: TeamMatrixRow): RankedCandidate {
     score: row.score,
     met: mandatory.filter((c) => c.status === 'met' || c.status === 'not_applicable').length,
     total: mandatory.length,
-    reviewed: row.mandatory.reviewed,
+    reviewed: mandatory.length ? row.mandatory.reviewed : row.cells.length > 0 && row.cells.every((cell) => cell.decided),
     gaps,
     missing,
     unverified,
@@ -658,7 +672,7 @@ export function teamPlan(state: DemoState, actor: PersonaId, assignmentId: strin
     const stage: RolePlan['stage'] = !candidates.length
       ? 'vacant'
       : confirmed
-        ? confirmed.eligibility === 'eligible' ? 'ready' : 'confirmed'
+        ? confirmed.eligibility === 'eligible' && confirmed.reviewed ? 'ready' : 'confirmed'
         : suitable.some((c) => c.eligibility === 'eligible')
           ? 'eligible'
           : candidates.some((c) => c.eligibility !== 'not_evaluated') ? 'evaluated' : 'identified';
@@ -667,7 +681,7 @@ export function teamPlan(state: DemoState, actor: PersonaId, assignmentId: strin
     if (candidates.some((c) => c.eligibility === 'not_evaluated')) actions.push('evaluate');
     if (confirmed) {
       if (confirmed.eligibility === 'ineligible' || confirmed.eligibility === 'not_evaluated') actions.push('ineligible_confirmed');
-      else if (confirmed.eligibility === 'provisional') actions.push('resolve_gaps');
+      else if (confirmed.eligibility === 'provisional' || !confirmed.reviewed) actions.push('resolve_gaps');
     } else if (engagements.some((e) => e.status === 'interested')) actions.push('confirm');
     else if (engagements.some((e) => e.status === 'awaiting')) actions.push('await');
     else if (next) actions.push('approach');
@@ -880,6 +894,7 @@ const ELIGIBILITY_TEXT: Record<Eligibility, string> = { eligible: 'eligible', pr
 export function createBidderReport(state: DemoState, actor: PersonaId, assignmentId: string, kind: BidderReport['kind']): BidderResult {
   const meta = findBidderAssignment(state, actor, assignmentId);
   if (!meta || actor === 'visitor') return fail(state, 'assignment_not_found');
+  if (meta.stage === 'completed' || meta.stage === 'archived') return fail(state, 'assignment_closed');
   if (!firmCan(state, actor, meta.orgId, 'report.create')) return fail(state, 'institutional_permission_required');
   const view = firmView(state, meta.orgId);
   const plan = teamPlan(state, actor, assignmentId);
@@ -949,7 +964,7 @@ export function readBidderReport(state: DemoState, actor: PersonaId, reportId: s
     const held = new Set([...view.workRecords, ...view.credentials].filter((x) => x.ownerId === p.personId).map((x) => x.id));
     return p.refIds.every((id) => held.has(id));
   });
-  return { content: readable ? report.detail : report.summary, restricted: !readable, report };
+  return { content: readable ? report.detail : report.summary, restricted: !readable, report: readable ? report : { ...report, detail: report.summary, people: [] } };
 }
 
 export function exportBidderReport(state: DemoState, actor: PersonaId, reportId: string): { error: string } | { filename: string; content: string } {

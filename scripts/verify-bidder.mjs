@@ -214,7 +214,7 @@ await journey('H readiness', async () => {
   const text = await t('proposed-team').innerText();
   check('one confirmed member', (await t('count-confirmed').innerText()).includes('1'));
   check('vacant roles are counted', (await t('count-vacant').innerText()).includes('2'), await t('count-vacant').innerText());
-  check('vacant roles are not ready', /Roles ready\s*[01] \/ 3/.test(await t('count-ready').innerText().then((x) => x.replace(/\n/g, ' '))));
+  check('unreviewed and vacant roles are not ready', /Roles ready\s*0 \/ 3/.test(await t('count-ready').innerText().then((x) => x.replace(/\n/g, ' '))));
   check('vacant roles are labelled', text.includes('Vacant'));
   // A second CV (French layout) fills the logistics role and is left awaiting a reply.
   await nav('Saved Work Passports');

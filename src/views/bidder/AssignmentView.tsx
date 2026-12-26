@@ -10,6 +10,7 @@ import {
   exportBidderReport,
   extractTextFromBytes,
   findAssignment,
+  findBidderAssignment,
   hasAccount,
   firmCan,
   firmView,
@@ -221,16 +222,29 @@ export const EngagementPanel: React.FC<ScreenProps & { engagement: Engagement; e
   const [tone, text] = responseLabel(lang, engagement.status);
   const reply = (status: Engagement['status']) => run(recordResponse(state, actor, engagement.id, status, note), L(lang, 'Response recorded.', 'Réponse consignée.')) && setNote('');
   const canRecord = firmCan(state, actor, orgId, 'clarification.request');
+  const stage = findBidderAssignment(state, actor, engagement.assignmentId)?.stage;
+  const open = stage === 'preparing' || stage === 'submitted';
+  const lastRecorded = engagement.history.at(-1);
+  const firmRecorded = lastRecorded?.status === engagement.status && ['declined', 'unavailable'].includes(engagement.status);
+  const provenance = firmRecorded
+    ? L(lang, 'External reply recorded by your firm.', 'Réponse externe consignée par votre cabinet.')
+    : engagement.status === 'interested' && engagement.enquiryId
+      ? L(lang, 'Accepted by the account holder in Requests.', 'Accepté par le titulaire du compte dans Demandes.')
+      : engagement.enquiryId
+        ? L(lang, 'Request sent to the account holder.', 'Demande envoyée au titulaire du compte.')
+        : hasAccount(state, engagement.personId)
+          ? L(lang, 'A new request is needed.', 'Une nouvelle demande est nécessaire.')
+          : L(lang, 'Simulated communication recorded by your firm.', 'Communication simulée consignée par votre cabinet.');
   return (
     <div className="w-full space-y-2" data-testid="engagement" data-person={engagement.personId}>
-      <p><Badge tone={tone}>{text}</Badge> <span className={muted}>{engagement.enquiryId ? L(lang, 'Sent to their Requests.', 'Envoyée dans leurs demandes.') : L(lang, 'No account yet: reply recorded by your team.', 'Pas encore de compte : réponse consignée par votre équipe.')}</span></p>
+      <p><Badge tone={tone}>{text}</Badge> <span className={muted}>{provenance}</span></p>
       <details>
         <summary className="cursor-pointer text-xs text-[#176480]">{L(lang, 'History', 'Historique')} ({engagement.history.length})</summary>
         <ul className={muted}>
           {engagement.history.map((h, i) => <li key={i} className="break-words">{h.at} · {responseLabel(lang, h.status)[1]}{h.note && ` · ${h.note}`} · {L(lang, 'recorded by', 'consigné par')} {state.people[h.byPersonId]?.fullName ?? '—'}</li>)}
         </ul>
       </details>
-      {engagement.status !== 'confirmed' && (
+      {open && engagement.status !== 'confirmed' && (
         <div className="flex flex-wrap items-end gap-2">
           {engagement.status === 'interested' && firmCan(state, actor, orgId, 'shortlist.manage') && (
             <button type="button" className={primary} disabled={!eligible} onClick={() => reply('confirmed')}>{L(lang, 'Confirm as team member', 'Confirmer comme membre')}</button>
@@ -307,7 +321,7 @@ const Team: React.FC<RoleProps> = (props) => {
                 approach: L(lang, `approach ${r.next?.name}`, `contacter ${r.next?.name}`),
                 await: L(lang, 'await the reply', 'attendre la réponse'),
                 confirm: L(lang, 'confirm the interested candidate', 'confirmer le candidat intéressé'),
-                resolve_gaps: L(lang, 'resolve missing or unverified evidence', 'résoudre les preuves manquantes ou non vérifiées'),
+                resolve_gaps: L(lang, 'review requirements and resolve evidence gaps', 'examiner les exigences et résoudre les lacunes dans les preuves'),
                 ineligible_confirmed: L(lang, 'review the confirmed member’s eligibility', 'revoir l’admissibilité du membre confirmé'),
               })[a]).join('; ')}`}
             </p>
@@ -356,7 +370,7 @@ const Reports: React.FC<RoleProps> = ({ state, lang, actor, orgId, meta, plan, u
         ) : (
           <>
             <p className={muted}>{L(lang, 'A report is kept as written. Nothing is sent to anyone: export it yourself if you are authorised.', 'Un rapport est conservé tel qu’il a été rédigé. Rien n’est envoyé : exportez-le vous-même si vous y êtes autorisé.')}</p>
-            {firmCan(state, actor, orgId, 'report.create') && (
+            {meta.stage !== 'completed' && meta.stage !== 'archived' && firmCan(state, actor, orgId, 'report.create') && (
               <div className="flex flex-wrap gap-2">
                 {(['internal', 'team'] as const).map((k) => (
                   <button key={k} type="button" className={secondary} data-testid={`make-report-${k}`} onClick={() => run(createBidderReport(state, actor, meta.id, k), L(lang, 'Report prepared.', 'Rapport préparé.'))}>
@@ -394,7 +408,7 @@ const Reports: React.FC<RoleProps> = ({ state, lang, actor, orgId, meta, plan, u
         <section className={`${card} space-y-2`} data-testid="linked-submission">
           <h2 className="text-base font-semibold">{L(lang, 'Submission to the buyer', 'Soumission à l’acheteur')}</h2>
           <p className={muted}>{L(lang, 'Only the confirmed team goes into the authorised snapshot. Rankings, alternatives, private notes and unshared drafts stay with your firm. Unclaimed CV candidates are named without a Work Passport.', 'Seule l’équipe confirmée entre dans l’instantané autorisé. Classements, alternatives, notes privées et brouillons non partagés restent dans votre cabinet. Les candidats issus de CV non revendiqués sont nommés sans Passeport.')}</p>
-          {exercise?.status !== 'submitted' && firmCan(state, actor, orgId, 'bid.prepare') && (
+          {meta.stage !== 'completed' && meta.stage !== 'archived' && exercise?.status !== 'submitted' && firmCan(state, actor, orgId, 'bid.prepare') && (
             <button type="button" className={primary} data-testid="prepare-submission" onClick={() => run(prepareSubmission(state, actor, meta.id), L(lang, 'Confirmed team added to the submission draft.', 'Équipe confirmée ajoutée au brouillon de soumission.'))}>
               {L(lang, 'Bring the confirmed team into the submission', 'Reprendre l’équipe confirmée dans la soumission')}
             </button>

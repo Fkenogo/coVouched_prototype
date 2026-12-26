@@ -21,7 +21,7 @@ import {
   conflictBlock,
   type EvaluationResult,
   findAssignment,
-  firmClosed,
+  assignmentMutationBlock,
   getActiveRubric,
   getAssignmentRole,
   getEvaluationState,
@@ -1190,8 +1190,8 @@ function requireBuyerPermission(
 ): { assignment?: AssignmentRecord; error?: string } {
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { error: 'assignment_not_found' };
-  if (firmClosed(state, assignmentId)) return { error: 'assignment_closed' };
-  if (permission === 'rubric.edit' && assignment.linkedBuyerAssignmentId) return { error: 'linked_requirements_fixed' };
+  const mutationBlock = assignmentMutationBlock(state, assignment, true);
+  if (mutationBlock) return { error: mutationBlock };
   const role = getAssignmentRole(state, actor, assignment);
   if (role !== 'owner' && role !== 'chair') return { error: 'assignment_not_authorized' };
   if (!hasInstitutionalPermission(state, actor, assignment.buyerOrgId, permission)) {
