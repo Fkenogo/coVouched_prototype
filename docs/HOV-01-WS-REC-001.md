@@ -10,7 +10,7 @@ Claude Code (Claude Sonnet 5.6), implementation author, under MILEDGE-ECCL-005. 
 |---|---|
 | Starting SHA (main) | `16c150c738c0ef15459fc3bd65ff7924b5eac19d` (merge of PR #12, COU-WS-BID-001 closure) |
 | Branch | `feat/recruitment-agency-workspace-alignment` |
-| Reviewed source SHA | `6a9879ceb191df47c816f98a6ba1e531c05f026c` |
+| Reviewed source SHA | `99261b1ce2fc4d1f2c6aec0fda8f60b77344fc09` |
 | Final PR head | the documentation-only commit adding this file, on top of the reviewed SHA |
 
 ## 3. Decisions and programme
@@ -41,10 +41,11 @@ Claude Code (Claude Sonnet 5.6), implementation author, under MILEDGE-ECCL-005. 
 | Matching, CV and requirements extraction, evaluation, team evaluation, private drafts and claim, candidate requests, member and delegation screens, organisation settings, navigation shell | Bidder hub, assignment view, Discovery (search within, request representation), saved passports, Work Passport tools, claim screen, wording, permissions | Representation, clients, offers, permission to present, recommendations, client reports, bulk import; Talent database, Clients, due diligence, recommended candidates, individual Recruitment Agencies page |
 
 ## 6. Test evidence (reviewed source)
-- `npx tsx --test src/domain/__tests__/*.test.ts`: 429/429
+- `npx tsx --test src/domain/__tests__/*.test.ts`: 432/432
 - `npx tsc --noEmit`: clean · `npx vite build`: succeeds
 - Recruitment journeys 76/76 · Bidder `verify-bidder.mjs` 91/91 · `verify-bidder-corr.mjs` 57/57, no console or network errors
 - One earlier correction run stopped on a screenshot timeout; it passed 57/57 when run without screenshots.
+- On the final source, Google Fonts was unreachable from the test machine, so the three scripts were run from temporary copies with a 30 s step limit instead of 6 s. No other change.
 
 ## 7. Independent R2
 | Candidate | Verdict |
@@ -52,9 +53,14 @@ Claude Code (Claude Sonnet 5.6), implementation author, under MILEDGE-ECCL-005. 
 | `11393a8` | FAIL: report release after removal, closed assignments writable, no interest request, earlier screen removed |
 | `e7bf8e9` | FAIL: earlier records still mostly unreachable, menu trapped, draft edits ungated |
 | `b497e85` | FAIL: evidence request blocked the interest request |
-| `6a9879c` | **PASS WITH NOTES** |
+| `6a9879c` | PASS WITH NOTES; a later push security review then raised agency staff access to evaluations and older drafts, and incomplete erasure |
+| `99261b1` | **PASS WITH NOTES** |
 
-Note on the pass: intake gates for partner draft actions sit in the app layer, not the commands. The reviewer ran type-check, tests and probes on the final SHA, not a browser; browser evidence is the author's. Findings from the automated commit security review were fixed in the same line of commits.
+Note on the pass: intake gates for partner draft actions sit in the app layer, not the commands. The reviewer ran type-check, tests and probes on the final SHA, not a browser; browser evidence is the author's. Findings from the automated security reviews were fixed in the same line of commits.
+
+Open notes on `99261b1` (not fixed):
+1. An agency member given `report.create`, `rubric.edit`, `rubric.approve`, panel, reassessment or requirements permissions **without** `assignments.manage` is refused by those commands, and the report button still shows. No seeded member is affected. Decide whether such delegation should work.
+2. Deleting or declining a draft also blanks import-history rows of a namesake in the same agency, and marks a namesake's unresolved duplicate as skipped.
 
 Outstanding, not verified in a browser: claim with an existing account (preview, claim, decline), the mobile alert count, and the hidden tabs for a member without intake permission. The first is covered by domain tests.
 
