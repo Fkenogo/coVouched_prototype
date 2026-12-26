@@ -402,3 +402,17 @@ test('R2 known: claiming after another firm deleted a draft changes only the cla
   const theirs = must(d.saveCvDraft(s, 'member-801', OTHER, { profile: cv, notInterpreted: [], sourceFile: 'x' }));
   assert.notEqual((theirs.data as { draftId: string }).draftId, draftId);
 });
+
+test('security: a request made before claiming is not the holder’s answer, and the firm keeps no profile copy', () => {
+  const p = prepared();
+  let { s, draftId } = withDraft(p.s);
+  s = evaluate(s, p.id, p.comms, draftId);
+  s = must(d.sendCandidateRequest(s, 'bidder', p.id, p.comms, draftId, { kinds: ['participation'], message: 'm' })).nextState;
+  const sent = must(d.sendClaimInvitation(s, 'bidder', FIRM, draftId));
+  s = must(d.respondToClaim(sent.nextState, (sent.data as { reference: string }).reference, { email: 'claire.niyonsaba@example.com', password: PASS, accept: true, visibility: 'firm' })).nextState;
+  const e = d.listEngagements(s, 'bidder', FIRM)[0];
+  assert.equal(d.recordResponse(s, 'bidder', e.id, 'interested', '').error, 'candidate_must_answer');
+  assert.equal(d.recordResponse(s, 'bidder', e.id, 'confirmed', '').error, 'candidate_must_answer');
+  const kept = d.getBidderState(s).drafts[0];
+  assert.equal(kept.records.length + kept.qualifications.length + kept.email.length + kept.headline.length, 0);
+});

@@ -523,7 +523,7 @@ export function respondToClaim(
   const sharedRefIds = choice === 'firm' ? [...next.workRecords, ...next.credentials].filter((x) => x.ownerId === draft.id).map((x) => x.id) : [];
   next = put(next, {
     drafts: getBidderState(next).drafts.map((d) =>
-      d.id === draft.id ? { ...d, ...profile, email: draft.email, status: 'claimed', claimedAt: state.currentReferenceDate, firmShare: choice === 'firm', sharedRefIds, claimVisibility: choice } : d
+      d.id === draft.id ? { ...d, fullName: profile.fullName.trim(), email: '', phone: '', headline: '', country: '', city: '', languages: [], skills: [], records: [], qualifications: [], notInterpreted: [], status: 'claimed', claimedAt: state.currentReferenceDate, firmShare: choice === 'firm', sharedRefIds, claimVisibility: choice } : d
     ),
   });
   return { ...ok(next), personId: draft.id };
@@ -705,7 +705,7 @@ export function setPreferenceOrder(state: DemoState, actor: PersonaId, assignmen
 // ---------- Approaches to candidates ----------
 
 /** Real accounts receive a request under Requests; an unclaimed draft has no account to receive it. */
-const hasAccount = (state: DemoState, personId: Id) => Boolean(state.people[personId]) && state.passports.some((p) => p.ownerId === personId && p.status === 'active');
+export const hasAccount = (state: DemoState, personId: Id) => Boolean(state.people[personId]) && state.passports.some((p) => p.ownerId === personId && p.status === 'active');
 
 export function sendCandidateRequest(
   state: DemoState,
@@ -770,8 +770,10 @@ export function recordResponse(state: DemoState, actor: PersonaId, engagementId:
   if (!meta) return fail(state, error!);
   const current = engagementStatus(state, target);
   if (current === 'declined' || current === 'unavailable') return fail(state, 'candidate_has_declined');
-  if (status === 'interested' && target.enquiryId) return fail(state, 'candidate_must_answer');
+  if (status === 'interested' && (target.enquiryId || hasAccount(state, target.personId))) return fail(state, 'candidate_must_answer');
   if (status === 'confirmed') {
+    // A request sent before the person had an account is not their answer: ask again.
+    if (hasAccount(state, target.personId) && !target.enquiryId) return fail(state, 'candidate_must_answer');
     if (current !== 'interested') return fail(state, 'interest_required_before_confirmation');
     const role = teamPlan(state, actor, target.assignmentId).find((r) => r.role.id === target.roleId);
     if (role?.confirmed) return fail(state, 'role_already_confirmed');

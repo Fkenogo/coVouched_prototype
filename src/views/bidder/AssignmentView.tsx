@@ -10,6 +10,7 @@ import {
   exportBidderReport,
   extractTextFromBytes,
   findAssignment,
+  hasAccount,
   firmCan,
   firmView,
   getActiveRubric,
@@ -226,7 +227,7 @@ export const EngagementPanel: React.FC<ScreenProps & { engagement: Engagement; e
       <details>
         <summary className="cursor-pointer text-xs text-[#176480]">{L(lang, 'History', 'Historique')} ({engagement.history.length})</summary>
         <ul className={muted}>
-          {engagement.history.map((h, i) => <li key={i} className="break-words">{h.at} · {responseLabel(lang, h.status)[1]}{h.note && ` · ${h.note}`}</li>)}
+          {engagement.history.map((h, i) => <li key={i} className="break-words">{h.at} · {responseLabel(lang, h.status)[1]}{h.note && ` · ${h.note}`} · {L(lang, 'recorded by', 'consigné par')} {state.people[h.byPersonId]?.fullName ?? '—'}</li>)}
         </ul>
       </details>
       {engagement.status !== 'confirmed' && (
@@ -237,7 +238,7 @@ export const EngagementPanel: React.FC<ScreenProps & { engagement: Engagement; e
           {canRecord && !['declined', 'unavailable'].includes(engagement.status) && (
             <>
               <input className={`${input} sm:!w-52`} aria-label={L(lang, 'Note on the reply', 'Note sur la réponse')} placeholder={L(lang, 'Note on the reply', 'Note sur la réponse')} value={note} onChange={(e) => setNote(e.target.value)} />
-              {engagement.status === 'awaiting' && !engagement.enquiryId && <button type="button" className={secondary} onClick={() => reply('interested')}>{L(lang, 'Simulate: interested', 'Simuler : intéressé')}</button>}
+              {engagement.status === 'awaiting' && !engagement.enquiryId && !hasAccount(state, engagement.personId) && <button type="button" className={secondary} onClick={() => reply('interested')}>{L(lang, 'Simulate: interested', 'Simuler : intéressé')}</button>}
               <button type="button" className={secondary} onClick={() => reply('declined')}>{L(lang, 'Simulate: declined', 'Simuler : refus')}</button>
               <button type="button" className={secondary} onClick={() => reply('unavailable')}>{L(lang, 'Simulate: unavailable', 'Simuler : indisponible')}</button>
             </>
