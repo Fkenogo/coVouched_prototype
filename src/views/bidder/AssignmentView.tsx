@@ -413,7 +413,9 @@ const Reports: React.FC<RoleProps> = ({ state, lang, actor, orgId, meta, plan, u
               {L(lang, 'Bring the confirmed team into the submission', 'Reprendre l’équipe confirmée dans la soumission')}
             </button>
           )}
-          <BidderWorkspaceView state={state} lang={lang} exerciseId={meta.exerciseId} onUpdateState={(s) => update(syncSubmittedStage(s))} onNotify={notify} />
+          <fieldset disabled={meta.stage === 'completed' || meta.stage === 'archived'} className="min-w-0">
+            <BidderWorkspaceView state={state} lang={lang} exerciseId={meta.exerciseId} onUpdateState={(s) => update(syncSubmittedStage(s))} onNotify={notify} />
+          </fieldset>
         </section>
       )}
     </div>

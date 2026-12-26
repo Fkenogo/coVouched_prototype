@@ -665,6 +665,7 @@ export function withdrawBidderNomination(
               ...engagement,
               status: 'not_contacted',
               enquiryId: undefined,
+              participationEnquiryId: undefined,
               history: [...engagement.history, {
                 at: state.currentReferenceDate,
                 byPersonId: actor as Person,

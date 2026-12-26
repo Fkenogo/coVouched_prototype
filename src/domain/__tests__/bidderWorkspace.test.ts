@@ -198,7 +198,7 @@ test('F, G, H: preference order, a declined first choice, the next candidate and
 
   s = must(d.sendCandidateRequest(s, 'bidder', p.id, p.comms, second.personId, { kinds: ['participation'], message: 'Join us?' })).nextState;
   engagement = d.listEngagements(s, 'bidder', FIRM).find((e) => e.personId === second.personId)!;
-  if (engagement.enquiryId) s = d.respondToEnquiry(s, engagement.enquiryId, 'accepted');
+  if (engagement.enquiryId) s = d.respondToEnquiry(s, second.personId, engagement.enquiryId, 'accepted');
   else s = must(d.recordResponse(s, 'bidder', engagement.id, 'interested', '')).nextState;
   assert.equal(d.listEngagements(s, 'bidder', FIRM).find((e) => e.id === engagement.id)!.status, 'interested');
   s = must(d.recordResponse(s, 'bidder', engagement.id, 'confirmed', '')).nextState;
@@ -260,7 +260,7 @@ test('J: a linked assignment copies the buyer requirements and submits only the 
   s = evaluate(s, id, roleId, 'olivier');
   s = must(d.sendCandidateRequest(s, 'bidder', id, roleId, 'olivier', { kinds: ['participation'], message: 'PRIVATE-NOTE' })).nextState;
   const e = d.listEngagements(s, 'bidder', FIRM)[0];
-  s = d.respondToEnquiry(s, e.enquiryId!, 'accepted');
+  s = d.respondToEnquiry(s, 'olivier', e.enquiryId!, 'accepted');
   s = must(d.recordResponse(s, 'bidder', e.id, 'confirmed', '')).nextState;
   s = must(d.prepareSubmission(s, 'bidder', id)).nextState;
   s = must(d.submitBidExercise(s, 'bidder', meta.exerciseId!, true)).nextState;
@@ -349,7 +349,9 @@ test('security: ids are not reused, a claim share is fixed and revocable, intere
   t = must(d.sendCandidateRequest(t, 'bidder', p.id, p.comms, 'olivier', { kinds: ['participation'], message: 'm' })).nextState;
   const e = d.listEngagements(t, 'bidder', FIRM)[0];
   assert.equal(d.recordResponse(t, 'bidder', e.id, 'interested', '').error, 'candidate_must_answer');
-  t = d.respondToEnquiry(t, e.enquiryId!, 'declined');
+  assert.equal(d.respondToEnquiry(t, 'bidder', e.enquiryId!, 'accepted'), t);
+  assert.equal(d.recordResponse(t, 'bidder', e.id, 'confirmed', '').error, 'interest_required_before_confirmation');
+  t = d.respondToEnquiry(t, 'olivier', e.enquiryId!, 'declined');
   assert.equal(d.recordResponse(t, 'bidder', e.id, 'unavailable', '').error, 'candidate_has_declined');
 
   const byEmail = d.possibleDuplicate(t, { fullName: 'Someone Else' });
@@ -366,7 +368,7 @@ test(`R2 B1: ${remove.name} ends a confirmation and blocks a stale nominee`, () 
   s = evaluate(s, id, roleId, 'olivier');
   s = must(d.sendCandidateRequest(s, 'bidder', id, roleId, 'olivier', { kinds: ['participation'], message: 'm' })).nextState;
   const e = d.listEngagements(s, 'bidder', FIRM)[0];
-  s = d.respondToEnquiry(s, e.enquiryId!, 'accepted');
+  s = d.respondToEnquiry(s, 'olivier', e.enquiryId!, 'accepted');
   s = must(d.recordResponse(s, 'bidder', e.id, 'confirmed', '')).nextState;
   s = must(d.prepareSubmission(s, 'bidder', id)).nextState;
 
@@ -376,6 +378,8 @@ test(`R2 B1: ${remove.name} ends a confirmation and blocks a stale nominee`, () 
   assert.deepEqual(d.getBidderState(s).preferences.at(-1)?.order, []);
   assert.equal(d.submitBidExercise(s, 'bidder', meta.exerciseId!, true).error, 'nominees_not_confirmed');
   s = must(d.prepareSubmission(s, 'bidder', id)).nextState;
+  const closed = must(d.setAssignmentStage(s, 'bidder', id, 'completed')).nextState;
+  assert.equal(d.sendNomineeClarification(closed, 'bidder', meta.exerciseId!, 'unused', 'Evidence?').error, 'assignment_closed');
   const left = d.getEvaluationState(s).bidExercises.find((x) => x.id === meta.exerciseId)!.nominees.filter((n) => n.status !== 'replaced');
   assert.equal(left.length, 0);
   // Re-adding does not bring the confirmation back.
@@ -408,6 +412,43 @@ test('R2 B3 and closed assignments: another firm’s id widens nothing, and clos
   assert.equal(d.updateRubricRole(s, 'bidder', p.id, p.comms, { titleEn: 'Changed' }).error, 'assignment_closed');
   assert.equal(d.approveRubric(s, 'bidder', p.id).error, 'assignment_closed');
   assert.ok(d.exportTeamMatrix(s, 'bidder', p.id, 'markdown').ok);
+});
+
+test('R2: accepting an evidence request does not confirm participation', () => {
+  const { s: starting, id, comms } = prepared();
+  let s = evaluate(starting, id, comms, 'olivier');
+  s = must(d.sendCandidateRequest(s, 'bidder', id, comms, 'olivier', { kinds: ['evidence'], message: 'Evidence?' })).nextState;
+  let engagement = d.listEngagements(s, 'bidder', FIRM)[0];
+  s = d.respondToEnquiry(s, 'olivier', engagement.enquiryId!, 'accepted');
+  assert.equal(d.recordResponse(s, 'bidder', engagement.id, 'confirmed', '').error, 'candidate_must_answer');
+
+  s = must(d.sendCandidateRequest(s, 'bidder', id, comms, 'olivier', { kinds: ['participation'], message: 'Participate?' })).nextState;
+  engagement = d.listEngagements(s, 'bidder', FIRM)[0];
+  s = d.respondToEnquiry(s, 'olivier', engagement.enquiryId!, 'accepted');
+  s = must(d.sendCandidateRequest(s, 'bidder', id, comms, 'olivier', { kinds: ['evidence'], message: 'Follow-up evidence?' })).nextState;
+  assert.equal(d.listEngagements(s, 'bidder', FIRM)[0].status, 'interested');
+  assert.equal(must(d.recordResponse(s, 'bidder', engagement.id, 'confirmed', '')).error, undefined);
+});
+
+test('R2: report readers withhold details if a record becomes private on a public passport', () => {
+  const { s: starting, id, comms } = prepared();
+  let s = evaluate(starting, id, comms, 'olivier');
+  const result = must(d.createBidderReport(s, 'bidder', id, 'internal'));
+  s = result.nextState;
+  const report = d.getBidderState(s).reports[0];
+  const ref = s.workRecords.find((record) => report.people.some((person) => person.refIds.includes(record.id)))!;
+  assert.ok(ref);
+  assert.equal(d.readBidderReport(s, 'bidder', report.id)?.restricted, false);
+
+  s = { ...s, workRecords: s.workRecords.map((record) => record.id === ref.id ? { ...record, visibility: 'private' } : record) };
+  assert.ok(d.candidateSource(d.firmView(s, FIRM), FIRM, 'olivier'));
+  assert.equal('detail' in d.listReports(s, 'bidder', FIRM, id)[0], false);
+  const read = d.readBidderReport(s, 'bidder', report.id)!;
+  assert.equal(read.restricted, true);
+  assert.equal(read.report.detail, report.summary);
+  assert.equal(read.content, report.summary);
+  assert.deepEqual(d.exportBidderReport(s, 'bidder', report.id), { filename: `${id}-internal-v1.md`, content: report.summary });
+  assert.equal(d.getBidderState(s).reports[0].detail, report.detail);
 });
 
 test('R2 known: claiming after another firm deleted a draft changes only the claimant’s row, and erasure reaches reports', () => {

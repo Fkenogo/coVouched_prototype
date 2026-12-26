@@ -135,6 +135,11 @@ export function assignmentMutationBlock(state: DemoState, assignment: Assignment
   return null;
 }
 
+function firmExerciseClosed(state: DemoState, exerciseId: string) {
+  const assignment = state.bidder?.assignments.find((item) => item.exerciseId === exerciseId);
+  return Boolean(assignment && firmClosed(state, assignment.id));
+}
+
 export function findAssignment(state: DemoState, assignmentId: string): AssignmentRecord | undefined {
   return getEvaluationState(state).assignments.find((a) => a.id === assignmentId);
 }
@@ -2786,6 +2791,7 @@ export function requestCandidateEvidence(
   const asBuyer = Boolean(buyerRole) && !lacks(state, actor, assignment, 'clarification.request');
   const asBidder = Boolean(owned) && !lacksBidAccess(state, actor, owned!.bidderOrgId);
   if (!asBuyer && !asBidder) return refused(state);
+  if (!asBuyer && owned && firmExerciseClosed(state, owned.id)) return { nextState: state, error: 'assignment_closed' };
   const requestedByOrg = input.requestedByOrg ??
     (asBuyer ? state.organisations.find((o) => o.id === assignment.buyerOrgId)?.name ?? 'Buyer organisation' : getPerson(state, actor)?.fullName ?? 'Bid team');
   const record = createEvidenceRequestRecord(state, {
@@ -3108,8 +3114,7 @@ export function addExerciseNominee(
   if (!exercise) return { nextState: state, error: 'exercise_not_found' };
   if (!canAccessBidExercise(state, actor, exercise)) return { nextState: state, error: 'bid_not_authorized' };
   if (lacksBidAccess(state, actor, exercise.bidderOrgId)) return refused(state);
-  const linkedFirmAssignment = state.bidder?.assignments.find((item) => item.exerciseId === exerciseId);
-  if (linkedFirmAssignment && firmClosed(state, linkedFirmAssignment.id)) return { nextState: state, error: 'assignment_closed' };
+  if (firmExerciseClosed(state, exerciseId)) return { nextState: state, error: 'assignment_closed' };
   if (exercise.status === 'submitted') return { nextState: state, error: 'bid_already_submitted' };
   const assignment = findAssignment(state, exercise.assignmentId);
   const rubric = assignment ? getActiveRubric(assignment) : undefined;
@@ -3161,8 +3166,7 @@ export function replaceExerciseNominee(
   if (!exercise) return { nextState: state, error: 'exercise_not_found' };
   if (!canAccessBidExercise(state, actor, exercise)) return { nextState: state, error: 'bid_not_authorized' };
   if (lacksBidAccess(state, actor, exercise.bidderOrgId)) return refused(state);
-  const linkedFirmAssignment = state.bidder?.assignments.find((item) => item.exerciseId === exerciseId);
-  if (linkedFirmAssignment && firmClosed(state, linkedFirmAssignment.id)) return { nextState: state, error: 'assignment_closed' };
+  if (firmExerciseClosed(state, exerciseId)) return { nextState: state, error: 'assignment_closed' };
   if (exercise.status === 'submitted') return { nextState: state, error: 'replacement_after_submission_blocked' };
   const old = exercise.nominees.find((n) => n.id === oldNomineeId && n.status !== 'replaced');
   if (!old) return { nextState: state, error: 'nominee_not_found' };
@@ -3204,6 +3208,7 @@ export function sendNomineeClarification(
   if (!exercise) return { nextState: state, error: 'exercise_not_found' };
   if (!canAccessBidExercise(state, actor, exercise)) return { nextState: state, error: 'bid_not_authorized' };
   if (lacksBidAccess(state, actor, exercise.bidderOrgId)) return refused(state);
+  if (firmExerciseClosed(state, exerciseId)) return { nextState: state, error: 'assignment_closed' };
   if (exercise.status === 'submitted') return { nextState: state, error: 'bid_already_submitted' };
   if (!question.trim()) return { nextState: state, error: 'clarification_question_required' };
   const nominee = exercise.nominees.find((n) => n.id === nomineeId);
@@ -3258,8 +3263,7 @@ export function updateExerciseNotes(
   if (!exercise) return { nextState: state, error: 'exercise_not_found' };
   if (!canAccessBidExercise(state, actor, exercise)) return { nextState: state, error: 'bid_not_authorized' };
   if (lacksBidAccess(state, actor, exercise.bidderOrgId)) return refused(state);
-  const linkedFirmAssignment = state.bidder?.assignments.find((item) => item.exerciseId === exerciseId);
-  if (linkedFirmAssignment && firmClosed(state, linkedFirmAssignment.id)) return { nextState: state, error: 'assignment_closed' };
+  if (firmExerciseClosed(state, exerciseId)) return { nextState: state, error: 'assignment_closed' };
   if (exercise.status === 'submitted') return { nextState: state, error: 'bid_already_submitted' };
   return {
     nextState: withEvaluation(state, {

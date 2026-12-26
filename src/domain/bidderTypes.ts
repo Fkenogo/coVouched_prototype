@@ -106,6 +106,7 @@ export interface Engagement {
   message: string;
   /** Set when the person has an account and receives it under Requests. */
   enquiryId?: string;
+  participationEnquiryId?: string;
   history: { at: string; byPersonId: Person; status: EngagementStatus; note: string; kinds?: RequestKind[] }[];
 }
 

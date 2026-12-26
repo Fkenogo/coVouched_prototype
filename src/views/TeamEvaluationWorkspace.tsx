@@ -332,7 +332,7 @@ export const TeamEvaluationWorkspace: React.FC<Props> = ({ state, lang, actor, o
       )}
       {shared && step === 'matrix' && approved && (
         <fieldset disabled={embedded?.readOnly} className="min-w-0">
-          <MatrixStep key={assignment!.id} {...shared} />
+          <MatrixStep key={assignment!.id} {...shared} canRemove={Boolean(embedded && !embedded.readOnly && can('shortlist.manage', 'assignments.manage'))} />
         </fieldset>
       )}
       {shared && step === 'report' && <ReportAuditStep key={assignment!.id} {...shared} />}
@@ -1179,7 +1179,7 @@ const TONE_BY_MANDATORY: Record<string, string> = {
   none: 'bg-[#F2F4F5] text-[#52616B]',
 };
 
-const MatrixStep: React.FC<StepProps> = (props) => {
+const MatrixStep: React.FC<StepProps & { canRemove: boolean }> = (props) => {
   const { state, lang, actor, assignment, run } = props;
   const [submissionId, setSubmissionId] = useState('');
   const [openKey, setOpenKey] = useState('');
@@ -1441,6 +1441,11 @@ const MatrixStep: React.FC<StepProps> = (props) => {
                       >
                         {L(lang, 'View details', 'Voir les détails')}
                       </button>
+                      {props.canRemove && !conflicted && !row.member.submitted && (
+                        <button type="button" className="ml-2 text-xs text-[#B42318]" onClick={() => run(removeTeamMember(state, actor, assignment.id, row.member.key))}>
+                          {L(lang, 'Remove', 'Retirer')}
+                        </button>
+                      )}
                     </td>
                   </tr>
                 );

@@ -857,9 +857,12 @@ export function sendCollaborationEnquiry(
 
 export function respondToEnquiry(
   state: DemoState,
+  actor: PersonaId,
   enquiryId: string,
   status: 'accepted' | 'declined' | 'ignored'
 ): DemoState {
+  const enquiry = state.enquiries.find((item) => item.id === enquiryId);
+  if (actor === 'visitor' || enquiry?.toPersonId !== actor || enquiry.status !== 'pending') return state;
   return {
     ...state,
     enquiries: state.enquiries.map((e) =>

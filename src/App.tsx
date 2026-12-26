@@ -1425,7 +1425,7 @@ function Prototype() {
             setState((prev) => expireOrRevokeAttestation(prev, attestationId, action, reason))
           }
           onRespondEnquiry={(enquiryId, status) =>
-            setState((prev) => respondToEnquiry(prev, enquiryId, status))
+            setState((prev) => respondToEnquiry(prev, prev.activePersona, enquiryId, status))
           }
           onRespondEvidenceRequest={(requestId, decision, responseText) => {
             const res = respondToEvidenceRequest(
