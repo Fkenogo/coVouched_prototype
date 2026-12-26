@@ -309,7 +309,7 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
                 {projection.languages.map((l) => (
                   <li key={l.id} className="text-sm text-[#101820]">
                     <span className="font-semibold">{l.name}</span>
-                    <span className="text-[#52616B]"> · {CREATION_COPY[lang].skills.levels[l.proficiency]}</span>
+                    {l.proficiency && <span className="text-[#52616B]"> · {CREATION_COPY[lang].skills.levels[l.proficiency]}</span>}
                   </li>
                 ))}
               </ul>

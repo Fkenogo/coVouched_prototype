@@ -30,7 +30,7 @@ function withSeededScope(saved: DemoState, seed: DemoState): DemoState {
 }
 
 /** Raised whenever the rules change in a way older saved data cannot be read under. */
-export const DATA_REVISION = 'ws-access-001';
+export const DATA_REVISION = 'ws-bid-001';
 
 /** The saved text when it predates the current rules. It is left exactly as it is until the reader resets. */
 export function staleSave(raw: string | null): string | null {

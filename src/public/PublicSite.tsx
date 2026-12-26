@@ -21,6 +21,8 @@ interface PublicSiteProps {
   onSignInWithPassword: (input: { email: string; password: string }) => boolean;
   onEnterInstitution: (kind: InstitutionKind) => void;
   onAcceptInvitation: AcceptInvitation;
+  /** The claim form for a CV-derived draft, shown with the other sign-in options. */
+  claimForm?: React.ReactNode;
 }
 
 const DEMO_OPEN_KEY = 'covouched_public_demo_tools_open';
@@ -36,6 +38,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
   onSignInWithPassword,
   onEnterInstitution,
   onAcceptInvitation,
+  claimForm,
 }) => {
   const lang = state.language;
   const c = PUBLIC_COPY[lang];
@@ -226,6 +229,7 @@ export const PublicSite: React.FC<PublicSiteProps> = ({
           onSignIn={onSignIn}
           onSignInWithPassword={onSignInWithPassword}
           onAcceptInvitation={onAcceptInvitation}
+          claimForm={claimForm}
         />
       );
       break;

@@ -29,7 +29,7 @@ export interface PublicQualification extends QualificationTrust {
 export interface PublicLanguage {
   id: string;
   name: string;
-  proficiency: DraftLanguage['proficiency'];
+  proficiency?: DraftLanguage['proficiency'];
 }
 
 export function draftOwnedBy(state: DemoState, ownerId: Exclude<PersonaId, 'visitor'>) {
@@ -147,7 +147,10 @@ export function publicQualifications(
 
 export function publicLanguages(state: DemoState, ownerId: Exclude<PersonaId, 'visitor'>): PublicLanguage[] {
   const draft = draftOwnedBy(state, ownerId);
-  if (!draft) return [];
+  if (!draft) {
+    const claimed = isListedPublicly(state, ownerId) ? (state.people[ownerId]?.claimedLanguages ?? []) : [];
+    return claimed.map((name, i) => ({ id: `lang-${ownerId}-${i + 1}`, name }));
+  }
   return draft.languages
     .filter((l) => l.visibility === 'public')
     .map((l) => ({ id: l.id, name: l.name, proficiency: l.proficiency }));

@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { activeNavSection, landingNavId, workspaceNav } from '../workspaceNav';
 
-const sectionIds = (mode: Parameters<typeof workspaceNav>[0]['mode'], member = true, orgId?: string) =>
-  workspaceNav({ mode, member, orgId }).sections.map((s) => s.id);
+const sectionIds = (mode: Parameters<typeof workspaceNav>[0]['mode'], member = true) =>
+  workspaceNav({ mode, member }).sections.map((s) => s.id);
 
 test('every organization workspace lands on Overview', () => {
   for (const mode of ['organisation', 'recruitment', 'academic', 'procurement'] as const) {
@@ -14,11 +14,17 @@ test('every organization workspace lands on Overview', () => {
   assert.equal(activeNavSection(legacy, landingNavId(legacy)!)?.id, 'overview');
 });
 
-test('buyer, bidder and recruiter share the five destinations in order', () => {
+test('buyer and recruiter share the five destinations in order', () => {
   const five = ['overview', 'evaluations', 'organization', 'workspace', 'billing'];
   assert.deepEqual(sectionIds('procurement'), five);
-  assert.deepEqual(sectionIds('organisation', true, 'org-kigali-advisory'), five);
   assert.deepEqual(sectionIds('recruitment'), five);
+});
+
+test('a bidder firm has its own eight destinations and no standalone directory or partnerships', () => {
+  const nav = workspaceNav({ mode: 'organisation', member: true, bidderFirm: true });
+  assert.deepEqual(nav.sections.map((s) => s.id), ['overview', 'assignments', 'discover', 'saved', 'enquiries', 'organization', 'workspace', 'billing']);
+  const all = nav.sections.flatMap((s) => s.entries.map((e) => e.id));
+  for (const gone of ['partnerships', 'directory', 'evaluations', 'reports', 'bidprep']) assert.ok(!all.includes(gone), gone);
 });
 
 test('unsupported destinations are left out, not shown empty', () => {

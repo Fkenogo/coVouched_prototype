@@ -22,20 +22,35 @@ import {
   labelRubricStatus,
 } from './evaluationLabels';
 
+import type { NomineeStanding } from '../domain';
+
 interface BidderWorkspaceViewProps {
   state: DemoState;
   lang: Language;
   onUpdateState: (next: DemoState) => void;
   onNotify: (msg: string) => void;
+  /** Shows one exercise inside an assignment, without the chooser or the create form. */
+  exerciseId?: string;
+  /** Set when shown inside team preparation. Nominees are not added here then. */
+  teamPreparation?: { standings?: Record<string, NomineeStanding> };
 }
 
 const L = (lang: Language, en: string, fr: string) => (lang === 'fr' ? fr : en);
+
+/** Counted by role. A vacant or incompletely assessed role is never counted as ready. */
+function readyRoles(rows: { roleId: string; nomineeId: string; incomplete: boolean; mandatoryGaps: string[] }[]) {
+  const roles = [...new Set(rows.map((r) => r.roleId))];
+  const ready = roles.filter((id) => rows.some((r) => r.roleId === id && !r.nomineeId.startsWith('vacant-') && !r.incomplete && !r.mandatoryGaps.length));
+  return { ready: ready.length, total: roles.length };
+}
 
 export const BidderWorkspaceView: React.FC<BidderWorkspaceViewProps> = ({
   state,
   lang,
   onUpdateState,
   onNotify,
+  exerciseId,
+  teamPreparation,
 }) => {
   const actor = state.activePersona;
   const evaluation = getEvaluationState(state);
@@ -44,7 +59,7 @@ export const BidderWorkspaceView: React.FC<BidderWorkspaceViewProps> = ({
     [state, actor]
   );
 
-  const [selectedId, setSelectedId] = useState<string>(exercises[0]?.id ?? '');
+  const [selectedId, setSelectedId] = useState<string>(exerciseId ?? exercises[0]?.id ?? '');
   const [newAssignmentId, setNewAssignmentId] = useState<string>('asg-glpa-2026-007');
   const [newTitle, setNewTitle] = useState('');
   const [nomineeRoleId, setNomineeRoleId] = useState('role-tl');
@@ -84,7 +99,9 @@ export const BidderWorkspaceView: React.FC<BidderWorkspaceViewProps> = ({
     );
   }
 
-  const effectiveId = exercises.some((e) => e.id === selectedId)
+  const effectiveId = exerciseId && exercises.some((e) => e.id === exerciseId)
+    ? exerciseId
+    : exercises.some((e) => e.id === selectedId)
     ? selectedId
     : exercises[0]?.id ?? '';
   const projection = effectiveId ? projectBidExercise(state, actor, effectiveId) : null;
@@ -98,7 +115,8 @@ export const BidderWorkspaceView: React.FC<BidderWorkspaceViewProps> = ({
       .filter((s) => s.bidderOrgId === activePerson.partnerOrgId)
       .map((s) => s.id)
   );
-  const myBuyerClarifications = evaluation.assignments.flatMap((a) =>
+  const shownAssignment = exerciseId ? exercises.find((e) => e.id === exerciseId)?.assignmentId : undefined;
+  const myBuyerClarifications = evaluation.assignments.filter((a) => !exerciseId || a.id === shownAssignment).flatMap((a) =>
     a.clarifications
       .filter((c) => mySubmissionIds.has(c.submissionId))
       .map((c) => ({ assignment: a, clarification: c }))
@@ -117,6 +135,7 @@ export const BidderWorkspaceView: React.FC<BidderWorkspaceViewProps> = ({
 
   return (
     <div className="space-y-5">
+      {!exerciseId && (
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-[#D9E0E3] pb-4">
         <div>
           <span className="inline-flex items-center gap-1.5 rounded bg-[#EEF6FA] px-2 py-0.5 text-[11px] font-medium text-[#176480]">
@@ -135,14 +154,18 @@ export const BidderWorkspaceView: React.FC<BidderWorkspaceViewProps> = ({
           </p>
         </div>
       </header>
+      )}
 
       {errorMsg && (
         <div role="alert" className="rounded border border-[#F5C2C0] bg-[#FEF2F2] px-3 py-2 text-xs text-[#B42318]">
-          {L(lang, 'Action blocked:', 'Action bloquée :')} <strong>{errorMsg}</strong>
+          {L(lang, 'Action blocked:', 'Action bloquée :')} <strong>{errorMsg === 'nominees_not_confirmed'
+            ? L(lang, 'The submission names someone who is not a confirmed team member. Bring the confirmed team into the submission again.', 'La soumission désigne une personne qui n’est pas un membre confirmé. Reprenez l’équipe confirmée dans la soumission.')
+            : errorMsg}</strong>
         </div>
       )}
 
       {/* Exercise switcher & create new */}
+      {!exerciseId && (
       <div className="grid gap-4 lg:grid-cols-3">
         <section className="rounded-lg border border-[#D9E0E3] bg-white p-4 space-y-2.5 lg:col-span-2">
           <h2 className="text-sm font-semibold text-[#101820]">
@@ -243,6 +266,7 @@ export const BidderWorkspaceView: React.FC<BidderWorkspaceViewProps> = ({
           </button>
         </section>
       </div>
+      )}
 
       {/* Selected exercise detail */}
       {projection?.authorized && (
@@ -288,8 +312,8 @@ export const BidderWorkspaceView: React.FC<BidderWorkspaceViewProps> = ({
                     )}
                   </strong>
                   <span className="text-[11px] text-[#52616B]">
-                    {projection.estimate.rows.filter((r) => r.mandatoryGaps.length === 0).length} /{' '}
-                    {projection.estimate.rows.length} {L(lang, 'roles without mandatory gaps', 'rôles sans lacune obligatoire')}
+                    {readyRoles(projection.estimate.rows).ready} / {readyRoles(projection.estimate.rows).total}{' '}
+                    {L(lang, 'roles filled with no mandatory gap', 'rôles pourvus sans lacune obligatoire')}
                   </span>
                 </div>
                 <div className="overflow-x-auto">
@@ -340,6 +364,16 @@ export const BidderWorkspaceView: React.FC<BidderWorkspaceViewProps> = ({
                         {nom.roleId} · {nom.hasWorkPassport ? 'Work Passport' : L(lang, 'No passport (alt evidence)', 'Sans passeport (alt.)')}
                       </span>
                     </div>
+                    {teamPreparation?.standings?.[nom.id] && (
+                      <p className={teamPreparation.standings[nom.id] === 'earlier' ? 'text-[#8A4B00]' : 'text-[#35642B]'} data-testid="nominee-standing">
+                        {{
+                          confirmed: L(lang, 'Confirmed through team preparation', 'Confirmé par la préparation d’équipe'),
+                          earlier: L(lang, 'Does not match the confirmed team: an earlier nomination, or out of date', 'Ne correspond pas à l’équipe confirmée : nomination antérieure ou périmée'),
+                          replaced: L(lang, 'Replaced', 'Remplacé'),
+                          submitted: L(lang, 'As submitted', 'Tel que soumis'),
+                        }[teamPreparation.standings[nom.id]]}
+                      </p>
+                    )}
                     {nom.alternativeEvidenceNote && (
                       <p className="text-[#52616B]">{nom.alternativeEvidenceNote}</p>
                     )}
@@ -366,8 +400,10 @@ export const BidderWorkspaceView: React.FC<BidderWorkspaceViewProps> = ({
                 )}
               </div>
 
-              {/* Add nominee form (when preparing) */}
-              <div className="rounded border border-[#D9E0E3] bg-[#F8F8F8] p-3 space-y-2.5">
+              {/* In team preparation, people are chosen there and nowhere else. */}
+              {teamPreparation ? (
+                <p className="rounded border border-[#D9E0E3] bg-[#F8F8F8] p-3 text-xs text-[#52616B]">{L(lang, 'Candidates are chosen under Candidate discovery, Shortlist and Proposed team.', 'Les candidats se choisissent dans Découverte, Présélection et Équipe proposée.')}</p>
+              ) : <div className="rounded border border-[#D9E0E3] bg-[#F8F8F8] p-3 space-y-2.5">
                 <h3 className="flex items-center gap-1.5 text-xs font-semibold text-[#101820]">
                   <UserPlus className="h-3.5 w-3.5 text-[#176480]" aria-hidden="true" />
                   {L(lang, 'Add nominee or alternative', 'Ajouter un candidat ou une alternative')}
@@ -444,7 +480,7 @@ export const BidderWorkspaceView: React.FC<BidderWorkspaceViewProps> = ({
                 >
                   {L(lang, 'Add to exercise', 'Ajouter à l’exercice')}
                 </button>
-              </div>
+              </div>}
             </div>
 
             {/* Firm / proposal docs & private notes */}

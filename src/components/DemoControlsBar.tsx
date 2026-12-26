@@ -58,6 +58,10 @@ const PERSONA_OPTIONS: { id: PersonaId; labelEn: string; labelFr: string }[] = [
   { id: 'bidder', labelEn: 'Eric Mugisha (Bidder · Kigali Advisory)', labelFr: 'Eric Mugisha (Soumissionnaire · Kigali Advisory)' },
 ];
 
+/** Second-firm seed, claimed candidates and invited staff share the `member-` id space. */
+const demoRole = (id: string): [string, string] =>
+  id === 'member-801' ? ['Bidder · Nyanza', 'Soumissionnaire · Nyanza'] : id.startsWith('member-9') ? ['Claimed passport', 'Passeport revendiqué'] : ['Invited member', 'Membre invité'];
+
 const DEMO_CLAIM_TOKENS: { token: string; labelEn: string; labelFr: string }[] = [
   {
     token: 'invite-jeanne-single-use-2026',
@@ -112,7 +116,7 @@ export const DemoControlsBar: React.FC<DemoControlsBarProps> = ({
           : p
       )
     : PERSONA_OPTIONS;
-  const personaOptions = [...seededOptions, ...joinedMembers.map((m) => ({ id: m.id, labelEn: `${m.name} (Invited member)`, labelFr: `${m.name} (Membre invité)` }))];
+  const personaOptions = [...seededOptions, ...joinedMembers.map((m) => ({ id: m.id, labelEn: `${m.name} (${demoRole(m.id)[0]})`, labelFr: `${m.name} (${demoRole(m.id)[1]})` }))];
   const activeOption = personaOptions.find((p) => p.id === activePersona) ?? personaOptions[0];
 
   return (

@@ -2,7 +2,7 @@ import type { WorkspaceMode } from './types';
 
 /** Shared organization workspace navigation. Grouping only: it grants no access of its own. */
 export type HubPage = 'overview' | 'organization' | 'workspace' | 'billing';
-export type NavSectionId = 'overview' | 'evaluations' | 'organization' | 'workspace' | 'billing';
+export type NavSectionId = 'overview' | 'evaluations' | 'organization' | 'workspace' | 'billing' | 'assignments' | 'discover' | 'saved' | 'enquiries';
 
 /** `id` is `page:<HubPage>` for a shared page, otherwise a tab of the workspace's own view. */
 export interface NavEntry {
@@ -45,8 +45,10 @@ export function workspaceNav(input: {
   orgId?: string;
   /** False for the legacy organisation representative, who has no institutional membership. */
   member: boolean;
+  /** A consulting firm with the bidder workspace. */
+  bidderFirm?: boolean;
 }): WorkspaceNav {
-  const { mode, orgId, member } = input;
+  const { mode, member } = input;
   const admin = member ? settingsAndBilling() : [];
   const own = member ? [profile()] : [];
 
@@ -62,13 +64,26 @@ export function workspaceNav(input: {
       ],
     };
   }
+  if (mode === 'organisation' && input.bidderFirm) {
+    const own = (id: NavSectionId, en: string, fr: string) => section(id, en, fr, entry(id, en, fr));
+    return {
+      sections: [
+        overview(),
+        own('assignments', 'Assignments & bids', 'Missions et offres'),
+        own('discover', 'Discover', 'Découvrir'),
+        own('saved', 'Saved Work Passports', 'Passeports enregistrés'),
+        own('enquiries', 'Enquiries', 'Demandes'),
+        section('organization', 'Organisation', 'Organisation', entry('page:organization', 'Profile and members', 'Profil et membres')),
+        ...settingsAndBilling(),
+      ],
+      tools: [],
+    };
+  }
   if (mode === 'organisation') {
     const hr = entry('evaluations', 'HR evaluations and shortlists', 'Évaluations RH et présélection');
     const bid = entry('bidprep', 'Private bid readiness', 'Préparation privée de l’offre');
-    // The bidder's own work leads with private bid preparation, as before.
-    const main = orgId === 'org-kigali-advisory' ? [bid, hr] : [hr, bid];
     return {
-      sections: [overview(), evaluations(...main, reports), organization(...own, partnerships, directory), ...admin],
+      sections: [overview(), evaluations(hr, bid, reports), organization(...own, partnerships, directory), ...admin],
       tools: [],
     };
   }

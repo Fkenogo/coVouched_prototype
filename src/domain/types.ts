@@ -141,6 +141,8 @@ export interface Person {
   roleSummaryEn: string;
   roleSummaryFr: string;
   partnerOrgId?: string;
+  /** Language names the holder reviewed when claiming a CV draft. A CV states no level, so none is kept. */
+  claimedLanguages?: string[];
 }
 
 export interface Passport {
@@ -280,6 +282,7 @@ export type InstitutionalPermission =
   | 'reassess.manage'
   | 'readiness.view'
   | 'bid.prepare'
+  | 'passports.intake'
   | 'share.client'
   | 'partnerships.manage'
   | 'verify.records'
@@ -349,6 +352,8 @@ export interface ClaimHistoryEntry {
 }
 
 export interface Organisation {
+  /** A consulting firm that uses the bidder workspace. */
+  isBidderFirm?: boolean;
   id: string;
   name: string;
   typeEn: string;
@@ -634,6 +639,8 @@ export interface DemoState {
   /** Simulated new-account registrant occupying the single demo registrant slot (persona `jeanne`). */
   registrant?: DemoRegistrant;
   operatorOps?: import('./operator').OperatorOperations;
+  /** Bidding firms' private assignment, candidate and report records. */
+  bidder?: import('./bidderTypes').BidderState;
   evaluation?: import('./evaluationTypes').EvaluationState;
   institutional?: import('./institutionalTypes').InstitutionalState;
   schemaVersion?: string;

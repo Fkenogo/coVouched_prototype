@@ -602,8 +602,9 @@ export const SignInPage: React.FC<
     onSignIn: (id: Exclude<PersonaId, 'visitor'>, returnPassportId?: string) => void;
     onSignInWithPassword: (input: { email: string; password: string }) => boolean;
     onAcceptInvitation: AcceptInvitation;
+    claimForm?: React.ReactNode;
   }
-> = ({ c, lang, go, returnPassportId, onSignIn, onSignInWithPassword, onAcceptInvitation }) => {
+> = ({ c, lang, go, returnPassportId, onSignIn, onSignInWithPassword, onAcceptInvitation, claimForm }) => {
   const s = c.signIn;
   const a = AUTH_COPY[lang].signIn;
   const [em, setEm] = useState('');
@@ -695,6 +696,7 @@ export const SignInPage: React.FC<
       </form>
 
       <InvitationAcceptance lang={lang} onAccept={onAcceptInvitation} />
+      {claimForm}
 
       <div className="mt-10 rounded-2xl border border-dashed border-[#B9C4CA] bg-[#F8F8F8] p-5">
         <h2 className="text-base font-semibold text-[#101820]">{a.demoTitle}</h2>

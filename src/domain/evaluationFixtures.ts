@@ -425,6 +425,34 @@ function ntpClientRoles(): RubricRole[] {
   ];
 }
 
+/** Positions for the communications campaign. Ids are kept so earlier nominations still resolve. */
+function campaignRoles(): RubricRole[] {
+  const role = (id: string, titleEn: string, titleFr: string, keyExpertRef: string, weightPoints: number): RubricRole =>
+    ({ id, titleEn, titleFr, keyExpertRef, kind: 'expert', weightPoints, maxScore: 100, vacantTreatment: 'not_scored_requires_decision' });
+  return [
+    role('role-tl', 'Communications Team Lead', 'Chef d’équipe communication', 'Key Expert 1', 40),
+    role('role-log', 'Supply Chain Communications Specialist', 'Spécialiste communication logistique', 'Key Expert 2', 35),
+    role('role-com', 'Community Engagement Specialist', 'Spécialiste engagement communautaire', 'Key Expert 3', 25),
+  ];
+}
+
+function campaignCriteria(): RubricCriterion[] {
+  const c = (id: string, roleId: string, category: RubricCriterion['category'], mandatory: boolean, titleEn: string, titleFr: string, weightPercent: number, keywords: string[], months?: number): RubricCriterion => ({
+    id, roleId, category, mandatory, titleEn, titleFr, descriptionEn: titleEn, descriptionFr: titleFr,
+    maxPoints: 100, weightPercent, scoringRule: months ? 'threshold_months' : 'weighted_score', minimumThresholdMonths: months,
+    acceptableEvidenceEn: 'Dated Work Passport records or qualification copies.', acceptableEvidenceFr: 'Expériences datées ou copies de diplômes.',
+    sourceRef: { section: '§3 Team', quote: titleEn }, relevanceKeywords: keywords, keywordMinimum: 1,
+    minimumDegreeLevel: category === 'qualification' ? 1 : undefined,
+  });
+  return [
+    c('c-tl-qual', 'role-tl', 'qualification', true, 'Bachelor degree in communications or public health', 'Licence en communication ou santé publique', 30, ['communications', 'public health']),
+    c('c-tl-spec', 'role-tl', 'specific_experience', true, 'At least 5 years of experience in communications', 'Au moins 5 ans d’expérience en communication', 50, ['communications', 'communication'], 60),
+    c('c-tl-gen', 'role-tl', 'general_experience', false, 'At least 8 years of professional experience', 'Au moins 8 ans d’expérience professionnelle', 20, [], 96),
+    c('c019-log-exp', 'role-log', 'specific_experience', true, 'At least 3 years of experience in logistics or supply communications', 'Au moins 3 ans d’expérience en logistique ou communication logistique', 100, ['logistics', 'supply'], 36),
+    c('c019-com-exp', 'role-com', 'specific_experience', true, 'At least 2 years of experience in community outreach', 'Au moins 2 ans d’expérience en sensibilisation communautaire', 100, ['community', 'outreach'], 24),
+  ];
+}
+
 function rubric(
   id: string,
   assignmentId: string,
@@ -500,8 +528,8 @@ export function createInitialEvaluationState(): EvaluationState {
   const rubric019 = rubric(
     'rubric-asg-glpa-2026-019-v1',
     'asg-glpa-2026-019',
-    roles(),
-    criteria(),
+    campaignRoles(),
+    campaignCriteria(),
     'approved'
   );
   const rubric007 = rubric(

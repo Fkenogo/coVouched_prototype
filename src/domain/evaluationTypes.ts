@@ -980,6 +980,8 @@ export interface TeamReportRecord {
 }
 
 export interface AssignmentRecord {
+  /** Set on a firm's own team evaluation that follows a buyer's requirements. */
+  linkedBuyerAssignmentId?: string;
   teamReports?: TeamReportRecord[];
   relatedExperience?: RelatedExperienceAcceptance[];
   id: string;

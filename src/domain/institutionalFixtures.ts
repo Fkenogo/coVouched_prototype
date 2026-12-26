@@ -165,6 +165,17 @@ export function withSeededInstitutionalState(baseState: DemoState): DemoState {
       'Décision humaine motivée et approbation des rapports pour les missions GLPA déléguées.'
     ),
     membership(
+      'mem-nyanza-bid',
+      'member-801',
+      'org-nyanza',
+      'organisation',
+      'Bid Manager',
+      'Responsable des offres',
+      ['manage.representatives', 'bid.prepare', 'readiness.view', 'discovery.search', 'shortlist.manage', 'reports.view', 'assignments.manage', 'tor.manage', 'rubric.edit', 'rubric.approve', 'assessment.record', 'report.create', 'report.export', 'passports.intake', 'clarification.request'],
+      'Bidder workspace for a second fictional firm.',
+      'Espace soumissionnaire d’un second cabinet fictif.'
+    ),
+    membership(
       'mem-kigali-bidder',
       'bidder',
       'org-kigali-advisory',
@@ -178,6 +189,7 @@ export function withSeededInstitutionalState(baseState: DemoState): DemoState {
         'bid.prepare', 'readiness.view', 'discovery.search', 'shortlist.manage', 'evidence.review', 'reports.view',
         // Own team evaluations in the firm's workspace (D14). No buyer assignment access.
         'assignments.manage', 'tor.manage', 'rubric.edit', 'rubric.approve', 'assessment.record', 'report.export',
+        'passports.intake', 'clarification.request',
       ],
       'Private bid preparation workspace for Kigali Engineering Advisory. Private estimates are never shared with buyers.',
       'Espace privé de préparation des offres pour Kigali Engineering Advisory. Les estimations privées ne sont jamais partagées avec les acheteurs.'

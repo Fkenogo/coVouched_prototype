@@ -123,7 +123,9 @@ export const EvidenceDetailDrawer: React.FC<EvidenceDetailDrawerProps> = ({
           <p className="text-[#52616B]">
             {nominee.hasWorkPassport
               ? L(lang, 'Work Passport nominee (private fields excluded)', 'Candidat avec Work Passport (champs privés exclus)')
-              : L(lang, 'Non-passport nominee (alternative evidence)', 'Candidat sans passeport (preuve alternative)')}
+              : nominee.submittedDocs?.length
+                ? L(lang, 'Non-passport nominee (alternative evidence)', 'Candidat sans passeport (preuve alternative)')
+                : L(lang, 'Nominee without Work Passport evidence', 'Candidat sans preuve de Passeport de travail')}
           </p>
           {nominee.evidenceScopeNote && (
             <p className="text-[#176480]">{nominee.evidenceScopeNote}</p>

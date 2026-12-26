@@ -308,6 +308,14 @@ export function createInitialDemoState(): DemoState {
         roleSummaryEn: 'HR Manager · Cedar Bridge Communications · Evaluation only (no verification authority)',
         roleSummaryFr: 'Responsable RH · Cedar Bridge Communications · Évaluation uniquement (sans autorité de vérification)',
       },
+      // A second consulting firm, so that isolation between firms can be shown.
+      'member-801': {
+        id: 'member-801', fullName: 'Nadine Irakoze',
+        headlineEn: 'Bid Manager', headlineFr: 'Responsable des offres',
+        country: 'Rwanda', city: 'Huye', sectorEn: '', sectorFr: '', bioEn: 'Fictional demo person.', bioFr: 'Personne fictive de démonstration.',
+        availability: 'not_currently_seeking', skills: [], interests: [], personalisationEnabled: false,
+        privateEmail: 'nadine.nyanza@example.com', privatePhone: '', roleSummaryEn: '', roleSummaryFr: '', partnerOrgId: 'org-nyanza',
+      },
       bidder: {
         id: 'bidder', fullName: 'Eric Mugisha',
         headlineEn: 'Bid Manager', headlineFr: 'Responsable des offres',
@@ -569,6 +577,7 @@ export function createInitialDemoState(): DemoState {
       },
       {
         id: 'org-kigali-advisory',
+        isBidderFirm: true,
         name: 'Kigali Engineering Advisory',
         workspaceType: 'organisation',
         typeEn: 'Consulting Firm (Fictional)',
@@ -596,6 +605,7 @@ export function createInitialDemoState(): DemoState {
       },
       {
         id: 'org-nyanza',
+        isBidderFirm: true,
         name: 'Nyanza Infrastructure Partners',
         workspaceType: 'organisation',
         typeEn: 'Engineering Consultancy (Fictional)',

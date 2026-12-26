@@ -4,7 +4,7 @@
  */
 import type { DemoState, PersonaId } from './types';
 import type { AssignmentRecord, ReportPerson, TeamReportRecord } from './evaluationTypes';
-import { WITHHELD, textWithheld, dependencyReadable, captureInstitutionalSnapshot, conflictBlock, contributionPermitted, dependency, retiredDependencies, detectEvidenceChanges, findAssignment, getPanelMember, type EvaluationResult, isWithdrawn } from './evaluation';
+import { assignmentMutationBlock, WITHHELD, textWithheld, dependencyReadable, captureInstitutionalSnapshot, conflictBlock, contributionPermitted, dependency, retiredDependencies, detectEvidenceChanges, findAssignment, getPanelMember, type EvaluationResult, isWithdrawn } from './evaluation';
 import { hasInstitutionalPermission } from './institutional';
 import { fieldLabel, roleLabel, sourceLabel } from './contribution';
 import { getCandidateDashboard } from './candidateDashboard';
@@ -133,6 +133,8 @@ export function approvalBlock(state: DemoState, actor: PersonaId, assignmentId: 
   if (conflicted) return conflicted;
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return 'assignment_not_found';
+  const mutationBlock = assignmentMutationBlock(state, assignment);
+  if (mutationBlock) return mutationBlock;
   const seat = getPanelMember(assignment, actor);
   if (!seat || seat.status !== 'assigned' || seat.panelRole !== 'approver' || !hasInstitutionalPermission(state, actor, assignment.buyerOrgId, 'report.approve')) {
     return 'approver_required';

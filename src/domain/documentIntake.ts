@@ -21,6 +21,7 @@ import {
   conflictBlock,
   type EvaluationResult,
   findAssignment,
+  assignmentMutationBlock,
   getActiveRubric,
   getAssignmentRole,
   getEvaluationState,
@@ -1189,6 +1190,8 @@ function requireBuyerPermission(
 ): { assignment?: AssignmentRecord; error?: string } {
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { error: 'assignment_not_found' };
+  const mutationBlock = assignmentMutationBlock(state, assignment, true);
+  if (mutationBlock) return { error: mutationBlock };
   const role = getAssignmentRole(state, actor, assignment);
   if (role !== 'owner' && role !== 'chair') return { error: 'assignment_not_authorized' };
   if (!hasInstitutionalPermission(state, actor, assignment.buyerOrgId, permission)) {

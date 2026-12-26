@@ -1000,7 +1000,7 @@ Status is evidence in this prototype only. Absence of acceptance is not a defect
 | Workspace | Current model, route/entry and personas | Implemented capability | Acceptance status | Open gaps / next owner |
 |---|---|---|---|---|
 | **Buyer/Procurement** | `WorkspaceMode`/`InstitutionWorkspaceType` `procurement`; `org-glpa`; Diane Uwase (`buyer`, Chair/admin), Hassan Ndayishimiye (`buyer-evaluator`), Solange Iradukunda (`buyer-approver`); enters via persona switch / Workspace settings | Five-step institutional evaluation (submitted nominees only, sealed financial envelope, clarifications, per-submission weighted matrix, evidence, reports/exports/approval); member directory/access editor, permissions/presets, invitations and acceptance, suspension/admin controls through Organization | **Founder-accepted Buyer/Procurement prototype experience** on the authority of COU-WS-ACCESS-001; verified at `57bd0df`; CORR-001 verified at `47059c8`; merge of PR #11 authorised (see Final closure record, 26 December 2026); production open. | `tor.manage`/`rubric.edit` conflict resolved by CORR-001 for the implemented prototype surface. Still open: `shortlist.manage` naming/default admin, invitation lifecycle and production requirements. Owner: Technical Lead then Founder. |
-| **Bidder/Consulting Firm** | Not a distinct workspace type; seeded as Organisation workspace (`isPartnerWorkspace: true`, `workspaceType: organisation`) for `org-kigali-advisory`; Eric Mugisha (`bidder`); default tab `bidprep`; shared evaluation entry for own-firm team evaluation | Private bid exercises, nominees/alternatives, private notes, firm/proposal documents, internal clarifications, buyer clarification responses for own submission, authorised snapshot submission, private readiness estimate; own-firm team evaluations (D14); organisation member admin/invitation scaffolding; domain firm-search/shortlist/enquiry projection behind partner profile + permissions | **Not accepted in this closure.** Prototype exists; Bidder review brief below; shares Organisation shell but no first-class mode. | First-class workspace taxonomy/firm profile/firm staff onboarding; UI for firm partner operations; seeded colleagues; browser verification; production isolation. Owner: Technical Lead and Founder. |
+| **Bidder/Consulting Firm** | Organisation workspace for a consulting firm (`org-kigali-advisory`, Eric Mugisha) with its own Bidder navigation; reviewed source `b86ffbe` | Overview tools, independent and linked assignments, TOR and CV extraction (simulated), requirements-driven discovery, shortlist, evaluation matrix, proposed team, reports, submission, saved passports, enquiries, organisation and delegated permissions | **Experience accepted for prototype closure** (Founder direction and Technical Lead assessment, 26 December 2026; see Bidder closure). Not production ready. PR #12 unmerged pending explicit Founder merge authorisation. | Carry-forward section D. Owner: Technical Lead. |
 | **Recruitment Agency** | `WorkspaceMode`/type `recruitment`; `org-northfield` (and isolated `org-riftvalley`); Daniel Okello (`daniel`); `PartnerWorkspaceView` plus embedded shared evaluation panels | Client assignments/evaluations, public discovery, saved shortlist, private enquiries, candidate onboarding batches/duplicates, invitations/retention, readiness, client-safe shortlist shares, partnerships, reports | Existing prototype; **not accepted in this closure** and not reopened. | No seeded administrator; `shortlist.manage` bundle naming; shared invitation model vs legacy partner onboarding; terminology. Owner: Technical Lead. |
 | **Organisation/Employer** | `WorkspaceMode`/type `organisation`; `org-cedar` (Claudine `hr` HR evaluation membership; Samuel Kato legacy representative), `org-kigali-advisory` bidder variant | HR evaluations via shared engine, reports, partnerships, directory; legacy verification queue/record offers/directory/representatives; member access editor for members | Existing prototype; **not accepted in this closure**. | Dual legacy representative vs membership authority; browser recheck of HR editor; policy boundaries on verification/issuance. Owner: Technical Lead. |
 | **Academic Institution** | `WorkspaceMode`/type `academic`; `org-horizon`; Claudine Mukamana (`hr`, second membership), Mariam Niyonzima suspended seed | Qualification verification queue with human note, credential issuance (private default), limited partnerships, audit history; member settings/editor shell | Existing prototype; **not accepted in this closure**. | No seeded administrator; browser check of editor and suspended/revoked states missing; verification/issuance policy authority. Owner: Technical Lead. |
@@ -1254,3 +1254,35 @@ The workspace status register, shared capability inventory, Bidder review brief 
 ## Merge, deployment and next owner
 
 PR #11 is merged by merge commit after this record is pushed. The resulting `main` SHA cannot be contained in the commit it identifies, so it is reported in the HOV-01 return and recorded by PR #11 itself. No deployment. No Bidder implementation is authorised. Next owner: coVouched Technical Lead and Founder, jointly reviewing the Bidder/Consulting Firm experience.
+
+---
+
+## D. Bidder closure carry-forward (26 December 2026)
+
+Added at COU-WS-BID-001 closure. These are engineering requirements and open notes. None was fixed by the closure. They supersede section A items 1 and 2 only where the Bidder prototype now shows the experience.
+
+### Founder walkthrough finding
+
+**The uploaded SEZ team requirements were not recognised successfully.** The document was not available to the closure work, so the cause is not established. One candidate to check first: the deterministic reader (`src/domain/teamTor.ts`) starts a role only on lines shaped like `Role:`, `Position:`, `Expert 1:`, `Key expert …:` or `Team member …:` (and French equivalents). Engineering should reproduce with the original document.
+
+### Engineering requirements
+
+1. Real-world TOR extraction, document layouts and format support (tables, numbered headings, scanned PDF).
+2. Structured CV extraction beyond heading-based text.
+3. Requirements-to-passport field mapping, including language requirements (none is read today) and field of study (read from titles).
+4. Matching accuracy and evidence explanations (keyword, date and degree rules today).
+5. Evaluation calculation and scoring reliability.
+6. Country of assignment separated from country of residence; claimed CV records currently carry residence as the assignment country.
+7. Unknown geography stored as unknown; today a CV without a country yields "Burundi".
+8. Identity-safe candidate confirmation: a hand-typed namesake without a passport can read "Confirmed".
+9. Evidence attribution and Buyer visibility enforced server-side.
+10. Consent, privacy, retention and workspace isolation.
+11. Production authentication and permission enforcement. New invitations default to `reports.view`, which lets the member read assessments; confirm that default.
+12. Reliable integration between extraction, matching and evaluation.
+13. Complete Buyer regression coverage: the original 80-check script is lost; the current Buyer browser journey is a shorter reconstruction and its matrix assertion is shallow.
+14. Buyer wording is proven by domain tests; no browser step opens a submitted record as the Buyer.
+15. Remaining review notes: recovery R2 notes; PR #12 fix notes in the BID-001 handover; CORR-001 notes in `R2-WS-BID-001-CORR-001.md`, including the abandoned new-assignment form reopening, two requirements version numbers on linked assignments, and weak browser assertions.
+16. Minor display: the procurement list shows "Alt" for a nominee without a passport; the consulting TOR sample also appears on the Buyer sample list; claimed languages cannot be edited one by one.
+
+No open finding was identified by review as a blocking security or data-isolation defect.
+
