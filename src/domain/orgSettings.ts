@@ -6,7 +6,7 @@
 import type { DemoState, InstitutionMembership, InstitutionalPermission, InstitutionWorkspaceType, OrganisationInvitation, Person, PersonaId, OrganisationSettings } from './types';
 import type { InstitutionalAuditEntry } from './institutionalTypes';
 import { withAuthorityLost } from './orgAuthority';
-import { isBidderFirm, permissionsFor } from './permissions';
+import { isBidderFirm, permissionsFor, runsTalentTools } from './permissions';
 import { checkPassword } from './onboarding';
 import { getInstitutionalState, getInstitutionMemberships, hasInstitutionalPermission } from './institutional';
 
@@ -36,7 +36,7 @@ export function delegablePermissions(state: DemoState, actor: PersonaId, orgId: 
   return permissionsFor(type)
     .map((d) => d.id)
     .filter((id) => id !== 'bid.prepare' || firmStaff)
-    .filter((id) => id !== 'passports.intake' || isBidderFirm(state, orgId))
+    .filter((id) => id !== 'passports.intake' || runsTalentTools(state, orgId))
     .filter((id) =>
       admin
         ? id === 'members.invite' || hasInstitutionalPermission(state, actor, orgId, id)
@@ -254,7 +254,7 @@ export function acceptInvitation(
     country: 'Burundi', city: '', sectorEn: '', sectorFr: '', bioEn: '', bioFr: '', availability: 'not_currently_seeking',
     skills: [], interests: [], personalisationEnabled: false, privateEmail: email, privatePhone: '', roleSummaryEn: '', roleSummaryFr: '',
     // Staff who join a consulting firm work for that firm: no second organisation or profile is needed.
-    ...(isBidderFirm(state, orgId) ? { partnerOrgId: orgId } : {}),
+    ...(runsTalentTools(state, orgId) ? { partnerOrgId: orgId } : {}),
   };
   const membership: InstitutionMembership = {
     id: `mem-${personId}`, personId, orgId, workspaceType,

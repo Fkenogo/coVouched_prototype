@@ -1,4 +1,4 @@
-import { isBidderFirm, membershipEnded } from './permissions';
+import { runsTalentTools, membershipEnded } from './permissions';
 import { calculateMaxPossibleMonths } from './evidence';
 import { canRead, passportAccess } from './teamEvaluation';
 import { authorisedCredentials, type AuthorisedCredential } from './qualificationEvidence';
@@ -209,7 +209,7 @@ export function getAssignmentRole(
   if (assignment.ownerPersonId === viewerId) return 'owner';
   if (assignment.authorisedParticipantIds.includes(viewerId)) return 'participant';
   // A consulting firm's own assignments are worked on by its staff; permissions still limit what each may do.
-  if (isBidderFirm(state, assignment.buyerOrgId) && (state.institutional?.memberships ?? []).some((m) => m.personId === viewerId && m.orgId === assignment.buyerOrgId && m.authorityStatus === 'active')) return 'owner';
+  if (runsTalentTools(state, assignment.buyerOrgId) && (state.institutional?.memberships ?? []).some((m) => m.personId === viewerId && m.orgId === assignment.buyerOrgId && m.authorityStatus === 'active')) return 'owner';
   return null;
 }
 

@@ -38,3 +38,6 @@ export * from './cvIntake';
 export * from './bidder';
 export * from './matching';
 export * from './consultingExample';
+export * from './agencyTypes';
+export * from './agency';
+export * from './agencyExample';

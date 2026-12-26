@@ -51,7 +51,10 @@ export const PERMISSION_CATALOGUE: PermissionDefinition[] = [
   p('clarification.request', 'assessment', 'act', 'Request clarifications', 'Demander des clarifications', EVALUATING),
   p('clarification.manage', 'assessment', 'act', 'Close clarifications', 'Clôturer les clarifications', EVALUATING),
   p('bid.prepare', 'assessment', 'act', 'Prepare and submit bids (firm staff)', 'Préparer et soumettre des offres (personnel du cabinet)', SEARCHING),
-  p('passports.intake', 'assessment', 'act', 'Add candidates from CVs and invite them', 'Ajouter des candidats à partir de CV et les inviter', ['organisation']),
+  p('passports.intake', 'assessment', 'act', 'Add candidates from CVs and invite them', 'Ajouter des candidats à partir de CV et les inviter', SEARCHING),
+  p('talent.manage', 'assessment', 'act', 'Manage the talent database', 'Gérer la base de talents', ['recruitment']),
+  p('representation.manage', 'assessment', 'act', 'Request and end representation', 'Demander et mettre fin à la représentation', ['recruitment']),
+  p('clients.manage', 'organisation', 'act', 'Manage clients', 'Gérer les clients', ['recruitment']),
   p('share.client', 'assessment', 'act', 'Share authorised shortlist summaries with clients', 'Partager avec les clients des résumés de présélection autorisés', SEARCHING),
   p('reports.view', 'decision', 'view', 'View reports', 'Consulter les rapports', EVALUATING),
   p('report.create', 'decision', 'act', 'Create reports', 'Créer des rapports', EVALUATING),
@@ -67,7 +70,7 @@ export const PERMISSION_CATALOGUE: PermissionDefinition[] = [
 ];
 
 // ponytail: a hand-kept list; drop an entry when its action gets a member screen.
-const NO_MEMBER_SCREEN: InstitutionalPermission[] = ['decision.record', 'reassess.manage', 'clarification.manage', 'share.client', 'evidence.review'];
+const NO_MEMBER_SCREEN: InstitutionalPermission[] = ['decision.record', 'reassess.manage', 'clarification.manage', 'evidence.review'];
 for (const d of PERMISSION_CATALOGUE) if (NO_MEMBER_SCREEN.includes(d.id)) d.noScreen = true;
 
 export const permissionDefinition = (id: InstitutionalPermission) => PERMISSION_CATALOGUE.find((d) => d.id === id);
@@ -75,6 +78,12 @@ export const permissionsFor = (type: InstitutionWorkspaceType) => PERMISSION_CAT
 
 /** A consulting firm with the bidder workspace. Its members are its staff. */
 export const isBidderFirm = (state: DemoState, orgId: string) => Boolean(state.organisations.find((o) => o.id === orgId)?.isBidderFirm);
+
+export const isRecruitmentAgency = (state: DemoState, orgId: string) =>
+  state.organisations.some((o) => o.id === orgId && o.workspaceType === 'recruitment' && o.isPartnerWorkspace);
+
+/** Workspaces that keep a private candidate pool and use CV extraction, matching and evaluation on it. */
+export const runsTalentTools = (state: DemoState, orgId: string) => isBidderFirm(state, orgId) || isRecruitmentAgency(state, orgId);
 
 /** Starting points only. The saved permissions are what count. */
 export const PERMISSION_PRESETS: { id: 'view' | 'evaluator' | 'approver' | 'coordinator'; en: string; fr: string; permissions: InstitutionalPermission[] }[] = [

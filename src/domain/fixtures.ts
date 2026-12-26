@@ -78,6 +78,18 @@ export function createInitialDemoState(): DemoState {
         roleSummaryEn: 'Public passport · Org-confirmed role + self-declared project + private credential',
         roleSummaryFr: 'Passeport public · Poste confirmé + projet déclaré + diplôme privé',
       },
+      'agency-admin': {
+        id: 'agency-admin', fullName: 'Sarah Namukasa',
+        headlineEn: 'Agency Administrator', headlineFr: 'Administratrice d’agence',
+        country: 'Uganda', city: 'Kampala',
+        sectorEn: 'Workforce & Talent Operations', sectorFr: 'Opérations talents et emploi',
+        bioEn: 'Synthetic administrator of the Northfield recruitment agency workspace.', bioFr: 'Administratrice synthétique de l’espace de l’agence Northfield.',
+        availability: 'not_currently_seeking', skills: ['Recruitment Management'], interests: [], personalisationEnabled: false,
+        privateEmail: 'sarah.agency@example.com', privatePhone: '+256 77 000 310',
+        roleSummaryEn: 'Agency administrator · Northfield Talent Partners',
+        roleSummaryFr: 'Administratrice · Northfield Talent Partners',
+        partnerOrgId: 'org-northfield',
+      },
       daniel: {
         id: 'daniel',
         fullName: 'Daniel Okello',
@@ -1050,6 +1062,25 @@ export function createInitialDemoState(): DemoState {
         issuedAt: '2025-08-19',
       },
     ],
+    agency: {
+      representations: [
+        { id: 'rep-1', orgId: 'org-northfield', personId: 'aline', status: 'active', message: 'We would like to represent you for programme and communications roles.', requestedAt: '2026-03-02', requestedByPersonId: 'agency-admin', respondedAt: '2026-03-04' },
+        { id: 'rep-2', orgId: 'org-northfield', personId: 'grace', status: 'active', message: 'Representation for regional assignments.', requestedAt: '2026-03-10', requestedByPersonId: 'agency-admin', respondedAt: '2026-03-11' },
+        { id: 'rep-3', orgId: 'org-northfield', personId: 'olivier', status: 'pending', message: 'May we represent you for upcoming client roles?', requestedAt: '2026-05-06', requestedByPersonId: 'agency-admin' },
+        { id: 'rep-4', orgId: 'org-riftvalley', personId: 'aline', status: 'pending', message: 'Rift Valley Recruitment would like to represent you.', requestedAt: '2026-05-12', requestedByPersonId: 'agency-admin' },
+      ],
+      clients: [
+        { id: 'client-1', orgId: 'org-northfield', clientOrgId: 'org-cedar', name: 'Cedar Bridge Communications', contactName: 'Samuel Kato', contactEmail: 'hiring@cedarbridge.example', note: 'Synthetic client with a coVouched organisation entry.' },
+        { id: 'client-2', orgId: 'org-northfield', name: 'Lakeshore Health Trust', contactName: 'Joan Akello', contactEmail: 'joan.akello@lakeshore.example', note: 'Synthetic client that does not use coVouched.' },
+      ],
+      opportunities: [
+        { id: 'opp-agency-1', orgId: 'org-northfield', personId: 'aline', title: 'Senior Programme Communications Lead', clientName: 'Lakeshore Health Trust', message: 'Would you like to be considered? Synthetic opportunity.', status: 'awaiting', sentAt: '2026-05-14', sentByPersonId: 'agency-admin' },
+      ],
+      presentations: [],
+      recommendations: [],
+      clientReports: [],
+      batches: [],
+    },
     enquiries: [
       {
         id: 'enq-kevin-grace',

@@ -18,7 +18,8 @@ import { checkPassword } from './onboarding';
 import { findOrganisationByName } from './personalWorkspace';
 import { ensureOrganisation } from './passportCreation';
 import { isListedPublicly, publicPerson } from './passportPublic';
-import { isBidderFirm } from './permissions';
+import { isRecruitmentAgency, runsTalentTools } from './permissions';
+import { isPartnerAccessSuspended } from './operatorExtended';
 
 type Id = Exclude<PersonaId, 'visitor'>;
 export type BidderResult = { nextState: DemoState; error?: string; data?: unknown };
@@ -29,9 +30,10 @@ export const getBidderState = (state: DemoState): BidderState =>
   state.bidder ?? { assignments: [], opportunities: [], drafts: [], engagements: [], preferences: [], reports: [] };
 const put = (state: DemoState, patch: Partial<BidderState>): DemoState => ({ ...state, bidder: { ...getBidderState(state), ...patch } });
 
-/** Membership of this firm that is active now. Every bidder command and screen starts here. */
+/** Membership of this firm or recruitment agency that is active now. Every command and screen starts here. */
 export const isFirmMember = (state: DemoState, actor: PersonaId, orgId: string) =>
-  isBidderFirm(state, orgId) &&
+  runsTalentTools(state, orgId) &&
+  !(isRecruitmentAgency(state, orgId) && isPartnerAccessSuspended(state, orgId)) &&
   (state.institutional?.memberships ?? []).some((m) => m.personId === actor && m.orgId === orgId && m.authorityStatus === 'active');
 
 export const firmCan = (state: DemoState, actor: PersonaId, orgId: string, ...permissions: InstitutionalPermission[]) =>
@@ -194,7 +196,7 @@ function libraryEntry(state: DemoState, name: string, id?: string) {
 export function createIndependentAssignment(state: DemoState, actor: PersonaId, input: NewAssignment): BidderResult {
   if (actor === 'visitor' || !firmCan(state, actor, input.orgId, 'assignments.manage')) return fail(state, 'institutional_permission_required');
   if (!input.title.trim() || !input.clientName.trim()) return fail(state, 'assignment_fields_required');
-  const created = createTeamEvaluation(state, actor, { orgId: input.orgId, workspaceType: 'organisation', title: input.title.trim() });
+  const created = createTeamEvaluation(state, actor, { orgId: input.orgId, workspaceType: isRecruitmentAgency(state, input.orgId) ? 'recruitment' : 'organisation', title: input.title.trim() });
   if (created.error) return fail(state, created.error);
   const id = (created.data as { assignmentId: string }).assignmentId;
   const client = libraryEntry(created.nextState, input.clientName, input.clientOrgId);
@@ -203,7 +205,8 @@ export function createIndependentAssignment(state: DemoState, actor: PersonaId, 
 
 /** Buyer assignments the firm may prepare a team against: open for submissions with approved requirements. */
 export function openBuyerAssignments(state: DemoState, actor: PersonaId, orgId: string): AssignmentRecord[] {
-  if (!firmCan(state, actor, orgId, 'bid.prepare', 'readiness.view')) return [];
+  // Bidding against a buyer is a consulting firm's activity, not an agency's.
+  if (isRecruitmentAgency(state, orgId) || !firmCan(state, actor, orgId, 'bid.prepare', 'readiness.view')) return [];
   const taken = new Set(getBidderState(state).assignments.filter((a) => a.orgId === orgId).map((a) => a.linkedAssignmentId));
   return getEvaluationState(state).assignments.filter(
     (a) => a.workspaceType !== 'organisation' && a.buyerOrgId !== orgId && ['approved', 'receiving_submissions'].includes(a.status) &&
