@@ -324,7 +324,7 @@ export const Discovery: React.FC<ScreenProps & { assignmentId?: string; initialR
           </CandidateCard>
         ))}
       </ul>
-      {assignmentId && rubric?.status !== 'approved' && <p className={muted}>{L(lang, 'Approve the team requirements to shortlist people.', 'Approuvez les exigences de l’équipe pour présélectionner.')}</p>}
+      {assignmentId && rubric?.status !== 'approved' && <p className={muted}>{own(agency, L(lang, 'Approve the team requirements to shortlist people.', 'Approuvez les exigences de l’équipe pour présélectionner.'))}</p>}
     </div>
   );
 };

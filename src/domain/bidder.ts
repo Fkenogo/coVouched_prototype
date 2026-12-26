@@ -477,7 +477,7 @@ export function deleteCvDraft(state: DemoState, actor: PersonaId, orgId: string,
   if (!draft || !firmCan(state, actor, orgId, 'passports.intake')) return fail(state, 'institutional_permission_required');
   if (!activeDraft(draft)) return fail(state, 'draft_not_editable');
   const next = eraseDraft(state, actor, draft, {});
-  return ok(put(next, { drafts: getBidderState(next).drafts.filter((d) => d.id !== draftId) }));
+  return ok(forgetImported(put(next, { drafts: getBidderState(next).drafts.filter((d) => d.id !== draftId) }), draftId));
 }
 
 export function sendClaimInvitation(state: DemoState, actor: PersonaId, orgId: string, draftId: string): BidderResult {
@@ -513,7 +513,7 @@ export function respondToClaim(
   const read = readClaim(state, reference, input.email);
   if ('error' in read) return fail(state, read.error);
   const draft = getBidderState(state).drafts.find((d) => d.claimReference === reference.trim().toUpperCase())!;
-  if (!input.accept) return ok(eraseDraft(state, draft.id, draft, { status: 'declined' }));
+  if (!input.accept) return ok(forgetImported(eraseDraft(state, draft.id, draft, { status: 'declined' }), draft.id));
   if (!checkPassword(input.password).ok) return fail(state, 'invite_password_weak');
   const profile = input.profile ?? read.profile;
   if (!profile.fullName.trim()) return fail(state, 'name_required');
@@ -558,6 +558,12 @@ export function respondToClaim(
   return { ...ok(askRepresentation(next, draft, draft.id)), personId: draft.id };
 }
 
+/** Import history keeps the row, not the name, once a draft is deleted or declined. */
+function forgetImported(state: DemoState, draftId: string): DemoState {
+  if (!state.agency) return state;
+  return { ...state, agency: { ...state.agency, batches: state.agency.batches.map((b) => ({ ...b, items: b.items.map((i) => (i.draftId === draftId ? { ...i, name: '' } : i)) })) } };
+}
+
 /** An agency that prepared a draft asks, once it is claimed. The owner answers this separately. */
 function askRepresentation(state: DemoState, draft: CvDraft, personId: Id): DemoState {
   const agency = state.agency;
@@ -566,7 +572,7 @@ function askRepresentation(state: DemoState, draft: CvDraft, personId: Id): Demo
     ...state,
     agency: {
       ...agency,
-      representations: [...agency.representations, { id: `rep-claim-${draft.id}`, orgId: draft.orgId, personId, status: 'pending', message: 'May we represent you? This is separate from claiming your Work Passport.', requestedAt: state.currentReferenceDate, requestedByPersonId: draft.createdByPersonId }],
+      representations: [...agency.representations, { id: `rep-claim-${draft.id}`, orgId: draft.orgId, personId, status: 'pending', message: state.language === 'fr' ? 'Pouvons-nous vous représenter ? C’est distinct de la revendication de votre Passeport.' : 'May we represent you? This is separate from claiming your Work Passport.', requestedAt: state.currentReferenceDate, requestedByPersonId: draft.createdByPersonId }],
     },
   };
 }
@@ -994,7 +1000,7 @@ export function createBidderReport(state: DemoState, actor: PersonaId, assignmen
   const record = findAssignment(state, assignmentId)!;
   const counts = teamCounts(plan);
   const head = [
-    `# ${kind === 'team' ? 'Proposed team' : 'Internal team assessment (private to the firm)'} — ${record.titleEn}`,
+    `# ${kind === 'team' ? 'Proposed team' : isRecruitmentAgency(state, record.buyerOrgId) ? 'Internal candidate assessment (private to the agency)' : 'Internal team assessment (private to the firm)'} — ${record.titleEn}`,
     `Client: ${meta.clientName} · Reference: ${record.reference} · Deadline: ${meta.deadline || 'not set'} · Prepared: ${state.currentReferenceDate}`,
     `Synthetic data. ${counts.ready} of ${counts.roles} positions ready; ${counts.vacant} vacant.`,
   ];

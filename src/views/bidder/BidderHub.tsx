@@ -44,7 +44,7 @@ import { Badge, Field, Heading, L, card, input, muted, primary, responseLabel, s
 export type BidderPage = 'overview' | 'talent' | 'assignments' | 'discover' | 'saved' | 'enquiries' | 'clients';
 
 type Open = { id: string; tab: AssignmentTab } | null;
-type HubProps = ScreenProps & { page: BidderPage; onPage: (p: BidderPage) => void; visit: number };
+type HubProps = ScreenProps & { page: BidderPage; onPage: (p: BidderPage) => void; visit: number; onLegacy?: () => void };
 
 const title = (state: ScreenProps['state'], lang: ScreenProps['lang'], id: string) => {
   const a = findAssignment(state, id);
@@ -210,6 +210,9 @@ const Assignments: React.FC<HubProps & { openAssignment: (o: Open) => void; init
   return (
     <div className="space-y-3">
       <Heading title={isRecruitmentAgency(state, orgId) ? L(lang, 'Recruitment assignments', 'Missions de recrutement') : L(lang, 'Assignments & bids', 'Missions et offres')} />
+      {isRecruitmentAgency(state, orgId) && props.onLegacy && (
+        <button type="button" className={secondary} data-testid="earlier-records" onClick={props.onLegacy}>{L(lang, 'Earlier partner records (previous screens)', 'Anciens dossiers partenaires (écrans précédents)')}</button>
+      )}
       <div className="flex gap-2 overflow-x-auto">
         {([['active', 'In preparation', 'En préparation'], ['past', isRecruitmentAgency(state, orgId) ? 'Completed and archived' : 'Submitted and past', isRecruitmentAgency(state, orgId) ? 'Terminées et archivées' : 'Soumises et passées'], ['new', 'New assignment', 'Nouvelle mission']] as const).map(([id, en, fr]) => (
           (id !== 'new' || mayCreate) && <button key={id} type="button" data-testid={`filter-${id}`} aria-pressed={filter === id} className={`${filter === id ? primary : secondary} whitespace-nowrap`} onClick={() => { setFilter(id); setExerciseId(''); }}>{L(lang, en, fr)}</button>

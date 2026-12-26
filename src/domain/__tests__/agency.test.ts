@@ -4,7 +4,7 @@ import {
   agencyCan, claimWithAccount, createClientReport, createInitialDemoState, createIndependentAssignment, delegablePermissions, endRepresentation,
   firmCan, firmView, getAgencyState, getBidderState, getEvaluationState, importBatch, listClientReports, listRepresentations, loadRecruitmentExample,
   offerOpportunity, releaseClientReport, requestPresentation, requestRepresentation, resolveImportDuplicate, respondToClaim, respondToOpportunity,
-  respondToPresentation, respondToRepresentation, searchWorkPassports, sendClaimInvitation, setRecommended, type DemoState, type PersonaId,
+  respondToPresentation, respondToRepresentation, searchWorkPassports, sendClaimInvitation, setAssignmentStage, setRecommended, type DemoState, type PersonaId,
 } from '..';
 
 const NF = 'org-northfield';
@@ -123,6 +123,16 @@ test('a client report needs recommendation and permission, and is withheld once 
   assert.equal(listClientReports(withdrawn, admin, id)[0].content, '');
   const hidden = { ...s, workRecords: s.workRecords.map((r) => (r.ownerId === 'aline' ? { ...r, visibility: 'private' as const } : r)) };
   err(releaseClientReport(hidden, admin, report.id, 'export'), 'report_out_of_date');
+  const dropped = ok(setRecommended(s, admin, id, 'aline', null));
+  err(releaseClientReport(dropped, admin, report.id, 'share'), 'report_out_of_date');
+  const ev = getEvaluationState(s);
+  const removed = { ...s, evaluation: { ...ev, assignments: ev.assignments.map((x) => (x.id === id ? { ...x, shortlist: (x.shortlist ?? []).filter((e) => e.personId !== 'aline') } : x)) } };
+  err(releaseClientReport(removed, admin, report.id, 'export'), 'report_out_of_date');
+  const archived = ok(setAssignmentStage(s, admin, id, 'archived'));
+  err(requestPresentation(archived, admin, id, 'grace'), 'assignment_closed');
+  err(setRecommended(archived, admin, id, 'grace', 'x'), 'assignment_closed');
+  err(createClientReport(archived, admin, id), 'assignment_closed');
+  err(releaseClientReport(archived, admin, report.id, 'share'), 'assignment_closed');
 });
 
 test('an agency assignment is a recruitment assignment and never a buyer bid', () => {

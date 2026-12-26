@@ -308,7 +308,7 @@ export const SavedPassports: React.FC<ScreenProps & { initialTab?: 'saved' | 'cv
               if (!match) {
                 return (
                   <li key={s.id} className={`${card} flex flex-wrap items-center justify-between gap-2`} data-testid="saved-unavailable">
-                    <p className={muted}>{state.people[s.personId]?.fullName ?? s.personId}: {L(lang, 'no longer available to your firm.', 'n’est plus accessible à votre cabinet.')}</p>
+                    <p className={muted}>{state.people[s.personId]?.fullName ?? s.personId}: {own(isRecruitmentAgency(state, orgId), L(lang, 'no longer available to your firm.', 'n’est plus accessible à votre cabinet.'))}</p>
                     {remove}
                   </li>
                 );

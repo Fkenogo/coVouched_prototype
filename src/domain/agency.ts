@@ -6,7 +6,7 @@
  * Representation grants no editing, verification or sharing authority. Nothing here writes to a
  * person's Work Passport, and nothing here makes the agency a verifier.
  */
-import type { DemoState, InstitutionalPermission, PersonaId } from './types';
+import type { DemoState, InstitutionalPermission, PersonaId, Language } from './types';
 import type { AgencyState, AgencyClient, ClientReport, ImportBatch, ImportItem, Representation } from './agencyTypes';
 import type { CvProfile } from './bidderTypes';
 import { candidateSource, findBidderAssignment, firmCan, firmView, getBidderState, saveCvDraft, sendClaimInvitation, type BidderResult } from './bidder';
@@ -134,7 +134,9 @@ export function saveClient(state: DemoState, actor: PersonaId, orgId: string, in
   const all = getAgencyState(state).clients;
   if (all.some((c) => c.orgId === orgId && c.id !== input.id && c.name.toLowerCase() === name.toLowerCase())) return fail(state, 'client_exists');
   if (input.id && !all.some((c) => c.id === input.id && c.orgId === orgId)) return fail(state, 'institutional_permission_required');
-  const clientOrgId = input.clientOrgId ?? state.organisations.find((o) => o.name.toLowerCase() === name.toLowerCase())?.id;
+  // A renamed client loses the old organisation link.
+  const previous = all.find((c) => c.id === input.id);
+  const clientOrgId = (previous && previous.name.toLowerCase() !== name.toLowerCase() ? undefined : input.clientOrgId) ?? state.organisations.find((o) => o.name.toLowerCase() === name.toLowerCase())?.id;
   const client: AgencyClient = { ...input, name, clientOrgId, id: input.id ?? newId('client'), orgId };
   return ok(put(state, { clients: input.id ? all.map((c) => (c.id === input.id ? client : c)) : [...all, client] }));
 }
@@ -150,6 +152,7 @@ export const presentationFor = (state: DemoState, assignmentId: string, personId
 export function requestPresentation(state: DemoState, actor: PersonaId, assignmentId: string, personId: Id): BidderResult {
   const meta = findBidderAssignment(state, actor, assignmentId);
   if (!meta || !agencyCan(state, actor, meta.orgId, 'clarification.request', 'share.client')) return fail(state, 'institutional_permission_required');
+  if (closed(meta.stage)) return fail(state, 'assignment_closed');
   if (!onShortlist(state, assignmentId, personId)) return fail(state, 'shortlist_first');
   if (!hasOwnAccount(state, personId)) return fail(state, 'claim_required');
   const current = presentationFor(state, assignmentId, personId);
@@ -173,6 +176,7 @@ export const recommendationFor = (state: DemoState, assignmentId: string, person
 export function setRecommended(state: DemoState, actor: PersonaId, assignmentId: string, personId: Id, note: string | null): BidderResult {
   const meta = findBidderAssignment(state, actor, assignmentId);
   if (!meta || actor === 'visitor' || !agencyCan(state, actor, meta.orgId, 'shortlist.manage')) return fail(state, 'institutional_permission_required');
+  if (closed(meta.stage)) return fail(state, 'assignment_closed');
   if (note !== null && !onShortlist(state, assignmentId, personId)) return fail(state, 'shortlist_first');
   const rest = getAgencyState(state).recommendations.filter((r) => !(r.assignmentId === assignmentId && r.personId === personId));
   return ok(put(state, { recommendations: note === null ? rest : [...rest, { assignmentId, personId, note: note.trim(), byPersonId: actor, at: state.currentReferenceDate }] }));
@@ -196,28 +200,35 @@ export const listClientReports = (state: DemoState, actor: PersonaId, assignment
 /** Why a stored report may no longer be read or released: a permission or a record's visibility changed. */
 function reportProblem(state: DemoState, report: ClientReport): string | null {
   if (report.people.some((p) => presentationFor(state, report.assignmentId, p)?.status !== 'granted')) return 'permission_withdrawn';
+  // Removed from the shortlist or no longer recommended.
+  const current = presentable(state, report.assignmentId);
+  if (report.people.some((p) => !current.includes(p))) return 'report_out_of_date';
   const meta = getBidderState(state).assignments.find((a) => a.id === report.assignmentId);
-  return meta && reportText(state, report.assignmentId, meta.clientName, report.people) === report.content ? null : 'report_out_of_date';
+  return meta && reportText(state, report.assignmentId, meta.clientName, report.people, report.lang) === report.content ? null : 'report_out_of_date';
 }
 
-function reportText(state: DemoState, assignmentId: string, clientName: string, people: Id[]) {
+const closed = (stage: string) => stage === 'completed' || stage === 'archived';
+
+function reportText(state: DemoState, assignmentId: string, clientName: string, people: Id[], lang: Language) {
+  const t = (en: string, fr: string) => (lang === 'fr' ? fr : en);
   const assignment = findAssignment(state, assignmentId)!;
-  const lines = [`# Candidate recommendations: ${assignment.titleEn}`, `Client: ${clientName}`, `Date: ${state.currentReferenceDate}`, '',
-    'Synthetic data. A recommendation is not a hiring decision. Self-declared information has not been verified.', ''];
+  const lines = [`# ${t('Candidate recommendations', 'Recommandations de candidats')}: ${t(assignment.titleEn, assignment.titleFr)}`, `${t('Client', 'Client')}: ${clientName}`, `Date: ${state.currentReferenceDate}`, '',
+    t('Synthetic data. A recommendation is not a hiring decision. Self-declared information has not been verified.', 'Données fictives. Une recommandation n’est pas une décision d’embauche. Les informations déclarées n’ont pas été vérifiées.'), ''];
   for (const id of people) {
     // Only a published headline may reach a client.
     const person = listedPerson(state, state.people[id]);
-    lines.push(`## ${person.fullName}`, ...(person.headlineEn ? [person.headlineEn] : []));
+    const headline = t(person.headlineEn, person.headlineFr || person.headlineEn);
+    lines.push(`## ${person.fullName}`, ...(headline ? [headline] : []));
     const note = recommendationFor(state, assignmentId, id)?.note;
-    if (note) lines.push(`Agency note: ${note}`);
+    if (note) lines.push(`${t('Agency note', 'Note de l’agence')}: ${note}`);
     // Only what the public may read. Representation and permission to present open no private evidence.
     const records = isListedPublicly(state, id) ? state.workRecords.filter((r) => r.ownerId === id && r.visibility === 'public') : [];
     for (const r of records) {
       const v = r.versions.find((x) => x.versionId === r.activeVersionId) ?? r.versions.at(-1)!;
       const confirmed = state.attestations.some((t) => t.recordId === r.id && t.versionId === v.versionId && t.status === 'confirmed');
-      lines.push(`- ${v.roleTitle}, ${v.organisationName} (${confirmed ? 'independently confirmed' : 'self-declared'})`);
+      lines.push(`- ${v.roleTitle}, ${v.organisationName} (${confirmed ? t('independently confirmed', 'confirmé par un tiers') : t('self-declared', 'déclaré')})`);
     }
-    if (!records.length) lines.push('- No public work record. Private evidence is not included.');
+    if (!records.length) lines.push(t('- No public work record. Private evidence is not included.', '- Aucune expérience publique. Les justificatifs privés ne sont pas inclus.'));
     lines.push('');
   }
   return lines.join('\n');
@@ -226,17 +237,20 @@ function reportText(state: DemoState, assignmentId: string, clientName: string, 
 export function createClientReport(state: DemoState, actor: PersonaId, assignmentId: string): BidderResult {
   const meta = findBidderAssignment(state, actor, assignmentId);
   if (!meta || actor === 'visitor' || !agencyCan(state, actor, meta.orgId, 'report.create')) return fail(state, 'institutional_permission_required');
+  if (closed(meta.stage)) return fail(state, 'assignment_closed');
   const people = presentable(state, assignmentId);
   if (!people.length) return fail(state, 'nothing_presentable');
   const all = getAgencyState(state).clientReports;
   const version = all.filter((r) => r.assignmentId === assignmentId).length + 1;
-  return ok(put(state, { clientReports: [...all, { id: newId('crep'), orgId: meta.orgId, assignmentId, version, createdAt: state.currentReferenceDate, createdByPersonId: actor, content: reportText(state, assignmentId, meta.clientName, people), people }] }));
+  return ok(put(state, { clientReports: [...all, { id: newId('crep'), orgId: meta.orgId, assignmentId, version, createdAt: state.currentReferenceDate, createdByPersonId: actor, content: reportText(state, assignmentId, meta.clientName, people, state.language), lang: state.language, people }] }));
 }
 
 /** Sharing and export both re-check that everyone named still permits it. */
 export function releaseClientReport(state: DemoState, actor: PersonaId, id: string, how: 'share' | 'export'): BidderResult {
   const report = getAgencyState(state).clientReports.find((r) => r.id === id);
   if (!report || !agencyCan(state, actor, report.orgId, how === 'share' ? 'share.client' : 'report.export')) return fail(state, 'institutional_permission_required');
+  const meta = getBidderState(state).assignments.find((a) => a.id === report.assignmentId);
+  if (how === 'share' && meta && closed(meta.stage)) return fail(state, 'assignment_closed');
   const problem = reportProblem(state, report);
   if (problem) return fail(state, problem);
   if (how === 'export') return ok(state, { filename: `recommendations-v${report.version}.md`, content: report.content });

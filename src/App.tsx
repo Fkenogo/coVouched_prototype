@@ -65,6 +65,7 @@ import {
   acceptInvitation,
   isBidderFirm,
   isRecruitmentAgency,
+  pendingAgencyCount,
   respondToClaim,
   firmSharesOf,
   revokeFirmShare,
@@ -119,6 +120,7 @@ import { OrganisationDirectoryView } from './views/OrganisationDirectoryView';
 import { OrganisationWorkspaceView } from './views/OrganisationWorkspaceView';
 import { OrganisationSettingsView } from './views/OrganisationSettingsView';
 import { WorkspaceOverview } from './views/WorkspaceOverview';
+import { PartnerWorkspaceView } from './views/PartnerWorkspaceView';
 import { RecruitmentAgencies } from './views/RecruitmentAgenciesView';
 import { OperatorConsoleView } from './views/OperatorConsoleView';
 import { ProcurementWorkspaceView } from './views/ProcurementWorkspaceView';
@@ -664,6 +666,8 @@ function Prototype() {
   const hubOrgId = bidderOrgId ?? agencyOrgId;
   const nav = workspaceNav({ mode: workspaceMode, orgId: activeContext?.orgId, member: Boolean(activeContext), bidderFirm: Boolean(bidderOrgId) });
   // Anything that is not one of the hub's own pages falls back to the Overview.
+  // Records made in the earlier partner screens are still opened there.
+  const legacyPartnerTab = ['reports', 'onboarding', 'invitations', 'partnerships'].includes(partnerTab);
   const hubTab: string = agencyOrgId ? partnerTab : orgTab;
   const bidderPage: BidderPage = (['talent', 'assignments', 'discover', 'saved', 'enquiries', 'clients'] as const).find((p) => p === hubTab) ?? 'overview';
   const activeNavId =
@@ -829,6 +833,7 @@ function Prototype() {
       isOnline={isOnline}
       samuelCedarAuthority={samuelCedarAuthority}
       pendingRequestCount={pendingRequestCount}
+      agencyAlertCount={pendingAgencyCount(state, state.activePersona)}
       orgPendingCount={orgPendingCount}
       partnerAlertCount={partnerAlertCount}
       onChangePersona={handlePersonaChange}
@@ -925,7 +930,96 @@ function Prototype() {
         </div>
       )}
 
-      {hubOrgId && (
+      {agencyOrgId && legacyPartnerTab && (
+        <PartnerWorkspaceView
+          state={state}
+          lang={state.language}
+          t={t}
+          activeTab={partnerTab}
+          onChangeTab={setPartnerTab}
+          onUpdateState={setState}
+          onNotify={showToast}
+          onStageBatch={(
+            partnerOrgId,
+            title,
+            consentConfirmed,
+            basisNote,
+            extractedRecords,
+            initialDuplicateStatus
+          ) => {
+            if (state.activePersona === 'visitor') return 'partner.denied';
+            const res = stageSyntheticPartnerBatch(
+              state,
+              partnerOrgId,
+              state.activePersona,
+              title,
+              consentConfirmed,
+              basisNote,
+              extractedRecords,
+              initialDuplicateStatus
+            );
+            if (res.errorKey) return res.errorKey;
+            setState(res.nextState);
+            return null;
+          }}
+          onUpdateDraftRecord={(draftId, tempId, patch) =>
+            setState((prev) => updatePartnerDraftRecord(prev, draftId, tempId, patch))
+          }
+          onResolveDuplicate={(draftId, resolution) =>
+            setState((prev) => resolvePartnerDuplicate(prev, draftId, resolution))
+          }
+          onSendInvitation={(draftId) => {
+            const res = sendPartnerInvitation(state, draftId, state.activePersona);
+            if (res.errorKey) return res.errorKey;
+            setState(res.nextState);
+            return null;
+          }}
+          onDeleteDraft={(draftId) => setState((prev) => deletePartnerDraft(prev, draftId))}
+          onAddShortlist={(partnerOrgId, passportId, assignmentLabel, note) => {
+            const res = addToPartnerShortlist(
+              state,
+              partnerOrgId,
+              state.activePersona,
+              passportId,
+              assignmentLabel,
+              note
+            );
+            if (res.errorKey) return res.errorKey;
+            setState(res.nextState);
+            return null;
+          }}
+          onRemoveShortlist={(partnerOrgId, shortlistId) => {
+            const res = removeFromPartnerShortlist(
+              state,
+              partnerOrgId,
+              state.activePersona,
+              shortlistId
+            );
+            if (res.errorKey) return res.errorKey;
+            setState(res.nextState);
+            return null;
+          }}
+          onSendPartnerEnquiry={(partnerOrgId, toPersonId, purpose, message) => {
+            const res = sendPartnerEnquiry(
+              state,
+              partnerOrgId,
+              state.activePersona,
+              toPersonId,
+              purpose,
+              message
+            );
+            if (res.errorKey) return res.errorKey;
+            setState(res.nextState);
+            return null;
+          }}
+          onBackToPersonal={() => {
+            setWorkspaceMode('personal');
+            setActiveWorkspaceKey('personal');
+          }}
+        />
+      )}
+
+      {hubOrgId && !(agencyOrgId && legacyPartnerTab) && (
         <BidderHub
           key={`${activeWorkspaceKey}-${state.activePersona}`}
           state={state}
@@ -935,6 +1029,7 @@ function Prototype() {
           page={hubPage === 'overview' ? 'overview' : bidderPage}
           visit={navVisit}
           onPage={(page) => selectNav(page === 'overview' ? 'page:overview' : page)}
+          onLegacy={() => selectNav('reports')}
           update={setState}
           notify={showToast}
         />

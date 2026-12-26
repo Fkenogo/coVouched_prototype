@@ -61,10 +61,10 @@ export const DueDiligence: React.FC<Props> = ({ state, lang, actor, orgId, meta,
           run(sendCandidateRequest(state, actor, meta.id, r.role.id, c.personId, { kinds: [kind], message }), L(lang, 'Request sent (simulated).', 'Demande envoyée (simulation).'));
         const rows: [string, string, string[], string, (() => void) | null][] = [
           ['verified', L(lang, 'Verified work experience', 'Expérience vérifiée'), verified.map((x) => `${x.title} — ${x.organisation} · ${x.period}`), L(lang, 'Review existing verification', 'Consulter la vérification'), () => setOpen(open === c.personId ? '' : c.personId)],
-          ['declared', L(lang, 'Self-declared experience', 'Expérience déclarée'), declared.map((x) => `${x.title} — ${x.organisation} · ${x.period}`), L(lang, 'Request verification', 'Demander une vérification'), mayAsk ? () => ask('evidence', `Please arrange verification of: ${declared.map((x) => `${x.title}, ${x.organisation}`).join('; ')}`) : null],
+          ['declared', L(lang, 'Self-declared experience', 'Expérience déclarée'), declared.map((x) => `${x.title} — ${x.organisation} · ${x.period}`), L(lang, 'Request verification', 'Demander une vérification'), mayAsk ? () => ask('evidence', `${L(lang, 'Please arrange verification of', 'Merci de faire vérifier')}: ${declared.map((x) => `${x.title}, ${x.organisation}`).join('; ')}`) : null],
           ['qualified', L(lang, 'Confirmed qualifications', 'Diplômes confirmés'), confirmedQuals, L(lang, 'Review existing confirmation', 'Consulter la confirmation'), () => setOpen(open === c.personId ? '' : c.personId)],
-          ['unconfirmed', L(lang, 'Unconfirmed qualifications', 'Diplômes non confirmés'), otherQuals, L(lang, 'Request additional evidence or verification', 'Demander des justificatifs'), mayAsk ? () => ask('evidence', `Please add evidence or request confirmation for: ${otherQuals.join('; ')}`) : null],
-          ['missing', L(lang, 'Missing information', 'Informations manquantes'), missing, L(lang, 'Request clarification from candidate', 'Demander une précision'), mayAsk ? () => ask('clarification', `Please clarify: ${missing.join('; ')}`) : null],
+          ['unconfirmed', L(lang, 'Unconfirmed qualifications', 'Diplômes non confirmés'), otherQuals, L(lang, 'Request additional evidence or verification', 'Demander des justificatifs'), mayAsk ? () => ask('evidence', `${L(lang, 'Please add evidence or request confirmation for', 'Merci d’ajouter un justificatif ou de demander confirmation pour')}: ${otherQuals.join('; ')}`) : null],
+          ['missing', L(lang, 'Missing information', 'Informations manquantes'), missing, L(lang, 'Request clarification from candidate', 'Demander une précision'), mayAsk ? () => ask('clarification', `${L(lang, 'Please clarify', 'Merci de préciser')}: ${missing.join('; ')}`) : null],
         ];
         const asked = r.engagements.find((e) => e.personId === c.personId);
         return (
@@ -111,6 +111,7 @@ export const Recommended: React.FC<Props> = (props) => {
         const represented = isRepresented(state, orgId, c.personId);
         const offer = getAgencyState(state).opportunities.filter((o) => o.orgId === orgId && o.personId === c.personId && o.assignmentId === meta.id).at(-1);
         const engagement = plan.flatMap((r) => r.engagements).find((e) => e.personId === c.personId);
+        const roleId = plan.find((r) => r.candidates.some((x) => x.personId === c.personId))!.role.id;
         const account = hasOwnAccount(state, c.personId);
         return (
           <section key={c.personId} className={`${card} space-y-2 text-xs`} data-testid="recommend-candidate" data-person={c.personId}>
@@ -129,6 +130,9 @@ export const Recommended: React.FC<Props> = (props) => {
               <div className="flex flex-wrap items-end gap-2">
                 {account && permission?.status !== 'awaiting' && permission?.status !== 'granted' && agencyCan(state, actor, orgId, 'clarification.request', 'share.client') && (
                   <button type="button" className={secondary} data-testid="ask-permission" onClick={() => run(requestPresentation(state, actor, meta.id, c.personId), L(lang, 'Permission requested.', 'Autorisation demandée.'))}>{L(lang, 'Ask permission to present', 'Demander l’autorisation')}</button>
+                )}
+                {agencyCan(state, actor, orgId, 'clarification.request') && (
+                  <button type="button" className={secondary} data-testid="ask-interest" onClick={() => run(sendCandidateRequest(state, actor, meta.id, roleId, c.personId, { kinds: ['participation', 'availability'], message: L(lang, 'Are you interested in this role, and when could you start?', 'Ce poste vous intéresse-t-il, et quand seriez-vous disponible ?') }), L(lang, 'Request sent (simulated).', 'Demande envoyée (simulation).'))}>{L(lang, 'Ask interest and availability', 'Demander intérêt et disponibilité')}</button>
                 )}
                 {represented && <button type="button" className={secondary} onClick={() => setOffering(offering === c.personId ? '' : c.personId)}>{L(lang, 'Offer this opportunity', 'Proposer cette opportunité')}</button>}
                 {agencyCan(state, actor, orgId, 'shortlist.manage') && (rec ? (
@@ -154,6 +158,7 @@ export const Recommended: React.FC<Props> = (props) => {
 };
 
 export const ClientReports: React.FC<Props> = ({ state, lang, actor, orgId, meta, update, notify }) => {
+  const live = meta.stage === 'preparing' || meta.stage === 'submitted';
   const { run, alert } = useRun(lang, update, notify);
   const [openId, setOpenId] = useState('');
   const reports = listClientReports(state, actor, meta.id);
@@ -162,7 +167,7 @@ export const ClientReports: React.FC<Props> = ({ state, lang, actor, orgId, meta
     <section className={`${card} space-y-2`} data-testid="client-reports">
       <h2 className="text-base font-semibold">{L(lang, 'Client recommendation report', 'Rapport de recommandation client')}</h2>
       <p className={muted}>{L(lang, 'Includes only recommended candidates who have permitted it, with their public records. Sharing is recorded here; nothing is emailed.', 'Ne contient que les candidats recommandés ayant donné leur accord, avec leurs éléments publics. Le partage est consigné ici ; aucun courriel.')}</p>
-      {agencyCan(state, actor, orgId, 'report.create') && <button type="button" className={primary} data-testid="make-client-report" onClick={() => run(createClientReport(state, actor, meta.id), L(lang, 'Client report prepared.', 'Rapport client préparé.'))}>{L(lang, 'Prepare client report', 'Préparer le rapport client')}</button>}
+      {live && agencyCan(state, actor, orgId, 'report.create') && <button type="button" className={primary} data-testid="make-client-report" onClick={() => run(createClientReport(state, actor, meta.id), L(lang, 'Client report prepared.', 'Rapport client préparé.'))}>{L(lang, 'Prepare client report', 'Préparer le rapport client')}</button>}
       {alert}
       <ul className="divide-y divide-[#D9E0E3] text-xs">
         {reports.map((r) => (
@@ -170,7 +175,7 @@ export const ClientReports: React.FC<Props> = ({ state, lang, actor, orgId, meta
             <span>v{r.version} · {r.createdAt} · {r.people.length} {L(lang, 'candidate(s)', 'candidat(s)')} {r.sharedAt && <Badge tone="good">{L(lang, 'Shared with client', 'Partagé')} {r.sharedAt}</Badge>}</span>
             <span className="flex gap-2">
               <button type="button" className={secondary} onClick={() => setOpenId(openId === r.id ? '' : r.id)}>{L(lang, 'Open', 'Ouvrir')}</button>
-              {agencyCan(state, actor, orgId, 'share.client') && <button type="button" className={secondary} data-testid="share-client" onClick={() => run(releaseClientReport(state, actor, r.id, 'share'), L(lang, `Sharing with ${meta.clientName} recorded (simulated).`, `Partage avec ${meta.clientName} consigné (simulation).`))}>{L(lang, 'Share with client', 'Partager')}</button>}
+              {live && agencyCan(state, actor, orgId, 'share.client') && <button type="button" className={secondary} data-testid="share-client" onClick={() => run(releaseClientReport(state, actor, r.id, 'share'), L(lang, `Sharing with ${meta.clientName} recorded (simulated).`, `Partage avec ${meta.clientName} consigné (simulation).`))}>{L(lang, 'Share with client', 'Partager')}</button>}
               {agencyCan(state, actor, orgId, 'report.export') && <button type="button" className={secondary} onClick={() => { const res = releaseClientReport(state, actor, r.id, 'export'); if (run(res)) { const out = res.data as { filename: string; content: string }; download(out.filename, out.content); } }}>{L(lang, 'Export', 'Exporter')}</button>}
             </span>
           </li>

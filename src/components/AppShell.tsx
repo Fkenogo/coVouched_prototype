@@ -142,6 +142,7 @@ interface AppShellProps {
   isOnline: boolean;
   samuelCedarAuthority: RepAuthorityStatus;
   pendingRequestCount: number;
+  agencyAlertCount?: number;
   orgPendingCount: number;
   partnerAlertCount: number;
   onChangePersona: (id: PersonaId) => void;
@@ -196,6 +197,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   isOnline,
   samuelCedarAuthority,
   pendingRequestCount,
+  agencyAlertCount = 0,
   orgPendingCount,
   partnerAlertCount,
   onChangePersona,
@@ -521,6 +523,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                       >
                         <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                         <span>{item.label}</span>
+                        {item.id === 'agencies' && agencyAlertCount > 0 && <span className="ml-auto tabular-nums text-xs font-semibold text-[#8A4B00]">{agencyAlertCount}</span>}
                       </button>
                     );
                   })}

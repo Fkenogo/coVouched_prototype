@@ -2,6 +2,9 @@
 import React, { useState } from 'react';
 import {
   claimWithAccount,
+  readClaim,
+  respondToClaim,
+  type CvProfile,
   endRepresentation,
   findAssignment,
   getBidderState,
@@ -20,6 +23,8 @@ export const RecruitmentAgencies: React.FC<{ state: DemoState; lang: Language; u
   const me = state.activePersona;
   const { run, alert } = useRun(lang, update, notify);
   const [reference, setReference] = useState('');
+  const [preview, setPreview] = useState<{ firmName: string; profile: CvProfile } | null>(null);
+  const email = state.people[me as keyof typeof state.people]?.privateEmail ?? '';
   const all = myRepresentations(state, me);
   const pending = all.filter((r) => r.status === 'pending');
   const active = all.filter((r) => r.status === 'active');
@@ -96,9 +101,22 @@ export const RecruitmentAgencies: React.FC<{ state: DemoState; lang: Language; u
         <h2 className="text-base font-semibold">{L(lang, 'Have an invitation reference?', 'Vous avez une référence d’invitation ?')}</h2>
         <p className={muted}>{L(lang, 'If an agency prepared a draft for your email address, claim it here. Its entries are added as private, self-declared records.', 'Si une agence a préparé un brouillon pour votre adresse, revendiquez-le ici. Son contenu est ajouté comme éléments privés et déclarés.')}</p>
         <div className="flex flex-wrap gap-2">
-          <input className={`${input} sm:!w-64`} name="claimReference" aria-label={L(lang, 'Invitation reference', 'Référence')} value={reference} onChange={(e) => setReference(e.target.value)} />
-          <button type="button" className={primary} data-testid="claim-with-account" disabled={!reference.trim()} onClick={() => run(claimWithAccount(state, me, reference), L(lang, 'Claimed. Decide about representation above.', 'Revendiqué. Décidez de la représentation ci-dessus.')) && setReference('')}>{L(lang, 'Claim', 'Revendiquer')}</button>
+          <input className={`${input} sm:!w-64`} name="claimReference" aria-label={L(lang, 'Invitation reference', 'Référence')} value={reference} onChange={(e) => { setReference(e.target.value); setPreview(null); }} />
+          <button type="button" className={primary} data-testid="review-claim" disabled={!reference.trim()} onClick={() => { const read = readClaim(state, reference, email); if ('error' in read) run({ nextState: state, error: read.error }); else setPreview(read); }}>{L(lang, 'Review', 'Examiner')}</button>
         </div>
+        {preview && (
+          <div className="space-y-2 text-xs" data-testid="claim-preview">
+            <p><strong>{preview.firmName}</strong> · {preview.profile.fullName} · {preview.profile.headline}</p>
+            <ul className={muted}>
+              {preview.profile.records.map((r) => <li key={r.tempId}>{r.roleTitle} — {r.organisationName}</li>)}
+              {preview.profile.qualifications.map((q) => <li key={q.tempId}>{q.title}</li>)}
+            </ul>
+            <div className="flex gap-2">
+              <button type="button" className={primary} data-testid="claim-with-account" onClick={() => { if (run(claimWithAccount(state, me, reference), L(lang, 'Claimed. Decide about representation above.', 'Revendiqué. Décidez de la représentation ci-dessus.'))) { setReference(''); setPreview(null); } }}>{L(lang, 'Claim', 'Revendiquer')}</button>
+              <button type="button" className={secondary} data-testid="decline-claim" onClick={() => { if (run(respondToClaim(state, reference, { email, password: '', accept: false }), L(lang, 'Declined. The draft’s details have been removed.', 'Refusé. Les informations du brouillon sont supprimées.'))) { setReference(''); setPreview(null); } }}>{L(lang, 'Decline and delete', 'Refuser et supprimer')}</button>
+            </div>
+          </div>
+        )}
       </section>
     </div>
   );

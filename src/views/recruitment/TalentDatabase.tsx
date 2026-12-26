@@ -194,7 +194,7 @@ export const TalentDatabase: React.FC<ScreenProps & { initialView?: TalentView; 
             ))}
           </ul>
           {drafts.length > 0 && (
-            <button type="button" className={primary} data-testid="invite-selected" disabled={!selected.length} onClick={() => run(inviteDrafts(state, actor, orgId, selected), L(lang, 'Invitations prepared (simulated: nothing is emailed).', 'Invitations préparées (simulation : aucun courriel).')) && setSelected([])}>
+            <button type="button" className={primary} data-testid="invite-selected" disabled={!selected.length} onClick={() => run(inviteDrafts(state, actor, orgId, selected.filter((id) => drafts.some((d) => d.id === id && (d.status === 'draft' || d.status === 'claim_sent')))), L(lang, 'Invitations prepared (simulated: nothing is emailed).', 'Invitations préparées (simulation : aucun courriel).')) && setSelected([])}>
               {L(lang, `Invite ${selected.length} selected to claim`, `Inviter ${selected.length} sélectionné(s)`)}
             </button>
           )}

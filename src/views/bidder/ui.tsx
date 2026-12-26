@@ -1,3 +1,4 @@
+import { isRecruitmentAgency } from '../../domain';
 import React from 'react';
 import type { CandidateMatch, DemoState, EngagementStatus, Language, PersonaId, RankedCandidate, RequestKind, RolePlan } from '../../domain';
 import { teamMessage } from '../TeamEvaluationWorkspace';
@@ -7,7 +8,7 @@ export const L = (lang: Language, en: string, fr: string) => (lang === 'fr' ? fr
 /** Shared screens say "firm"; a recruitment agency reads "agency". */
 export const own = (agency: boolean, text: string) =>
   agency
-    ? text.replace(/\bfirm’s\b/g, 'agency’s').replace(/\bfirm\b/g, 'agency').replace(/votre cabinet/g, 'votre agence').replace(/Votre cabinet/g, 'Votre agence').replace(/de votre cabinet/g, 'de votre agence').replace(/du cabinet/g, 'de l’agence').replace(/au cabinet/g, 'à l’agence').replace(/le cabinet/g, 'l’agence')
+    ? text.replace(/\bfirm’s\b/g, 'agency’s').replace(/\bfirm\b/g, 'agency').replace(/\bteam requirements\b/g, 'job requirements').replace(/exigences de l’équipe/g, 'exigences du poste').replace(/votre cabinet/g, 'votre agence').replace(/Votre cabinet/g, 'Votre agence').replace(/de votre cabinet/g, 'de votre agence').replace(/du cabinet/g, 'de l’agence').replace(/au cabinet/g, 'à l’agence').replace(/le cabinet/g, 'l’agence')
     : text;
 
 export const card = 'rounded-lg border border-[#D9E0E3] bg-white p-4';
@@ -93,9 +94,12 @@ export const message = (lang: Language, code: string) => (MESSAGES[code] ? L(lan
 /** Applies a command result: shows the refusal next to the work, or saves and announces it. */
 export function useRun(lang: Language, update: (s: DemoState) => void, notify: (m: string) => void) {
   const [error, setError] = React.useState<string | null>(null);
+  const [agency, setAgency] = React.useState(false);
   const run = (res: { nextState: DemoState; error?: string }, done?: string) => {
     if (res.error) {
       setError(res.error);
+      const next = res.nextState;
+      setAgency((next.institutional?.memberships ?? []).some((m) => m.personId === next.activePersona && isRecruitmentAgency(next, m.orgId)));
       return false;
     }
     setError(null);
@@ -105,7 +109,7 @@ export function useRun(lang: Language, update: (s: DemoState) => void, notify: (
   };
   const alert = error && (
     <div role="alert" className="rounded border border-[#F5C2C0] bg-[#FEF2F2] p-3 text-xs text-[#B42318]">
-      {message(lang, error)}
+      {own(agency, message(lang, error))}
     </div>
   );
   return { run, alert, setError };

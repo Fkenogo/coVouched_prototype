@@ -71,6 +71,8 @@ export interface ClientReport {
   createdAt: string;
   createdByPersonId: Person;
   content: string;
+  /** The language it was prepared in. */
+  lang: 'en' | 'fr';
   people: Person[];
   sharedAt?: string;
 }

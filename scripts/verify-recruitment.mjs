@@ -41,7 +41,7 @@ const persona = async (id) => {
   await page.waitForTimeout(250);
 };
 const nav = async (label) => {
-  await page.getByRole('navigation').getByRole('button', { name: label, exact: true }).first().click();
+  await page.getByRole('navigation').getByRole('button', { name: new RegExp(`^${label}( ?\\d+)?$`) }).first().click();
   await page.waitForTimeout(150);
 };
 const tab = async (id) => { await t(`tab-${id}`).click(); await page.waitForTimeout(150); };
@@ -270,6 +270,15 @@ await journey('K Buyer and Bidder intact', async () => {
   check('bidder has no search-within or representation', (await t('search-within').count()) === 0 && (await t('request-representation').count()) === 0);
   await persona('buyer');
   check('buyer workspace opens', (await body()).includes('Great Lakes'));
+});
+
+await journey('M earlier partner records stay reachable', async () => {
+  await persona(ADMIN);
+  await nav('Recruitment assignments');
+  await t('earlier-records').click();
+  const value = await body();
+  check('earlier report screen opens for the administrator', !/access denied/i.test(value) && !(await t('bidder-assignments').count()), value.slice(0, 200));
+  await shot('11-earlier');
 });
 
 await journey('L French and mobile', async () => {
