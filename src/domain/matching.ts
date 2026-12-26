@@ -121,7 +121,8 @@ export function searchWorkPassports(
     const versions = records.map(getActiveVersion);
     const confirmed = (refId: string) => snapshot.items.find((i) => i.refId === refId)?.verificationSource === 'independently_confirmed';
     const draft = drafts.get(id);
-    const languages = draft ? draft.languages : publicLanguages(view, id).map((l) => l.name);
+    // A claimant who keeps sharing with this firm shares the languages they reviewed too.
+    const languages = draft && draft.status !== 'claimed' ? draft.languages : draft?.firmShare ? (person.claimedLanguages ?? []) : publicLanguages(view, id).map((l) => l.name);
     const skills = [...new Set([...shown.skills, ...versions.flatMap((v) => v.skills)])];
     const probe: AssignmentShortlistEntry = {
       id: `match-${id}`, assignmentId: scope, roleId: '', personId: id, addedByPersonId: actor as Id, addedAt: state.currentReferenceDate,

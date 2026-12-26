@@ -180,3 +180,6 @@ Français, Kinyarwanda
 `,
   },
 ];
+
+/** Id for an entry a person adds by hand. Never derived from the list length, which shrinks on removal. */
+export const newCvEntryId = (prefix: 'rec' | 'qual') => `${prefix}-m${Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, '0')).join('')}`;

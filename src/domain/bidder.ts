@@ -519,7 +519,7 @@ export function respondToClaim(
   }
   const choice = input.visibility ?? 'private';
   const visibility: VisibilityLevel = choice === 'public' ? 'public' : 'private';
-  const person: Person = { ...draftPerson({ ...draft, ...profile }), email: undefined, roleSummaryEn: '', roleSummaryFr: '', privateEmail: draft.email } as Person;
+  const person: Person = { ...draftPerson({ ...draft, ...profile }), email: undefined, roleSummaryEn: '', roleSummaryFr: '', privateEmail: draft.email, claimedLanguages: profile.languages.map((x) => x.trim()).filter(Boolean) } as Person;
   let next: DemoState = {
     ...state,
     activePersona: draft.id,
@@ -770,7 +770,7 @@ export function sendCandidateRequest(
   const participationId = input.kinds.includes('participation')
     ? enquiryId
     : existing && participationEnquiryId(existing);
-  const entry = { at: state.currentReferenceDate, byPersonId: actor, status: 'awaiting' as const, note: input.message.trim(), kinds: input.kinds };
+  const entry = { at: state.currentReferenceDate, byPersonId: actor, status: 'awaiting' as const, note: input.message.trim(), kinds: input.kinds, enquiryId };
   const engagement: Engagement = existing
     ? {
         ...existing,
@@ -820,6 +820,13 @@ export function recordResponse(state: DemoState, actor: PersonaId, engagementId:
   }));
 }
 
+/** Enquiries that are not part of an approach to a candidate, including requests an approach has since replaced. */
+export function listGeneralEnquiries(state: DemoState, actor: PersonaId, orgId: string) {
+  if (!canSeeAssessments(state, actor, orgId)) return [];
+  const taken = new Set(getBidderState(state).engagements.flatMap((e) => [e.enquiryId, e.participationEnquiryId, ...e.history.map((h) => h.enquiryId)]));
+  return state.enquiries.filter((e) => e.partnerOrgId === orgId && !taken.has(e.id));
+}
+
 export const listEngagements = (state: DemoState, actor: PersonaId, orgId: string) =>
   canSeeAssessments(state, actor, orgId)
     ? getBidderState(state).engagements.filter((e) => e.orgId === orgId).map((e) => ({ ...e, status: engagementStatus(state, e) }))
@@ -830,8 +837,16 @@ export const listEngagements = (state: DemoState, actor: PersonaId, orgId: strin
 /** A confirmed member who is still shortlisted and not ruled out. Nobody else may be submitted. */
 const submittable = (r: RolePlan) => (r.confirmed && (r.confirmed.eligibility === 'eligible' || r.confirmed.eligibility === 'provisional') ? r.confirmed : undefined);
 
-type Nominated = { roleId: string; personId?: PersonaId; displayName: string };
-const isMemberOf = (nominee: Nominated, member: RankedCandidate) => (nominee.personId ? nominee.personId === member.personId : nominee.displayName === member.name);
+type Nominated = { roleId: string; personId?: PersonaId; displayName: string; hasWorkPassport: boolean };
+
+/** How a confirmed member is named to the buyer: with their passport only when they hold one the firm may cite. */
+const nomineeFor = (view: DemoState, orgId: string, member: RankedCandidate) =>
+  candidateSource(view, orgId, member.personId) === 'cv'
+    ? { displayName: member.name, personId: undefined, hasWorkPassport: false, alternativeEvidenceNote: 'CV held by the firm; no Work Passport shared.' }
+    : { displayName: member.name, personId: member.personId, hasWorkPassport: true };
+
+const isMemberOf = (nominee: Nominated, expected: ReturnType<typeof nomineeFor>) =>
+  nominee.displayName === expected.displayName && nominee.personId === expected.personId && nominee.hasWorkPassport === expected.hasWorkPassport;
 
 /**
  * Why an exercise belonging to one of the firm's assignments may not be submitted. Checked by the
@@ -844,11 +859,12 @@ export function submissionBlock(state: DemoState, actor: PersonaId, exerciseId: 
   const plan = teamPlan(state, actor, meta.id);
   if (!plan.length) return 'institutional_permission_required';
   const exercise = getEvaluationState(state).bidExercises.find((e) => e.id === exerciseId)!;
+  const view = firmView(state, meta.orgId);
   const unconfirmed = exercise.nominees.some((n) => {
     if (n.status === 'replaced') return false;
     const role = plan.find((r) => r.role.id === n.roleId);
     const member = role && submittable(role);
-    return !member || !isMemberOf(n, member);
+    return !member || !isMemberOf(n, nomineeFor(view, meta.orgId, member));
   });
   return unconfirmed ? 'nominees_not_confirmed' : null;
 }
@@ -862,29 +878,25 @@ export function prepareSubmission(state: DemoState, actor: PersonaId, assignment
   if (!meta) return fail(state, error!);
   if (!meta.exerciseId) return fail(state, 'submission_not_linked');
   const plan = teamPlan(state, actor, assignmentId);
-  const confirmed = plan.flatMap((r) => { const c = submittable(r); return c ? [{ role: r.role, confirmed: c }] : []; });
+  if (!plan.length) return fail(state, 'institutional_permission_required');
   const view = firmView(state, meta.orgId);
+  const confirmed = plan.flatMap((r) => { const c = submittable(r); return c ? [{ role: r.role, expected: nomineeFor(view, meta.orgId, c) }] : []; });
   const current = getEvaluationState(state).bidExercises.find((e) => e.id === meta.exerciseId)!;
   if (current.status === 'submitted') return fail(state, 'bid_already_submitted');
   // Anyone no longer in the confirmed team comes out of the draft first.
-  const stale = new Set(current.nominees.filter((n) => n.status !== 'replaced' && !confirmed.some((c) => c.role.id === n.roleId && isMemberOf(n, c.confirmed))).map((n) => n.id));
+  const stale = new Set(current.nominees.filter((n) => n.status !== 'replaced' && !confirmed.some((c) => c.role.id === n.roleId && isMemberOf(n, c.expected))).map((n) => n.id));
   if (!confirmed.length && !stale.size) return fail(state, 'nominees_required');
   const evaluation = getEvaluationState(state);
   let next: DemoState = stale.size
     ? { ...state, evaluation: { ...evaluation, bidExercises: evaluation.bidExercises.map((e) => (e.id === current.id ? { ...e, nominees: e.nominees.map((n) => (stale.has(n.id) ? { ...n, status: 'replaced' as const } : n)) } : e)) } }
     : state;
-  for (const { role, confirmed: c } of confirmed) {
+  for (const { role, expected } of confirmed) {
     const exercise = getEvaluationState(next).bidExercises.find((e) => e.id === meta.exerciseId)!;
     const held = exercise.nominees.find((n) => n.roleId === role.id && n.status !== 'replaced');
-    const source = candidateSource(view, meta.orgId, c!.personId);
-    const nominee =
-      source === 'cv'
-        ? { displayName: c!.name, hasWorkPassport: false, alternativeEvidenceNote: 'CV held by the firm; no Work Passport shared.' }
-        : { displayName: c!.name, personId: c!.personId, hasWorkPassport: true };
-    if (held && held.displayName === nominee.displayName) continue;
+    if (held && isMemberOf(held, expected)) continue;
     const res = held
-      ? replaceExerciseNominee(next, actor, meta.exerciseId, held.id, nominee)
-      : addExerciseNominee(next, actor, meta.exerciseId, { roleId: role.id, ...nominee });
+      ? replaceExerciseNominee(next, actor, meta.exerciseId, held.id, expected)
+      : addExerciseNominee(next, actor, meta.exerciseId, { roleId: role.id, ...expected });
     if (res.error) return fail(state, res.error);
     next = res.nextState;
   }

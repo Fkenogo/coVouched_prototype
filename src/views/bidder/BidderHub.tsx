@@ -13,6 +13,7 @@ import {
   listBidderAssignments,
   listDrafts,
   listEngagements,
+  listGeneralEnquiries,
   listOpportunities,
   listReports,
   listSaved,
@@ -228,7 +229,7 @@ const Enquiries: React.FC<HubProps & { openAssignment: (o: Open) => void }> = (p
   const opportunities = listOpportunities(state, actor, orgId);
   const engagements = listEngagements(state, actor, orgId);
   const drafts = listDrafts(state, actor, orgId).filter((d) => d.claimReference);
-  const general = state.enquiries.filter((e) => e.partnerOrgId === orgId && !getBidderState(state).engagements.some((x) => x.enquiryId === e.id));
+  const general = listGeneralEnquiries(state, actor, orgId);
   return (
     <div className="space-y-3">
       <Heading title={L(lang, 'Enquiries', 'Demandes')} />

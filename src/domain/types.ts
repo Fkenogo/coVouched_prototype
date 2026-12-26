@@ -141,6 +141,8 @@ export interface Person {
   roleSummaryEn: string;
   roleSummaryFr: string;
   partnerOrgId?: string;
+  /** Language names the holder reviewed when claiming a CV draft. A CV states no level, so none is kept. */
+  claimedLanguages?: string[];
 }
 
 export interface Passport {

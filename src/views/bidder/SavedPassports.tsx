@@ -10,6 +10,7 @@ import {
   listBidderAssignments,
   listDrafts,
   listSaved,
+  newCvEntryId,
   parseCv,
   saveCvDraft,
   saveWorkPassport,
@@ -78,7 +79,7 @@ export const CvReviewFields: React.FC<{ lang: ScreenProps['lang']; organisations
           <button type="button" className={`${secondary} justify-self-start`} onClick={() => set({ records: value.records.filter((_, n) => n !== i) })}>{L(lang, 'Remove', 'Retirer')}</button>
         </fieldset>
       ))}
-      <button type="button" className={secondary} onClick={() => set({ records: [...value.records, { tempId: `rec-m${value.records.length + 1}-${value.records.filter((r) => !r.sourceLine).length}`, organisationName: '', roleTitle: '', startDate: '', endDate: '', isOngoing: false, location: '', description: '', sourceLine: '' }] })}>
+      <button type="button" className={secondary} onClick={() => set({ records: [...value.records, { tempId: newCvEntryId('rec'), organisationName: '', roleTitle: '', startDate: '', endDate: '', isOngoing: false, location: '', description: '', sourceLine: '' }] })}>
         {L(lang, 'Add work record', 'Ajouter une expérience')}
       </button>
 
@@ -92,7 +93,7 @@ export const CvReviewFields: React.FC<{ lang: ScreenProps['lang']; organisations
           <button type="button" className={`${secondary} justify-self-start`} onClick={() => set({ qualifications: value.qualifications.filter((_, n) => n !== i) })}>{L(lang, 'Remove', 'Retirer')}</button>
         </fieldset>
       ))}
-      <button type="button" className={secondary} onClick={() => set({ qualifications: [...value.qualifications, { tempId: `qual-m${value.qualifications.length + 1}`, kind: 'degree', title: '', institutionName: '', year: '', sourceLine: '' }] })}>
+      <button type="button" className={secondary} onClick={() => set({ qualifications: [...value.qualifications, { tempId: newCvEntryId('qual'), kind: 'degree', title: '', institutionName: '', year: '', sourceLine: '' }] })}>
         {L(lang, 'Add qualification', 'Ajouter un diplôme')}
       </button>
     </div>

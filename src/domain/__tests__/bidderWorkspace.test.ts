@@ -479,3 +479,80 @@ test('security: a request made before claiming is not the holder’s answer, and
   const kept = d.getBidderState(s).drafts[0];
   assert.equal(kept.records.length + kept.qualifications.length + kept.email.length + kept.headline.length, 0);
 });
+
+const claim = (s: DemoState, draftId: string, visibility: 'public' | 'firm' | 'private') => {
+  const sent = must(d.sendClaimInvitation(s, 'bidder', FIRM, draftId));
+  return must(d.respondToClaim(sent.nextState, (sent.data as { reference: string }).reference, { email: 'claire.niyonsaba@example.com', password: PASS, accept: true, visibility })).nextState;
+};
+
+test('PR12-1: reviewed languages survive the claim and stay searchable, without an invented proficiency', () => {
+  for (const visibility of ['public', 'firm'] as const) {
+    const made = withDraft(d.createInitialDemoState());
+    const s = claim(made.s, made.draftId, visibility);
+    const found = d.searchWorkPassports(s, 'bidder', FIRM, { filters: { language: 'Kirundi' } }).find((m) => m.personId === made.draftId);
+    assert.ok(found, visibility);
+    assert.ok(d.publicLanguages(s, made.draftId).every((l) => l.proficiency === undefined));
+    if (visibility === 'firm') assert.equal(d.publicLanguages(s, made.draftId).length, 0);
+  }
+});
+
+/** A linked assignment with one confirmed candidate staged in the buyer submission. */
+function staged(personId: Exclude<PersonaId, 'visitor'>, from = d.createInitialDemoState()) {
+  const made = must(d.createLinkedAssignment(from, 'bidder', FIRM, 'asg-glpa-2026-019'));
+  const id = idOf(made);
+  const roleId = d.getActiveRubric(d.findAssignment(made.nextState, id)!)!.roles[0].id;
+  let s = evaluate(made.nextState, id, roleId, personId);
+  s = must(d.sendCandidateRequest(s, 'bidder', id, roleId, personId, { kinds: ['participation'], message: 'm' })).nextState;
+  const e = d.listEngagements(s, 'bidder', FIRM).at(-1)!;
+  s = e.enquiryId ? d.respondToEnquiry(s, personId, e.enquiryId, 'accepted') : must(d.recordResponse(s, 'bidder', e.id, 'interested', '')).nextState;
+  s = must(d.recordResponse(s, 'bidder', e.id, 'confirmed', '')).nextState;
+  s = must(d.prepareSubmission(s, 'bidder', id)).nextState;
+  const meta = d.getBidderState(s).assignments.find((a) => a.id === id)!;
+  const nominees = (x: DemoState) => d.getEvaluationState(x).bidExercises.find((b) => b.id === meta.exerciseId)!.nominees.filter((n) => n.status !== 'replaced');
+  return { s, id, roleId, meta, nominees };
+}
+
+test('PR12-2: a staged CV nominee who later claims is re-linked to their passport before submission', () => {
+  const made = withDraft(d.createInitialDemoState());
+  const p = staged(made.draftId, made.s);
+  assert.equal(p.nominees(p.s)[0].personId, undefined);
+  let s = claim(p.s, made.draftId, 'public');
+  const key = d.teamPlan(s, 'bidder', p.id)[0].candidates[0].memberKey;
+  s = d.stripFirmView(must(d.evaluateTeamMember(d.firmView(s, FIRM), 'bidder', p.id, key, 'after claim')).nextState);
+  s = must(d.sendCandidateRequest(s, 'bidder', p.id, p.roleId, made.draftId, { kinds: ['participation'], message: 'again' })).nextState;
+  const e = d.listEngagements(s, 'bidder', FIRM).at(-1)!;
+  s = d.respondToEnquiry(s, made.draftId, e.enquiryId!, 'accepted');
+  s = must(d.recordResponse(s, 'bidder', e.id, 'confirmed', '')).nextState;
+  assert.equal(d.submitBidExercise(s, 'bidder', p.meta.exerciseId!, true).error, 'nominees_not_confirmed');
+  s = must(d.prepareSubmission(s, 'bidder', p.id)).nextState;
+  assert.equal(p.nominees(s)[0].personId, made.draftId);
+  assert.equal(p.nominees(s)[0].hasWorkPassport, true);
+  must(d.submitBidExercise(s, 'bidder', p.meta.exerciseId!, true));
+});
+
+test('PR12-3: a new CV entry never reuses the id of one still in the list', () => {
+  const ids = new Set(Array.from({ length: 50 }, () => d.newCvEntryId('qual')));
+  assert.equal(ids.size, 50);
+});
+
+const member = (s: DemoState, permissions: Parameters<typeof d.addInvitation>[3]['permissions']) => {
+  const invited = must(d.addInvitation(s, 'bidder', FIRM, { name: 'Limited', permissions })).nextState;
+  const res = d.acceptInvitation(invited, invited.orgInvitations![0].reference, { email: 'limited@example.com', password: PASS });
+  return { s: must(res).nextState, who: res.personId! };
+};
+
+test('PR12-4: candidate replies, including superseded requests, stay hidden from a search-only member', () => {
+  const p = staged('olivier');
+  const followUp = must(d.sendCandidateRequest(p.s, 'bidder', p.id, p.roleId, 'olivier', { kinds: ['evidence'], message: 'proof?' })).nextState;
+  const limited = member(followUp, ['discovery.search']);
+  assert.equal(d.listGeneralEnquiries(limited.s, limited.who, FIRM).length, 0);
+  assert.equal(d.listGeneralEnquiries(followUp, 'bidder', FIRM).length, 0);
+});
+
+test('PR12-5: a preparer who cannot read the team plan is refused, and the staged team is untouched', () => {
+  const p = staged('olivier');
+  const limited = member(p.s, ['bid.prepare', 'readiness.view']);
+  const res = d.prepareSubmission(limited.s, limited.who, p.id);
+  assert.equal(res.error, 'institutional_permission_required');
+  assert.equal(p.nominees(res.nextState).length, 1);
+});
