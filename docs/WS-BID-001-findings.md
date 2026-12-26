@@ -21,3 +21,15 @@ The source revisions and review dispositions are identified in HOV-01. “Closed
 | Recovery R2 closed approval, `e689179` | Blocking | Try shared team report approval after the firm assignment is closed. | `f1847a7` guards shared approval and audit write. Domain regression confirms refusal while export remains available. Closed on final re-review. |
 
 Share behaviour follows updates to already shared records in the active granted view. Historical report text and authorised submission snapshots do not recompute in response. The firm may record external negative replies and the interface identifies their source. Both dispositions preserve existing prototype semantics.
+
+## PR #12 automated review (`fcffff6`), closed in `3525bb1`
+
+| Finding | Test | Disposition |
+|---|---|---|
+| Reviewed CV languages lost on claim | PR12-1 | Closed |
+| Staged CV nominee not re-linked after claim | PR12-2 | Closed |
+| Hand-added CV entry ids could collide | PR12-3 | Closed |
+| General enquiries showed candidate replies to search-only members | PR12-4 | Closed |
+| A preparer who could not read the team plan emptied the staged team | PR12-5 | Closed |
+
+Independent R2 on the fix: PASS WITH NOTES. Its four notes are listed in HOV-01 and remain open.

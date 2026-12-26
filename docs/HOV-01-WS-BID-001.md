@@ -101,3 +101,34 @@ The Technical Lead owns completion assessment. The Founder owns the Bidder walkt
 - Independent `independent_r2` disposition on `f1847a73cef04df95ff491ec6c0d20b4d073d3d1`: **PASS WITH NOTES**. Independent typecheck and 392/392 domain tests passed. The reviewer confirmed the shared report approval lifecycle guard, report access checks including contribution withdrawal, and revalidation of accepted participation. Browser evidence is author-run.
 - The exact production build passed **90 browser checks, 0 failed, 0 console, page or network errors**. Reports include tests for a confirmed candidate removed through the matrix, stale submission blocked and fresh participation obtained before submission. Representative [screenshots](../screenshots/ws-bid-001) and the [browser log](WS-BID-001-browser-verification.txt) are retained.
 - The [findings register](WS-BID-001-findings.md) records dispositions and evidence boundaries. The documentation/evidence successor retains byte-identical application and verification source. The PR body records the pushed head and remote verification separately from the reviewed SHA.
+
+## Completion round: PR #12 review findings (2026-12-26)
+
+This section supersedes the candidate, preview and verification figures above where they differ.
+
+An automated review of PR #12 at `fcffff6` raised five findings that the recovery records did not cover. Each was reproduced by a failing domain test (PR12-1 to PR12-5), then fixed in `3525bb145c7bec7bd386dba808e90a81eeffe551`.
+
+| Item | Result on `3525bb1` |
+|---|---|
+| Domain tests | 397 of 397 |
+| Typecheck, production build | pass |
+| Browser journeys (headless Chrome) | 90 of 90, no console, page or network errors |
+| Independent R2 on `fcffff6..3525bb1` | **PASS WITH NOTES**, no blocking findings. The reviewer ran no browser checks. |
+| Local preview | `http://127.0.0.1:4198/#/sign-in`, detached worktree `.claude/worktrees/ws-bid-001-preview`; build identifier (SHA-256 of `dist/index.html`) `cbdd019221a808317f40275578f222d0f9333f08338152e307eb150ed3a95a2c` |
+
+Restart the preview from that worktree:
+
+```bash
+npx vite preview --host 127.0.0.1 --port 4198 --strictPort
+```
+
+Open R2 notes, not fixed:
+
+1. A claimant who shares only with the firm is named to the buyer with `hasWorkPassport: true` and the note "Authorised public/shared Work Passport snapshot", although the buyer receives no evidence for them. No private evidence is sent. The wording should be corrected before this is shown as buyer-facing behaviour.
+2. When preparing a submission only removes people, the screen still says the confirmed team was added.
+3. A hand-added nominee without a passport flag, for the same person, is replaced and its attached note is not carried over. The current screens cannot create that case.
+4. Languages reviewed at claim cannot be edited or removed one by one afterwards.
+
+Process: the recovery run recorded a final R2 pass on `f1847a7`. The first reviewer's re-review of `9116217` was cut off by a usage limit and has no disposition.
+
+For the Founder: "Role ready" now requires a recorded reviewer decision on each mandatory requirement, which answers the question raised in the first handover draft.
