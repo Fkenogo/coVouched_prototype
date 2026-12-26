@@ -254,6 +254,7 @@ export function createClientReport(state: DemoState, actor: PersonaId, assignmen
 /** Sharing and export both re-check that everyone named still permits it. */
 export function releaseClientReport(state: DemoState, actor: PersonaId, id: string, how: 'share' | 'export'): BidderResult {
   const report = getAgencyState(state).clientReports.find((r) => r.id === id);
+  if (how === 'export' && report && !agencyCan(state, actor, report.orgId, 'reports.view')) return fail(state, 'institutional_permission_required');
   if (!report || !agencyCan(state, actor, report.orgId, how === 'share' ? 'share.client' : 'report.export')) return fail(state, 'institutional_permission_required');
   const meta = getBidderState(state).assignments.find((a) => a.id === report.assignmentId);
   if (how === 'share' && meta && closed(meta.stage)) return fail(state, 'assignment_closed');
@@ -300,7 +301,8 @@ export function resolveImportDuplicate(state: DemoState, actor: PersonaId, batch
   const item = batch?.items.find((i) => i.key === key && i.status === 'possible_duplicate' && i.pending);
   if (!batch || !item || !agencyCan(state, actor, batch.orgId, 'passports.intake')) return fail(state, 'institutional_permission_required');
   let current = state;
-  let patch: Partial<ImportItem> = { status: 'skipped', pending: undefined, matchDraftId: undefined };
+  // A skipped row holds nobody: nothing about the person is kept in the history.
+  let patch: Partial<ImportItem> = { status: 'skipped', name: '', sourceFile: '', pending: undefined, matchDraftId: undefined };
   if (keep) {
     const res = saveCvDraft(state, actor, batch.orgId, { ...item.pending!, sourceFile: item.sourceFile, keepSeparate: true });
     if (res.error) return res;

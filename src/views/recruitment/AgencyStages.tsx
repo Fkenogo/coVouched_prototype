@@ -179,7 +179,7 @@ export const ClientReports: React.FC<Props> = ({ state, lang, actor, orgId, meta
             <span className="flex gap-2">
               <button type="button" className={secondary} onClick={() => setOpenId(openId === r.id ? '' : r.id)}>{L(lang, 'Open', 'Ouvrir')}</button>
               {live && agencyCan(state, actor, orgId, 'share.client') && <button type="button" className={secondary} data-testid="share-client" onClick={() => run(releaseClientReport(state, actor, r.id, 'share'), L(lang, `Sharing with ${meta.clientName} recorded (simulated).`, `Partage avec ${meta.clientName} consigné (simulation).`))}>{L(lang, 'Share with client', 'Partager')}</button>}
-              {agencyCan(state, actor, orgId, 'report.export') && <button type="button" className={secondary} onClick={() => { const res = releaseClientReport(state, actor, r.id, 'export'); if (run(res)) { const out = res.data as { filename: string; content: string }; download(out.filename, out.content); } }}>{L(lang, 'Export', 'Exporter')}</button>}
+              {agencyCan(state, actor, orgId, 'report.export') && agencyCan(state, actor, orgId, 'reports.view') && <button type="button" className={secondary} onClick={() => { const res = releaseClientReport(state, actor, r.id, 'export'); if (run(res)) { const out = res.data as { filename: string; content: string }; download(out.filename, out.content); } }}>{L(lang, 'Export', 'Exporter')}</button>}
             </span>
           </li>
         ))}

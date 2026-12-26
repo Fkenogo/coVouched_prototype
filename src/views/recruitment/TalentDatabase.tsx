@@ -104,6 +104,7 @@ export const TalentDatabase: React.FC<ScreenProps & { initialView?: TalentView; 
   const unclaimed = drafts.filter((d) => d.status === 'claim_sent');
   const fresh = drafts.filter((d) => d.status === 'draft');
   const batches = listBatches(state, actor, orgId);
+  const mayIntake = agencyCan(state, actor, orgId, 'passports.intake');
   const readable = new Map(searchWorkPassports(state, actor, orgId, {}).map((m) => [m.personId, m]));
   const matches = (name: string, where: string, extra = '') => (!query.trim() || `${name} ${extra}`.toLowerCase().includes(query.trim().toLowerCase())) && (!country || where === country);
   const name = (id: string) => state.people[id as keyof typeof state.people]?.fullName ?? drafts.find((d) => d.id === id)?.fullName ?? '—';
@@ -125,12 +126,14 @@ export const TalentDatabase: React.FC<ScreenProps & { initialView?: TalentView; 
           </button>
         ))}
       </div>
-      <div className="flex flex-wrap gap-2">
+      {/* Intake controls show only to members who may add candidates; the commands check the same permission. */}
+      {!mayIntake && <p role="status" className={muted} data-testid="no-intake">{L(lang, 'Your access does not include adding or inviting candidates.', 'Vos accès ne comprennent pas l’ajout ou l’invitation de candidats.')}</p>}
+      {mayIntake && <div className="flex flex-wrap gap-2">
         <button type="button" className={primary} aria-expanded={panel === 'bulk'} data-testid="open-bulk" onClick={() => setPanel(panel === 'bulk' ? '' : 'bulk')}>{L(lang, 'Bulk import candidates', 'Importer des candidats en lot')}</button>
         <button type="button" className={secondary} aria-expanded={panel === 'cv'} data-testid="open-cv" onClick={() => setPanel(panel === 'cv' ? '' : 'cv')}>{L(lang, 'Upload a CV', 'Téléverser un CV')}</button>
-      </div>
-      {panel === 'bulk' && <BulkImport {...props} onImported={() => { setPanel(''); setView('history'); }} />}
-      {panel === 'cv' && <CvIntake {...props} />}
+      </div>}
+      {mayIntake && panel === 'bulk' && <BulkImport {...props} onImported={() => { setPanel(''); setView('history'); }} />}
+      {mayIntake && panel === 'cv' && <CvIntake {...props} />}
 
       <div className="flex gap-2 overflow-x-auto pb-1">
         {([['represented', 'Represented talent', 'Talents représentés'], ['drafts', 'Imported candidates', 'Candidats importés'], ['invitations', 'Invitations and requests', 'Invitations et demandes'], ['history', 'Import history', 'Historique des imports']] as const).map(([id, en, fr]) => (
@@ -184,16 +187,16 @@ export const TalentDatabase: React.FC<ScreenProps & { initialView?: TalentView; 
           <ul className="divide-y divide-[#D9E0E3]">
             {drafts.filter((d) => matches(d.fullName, d.country, d.skills.join(' '))).map((d) => (
               <li key={d.id} className="flex flex-wrap items-center gap-2 py-2 text-xs" data-testid="draft-row">
-                {(d.status === 'draft' || d.status === 'claim_sent') && (
+                {mayIntake && (d.status === 'draft' || d.status === 'claim_sent') && (
                   <input type="checkbox" aria-label={L(lang, `Select ${d.fullName}`, `Sélectionner ${d.fullName}`)} checked={selected.includes(d.id)} onChange={(e) => setSelected(e.target.checked ? [...selected, d.id] : selected.filter((x) => x !== d.id))} />
                 )}
                 <span className="min-w-0 flex-1 break-words"><strong className="text-sm">{d.fullName || L(lang, 'Declined invitation', 'Invitation refusée')}</strong> <span className={muted}>{[d.headline, d.country, d.email || L(lang, 'no email', 'sans courriel')].filter(Boolean).join(' · ')}</span></span>
                 <Badge tone={d.status === 'claimed' ? 'good' : 'warn'}>{{ draft: L(lang, 'Private draft', 'Brouillon privé'), claim_sent: L(lang, 'Invited, awaiting claim', 'Invité, en attente'), claimed: L(lang, 'Claimed', 'Revendiqué'), declined: L(lang, 'Declined: data removed', 'Refusé : données supprimées') }[d.status]}</Badge>
-                {d.status === 'draft' && <button type="button" className={secondary} onClick={() => run(deleteCvDraft(state, actor, orgId, d.id), L(lang, 'Draft deleted.', 'Brouillon supprimé.'))}>{L(lang, 'Delete', 'Supprimer')}</button>}
+                {mayIntake && d.status === 'draft' && <button type="button" className={secondary} onClick={() => run(deleteCvDraft(state, actor, orgId, d.id), L(lang, 'Draft deleted.', 'Brouillon supprimé.'))}>{L(lang, 'Delete', 'Supprimer')}</button>}
               </li>
             ))}
           </ul>
-          {drafts.length > 0 && (
+          {mayIntake && drafts.length > 0 && (
             <button type="button" className={primary} data-testid="invite-selected" disabled={!selected.length} onClick={() => run(inviteDrafts(state, actor, orgId, selected.filter((id) => drafts.some((d) => d.id === id && (d.status === 'draft' || d.status === 'claim_sent')))), L(lang, 'Invitations prepared (simulated: nothing is emailed).', 'Invitations préparées (simulation : aucun courriel).')) && setSelected([])}>
               {L(lang, `Invite ${selected.length} selected to claim`, `Inviter ${selected.length} sélectionné(s)`)}
             </button>
@@ -247,7 +250,7 @@ export const TalentDatabase: React.FC<ScreenProps & { initialView?: TalentView; 
               <ul className="divide-y divide-[#D9E0E3] text-xs">
                 {b.items.map((i) => (
                   <li key={i.key} className="flex flex-wrap items-center justify-between gap-2 py-1.5" data-testid="batch-item" data-status={i.status}>
-                    <span className="min-w-0 break-words">{i.name || L(lang, '(no name read)', '(nom non lu)')} <span className={muted}>· {i.sourceFile}</span></span>
+                    <span className="min-w-0 break-words">{i.name || (i.status === 'skipped' ? L(lang, '(details not kept)', '(détails non conservés)') : L(lang, '(no name read)', '(nom non lu)'))} {i.sourceFile && <span className={muted}>· {i.sourceFile}</span>}</span>
                     {i.status === 'possible_duplicate' ? (
                       <span className="flex flex-wrap items-center gap-2">
                         <Badge tone="warn">{i.matchDraftId ? L(lang, 'Same name as a draft you hold', 'Même nom qu’un brouillon détenu') : L(lang, 'Possible duplicate of a published passport', 'Doublon possible d’un passeport publié')}</Badge>

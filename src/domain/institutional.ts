@@ -59,6 +59,7 @@ import {
   findAssignment,
   getActiveRubric,
   getAssignmentRole,
+  lacksCandidateReading,
   getAssignmentWorkspaceType,
   getCurrentSubmissions,
   getEvaluationState,
@@ -1434,6 +1435,7 @@ export function getInstitutionalMatrix(
   const workspaceType = getAssignmentWorkspaceType(state, assignment);
   if (
     getAssignmentRole(state, viewerId, assignment) === null ||
+    lacksCandidateReading(state, viewerId, assignment) ||
     (workspaceType !== 'procurement' &&
       !hasActiveInstitutionalAccess(state, viewerId, assignment.buyerOrgId, workspaceType))
   ) {
@@ -1714,6 +1716,7 @@ export function getInstitutionalEvidenceReview(
   const workspaceType = getAssignmentWorkspaceType(state, assignment);
   if (
     getAssignmentRole(state, viewerId, assignment) === null ||
+    lacksCandidateReading(state, viewerId, assignment) ||
     (workspaceType !== 'procurement' &&
       !hasActiveInstitutionalAccess(state, viewerId, assignment.buyerOrgId, workspaceType))
   ) {

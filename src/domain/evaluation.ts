@@ -207,6 +207,14 @@ export const actsByDelegation = (state: DemoState, actor: PersonaId, assignment:
   role === 'participant' && isRecruitmentAgency(state, assignment.buyerOrgId) &&
   (state.institutional?.memberships ?? []).some((m) => m.personId === actor && m.orgId === assignment.buyerOrgId && m.authorityStatus === 'active');
 
+/**
+ * Agency staff who take part only to edit requirements, run panels or create reports do not thereby read candidate
+ * material. Reading it needs an assessing, shortlisting, reading or assignment permission.
+ */
+export const lacksCandidateReading = (state: DemoState, actor: PersonaId, assignment: AssignmentRecord) =>
+  actsByDelegation(state, actor, assignment, getAssignmentRole(state, actor, assignment)) &&
+  !(['assessment.record', 'shortlist.manage', 'reports.view', 'assignments.manage'] as const).some((p) => hasInstitutionalPermissionRaw(state, actor, assignment.buyerOrgId, p));
+
 export function getAssignmentRole(
   state: DemoState,
   viewerId: PersonaId,
@@ -4727,7 +4735,9 @@ export function exportEvaluationReport(
   const assignment = findAssignment(state, report.assignmentId);
   if (!assignment) return { ok: false, error: 'assignment_not_found' };
   const role = getAssignmentRole(state, viewerId, assignment);
-  if (!role || (!['owner', 'chair', 'approver'].includes(role) && !actsByDelegation(state, viewerId, assignment, role)) || lacks(state, viewerId, assignment, 'report.export')) {
+  const delegated = actsByDelegation(state, viewerId, assignment, role);
+  // Exporting hands over the contents, so a delegated member needs to be able to read the report as well.
+  if (!role || (!['owner', 'chair', 'approver'].includes(role) && !delegated) || lacks(state, viewerId, assignment, 'report.export') || (delegated && lacks(state, viewerId, assignment, 'reports.view'))) {
     return { ok: false, error: 'report_export_denied' };
   }
   if (report.status === 'draft') return { ok: false, error: 'report_not_approved' };
@@ -4970,7 +4980,7 @@ export function projectEvaluationAssignment(
   const assignment = findAssignment(state, assignmentId);
   if (!assignment) return { authorized: false, reason: 'assignment_not_found' };
   const role = getAssignmentRole(state, viewerId, assignment);
-  if (!role) return { authorized: false, reason: 'assignment_not_authorized' };
+  if (!role || lacksCandidateReading(state, viewerId, assignment)) return { authorized: false, reason: 'assignment_not_authorized' };
   const evaluation = getEvaluationState(state);
   const financialRestricted =
     assignment.financialGate.restricted && assignment.financialGate.openingStage !== 'opened';
@@ -5028,7 +5038,7 @@ export function projectEvaluationAssignment(
     submissions,
     assessments: assessments.map((a) => (textWithheld(state, assignmentId, a.dependsOn, () => hidden.covers(a.submissionId, a.subjectId)) ? withheldAssessment(a) : a)),
     // The draft's fingerprint holds stored snapshots, so it stays behind.
-    reports: evaluation.reports.filter((r) => r.assignmentId === assignmentId).map(({ basis: _basis, ...r }) => reportAsReadable(state, r)),
+    reports: evaluation.reports.filter((r) => r.assignmentId === assignmentId && !(actsByDelegation(state, viewerId, assignment, role) && lacks(state, viewerId, assignment, 'reports.view'))).map(({ basis: _basis, ...r }) => reportAsReadable(state, r)),
     reassessments: evaluation.reassessments.filter((r) => r.assignmentId === assignmentId),
     evidenceRequests: evaluation.evidenceRequests.filter((r) => r.assignmentId === assignmentId),
     // An unanswered private request would reveal that the address belongs to a passport.

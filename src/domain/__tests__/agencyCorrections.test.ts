@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   applyTorExtraction, approveTeamRequirements, assignPanelMember, createBidderReport, createInitialDemoState, createReportDraft, createRubricAmendment,
-  deleteCvDraft, draftTeamRequirements, exportBidderReport, findAssignment, getActiveRubric, getAgencyState, getAssignmentRole, getBidderState, importBatch, listReports,
+  deleteCvDraft, draftTeamRequirements, exportBidderReport, exportEvaluationReport, getInstitutionalEvidenceReview, getInstitutionalMatrix, projectEvaluationAssignment, findAssignment, getActiveRubric, getAgencyState, getAssignmentRole, getBidderState, importBatch, listReports,
   loadRecruitmentExample, resolveImportDuplicate, respondToClaim, sendClaimInvitation, updateRubricRole, type CvProfile, type DemoState, type PersonaId,
 } from '..';
 
@@ -58,6 +58,32 @@ test('report creation, viewing and export are delegated separately', () => {
   assert.ok('error' in exportBidderReport(daniel(made, 'reports.view'), 'daniel', reportId));
   assert.ok('content' in exportBidderReport(daniel(made, 'reports.view', 'report.export'), 'daniel', reportId));
   assert.ok(createBidderReport(daniel(s, 'reports.view'), 'daniel', id, 'internal').error);
+});
+
+test('export needs reading too, and requirement or report authors read no candidate material', () => {
+  const { s, id } = example();
+  const made = ok(createReportDraft(s, admin, id));
+  const reportId = made.evaluation!.reports.at(-1)!.id;
+  assert.equal(exportEvaluationReport(daniel(made, 'report.export'), 'daniel', reportId, 'csv').ok, false);
+  // Past the permission check, only the report's own draft state stops it.
+  assert.equal(exportEvaluationReport(daniel(made, 'report.export'), 'daniel', reportId, 'csv').error, 'report_export_denied');
+  assert.equal(exportEvaluationReport(daniel(made, 'report.export', 'reports.view'), 'daniel', reportId, 'csv').error, 'report_not_approved');
+  for (const only of ['rubric.edit', 'report.create', 'report.export', 'panel.manage']) {
+    const x = daniel(made, only);
+    assert.equal(projectEvaluationAssignment(x, 'daniel', id).authorized, false, only);
+    assert.equal(getInstitutionalMatrix(x, 'daniel', id).authorized, false, only);
+    assert.equal(getInstitutionalEvidenceReview(x, 'daniel', id, {}).authorized, false, only);
+  }
+  assert.notEqual(projectEvaluationAssignment(daniel(made, 'reports.view'), 'daniel', id).authorized, false);
+});
+
+test('a skipped namesake row keeps nothing about the person', () => {
+  let s = load(createInitialDemoState(), 'one', row('a.pdf', 'sam.a@example.com'), row('unknown.pdf', ''));
+  s = ok(resolveImportDuplicate(s, admin, getAgencyState(s).batches.at(-1)!.id, 'item-2', false));
+  assert.equal(items(s)[1].name, '');
+  assert.equal(items(s)[1].sourceFile, '');
+  s = ok(deleteCvDraft(s, admin, NF, getBidderState(s).drafts.find((d) => d.email === 'sam.a@example.com')!.id));
+  assert.ok(!JSON.stringify(items(s)).includes('Sam Lee'));
 });
 
 test('delegation does not outlive the membership', () => {

@@ -14,6 +14,7 @@ import {
   exportEvaluationReport,
   getActiveVersion,
   getAssignmentRole,
+  lacksCandidateReading,
   projectPublicPassport,
 } from '../domain';
 import {
@@ -72,7 +73,7 @@ export const EvidenceDetailDrawer: React.FC<EvidenceDetailDrawerProps> = ({
   if (!target) return null;
 
   const role = getAssignmentRole(state, actor, assignment);
-  const authorized = role !== null;
+  const authorized = role !== null && !lacksCandidateReading(state, actor, assignment);
 
   const renderDenied = (reasonEn: string, reasonFr: string) => (
     <div className="rounded border border-[#F5C2C0] bg-[#FEF2F2] p-4 text-xs text-[#B42318] flex items-start gap-2">
