@@ -237,7 +237,7 @@ export const EngagementPanel: React.FC<ScreenProps & { engagement: Engagement; e
           {canRecord && !['declined', 'unavailable'].includes(engagement.status) && (
             <>
               <input className={`${input} sm:!w-52`} aria-label={L(lang, 'Note on the reply', 'Note sur la réponse')} placeholder={L(lang, 'Note on the reply', 'Note sur la réponse')} value={note} onChange={(e) => setNote(e.target.value)} />
-              {engagement.status === 'awaiting' && <button type="button" className={secondary} onClick={() => reply('interested')}>{L(lang, 'Simulate: interested', 'Simuler : intéressé')}</button>}
+              {engagement.status === 'awaiting' && !engagement.enquiryId && <button type="button" className={secondary} onClick={() => reply('interested')}>{L(lang, 'Simulate: interested', 'Simuler : intéressé')}</button>}
               <button type="button" className={secondary} onClick={() => reply('declined')}>{L(lang, 'Simulate: declined', 'Simuler : refus')}</button>
               <button type="button" className={secondary} onClick={() => reply('unavailable')}>{L(lang, 'Simulate: unavailable', 'Simuler : indisponible')}</button>
             </>

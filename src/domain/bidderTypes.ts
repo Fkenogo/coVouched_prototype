@@ -81,12 +81,14 @@ export interface CvDraft extends CvProfile {
   createdAt: string;
   createdByPersonId: Person;
   status: 'draft' | 'claim_sent' | 'claimed' | 'declined';
-  duplicate?: { passportId: string; reason: 'name' | 'email'; resolution?: 'kept_separate' };
+  duplicate?: { passportId: string; resolution?: 'kept_separate' };
   claimReference?: string;
   claimSentAt?: string;
   claimedAt?: string;
   /** The holder chose to keep sharing their reviewed records with this firm. */
   firmShare?: boolean;
+  /** Exactly what the holder agreed to share when claiming. Anything added later is not included. */
+  sharedRefIds?: string[];
   claimVisibility?: VisibilityLevel | 'firm';
 }
 
@@ -135,6 +137,8 @@ export interface BidderState {
   assignments: BidderAssignment[];
   opportunities: Opportunity[];
   drafts: CvDraft[];
+  /** Highest draft number ever issued. Ids are never reused, even after a draft is deleted. */
+  draftSequence?: number;
   engagements: Engagement[];
   preferences: Preference[];
   reports: BidderReport[];

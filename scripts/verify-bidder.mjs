@@ -198,7 +198,13 @@ await journey('G alternative', async () => {
   await button('Approach', person('ranked', second)).click();
   await t('request-form').locator('textarea').fill('Will you join the team?');
   await button('Send request').click();
-  if (await button('Simulate: interested', person('ranked', second)).count()) await button('Simulate: interested', person('ranked', second)).click();
+  check('the firm cannot record interest for an account holder', (await button('Simulate: interested', person('ranked', second)).count()) === 0);
+  await persona(second);
+  await page.getByRole('button', { name: /Requests/ }).filter({ visible: true }).first().click();
+  await button(/Accept/).click();
+  await persona('bidder');
+  await openAssignment('Lake water');
+  await tab('team');
   await button('Confirm as team member', person('ranked', second)).click();
   check('alternative confirmed', (await t('role-selected').first().innerText()).includes('Selected:'));
   check('history preserved', (await person('ranked', first).innerText()).includes('History (2)'));

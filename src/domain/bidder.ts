@@ -104,8 +104,8 @@ export function firmView(state: DemoState, orgId: string): DemoState {
       id: `${CV_SHARE}${assignmentId}-${d.id}`,
       assignmentId,
       personId: d.id,
-      recordIds: (d.status === 'claimed' ? state.workRecords : records).filter((r) => r.ownerId === d.id).map((r) => r.id),
-      credentialIds: (d.status === 'claimed' ? state.credentials : credentials).filter((c) => c.ownerId === d.id).map((c) => c.id),
+      recordIds: (d.status === 'claimed' ? state.workRecords : records).filter((r) => r.ownerId === d.id && (d.status !== 'claimed' || d.sharedRefIds?.includes(r.id))).map((r) => r.id),
+      credentialIds: (d.status === 'claimed' ? state.credentials : credentials).filter((c) => c.ownerId === d.id && (d.status !== 'claimed' || d.sharedRefIds?.includes(c.id))).map((c) => c.id),
       status: 'granted' as const,
       requestedAt: d.createdAt,
       respondedAt: d.createdAt,
@@ -392,15 +392,13 @@ export const listDrafts = (state: DemoState, actor: PersonaId, orgId: string) =>
  * A published passport that may be the same person. Only public listings are compared, so this can
  * never reveal that a private passport exists. A matching name alone never merges anything.
  */
-export function possibleDuplicate(state: DemoState, profile: Pick<CvProfile, 'fullName' | 'email'>): CvDraft['duplicate'] {
+export function possibleDuplicate(state: DemoState, profile: Pick<CvProfile, 'fullName'>): CvDraft['duplicate'] {
   const name = profile.fullName.trim().toLowerCase();
-  const email = profile.email.trim().toLowerCase();
   for (const passport of state.passports) {
     if (!isListedPublicly(state, passport.ownerId)) continue;
     const person = state.people[passport.ownerId];
     if (!person) continue;
-    if (email && person.privateEmail.toLowerCase() === email) return { passportId: passport.id, reason: 'email' };
-    if (name && person.fullName.toLowerCase() === name) return { passportId: passport.id, reason: 'name' };
+    if (name && person.fullName.toLowerCase() === name) return { passportId: passport.id };
   }
   return undefined;
 }
@@ -424,13 +422,14 @@ export function saveCvDraft(
   const duplicate = found && (input.keepSeparate || existing?.duplicate?.resolution) ? { ...found, resolution: 'kept_separate' as const } : found;
   if (duplicate && !duplicate.resolution) return { nextState: state, error: 'possible_duplicate', data: { duplicate } };
   // Ids start high so they cannot meet the ids given to invited members.
+  const sequence = Math.max(900, getBidderState(state).draftSequence ?? 0, ...all.map((d) => Number(d.id.slice(7)))) + 1;
   const draft: CvDraft = existing
     ? { ...existing, ...profile, duplicate }
     : {
-        ...profile, id: `member-${901 + all.length}`, orgId, sourceFile: input.sourceFile, notInterpreted: input.notInterpreted,
+        ...profile, id: `member-${sequence}`, orgId, sourceFile: input.sourceFile, notInterpreted: input.notInterpreted,
         createdAt: state.currentReferenceDate, createdByPersonId: actor, status: 'draft', duplicate,
       };
-  return ok(put(state, { drafts: existing ? all.map((d) => (d.id === draft.id ? draft : d)) : [...all, draft] }), { draftId: draft.id });
+  return ok(put(state, { drafts: existing ? all.map((d) => (d.id === draft.id ? draft : d)) : [...all, draft], ...(existing ? {} : { draftSequence: sequence }) }), { draftId: draft.id });
 }
 
 /** Removes a draft's personal data and every reference the firm held to it. */
@@ -520,12 +519,22 @@ export function respondToClaim(
     workRecords: [...state.workRecords, ...draftRecords(state, draft.id, profile, visibility)],
     credentials: [...state.credentials, ...draftCredentials(draft.id, profile, visibility)],
   };
+  const sharedRefIds = choice === 'firm' ? [...next.workRecords, ...next.credentials].filter((x) => x.ownerId === draft.id).map((x) => x.id) : [];
   next = put(next, {
     drafts: getBidderState(next).drafts.map((d) =>
-      d.id === draft.id ? { ...d, ...profile, email: draft.email, status: 'claimed', claimedAt: state.currentReferenceDate, firmShare: choice === 'firm', claimVisibility: choice } : d
+      d.id === draft.id ? { ...d, ...profile, email: draft.email, status: 'claimed', claimedAt: state.currentReferenceDate, firmShare: choice === 'firm', sharedRefIds, claimVisibility: choice } : d
     ),
   });
   return { ...ok(next), personId: draft.id };
+}
+
+/** Firms this person let keep using their reviewed records. Only the holder sees or ends it. */
+export const firmSharesOf = (state: DemoState, holder: PersonaId) =>
+  getBidderState(state).drafts.filter((d) => d.id === holder && d.status === 'claimed' && d.firmShare);
+
+export function revokeFirmShare(state: DemoState, actor: PersonaId, draftId: string): BidderResult {
+  if (!firmSharesOf(state, actor).some((d) => d.id === draftId)) return fail(state, 'share_not_authorized');
+  return ok(put(state, { drafts: getBidderState(state).drafts.map((d) => (d.id === draftId ? { ...d, firmShare: false, sharedRefIds: [] } : d)) }));
 }
 
 // ---------- Shortlist and proposed team ----------
@@ -749,6 +758,8 @@ export function recordResponse(state: DemoState, actor: PersonaId, engagementId:
   const { meta, error } = editable(state, actor, target.assignmentId, status === 'confirmed' ? 'shortlist.manage' : 'clarification.request');
   if (!meta) return fail(state, error!);
   const current = engagementStatus(state, target);
+  if (current === 'declined' || current === 'unavailable') return fail(state, 'candidate_has_declined');
+  if (status === 'interested' && target.enquiryId) return fail(state, 'candidate_must_answer');
   if (status === 'confirmed') {
     if (current !== 'interested') return fail(state, 'interest_required_before_confirmation');
     const role = teamPlan(state, actor, target.assignmentId).find((r) => r.role.id === target.roleId);

@@ -313,3 +313,33 @@ test('L: another firm cannot read or change this firm’s private records', () =
   assert.equal(d.shortlistCandidate(s, other, p.id, p.comms, 'olivier').error, 'assignment_not_found');
   assert.equal(d.saveCvDraft(s, other, FIRM, { profile: d.parseCv(''), notInterpreted: [], sourceFile: '' }).error, 'institutional_permission_required');
 });
+
+test('security: ids are not reused, a claim share is fixed and revocable, interest is the holder’s, email identifies no one', () => {
+  let { s, draftId } = withDraft(d.createInitialDemoState());
+  const second = withDraft(s, 1);
+  s = must(d.deleteCvDraft(second.s, 'bidder', FIRM, draftId)).nextState;
+  const third = withDraft(s, 0);
+  assert.notEqual(third.draftId, second.draftId);
+  s = third.s;
+
+  const sent = must(d.sendClaimInvitation(s, 'bidder', FIRM, third.draftId));
+  s = must(d.respondToClaim(sent.nextState, (sent.data as { reference: string }).reference, { email: 'claire.niyonsaba@example.com', password: PASS, accept: true, visibility: 'firm' })).nextState;
+  const added = { ...s.workRecords.find((r) => r.ownerId === third.draftId)!, id: 'wr-added-later' };
+  s = { ...s, workRecords: [...s.workRecords, added] };
+  const shared = () => d.getEvaluationState(d.firmView(s, FIRM)).candidateShares.filter((x) => x.personId === third.draftId).flatMap((x) => x.recordIds);
+  assert.ok(shared().length > 0 && !shared().includes('wr-added-later'));
+  assert.equal(d.revokeFirmShare(s, 'bidder', third.draftId).error, 'share_not_authorized');
+  s = must(d.revokeFirmShare(s, third.draftId, third.draftId)).nextState;
+  assert.equal(d.candidateSource(d.firmView(s, FIRM), FIRM, third.draftId), null);
+
+  const p = prepared();
+  let t = evaluate(p.s, p.id, p.comms, 'olivier');
+  t = must(d.sendCandidateRequest(t, 'bidder', p.id, p.comms, 'olivier', { kinds: ['participation'], message: 'm' })).nextState;
+  const e = d.listEngagements(t, 'bidder', FIRM)[0];
+  assert.equal(d.recordResponse(t, 'bidder', e.id, 'interested', '').error, 'candidate_must_answer');
+  t = d.respondToEnquiry(t, e.enquiryId!, 'declined');
+  assert.equal(d.recordResponse(t, 'bidder', e.id, 'unavailable', '').error, 'candidate_has_declined');
+
+  const byEmail = d.possibleDuplicate(t, { fullName: 'Someone Else' });
+  assert.equal(byEmail, undefined);
+});

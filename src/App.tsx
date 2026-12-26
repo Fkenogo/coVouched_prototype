@@ -65,6 +65,8 @@ import {
   acceptInvitation,
   isBidderFirm,
   respondToClaim,
+  firmSharesOf,
+  revokeFirmShare,
 } from './domain';
 import { createTranslator } from './i18n/dictionary';
 import {
@@ -1457,6 +1459,16 @@ function Prototype() {
         />
       )}
 
+      {workspaceMode === 'personal' && currentPersonalRoute === 'share' && firmSharesOf(state, state.activePersona).map((d) => (
+        <div key={d.id} data-testid="firm-share" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#D9E0E3] bg-white p-4 text-sm">
+          <span>
+            {state.organisations.find((o) => o.id === d.orgId)?.name}: {state.language === 'fr' ? 'peut utiliser les éléments que vous avez vérifiés à la revendication.' : 'may use the records you reviewed when claiming.'}
+          </span>
+          <button type="button" className="min-h-[40px] rounded border border-[#D9E0E3] px-3 text-xs font-medium text-[#B42318]" onClick={() => { setState(revokeFirmShare(state, state.activePersona, d.id).nextState); showToast(state.language === 'fr' ? 'Partage arrêté.' : 'Sharing stopped.'); }}>
+            {state.language === 'fr' ? 'Arrêter le partage' : 'Stop sharing'}
+          </button>
+        </div>
+      ))}
       {workspaceMode === 'personal' && currentPersonalRoute === 'share' && (
         <SharePrivacyView
           state={state}
