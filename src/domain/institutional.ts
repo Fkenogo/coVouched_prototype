@@ -2172,6 +2172,8 @@ export function getInstitutionAnalytics(
   const reports: InstitutionAnalyticsProjection['reports'] = [];
   for (const assignment of assignments) {
     byStatus[assignment.status] = (byStatus[assignment.status] ?? 0) + 1;
+    // Decisions, reasons and reports name candidates.
+    if (lacksCandidateReading(state, viewerId, assignment)) continue;
     const matrix = getInstitutionalMatrix(state, viewerId, assignment.id);
     if (matrix.authorized) {
       openMandatoryGaps += matrix.summary.openMandatoryGaps;

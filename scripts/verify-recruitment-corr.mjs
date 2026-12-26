@@ -336,6 +336,24 @@ await journey('H mobile notification count and navigation', async () => {
   await shot('corr-11-mobile-agencies');
 });
 
+// ---------- Buyer: targeted checks of the shared screens changed here (not the earlier 80-check suite) ----------
+
+await journey('I Buyer shared screens', async () => {
+  await persona('buyer');
+  await nav('Evaluations');
+  const step = async (name) => { await button(name).click(); await pause(); };
+  await step('2. Team requirements');
+  check('Buyer requirements step is not view-only', (await t('view-only').count()) === 0);
+  await step('3. Proposed team');
+  check('Buyer team step is not view-only', (await t('view-only').count()) === 0);
+  await step('4. Evaluation matrix');
+  check('Buyer matrix shows the walkthrough candidates', (await t('team-evaluation').innerText()).includes('Olivier Ndikumana') && (await t('matrix-table').count()) >= 1);
+  await shot('buyer-01-matrix');
+  await step('Report and Audit');
+  check('Buyer report and audit renders', (await t('report-audit').count()) === 1);
+  await shot('buyer-02-report');
+});
+
 check('no console or page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
 await browser.close();
 console.log(`\n${passed} passed, ${failures.length} failed`);

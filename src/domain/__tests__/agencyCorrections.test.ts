@@ -77,6 +77,14 @@ test('export needs reading too, and requirement or report authors read no candid
   assert.notEqual(projectEvaluationAssignment(daniel(made, 'reports.view'), 'daniel', id).authorized, false);
 });
 
+test('a panel manager cannot seat themselves, and a seat alone opens no candidate material', () => {
+  const { s, id } = example();
+  assert.equal(assignPanelMember(daniel(s, 'panel.manage'), 'daniel', id, 'daniel', 'evaluator').error, 'self_assignment_not_permitted');
+  const seated = ok(assignPanelMember(s, admin, id, 'daniel', 'evaluator'));
+  assert.equal(projectEvaluationAssignment(daniel(seated, 'panel.manage'), 'daniel', id).authorized, false);
+  assert.equal(getInstitutionalMatrix(daniel(seated, 'panel.manage'), 'daniel', id).authorized, false);
+});
+
 test('a skipped namesake row keeps nothing about the person', () => {
   let s = load(createInitialDemoState(), 'one', row('a.pdf', 'sam.a@example.com'), row('unknown.pdf', ''));
   s = ok(resolveImportDuplicate(s, admin, getAgencyState(s).batches.at(-1)!.id, 'item-2', false));
