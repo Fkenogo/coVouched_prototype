@@ -578,10 +578,16 @@ export function claimWithAccount(state: DemoState, actor: PersonaId, reference: 
   // One answer for an unknown reference and for someone else's invitation.
   if (actor === 'visitor' || !mine || !draft || draft.status !== 'claim_sent' || !isRecruitmentAgency(state, draft.orgId) || mine.privateEmail.toLowerCase() !== draft.email) return fail(state, 'claim_not_found');
   const erased = eraseDraft(state, actor, draft, { status: 'claimed', claimedAt: state.currentReferenceDate, claimVisibility: 'private' });
+  // The account may already hold entries numbered like the draft's, so ids carry the draft too.
+  const keyed: CvDraft = {
+    ...draft,
+    records: draft.records.map((r) => ({ ...r, tempId: `${draft.id}-${r.tempId}` })),
+    qualifications: draft.qualifications.map((q) => ({ ...q, tempId: `${draft.id}-${q.tempId}` })),
+  };
   return ok(askRepresentation({
     ...erased,
-    workRecords: [...erased.workRecords, ...draftRecords(erased, actor, draft, 'private')],
-    credentials: [...erased.credentials, ...draftCredentials(actor, draft, 'private')],
+    workRecords: [...erased.workRecords, ...draftRecords(erased, actor, keyed, 'private')],
+    credentials: [...erased.credentials, ...draftCredentials(actor, keyed, 'private')],
   }, draft, actor));
 }
 

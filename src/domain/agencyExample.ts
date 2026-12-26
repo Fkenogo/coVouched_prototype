@@ -34,7 +34,7 @@ export function loadRecruitmentExample(state: DemoState, actor: PersonaId, orgId
   const made = step(createIndependentAssignment(s, actor, { orgId, title: AGENCY_EXAMPLE_TITLE, clientName: 'Lakeshore Health Trust', deadline: '2027-02-15' })) as { assignmentId: string } | undefined;
   if (!made || failed) return { nextState: state, error: failed };
   const id = made.assignmentId;
-  const tor = TEAM_SAMPLE_TORS.find((t) => t.id === 'consulting')!;
+  const tor = TEAM_SAMPLE_TORS.find((t) => t.id === 'no-weights')!;
   step(addManualDocumentText(s, actor, id, { name: tor.name, category: 'tor', text: tor.text }));
   step(draftTeamRequirements(s, actor, id, [findAssignment(s, id)!.sourceDocuments!.at(-1)!.id]));
   step(approveTeamRequirements(s, actor, id, { complianceOnly: true, amendmentReason: '' }));

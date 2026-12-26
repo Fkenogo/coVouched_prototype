@@ -153,7 +153,7 @@ export const TalentDatabase: React.FC<ScreenProps & { initialView?: TalentView; 
       {view === 'represented' && (
         <ul className="space-y-3">
           {active.length === 0 && <li className={`${card} ${muted}`}>{L(lang, 'Nobody has accepted representation yet.', 'Personne n’a encore accepté la représentation.')}</li>}
-          {active.filter((r) => matches(name(r.personId), state.people[r.personId]?.country ?? '', readable.get(r.personId)?.skills.join(' '))).map((r) => {
+          {active.filter((r) => matches(name(r.personId), readable.get(r.personId)?.country ?? '', readable.get(r.personId)?.skills.join(' '))).map((r) => {
             const match = readable.get(r.personId);
             const actions = (
               <>
@@ -218,7 +218,7 @@ export const TalentDatabase: React.FC<ScreenProps & { initialView?: TalentView; 
             <h2 className="text-base font-semibold">{L(lang, 'Representation requests', 'Demandes de représentation')}</h2>
             {representations.filter((r) => r.status !== 'active').length === 0 && <p className={muted}>{L(lang, 'None.', 'Aucune.')}</p>}
             <ul className="divide-y divide-[#D9E0E3] text-xs">
-              {representations.filter((r) => r.status !== 'active' && matches(name(r.personId), state.people[r.personId]?.country ?? '')).map((r) => (
+              {representations.filter((r) => r.status !== 'active' && matches(name(r.personId), readable.get(r.personId)?.country ?? '')).map((r) => (
                 <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2" data-testid="request-row" data-status={r.status}>
                   <span className="min-w-0 break-words">{name(r.personId)} · {r.requestedAt}</span>
                   <span className="flex items-center gap-2">

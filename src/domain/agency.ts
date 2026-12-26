@@ -12,7 +12,7 @@ import type { CvProfile } from './bidderTypes';
 import { candidateSource, findBidderAssignment, firmCan, firmView, getBidderState, saveCvDraft, sendClaimInvitation, type BidderResult } from './bidder';
 import { findAssignment } from './evaluation';
 import { isRecruitmentAgency } from './permissions';
-import { isListedPublicly } from './passportPublic';
+import { isListedPublicly, listedPerson } from './passportPublic';
 
 type Id = Exclude<PersonaId, 'visitor'>;
 const fail = (state: DemoState, error: string): BidderResult => ({ nextState: state, error });
@@ -205,8 +205,9 @@ function reportText(state: DemoState, assignmentId: string, clientName: string, 
   const lines = [`# Candidate recommendations: ${assignment.titleEn}`, `Client: ${clientName}`, `Date: ${state.currentReferenceDate}`, '',
     'Synthetic data. A recommendation is not a hiring decision. Self-declared information has not been verified.', ''];
   for (const id of people) {
-    const person = state.people[id];
-    lines.push(`## ${person.fullName}`, person.headlineEn);
+    // Only a published headline may reach a client.
+    const person = listedPerson(state, state.people[id]);
+    lines.push(`## ${person.fullName}`, ...(person.headlineEn ? [person.headlineEn] : []));
     const note = recommendationFor(state, assignmentId, id)?.note;
     if (note) lines.push(`Agency note: ${note}`);
     // Only what the public may read. Representation and permission to present open no private evidence.
