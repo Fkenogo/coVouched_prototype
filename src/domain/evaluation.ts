@@ -2973,6 +2973,11 @@ function buildEvidenceSnapshotItems(
   return items;
 }
 
+/** How many Work Passport items a submission to this buyer would actually carry for a person. */
+export function buyerEvidenceCount(state: DemoState, assignmentId: string, roleId: string, personId: Exclude<PersonaId, 'visitor'>): number {
+  return buildEvidenceSnapshotItems(state, assignmentId, [{ id: 'probe', roleId, displayName: '', personId, hasWorkPassport: true, status: 'nominated', submittedDocs: [] }]).length;
+}
+
 function buildSnapshot(
   state: DemoState,
   assignment: AssignmentRecord,
@@ -3313,7 +3318,9 @@ export function submitBidExercise(
     alternativeEvidence: n.alternativeEvidenceNote,
     evidenceScopeNote: n.hasWorkPassport
       ? 'Authorised public/shared Work Passport snapshot.'
-      : 'Alternative non-passport evidence supplied by bidder.',
+      : n.submittedDocs.length
+        ? 'Alternative non-passport evidence supplied by bidder.'
+        : 'No Work Passport evidence included. Named by the bidder.',
     submittedDocs: n.submittedDocs,
   }));
   const previous = evaluation.submissions

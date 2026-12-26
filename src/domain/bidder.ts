@@ -10,7 +10,7 @@
 import type { DemoState, InstitutionalPermission, PersonaId, VisibilityLevel, Credential, WorkRecord, Person, Passport } from './types';
 import type { AssignmentRecord, CandidateShare, EvaluationState, RubricRole, RubricVersion } from './evaluationTypes';
 import type { AssignmentStage, BidderAssignment, BidderReport, BidderState, CvDraft, CvProfile, Engagement, EngagementStatus, Opportunity, RequestKind } from './bidderTypes';
-import { getEvaluationState, findAssignment, getActiveRubric, hasInstitutionalPermissionRaw, createBidExercise, addExerciseNominee, replaceExerciseNominee, canAccessBidExercise, dependency, dependencyReadable } from './evaluation';
+import { getEvaluationState, findAssignment, getActiveRubric, hasInstitutionalPermissionRaw, createBidExercise, addExerciseNominee, replaceExerciseNominee, canAccessBidExercise, dependency, dependencyReadable, buyerEvidenceCount } from './evaluation';
 import { createTeamEvaluation, putTeamAssignment, addTeamMember, removeTeamMember, withdrawBidderNomination, passportAccess, canRead, getTeamMatrix, mandatoryText, type TeamMatrixRow } from './teamEvaluation';
 import { previewTeamReport } from './teamReport';
 import { getCandidateDashboard } from './candidateDashboard';
@@ -839,11 +839,14 @@ const submittable = (r: RolePlan) => (r.confirmed && (r.confirmed.eligibility ==
 
 type Nominated = { roleId: string; personId?: PersonaId; displayName: string; hasWorkPassport: boolean };
 
-/** How a confirmed member is named to the buyer: with their passport only when they hold one the firm may cite. */
-const nomineeFor = (view: DemoState, orgId: string, member: RankedCandidate) =>
-  candidateSource(view, orgId, member.personId) === 'cv'
-    ? { displayName: member.name, personId: undefined, hasWorkPassport: false, alternativeEvidenceNote: 'CV held by the firm; no Work Passport shared.' }
-    : { displayName: member.name, personId: member.personId, hasWorkPassport: true };
+/**
+ * How a confirmed member is named to the buyer: with their Work Passport only when the buyer would
+ * actually receive evidence from it. A share with the firm alone never counts.
+ */
+const nomineeFor = (state: DemoState, meta: BidderAssignment, roleId: string, member: RankedCandidate) =>
+  meta.linkedAssignmentId && buyerEvidenceCount(state, meta.linkedAssignmentId, roleId, member.personId) > 0
+    ? { displayName: member.name, personId: member.personId, hasWorkPassport: true }
+    : { displayName: member.name, personId: undefined, hasWorkPassport: false, alternativeEvidenceNote: 'No Work Passport evidence authorised for this buyer.' };
 
 const isMemberOf = (nominee: Nominated, expected: ReturnType<typeof nomineeFor>) =>
   nominee.displayName === expected.displayName && nominee.personId === expected.personId && nominee.hasWorkPassport === expected.hasWorkPassport;
@@ -859,12 +862,11 @@ export function submissionBlock(state: DemoState, actor: PersonaId, exerciseId: 
   const plan = teamPlan(state, actor, meta.id);
   if (!plan.length) return 'institutional_permission_required';
   const exercise = getEvaluationState(state).bidExercises.find((e) => e.id === exerciseId)!;
-  const view = firmView(state, meta.orgId);
   const unconfirmed = exercise.nominees.some((n) => {
     if (n.status === 'replaced') return false;
     const role = plan.find((r) => r.role.id === n.roleId);
     const member = role && submittable(role);
-    return !member || !isMemberOf(n, nomineeFor(view, meta.orgId, member));
+    return !member || !isMemberOf(n, nomineeFor(state, meta, n.roleId, member));
   });
   return unconfirmed ? 'nominees_not_confirmed' : null;
 }
@@ -879,8 +881,7 @@ export function prepareSubmission(state: DemoState, actor: PersonaId, assignment
   if (!meta.exerciseId) return fail(state, 'submission_not_linked');
   const plan = teamPlan(state, actor, assignmentId);
   if (!plan.length) return fail(state, 'institutional_permission_required');
-  const view = firmView(state, meta.orgId);
-  const confirmed = plan.flatMap((r) => { const c = submittable(r); return c ? [{ role: r.role, expected: nomineeFor(view, meta.orgId, c) }] : []; });
+  const confirmed = plan.flatMap((r) => { const c = submittable(r); return c ? [{ role: r.role, expected: nomineeFor(state, meta, r.role.id, c) }] : []; });
   const current = getEvaluationState(state).bidExercises.find((e) => e.id === meta.exerciseId)!;
   if (current.status === 'submitted') return fail(state, 'bid_already_submitted');
   // Anyone no longer in the confirmed team comes out of the draft first.
@@ -890,6 +891,7 @@ export function prepareSubmission(state: DemoState, actor: PersonaId, assignment
   let next: DemoState = stale.size
     ? { ...state, evaluation: { ...evaluation, bidExercises: evaluation.bidExercises.map((e) => (e.id === current.id ? { ...e, nominees: e.nominees.map((n) => (stale.has(n.id) ? { ...n, status: 'replaced' as const } : n)) } : e)) } }
     : state;
+  let added = 0;
   for (const { role, expected } of confirmed) {
     const exercise = getEvaluationState(next).bidExercises.find((e) => e.id === meta.exerciseId)!;
     const held = exercise.nominees.find((n) => n.roleId === role.id && n.status !== 'replaced');
@@ -899,8 +901,9 @@ export function prepareSubmission(state: DemoState, actor: PersonaId, assignment
       : addExerciseNominee(next, actor, meta.exerciseId, { roleId: role.id, ...expected });
     if (res.error) return fail(state, res.error);
     next = res.nextState;
+    added++;
   }
-  return ok(next);
+  return ok(next, { added, removed: stale.size });
 }
 
 /** Marks a linked assignment submitted once its authorised snapshot exists. */
