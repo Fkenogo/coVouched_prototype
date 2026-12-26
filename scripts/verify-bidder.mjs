@@ -299,7 +299,7 @@ await journey('J linked buyer assignment', async () => {
     await tab('shortlist');
     await button('Evaluate').click();
     await tab('team');
-    await button('Approach', person('ranked', 'olivier')).click();
+    await button(/^(Approach|Ask again or for more)$/, person('ranked', 'olivier')).click();
     await t('request-form').locator('textarea').fill(message);
     await button('Send request').click();
     await persona('olivier');

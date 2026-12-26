@@ -10,9 +10,10 @@
 import type { DemoState, InstitutionalPermission, PersonaId, VisibilityLevel, Credential, WorkRecord, Person, Passport } from './types';
 import type { AssignmentRecord, CandidateShare, EvaluationState, RubricRole, RubricVersion } from './evaluationTypes';
 import type { AssignmentStage, BidderAssignment, BidderReport, BidderState, CvDraft, CvProfile, Engagement, EngagementStatus, Opportunity, RequestKind } from './bidderTypes';
-import { getEvaluationState, findAssignment, getActiveRubric, hasInstitutionalPermissionRaw, createBidExercise, addExerciseNominee, replaceExerciseNominee, canAccessBidExercise, captureInstitutionalSnapshot } from './evaluation';
+import { getEvaluationState, findAssignment, getActiveRubric, hasInstitutionalPermissionRaw, createBidExercise, addExerciseNominee, replaceExerciseNominee, canAccessBidExercise, dependency, dependencyReadable } from './evaluation';
 import { createTeamEvaluation, putTeamAssignment, addTeamMember, removeTeamMember, withdrawBidderNomination, passportAccess, canRead, getTeamMatrix, mandatoryText, type TeamMatrixRow } from './teamEvaluation';
 import { previewTeamReport } from './teamReport';
+import { getCandidateDashboard } from './candidateDashboard';
 import { checkPassword } from './onboarding';
 import { findOrganisationByName } from './personalWorkspace';
 import { ensureOrganisation } from './passportCreation';
@@ -642,10 +643,12 @@ const participationEnquiryId = (engagement: Engagement) =>
 
 /** Only a participation request can establish interest in the proposed role. */
 export function engagementStatus(state: DemoState, e: Engagement): EngagementStatus {
-  if (e.status !== 'awaiting') return e.status;
+  if (!['awaiting', 'interested', 'confirmed'].includes(e.status) || !hasAccount(state, e.personId)) return e.status;
   const enquiryId = participationEnquiryId(e);
   const answer = state.enquiries.find((item) => item.id === enquiryId && item.toPersonId === e.personId)?.status;
-  return answer === 'accepted' ? 'interested' : answer === 'declined' ? 'declined' : 'awaiting';
+  if (answer === 'accepted') return e.status === 'confirmed' ? 'confirmed' : 'interested';
+  if (answer === 'declined') return 'declined';
+  return enquiryId || e.status === 'awaiting' ? 'awaiting' : 'not_contacted';
 }
 
 export function teamPlan(state: DemoState, actor: PersonaId, assignmentId: string): RolePlan[] {
@@ -743,7 +746,8 @@ export function sendCandidateRequest(
   if (!(record.shortlist ?? []).some((e) => e.roleId === roleId && e.personId === personId && e.status !== 'withdrawn')) return fail(state, 'shortlist_first');
   const b = getBidderState(state);
   const existing = b.engagements.find((e) => e.assignmentId === assignmentId && e.roleId === roleId && e.personId === personId);
-  if (existing && ['declined', 'unavailable'].includes(engagementStatus(state, existing))) return fail(state, 'candidate_has_declined');
+  const current = existing && engagementStatus(state, existing);
+  if (current === 'declined' || current === 'unavailable') return fail(state, 'candidate_has_declined');
   let next = state;
   let enquiryId: string | undefined;
   if (hasAccount(state, personId)) {
@@ -771,7 +775,7 @@ export function sendCandidateRequest(
     ? {
         ...existing,
         // A confirmed member stays confirmed when asked for more evidence.
-        status: existing.status === 'confirmed' || (existing.status === 'interested' && !input.kinds.includes('participation')) ? existing.status : 'awaiting',
+        status: !input.kinds.includes('participation') && (current === 'confirmed' || current === 'interested') ? current : 'awaiting',
         kinds: input.kinds, message: input.message.trim(), enquiryId, participationEnquiryId: participationId, history: [...existing.history, entry],
       }
     : {
@@ -948,7 +952,16 @@ export function createBidderReport(state: DemoState, actor: PersonaId, assignmen
   const matrix = getTeamMatrix(view, actor, assignmentId);
   const people = !matrix.authorized ? [] : matrix.roles.flatMap((r) => r.rows).flatMap(({ member, evaluation }) => {
     const included = kind === 'internal' || plan.some((p) => p.role.id === member.roleId && p.confirmed?.personId === member.personId);
-    return member.personId && evaluation && included ? [{ personId: member.personId, roleId: member.roleId, refIds: evaluation.snapshot.items.map((i) => i.refId) }] : [];
+    if (!member.personId || !included) return [];
+    const appendix = kind === 'internal' ? getCandidateDashboard(view, actor, assignmentId, member.key)?.records ?? [] : [];
+    const items = [...(evaluation?.snapshot.items ?? []), ...appendix.map((row) => row.item)];
+    const personId = member.personId;
+    return [{
+      personId,
+      roleId: member.roleId,
+      refIds: [...new Set(items.map((item) => item.refId))],
+      dependencies: items.map((item) => dependency(item, personId, member.roleId, !member.submitted)),
+    }];
   });
   const b = getBidderState(state);
   const version = b.reports.filter((x) => x.assignmentId === assignmentId && x.kind === kind).length + 1;
@@ -975,11 +988,8 @@ export function readBidderReport(state: DemoState, actor: PersonaId, reportId: s
   if (!record) return null;
   const readable = report.people.every((p) => {
     if (!view.people[p.personId] || !canRead(passportAccess(view, record, p.personId, p.roleId))) return false;
-    const rubric = getActiveRubric(record);
-    if (!rubric) return p.refIds.length === 0;
-    const snapshot = captureInstitutionalSnapshot(view, record.id, p.personId, rubric.id, p.roleId);
-    const held = new Set(snapshot.items.map((item) => item.refId));
-    return p.refIds.every((id) => held.has(id));
+    // Historical reports without evidence provenance retain their outcome summary.
+    return p.dependencies?.every((item) => dependencyReadable(view, record.id, item)) ?? p.refIds.length === 0;
   });
   return { content: readable ? report.detail : report.summary, restricted: !readable, report: readable ? report : { ...report, detail: report.summary, people: [] } };
 }

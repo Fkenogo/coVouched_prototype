@@ -411,6 +411,7 @@ test('R2 B3 and closed assignments: another firm’s id widens nothing, and clos
   assert.equal(d.addManualDocumentText(s, 'bidder', p.id, { name: 'c', category: 'tor', text: TOR }).error, 'assignment_closed');
   assert.equal(d.updateRubricRole(s, 'bidder', p.id, p.comms, { titleEn: 'Changed' }).error, 'assignment_closed');
   assert.equal(d.approveRubric(s, 'bidder', p.id).error, 'assignment_closed');
+  assert.equal(d.approveTeamEvaluation(s, 'bidder', p.id, 'Historical').error, 'assignment_closed');
   assert.ok(d.exportTeamMatrix(s, 'bidder', p.id, 'markdown').ok);
 });
 

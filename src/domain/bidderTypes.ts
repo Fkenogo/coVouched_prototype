@@ -1,4 +1,5 @@
 /** Records a bidding firm holds. All are private to the firm named in `orgId`. Synthetic data only. */
+import type { EvidenceDependency } from './evaluationTypes';
 import type { Country, PersonaId, VisibilityLevel } from './types';
 
 type Person = Exclude<PersonaId, 'visitor'>;
@@ -131,7 +132,7 @@ export interface BidderReport {
   /** Names and outcomes, readable even after evidence is withdrawn. */
   summary: string;
   detail: string;
-  people: { personId: Person; roleId: string; refIds: string[] }[];
+  people: { personId: Person; roleId: string; refIds: string[]; dependencies?: EvidenceDependency[] }[];
 }
 
 export interface BidderState {
