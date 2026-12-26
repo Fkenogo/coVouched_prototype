@@ -63,6 +63,8 @@ import {
   workspaceNav,
   type HubPage,
   acceptInvitation,
+  isBidderFirm,
+  respondToClaim,
 } from './domain';
 import { createTranslator } from './i18n/dictionary';
 import {
@@ -117,7 +119,8 @@ import { WorkspaceOverview } from './views/WorkspaceOverview';
 import { PartnerWorkspaceView } from './views/PartnerWorkspaceView';
 import { OperatorConsoleView } from './views/OperatorConsoleView';
 import { ProcurementWorkspaceView } from './views/ProcurementWorkspaceView';
-import { BidderWorkspaceView } from './views/BidderWorkspaceView';
+import { BidderHub, type BidderPage } from './views/bidder/BidderHub';
+import { ClaimCv } from './views/bidder/ClaimCvView';
 import { SettingsView } from './views/SettingsView';
 import {
   AcademicWorkspaceView,
@@ -144,7 +147,8 @@ function defaultTabForContext(
 ): { orgTab: OrgTab; partnerTab: PartnerTab; academicTab: AcademicTab; procurementStep: ProcurementStep } {
   if (context.workspaceType === 'organisation') {
     return {
-      orgTab: context.orgId === 'org-kigali-advisory' ? 'bidprep' : 'evaluations',
+      // A bidder firm replaces this with its Overview; the others open on evaluations.
+      orgTab: 'evaluations',
       partnerTab: 'overview',
       academicTab: 'verification',
       procurementStep: 'assignment',
@@ -291,6 +295,7 @@ function Prototype() {
 
   // A shared page covering the workspace's own view; null shows that view. Entering lands on Overview.
   const [hubPage, setHubPage] = useState<HubPage | null>('overview');
+  const [navVisit, setNavVisit] = useState(0);
   const enterHub = (mode: string) => setHubPage(mode === 'recruitment' ? null : 'overview');
 
   const activeContext: InstitutionWorkspaceContext | undefined = useMemo(() => {
@@ -650,17 +655,27 @@ function Prototype() {
     ? `${firstAuthPartner.city}, ${firstAuthPartner.country} · ${t('partner.agencyBadge')}`
     : undefined;
 
-  const nav = workspaceNav({ mode: workspaceMode, orgId: activeContext?.orgId, member: Boolean(activeContext) });
+  const bidderOrgId = activeContext?.workspaceType === 'organisation' && workspaceMode === 'organisation' && isBidderFirm(state, activeContext.orgId) ? activeContext.orgId : undefined;
+  const nav = workspaceNav({ mode: workspaceMode, orgId: activeContext?.orgId, member: Boolean(activeContext), bidderFirm: Boolean(bidderOrgId) });
+  // Anything that is not one of the firm's own pages falls back to the Overview.
+  const bidderPage: BidderPage = (['assignments', 'discover', 'saved', 'enquiries'] as const).find((p) => p === orgTab) ?? 'overview';
   const activeNavId =
-    activeContext && hubPage
+    activeContext && hubPage && !(bidderOrgId && hubPage === 'overview')
       ? `page:${hubPage}`
-      : workspaceMode === 'organisation'
+      : bidderOrgId
+        ? bidderPage === 'overview' ? 'page:overview' : bidderPage
+        : workspaceMode === 'organisation'
         ? orgTab
         : workspaceMode === 'recruitment'
           ? partnerTab
           : workspaceMode === 'academic'
             ? academicTab
             : 'assignment';
+  /** Choosing a destination again, even the current one, returns to that page's list. */
+  const chooseNav = (id: string) => {
+    setNavVisit((n) => n + 1);
+    selectNav(id);
+  };
   const selectNav = (id: string) => {
     if (id.startsWith('page:')) {
       setHubPage(id.slice(5) as HubPage);
@@ -739,6 +754,19 @@ function Prototype() {
           onSignInWithPassword={handleSignInWithPassword}
           onEnterInstitution={handleEnterInstitution}
           onAcceptInvitation={handleAcceptInvitation}
+          claimForm={
+            <ClaimCv
+              state={state}
+              lang={state.language}
+              onRespond={(answer) => {
+                const res = respondToClaim(state, answer.reference, answer);
+                if (res.error) return res.error;
+                if (res.personId) applyPersona(res.personId, res.nextState);
+                else setState(res.nextState);
+                return undefined;
+              }}
+            />
+          }
         />
       </>
     );
@@ -779,7 +807,7 @@ function Prototype() {
       activePartnerScope={activePartnerScope}
       workspaceNav={nav}
       activeNavId={activeNavId}
-      onSelectNav={selectNav}
+      onSelectNav={chooseNav}
       route={currentAppRoute}
       canGoBack={
         workspaceMode !== 'operator' &&
@@ -851,7 +879,7 @@ function Prototype() {
         />
       )}
 
-      {activeContext && hubPage === 'overview' ? (
+      {activeContext && hubPage === 'overview' && !bidderOrgId ? (
         <>
           {(workspaceMode === 'organisation' || workspaceMode === 'academic') && (
             <div className="mb-4 empty:hidden">
@@ -890,33 +918,23 @@ function Prototype() {
         </div>
       )}
 
-      {workspaceMode === 'organisation' &&
-        activeContext?.workspaceType === 'organisation' &&
-        activeContext.orgId === 'org-kigali-advisory' &&
-        orgTab === 'bidprep' && (
-          <div className="space-y-4">
-            <div className="rounded-lg border border-[#D9E0E3] bg-white px-4 py-3">
-              <p className="text-[11px] font-medium uppercase tracking-wide text-[#176480]">
-                {state.language === 'fr'
-                  ? 'Organisation · Préparation privée des offres'
-                  : 'Organisation · Private bid preparation'}
-              </p>
-              <h1 className="text-base font-semibold text-[#101820]">{activeContext.orgName}</h1>
-              <p className="text-xs text-[#52616B]">
-                {state.language === 'fr' ? activeContext.scopeNoteFr : activeContext.scopeNoteEn}
-              </p>
-            </div>
-            <BidderWorkspaceView
-              state={state}
-              lang={state.language}
-              onUpdateState={setState}
-              onNotify={showToast}
-            />
-          </div>
-        )}
+      {bidderOrgId && (
+        <BidderHub
+          key={`${activeWorkspaceKey}-${state.activePersona}`}
+          state={state}
+          lang={state.language}
+          actor={state.activePersona}
+          orgId={bidderOrgId}
+          page={hubPage === 'overview' ? 'overview' : bidderPage}
+          visit={navVisit}
+          onPage={(page) => selectNav(page === 'overview' ? 'page:overview' : page)}
+          update={setState}
+          notify={showToast}
+        />
+      )}
 
       {workspaceMode === 'organisation' &&
-        !(activeContext?.workspaceType === 'organisation' && activeContext.orgId === 'org-kigali-advisory' && orgTab === 'bidprep') &&
+        !bidderOrgId &&
         activeContext?.workspaceType === 'organisation' && (
           <>
             {orgTab === 'evaluations' && (

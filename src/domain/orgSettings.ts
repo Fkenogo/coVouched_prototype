@@ -6,7 +6,7 @@
 import type { DemoState, InstitutionMembership, InstitutionalPermission, InstitutionWorkspaceType, OrganisationInvitation, Person, PersonaId, OrganisationSettings } from './types';
 import type { InstitutionalAuditEntry } from './institutionalTypes';
 import { withAuthorityLost } from './orgAuthority';
-import { permissionsFor } from './permissions';
+import { isBidderFirm, permissionsFor } from './permissions';
 import { checkPassword } from './onboarding';
 import { getInstitutionalState, getInstitutionMemberships, hasInstitutionalPermission } from './institutional';
 
@@ -29,13 +29,14 @@ export const canInviteMembers = (state: DemoState, actor: PersonaId, orgId: stri
 export function delegablePermissions(state: DemoState, actor: PersonaId, orgId: string, type: InstitutionWorkspaceType, forPerson?: PersonaId): InstitutionalPermission[] {
   // Bid preparation also needs a partner-firm profile, which an invitation does not create.
   // Someone who already holds it keeps it listed, so that it can always be taken away.
-  const firmStaff = Boolean(forPerson && forPerson !== 'visitor' && (state.people[forPerson]?.partnerOrgId === orgId ||
+  const firmStaff = isBidderFirm(state, orgId) || Boolean(forPerson && forPerson !== 'visitor' && (state.people[forPerson]?.partnerOrgId === orgId ||
     getInstitutionMemberships(state, forPerson).some((m) => m.orgId === orgId && m.workspaceType === type && m.permissions.includes('bid.prepare'))));
   const admin = canAdministerOrganisation(state, actor, orgId);
   if (!admin && !canInviteMembers(state, actor, orgId)) return [];
   return permissionsFor(type)
     .map((d) => d.id)
     .filter((id) => id !== 'bid.prepare' || firmStaff)
+    .filter((id) => id !== 'passports.intake' || isBidderFirm(state, orgId))
     .filter((id) =>
       admin
         ? id === 'members.invite' || hasInstitutionalPermission(state, actor, orgId, id)
@@ -245,12 +246,15 @@ export function acceptInvitation(
     return { nextState: state, error: 'invite_no_longer_authorised' };
   }
   const institutional = getInstitutionalState(state);
-  const n = Object.keys(state.people).filter((id) => id.startsWith('member-')).length + 1;
+  // Numbers from 800 are taken by seeded second-firm staff and claimed candidates.
+  const n = Math.max(0, ...Object.keys(state.people).map((id) => Number(/^member-(\d+)$/.exec(id)?.[1] ?? 0)).filter((x) => x < 800)) + 1;
   const personId = `member-${n}` as const;
   const person: Person = {
     id: personId, fullName: invitation.name, headlineEn: invitation.roleTitle, headlineFr: invitation.roleTitle,
     country: 'Burundi', city: '', sectorEn: '', sectorFr: '', bioEn: '', bioFr: '', availability: 'not_currently_seeking',
     skills: [], interests: [], personalisationEnabled: false, privateEmail: email, privatePhone: '', roleSummaryEn: '', roleSummaryFr: '',
+    // Staff who join a consulting firm work for that firm: no second organisation or profile is needed.
+    ...(isBidderFirm(state, orgId) ? { partnerOrgId: orgId } : {}),
   };
   const membership: InstitutionMembership = {
     id: `mem-${personId}`, personId, orgId, workspaceType,

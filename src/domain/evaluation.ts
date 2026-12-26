@@ -1,4 +1,4 @@
-import { membershipEnded } from './permissions';
+import { isBidderFirm, membershipEnded } from './permissions';
 import { calculateMaxPossibleMonths } from './evidence';
 import { canRead, passportAccess } from './teamEvaluation';
 import { authorisedCredentials, type AuthorisedCredential } from './qualificationEvidence';
@@ -192,6 +192,8 @@ export function getAssignmentRole(
   }
   if (assignment.ownerPersonId === viewerId) return 'owner';
   if (assignment.authorisedParticipantIds.includes(viewerId)) return 'participant';
+  // A consulting firm's own assignments are worked on by its staff; permissions still limit what each may do.
+  if (isBidderFirm(state, assignment.buyerOrgId) && (state.institutional?.memberships ?? []).some((m) => m.personId === viewerId && m.orgId === assignment.buyerOrgId && m.authorityStatus === 'active')) return 'participant';
   return null;
 }
 
@@ -2981,8 +2983,14 @@ export function getBidderExercisesForViewer(state: DemoState, viewerId: PersonaI
   const person = getPerson(state, viewerId);
   if (!person?.partnerOrgId || !isAccountActive(state, viewerId)) return [];
   return getEvaluationState(state).bidExercises.filter(
-    (e) => (e.bidderOrgId === person.partnerOrgId || e.ownerPersonId === viewerId) && canAccessBidExercise(state, viewerId, e)
+    (e) => (e.bidderOrgId === person.partnerOrgId || e.ownerPersonId === viewerId) && canAccessBidExercise(state, viewerId, e) && mayReadBid(state, viewerId, e.bidderOrgId)
   );
+}
+
+/** Firm staff read a bid only with bid preparation or readiness access. */
+function mayReadBid(state: DemoState, viewerId: PersonaId, orgId: string) {
+  const held = (state.institutional?.memberships ?? []).filter((m) => m.personId === viewerId && m.orgId === orgId);
+  return !held.length || held.some((m) => m.permissions.includes('bid.prepare') || m.permissions.includes('readiness.view'));
 }
 
 export function canAccessBidExercise(state: DemoState, viewerId: PersonaId, exercise: BidExercise): boolean {
@@ -4957,7 +4965,7 @@ export function projectBidExercise(
   const evaluation = getEvaluationState(state);
   const exercise = evaluation.bidExercises.find((e) => e.id === exerciseId);
   if (!exercise) return { authorized: false, reason: 'exercise_not_found' };
-  if (!canAccessBidExercise(state, viewerId, exercise)) {
+  if (!canAccessBidExercise(state, viewerId, exercise) || !mayReadBid(state, viewerId, exercise.bidderOrgId)) {
     return { authorized: false, reason: 'bid_not_authorized' };
   }
   const assignment = findAssignment(state, exercise.assignmentId);

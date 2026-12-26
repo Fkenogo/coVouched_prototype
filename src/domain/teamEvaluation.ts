@@ -62,6 +62,7 @@ import type {
 } from './evaluationTypes';
 import type { DemoState, InstitutionWorkspaceType, PersonaId } from './types';
 import { authorisedCredentials } from './qualificationEvidence';
+import { isBidderFirm } from './permissions';
 
 type Person = Exclude<PersonaId, 'visitor'>;
 const fail = (state: DemoState, error: string): EvaluationResult => ({ nextState: state, error });
@@ -162,6 +163,7 @@ export function createTeamEvaluation(
 export function draftTeamRequirements(state: DemoState, actor: PersonaId, assignmentId: string, docIds: string[]): EvaluationResult {
   const { assignment, error } = gate(state, actor, assignmentId, 'rubric.edit');
   if (!assignment) return fail(state, error!);
+  if (assignment.linkedBuyerAssignmentId) return fail(state, 'linked_requirements_fixed');
   const roles: TeamDraftRole[] = [];
   const scoringNotes: string[] = [];
   for (const doc of (assignment.sourceDocuments ?? []).filter((d) => docIds.includes(d.id))) {
@@ -179,6 +181,7 @@ export function draftTeamRequirements(state: DemoState, actor: PersonaId, assign
 export function saveTeamDraft(state: DemoState, actor: PersonaId, assignmentId: string, draft: TeamRequirementDraft): EvaluationResult {
   const { assignment, error } = gate(state, actor, assignmentId, 'rubric.edit');
   if (!assignment) return fail(state, error!);
+  if (assignment.linkedBuyerAssignmentId) return fail(state, 'linked_requirements_fixed');
   return { nextState: putTeamAssignment(state, { ...assignment, teamDraft: draft }, actor, 'requirements_edited', 'Draft corrected by reviewer') };
 }
 
@@ -186,6 +189,7 @@ export function saveTeamDraft(state: DemoState, actor: PersonaId, assignmentId: 
 export function amendTeamRequirements(state: DemoState, actor: PersonaId, assignmentId: string): EvaluationResult {
   const { assignment, error } = gate(state, actor, assignmentId, 'rubric.edit');
   if (!assignment) return fail(state, error!);
+  if (assignment.linkedBuyerAssignmentId) return fail(state, 'linked_requirements_fixed');
   const rubric = getActiveRubric(assignment);
   if (!rubric || rubric.status !== 'approved') return fail(state, 'approved_rubric_required');
   const teamDraft: TeamRequirementDraft = {
@@ -247,7 +251,7 @@ export function hasAnyWeight(draft: TeamRequirementDraft): boolean {
   return draft.roles.some((r) => r.weightPoints !== null || r.criteria.some((c) => c.weightPercent !== null));
 }
 
-function toRubricCriterion(role: TeamDraftRole, c: TeamDraftCriterion, weighted: boolean): RubricCriterion {
+export function toRubricCriterion(role: TeamDraftRole, c: TeamDraftCriterion, weighted: boolean): RubricCriterion {
   const scopedExperience = c.kind === 'experience' && c.keywords.length > 0;
   const category = c.kind === 'experience' ? (scopedExperience ? 'specific_experience' : 'general_experience') : c.kind;
   const keywords = c.kind === 'qualification' && !c.keywords.length ? ['bachelor', 'master', 'bsc', 'msc', 'phd', 'diploma', 'diplôme', 'licence'] : c.keywords;
@@ -1184,6 +1188,10 @@ export function getTeamMatrix(
     !(state.institutional?.memberships ?? []).some((m) => m.personId === viewerId && m.orgId === assignment.buyerOrgId && m.authorityStatus === 'active')
   ) {
     return { authorized: false, reason: 'assignment_not_authorized' };
+  }
+  // A consulting firm's assessments are read only by staff with an assessing, shortlisting or reporting permission.
+  if (isBidderFirm(state, assignment.buyerOrgId) && !['assessment.record', 'shortlist.manage', 'reports.view', 'assignments.manage'].some((p) => hasInstitutionalPermissionRaw(state, viewerId, assignment.buyerOrgId, p))) {
+    return { authorized: false, reason: 'institutional_permission_required' };
   }
   const rubric = getActiveRubric(assignment);
   const approved = rubric?.status === 'approved' ? rubric : undefined;

@@ -27,15 +27,25 @@ interface BidderWorkspaceViewProps {
   lang: Language;
   onUpdateState: (next: DemoState) => void;
   onNotify: (msg: string) => void;
+  /** Shows one exercise inside an assignment, without the chooser or the create form. */
+  exerciseId?: string;
 }
 
 const L = (lang: Language, en: string, fr: string) => (lang === 'fr' ? fr : en);
+
+/** Counted by role. A vacant or incompletely assessed role is never counted as ready. */
+function readyRoles(rows: { roleId: string; nomineeId: string; incomplete: boolean; mandatoryGaps: string[] }[]) {
+  const roles = [...new Set(rows.map((r) => r.roleId))];
+  const ready = roles.filter((id) => rows.some((r) => r.roleId === id && !r.nomineeId.startsWith('vacant-') && !r.incomplete && !r.mandatoryGaps.length));
+  return { ready: ready.length, total: roles.length };
+}
 
 export const BidderWorkspaceView: React.FC<BidderWorkspaceViewProps> = ({
   state,
   lang,
   onUpdateState,
   onNotify,
+  exerciseId,
 }) => {
   const actor = state.activePersona;
   const evaluation = getEvaluationState(state);
@@ -44,7 +54,7 @@ export const BidderWorkspaceView: React.FC<BidderWorkspaceViewProps> = ({
     [state, actor]
   );
 
-  const [selectedId, setSelectedId] = useState<string>(exercises[0]?.id ?? '');
+  const [selectedId, setSelectedId] = useState<string>(exerciseId ?? exercises[0]?.id ?? '');
   const [newAssignmentId, setNewAssignmentId] = useState<string>('asg-glpa-2026-007');
   const [newTitle, setNewTitle] = useState('');
   const [nomineeRoleId, setNomineeRoleId] = useState('role-tl');
@@ -84,7 +94,9 @@ export const BidderWorkspaceView: React.FC<BidderWorkspaceViewProps> = ({
     );
   }
 
-  const effectiveId = exercises.some((e) => e.id === selectedId)
+  const effectiveId = exerciseId && exercises.some((e) => e.id === exerciseId)
+    ? exerciseId
+    : exercises.some((e) => e.id === selectedId)
     ? selectedId
     : exercises[0]?.id ?? '';
   const projection = effectiveId ? projectBidExercise(state, actor, effectiveId) : null;
@@ -98,7 +110,8 @@ export const BidderWorkspaceView: React.FC<BidderWorkspaceViewProps> = ({
       .filter((s) => s.bidderOrgId === activePerson.partnerOrgId)
       .map((s) => s.id)
   );
-  const myBuyerClarifications = evaluation.assignments.flatMap((a) =>
+  const shownAssignment = exerciseId ? exercises.find((e) => e.id === exerciseId)?.assignmentId : undefined;
+  const myBuyerClarifications = evaluation.assignments.filter((a) => !exerciseId || a.id === shownAssignment).flatMap((a) =>
     a.clarifications
       .filter((c) => mySubmissionIds.has(c.submissionId))
       .map((c) => ({ assignment: a, clarification: c }))
@@ -117,6 +130,7 @@ export const BidderWorkspaceView: React.FC<BidderWorkspaceViewProps> = ({
 
   return (
     <div className="space-y-5">
+      {!exerciseId && (
       <header className="flex flex-wrap items-start justify-between gap-3 border-b border-[#D9E0E3] pb-4">
         <div>
           <span className="inline-flex items-center gap-1.5 rounded bg-[#EEF6FA] px-2 py-0.5 text-[11px] font-medium text-[#176480]">
@@ -135,6 +149,7 @@ export const BidderWorkspaceView: React.FC<BidderWorkspaceViewProps> = ({
           </p>
         </div>
       </header>
+      )}
 
       {errorMsg && (
         <div role="alert" className="rounded border border-[#F5C2C0] bg-[#FEF2F2] px-3 py-2 text-xs text-[#B42318]">
@@ -143,6 +158,7 @@ export const BidderWorkspaceView: React.FC<BidderWorkspaceViewProps> = ({
       )}
 
       {/* Exercise switcher & create new */}
+      {!exerciseId && (
       <div className="grid gap-4 lg:grid-cols-3">
         <section className="rounded-lg border border-[#D9E0E3] bg-white p-4 space-y-2.5 lg:col-span-2">
           <h2 className="text-sm font-semibold text-[#101820]">
@@ -243,6 +259,7 @@ export const BidderWorkspaceView: React.FC<BidderWorkspaceViewProps> = ({
           </button>
         </section>
       </div>
+      )}
 
       {/* Selected exercise detail */}
       {projection?.authorized && (
@@ -288,8 +305,8 @@ export const BidderWorkspaceView: React.FC<BidderWorkspaceViewProps> = ({
                     )}
                   </strong>
                   <span className="text-[11px] text-[#52616B]">
-                    {projection.estimate.rows.filter((r) => r.mandatoryGaps.length === 0).length} /{' '}
-                    {projection.estimate.rows.length} {L(lang, 'roles without mandatory gaps', 'rôles sans lacune obligatoire')}
+                    {readyRoles(projection.estimate.rows).ready} / {readyRoles(projection.estimate.rows).total}{' '}
+                    {L(lang, 'roles filled with no mandatory gap', 'rôles pourvus sans lacune obligatoire')}
                   </span>
                 </div>
                 <div className="overflow-x-auto">

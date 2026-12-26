@@ -91,6 +91,7 @@ const STEPS = [
 type Step = (typeof STEPS)[number][0] | 'report';
 
 const MESSAGES: Record<string, [string, string]> = {
+  linked_requirements_fixed: ['These requirements come from the buyer and are not edited here.', 'Ces exigences viennent de l’acheteur et ne sont pas modifiées ici.'],
   email_required: ['Enter the person’s email address.', 'Saisissez l’adresse électronique de la personne.'],
   institutional_permission_required: ['Your role does not allow this action.', 'Votre rôle ne permet pas cette action.'],
   assignment_not_authorized: ['You have no role on this evaluation.', 'Vous n’avez aucun rôle sur cette évaluation.'],
@@ -184,6 +185,8 @@ interface Props {
   onNotify: (msg: string) => void;
   /** A step chosen in the surrounding navigation. */
   requestedStep?: Step;
+  /** Shows one step of one evaluation inside another journey, which then owns the navigation. */
+  embedded?: { assignmentId: string; step: Step; readOnly: boolean; onStep: (step: Step) => void };
 }
 
 /** Team evaluation is the journey. The earlier full-bid screens are kept only for accounts without one. */
@@ -192,7 +195,7 @@ export const EvaluationSwitch: React.FC<{ lang: Language; team: React.ReactNode 
 /** Runs a domain command, reports a refusal next to the work, and applies the result. */
 type Run = (res: EvaluationResult, done?: string) => boolean;
 
-export const TeamEvaluationWorkspace: React.FC<Props> = ({ state, lang, actor, orgId, workspaceType, onUpdateState, onNotify, requestedStep }) => {
+export const TeamEvaluationWorkspace: React.FC<Props> = ({ state, lang, actor, orgId, workspaceType, onUpdateState, onNotify, requestedStep, embedded }) => {
   const assignments = listTeamEvaluations(state, actor, orgId, workspaceType);
   const [selectedId, setSelectedId] = useState('');
   const [chosenStep, setStep] = useState<Step>(requestedStep ?? 'create');
@@ -205,10 +208,11 @@ export const TeamEvaluationWorkspace: React.FC<Props> = ({ state, lang, actor, o
   }, [requestedStep]);
   const [error, setError] = useState<string | null>(null);
   // With nothing chosen, open the latest team evaluation rather than the oldest seeded record.
-  const assignment = assignments.find((a) => a.id === selectedId) ?? [...assignments].reverse().find((a) => a.teamAudit) ?? assignments[0];
+  const assignment = assignments.find((a) => a.id === (embedded?.assignmentId ?? selectedId)) ?? [...assignments].reverse().find((a) => a.teamAudit) ?? assignments[0];
   const rubric = assignment ? getActiveRubric(assignment) : undefined;
   const approved = rubric?.status === 'approved';
-  const step: Step = (chosenStep === 'team' || chosenStep === 'matrix') && !approved ? (assignment ? 'requirements' : 'create') : chosenStep;
+  const wanted = embedded?.step ?? chosenStep;
+  const step: Step = (wanted === 'team' || wanted === 'matrix') && !approved ? (assignment ? 'requirements' : 'create') : wanted;
 
   const run: Run = (res, done) => {
     if (res.error) {
@@ -223,16 +227,19 @@ export const TeamEvaluationWorkspace: React.FC<Props> = ({ state, lang, actor, o
   const go = (next: Step) => {
     setError(null);
     setStep(next);
+    embedded?.onStep(next);
   };
   const shared = assignment ? { state, lang, actor, assignment, run, go, onUpdateState } : null;
   // What this member may change on each step. The domain operations check the same permissions.
   const can = (...ids: InstitutionalPermission[]) => ids.some((id) => hasInstitutionalPermission(state, actor, orgId, id));
   const viewOnly =
+    Boolean(embedded?.readOnly) ||
     (step === 'requirements' && !can('rubric.edit') && !can('rubric.approve')) ||
     (step === 'team' && !can('shortlist.manage', 'assignments.manage', 'clarification.request'));
 
   return (
     <div className="space-y-4" data-testid="team-evaluation">
+      {!embedded && (
       <header className="border-b border-[#D9E0E3] pb-3">
         <h1 className="text-xl font-semibold text-[#101820]">{L(lang, 'Team evaluation', 'Évaluation d’équipe')}</h1>
         <p className={muted}>
@@ -243,8 +250,9 @@ export const TeamEvaluationWorkspace: React.FC<Props> = ({ state, lang, actor, o
           )}
         </p>
       </header>
+      )}
 
-      {assignments.length > 0 && (
+      {!embedded && assignments.length > 0 && (
         <label className="block">
           <span className={muted}>{L(lang, 'Evaluation', 'Évaluation')}</span>
           <select
@@ -264,6 +272,7 @@ export const TeamEvaluationWorkspace: React.FC<Props> = ({ state, lang, actor, o
         </label>
       )}
 
+      {!embedded && (
       <nav className="flex gap-1.5 overflow-x-auto pb-1" aria-label={L(lang, 'Team evaluation steps', 'Étapes de l’évaluation')}>
         {STEPS.map(([id, en, fr]) => (
           <button
@@ -282,6 +291,7 @@ export const TeamEvaluationWorkspace: React.FC<Props> = ({ state, lang, actor, o
           {L(lang, 'Report and Audit', 'Rapport et audit')}
         </button>
       </nav>
+      )}
 
       {assignment && conflictBlock(state, actor, assignment.id) && step !== 'create' && (
         <p role="status" className="rounded border border-[#FEDF89] bg-[#FFFAEB] p-3 text-xs text-[#93370D]">
@@ -320,7 +330,11 @@ export const TeamEvaluationWorkspace: React.FC<Props> = ({ state, lang, actor, o
           {step === 'requirements' ? <RequirementsStep key={assignment!.id} {...shared} /> : <TeamStep key={assignment!.id} {...shared} />}
         </fieldset>
       )}
-      {shared && step === 'matrix' && approved && <MatrixStep key={assignment!.id} {...shared} />}
+      {shared && step === 'matrix' && approved && (
+        <fieldset disabled={embedded?.readOnly} className="min-w-0">
+          <MatrixStep key={assignment!.id} {...shared} />
+        </fieldset>
+      )}
       {shared && step === 'report' && <ReportAuditStep key={assignment!.id} {...shared} />}
     </div>
   );
@@ -537,7 +551,7 @@ const RequirementsStep: React.FC<StepProps> = ({ state, lang, actor, assignment,
               <button type="button" className={primary} onClick={() => go('team')}>
                 {L(lang, 'Add the proposed team', 'Ajouter l’équipe proposée')}
               </button>
-              {canEdit && (
+              {canEdit && !assignment.linkedBuyerAssignmentId && (
                 <button type="button" className={secondary} onClick={() => run(amendTeamRequirements(state, actor, assignment.id))}>
                   {L(lang, 'Amend (new version)', 'Modifier (nouvelle version)')}
                 </button>

@@ -67,6 +67,10 @@ export type OrgTab =
   | 'settings'
   | 'evaluations'
   | 'bidprep'
+  | 'assignments'
+  | 'discover'
+  | 'saved'
+  | 'enquiries'
   | 'reports'
   | 'partnerships';
 
@@ -250,6 +254,10 @@ export const AppShell: React.FC<AppShellProps> = ({
     organization: Building2,
     workspace: Settings,
     billing: CreditCard,
+    assignments: ClipboardCheck,
+    discover: Compass,
+    saved: Bookmark,
+    enquiries: Mail,
   };
   const toolIcons: Record<string, React.ComponentType<{ className?: string }>> = {
     requests: ClipboardCheck,

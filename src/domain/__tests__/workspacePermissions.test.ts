@@ -240,8 +240,11 @@ test('a view-only member cannot record an assessment or rewrite requirements fro
   assert.equal(doc.error, 'institutional_permission_required');
 });
 
+// Staff of a bidder firm count as firm staff (COU-WS-BID-001); the profile rule still applies elsewhere.
+const notABidderFirm = (s: DemoState): DemoState => ({ ...s, organisations: s.organisations.map((o) => ({ ...o, isBidderFirm: false })) });
+
 test('bid preparation is only offered to people with a partner-firm profile', () => {
-  const s = seed();
+  const s = notABidderFirm(seed());
   assert.equal(d.addInvitation(s, 'bidder', 'org-kigali-advisory', { name: 'N', permissions: ['bid.prepare'] }).error, 'org_permission_not_delegable');
   assert.ok(!d.delegablePermissions(s, 'bidder', 'org-kigali-advisory', 'organisation').includes('bid.prepare'));
   assert.ok(d.delegablePermissions(s, 'bidder', 'org-kigali-advisory', 'organisation', 'bidder').includes('bid.prepare'));
@@ -264,7 +267,7 @@ test('a suspended or view-only partner-firm member cannot shortlist or send enqu
 });
 
 test('bid preparation can be taken away from someone without a partner-firm profile', () => {
-  const base = seed();
+  const base = notABidderFirm(seed());
   const s: DemoState = { ...base, people: { ...base.people, bidder: { ...base.people.bidder, partnerOrgId: undefined } } };
   const id = 'mem-kigali-second';
   const bidder = s.institutional!.memberships.find((m) => m.personId === 'bidder' && m.orgId === 'org-kigali-advisory')!;
