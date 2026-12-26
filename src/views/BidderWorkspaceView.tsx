@@ -22,6 +22,8 @@ import {
   labelRubricStatus,
 } from './evaluationLabels';
 
+import type { NomineeStanding } from '../domain';
+
 interface BidderWorkspaceViewProps {
   state: DemoState;
   lang: Language;
@@ -29,8 +31,8 @@ interface BidderWorkspaceViewProps {
   onNotify: (msg: string) => void;
   /** Shows one exercise inside an assignment, without the chooser or the create form. */
   exerciseId?: string;
-  /** Set when shown inside team preparation: who was confirmed there. Nominees are not added here then. */
-  confirmedNominees?: string[];
+  /** Set when shown inside team preparation. Nominees are not added here then. */
+  teamPreparation?: { standings?: Record<string, NomineeStanding> };
 }
 
 const L = (lang: Language, en: string, fr: string) => (lang === 'fr' ? fr : en);
@@ -48,7 +50,7 @@ export const BidderWorkspaceView: React.FC<BidderWorkspaceViewProps> = ({
   onUpdateState,
   onNotify,
   exerciseId,
-  confirmedNominees,
+  teamPreparation,
 }) => {
   const actor = state.activePersona;
   const evaluation = getEvaluationState(state);
@@ -362,11 +364,16 @@ export const BidderWorkspaceView: React.FC<BidderWorkspaceViewProps> = ({
                         {nom.roleId} · {nom.hasWorkPassport ? 'Work Passport' : L(lang, 'No passport (alt evidence)', 'Sans passeport (alt.)')}
                       </span>
                     </div>
-                    {confirmedNominees && (confirmedNominees.includes(nom.displayName) && nom.status !== 'replaced' ? (
-                      <p className="text-[#35642B]" data-testid="nominee-standing">{L(lang, 'Confirmed through team preparation', 'Confirmé par la préparation d’équipe')}</p>
-                    ) : (
-                      <p className="text-[#8A4B00]" data-testid="nominee-standing">{nom.status === 'replaced' ? L(lang, 'Replaced', 'Remplacé') : L(lang, 'Earlier nomination: not evaluated and confirmed through team preparation', 'Nomination antérieure : non évaluée ni confirmée par la préparation d’équipe')}</p>
-                    ))}
+                    {teamPreparation?.standings?.[nom.id] && (
+                      <p className={teamPreparation.standings[nom.id] === 'earlier' ? 'text-[#8A4B00]' : 'text-[#35642B]'} data-testid="nominee-standing">
+                        {{
+                          confirmed: L(lang, 'Confirmed through team preparation', 'Confirmé par la préparation d’équipe'),
+                          earlier: L(lang, 'Earlier nomination: not evaluated and confirmed through team preparation', 'Nomination antérieure : non évaluée ni confirmée par la préparation d’équipe'),
+                          replaced: L(lang, 'Replaced', 'Remplacé'),
+                          submitted: L(lang, 'As submitted', 'Tel que soumis'),
+                        }[teamPreparation.standings[nom.id]]}
+                      </p>
+                    )}
                     {nom.alternativeEvidenceNote && (
                       <p className="text-[#52616B]">{nom.alternativeEvidenceNote}</p>
                     )}
@@ -394,7 +401,7 @@ export const BidderWorkspaceView: React.FC<BidderWorkspaceViewProps> = ({
               </div>
 
               {/* In team preparation, people are chosen there and nowhere else. */}
-              {confirmedNominees ? (
+              {teamPreparation ? (
                 <p className="rounded border border-[#D9E0E3] bg-[#F8F8F8] p-3 text-xs text-[#52616B]">{L(lang, 'Candidates are chosen under Candidate discovery, Shortlist and Proposed team.', 'Les candidats se choisissent dans Découverte, Présélection et Équipe proposée.')}</p>
               ) : <div className="rounded border border-[#D9E0E3] bg-[#F8F8F8] p-3 space-y-2.5">
                 <h3 className="flex items-center gap-1.5 text-xs font-semibold text-[#101820]">

@@ -57,7 +57,7 @@ PASS the existing bid offers one primary action
 PASS earlier nominations are marked as not confirmed
 PASS there is no second way to pick nominees
 
-== CORR-J buyer sees no private material
+== CORR-J buyer landing page shows no private material
 PASS buyer sees no firm CV candidate or assignment
 
 == CORR-K permissions and lifecycle

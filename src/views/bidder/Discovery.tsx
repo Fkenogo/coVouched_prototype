@@ -143,7 +143,9 @@ export const Discovery: React.FC<ScreenProps & { assignmentId?: string; initialR
   const activeRole = roles.find((r) => r.id === roleId) ?? (assignmentId ? roles[0] : undefined);
   const criteria = [...(activeRole ? roleCriteria(state, assignmentId, activeRole.id) : []), ...(typed.trim() ? criteriaFromText(typed) : [])];
   // Matching an assignment role is something the person starts. A change of role or requirements asks again.
-  const version = rubric?.status === 'approved' ? rubric.version : undefined;
+  // A linked assignment shows the buyer's version number, not the firm copy's own.
+  const linkedVersion = listBidderAssignments(state, actor, orgId).find((a) => a.id === assignmentId)?.linkedRubricVersion;
+  const version = rubric?.status === 'approved' ? (linkedVersion ?? rubric.version) : undefined;
   const key = assignmentId ? JSON.stringify([assignmentId, activeRole?.id, version, criteria.map((c) => c.titleEn)]) : '';
   const [ran, setRan] = useState('');
   const [adding, setAdding] = useState(false);

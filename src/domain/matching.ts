@@ -175,7 +175,7 @@ export function searchWorkPassports(
     const onRecord = (wanted: string | undefined, read: (v: (typeof versions)[number]) => string) =>
       !wanted || versions.some((v) => read(v).toLowerCase().includes(wanted.trim().toLowerCase()));
     if (!onRecord(filters.sector, (v) => v.sector) || !onRecord(filters.organisation, (v) => v.organisationName) || !onRecord(filters.position, (v) => v.roleTitle)) continue;
-    if (filters.workCountry && filters.workCountry !== 'all' && (source === 'cv' || draft || !versions.some((v) => v.country === filters.workCountry))) continue;
+    if (filters.workCountry && filters.workCountry !== 'all' && (source === 'cv' || (draft && draft.status !== 'claimed') || !versions.some((v) => v.country === filters.workCountry))) continue;
     if (filters.availableOnly && (!result.availability || result.availability === 'not_currently_seeking')) continue;
     if (filters.confirmedOnly && !result.confirmedCount) continue;
     if (filters.minYears && result.experienceMonths < filters.minYears * 12) continue;

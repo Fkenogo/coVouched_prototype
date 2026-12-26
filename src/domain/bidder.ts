@@ -871,6 +871,28 @@ export function submissionBlock(state: DemoState, actor: PersonaId, exerciseId: 
   return unconfirmed ? 'nominees_not_confirmed' : null;
 }
 
+export type NomineeStanding = 'confirmed' | 'earlier' | 'replaced' | 'submitted';
+
+/**
+ * How each nominee on a linked assignment's bid record stands against team preparation. Returns
+ * undefined when the reader may not see assessments, because then nothing may be claimed either way.
+ * A submitted record is history: later changes in the team do not relabel it.
+ */
+export function nomineeStandings(state: DemoState, actor: PersonaId, assignmentId: string): Record<string, NomineeStanding> | undefined {
+  const meta = getBidderState(state).assignments.find((a) => a.id === assignmentId);
+  const exercise = meta && getEvaluationState(state).bidExercises.find((e) => e.id === meta.exerciseId);
+  if (!meta || !exercise || !canSeeAssessments(state, actor, meta.orgId)) return undefined;
+  const plan = teamPlan(state, actor, meta.id);
+  if (!plan.length) return undefined;
+  return Object.fromEntries(exercise.nominees.map((n): [string, NomineeStanding] => {
+    if (n.status === 'replaced') return [n.id, 'replaced'];
+    if (exercise.status === 'submitted') return [n.id, 'submitted'];
+    const role = plan.find((r) => r.role.id === n.roleId);
+    const member = role && submittable(role);
+    return [n.id, member && isMemberOf(n, nomineeFor(state, meta, n.roleId, member)) ? 'confirmed' : 'earlier'];
+  }));
+}
+
 /**
  * Puts the confirmed team into the firm's submission exercise. Nothing is sent: the existing
  * authorised-snapshot step does that. Rankings, alternatives, notes and unshared drafts stay behind.
@@ -903,7 +925,9 @@ export function prepareSubmission(state: DemoState, actor: PersonaId, assignment
     next = res.nextState;
     added++;
   }
-  return ok(next, { added, removed: stale.size });
+    // Someone taken out and put straight back under new wording was updated, not swapped.
+  const updated = current.nominees.filter((n) => stale.has(n.id) && confirmed.some((c) => c.role.id === n.roleId && c.expected.displayName === n.displayName)).length;
+  return ok(next, { added: added - updated, removed: stale.size - updated, updated });
 }
 
 /** Marks a linked assignment submitted once its authorised snapshot exists. */

@@ -17,6 +17,7 @@ import {
   getActiveRubric,
   getEvaluationState,
   listReports,
+  nomineeStandings,
   prepareSubmission,
   readBidderReport,
   recordResponse,
@@ -355,15 +356,16 @@ const Team: React.FC<RoleProps> = (props) => {
 };
 
 /** Says what preparing the submission did, and nothing it did not do. */
-const preparedMessage = (lang: Props['lang'], { added, removed }: { added: number; removed: number }) => {
-  if (!added && !removed) return L(lang, 'The submission draft already matches the confirmed team. Nothing changed.', 'Le brouillon correspond déjà à l’équipe confirmée. Aucun changement.');
+const preparedMessage = (lang: Props['lang'], { added, removed, updated }: { added: number; removed: number; updated: number }) => {
+  if (!added && !removed && !updated) return L(lang, 'The submission draft already matches the confirmed team. Nothing changed.', 'Le brouillon correspond déjà à l’équipe confirmée. Aucun changement.');
   return [
     added ? L(lang, `${added} confirmed team member(s) added to the submission draft.`, `${added} membre(s) confirmé(s) ajouté(s) au brouillon de soumission.`) : '',
     removed ? L(lang, `${removed} earlier nominee(s) removed from the draft.`, `${removed} candidat(s) précédent(s) retiré(s) du brouillon.`) : '',
+    updated ? L(lang, `${updated} team member(s) updated in the draft.`, `${updated} membre(s) mis à jour dans le brouillon.`) : '',
   ].filter(Boolean).join(' ');
 };
 
-const Reports: React.FC<RoleProps> = ({ state, lang, actor, orgId, meta, plan, update, notify }) => {
+const Reports: React.FC<RoleProps> = ({ state, lang, actor, orgId, meta, update, notify }) => {
   const [openId, setOpenId] = useState('');
   const { run, alert } = useRun(lang, update, notify);
   const reports = listReports(state, actor, orgId, meta.id);
@@ -418,12 +420,12 @@ const Reports: React.FC<RoleProps> = ({ state, lang, actor, orgId, meta, plan, u
           <h2 className="text-base font-semibold">{L(lang, 'Submission to the buyer', 'Soumission à l’acheteur')}</h2>
           <p className={muted}>{L(lang, 'Only the confirmed team goes into the authorised snapshot. Rankings, alternatives, private notes and unshared drafts stay with your firm. Anyone whose evidence the buyer is not authorised to read is named without a Work Passport.', 'Seule l’équipe confirmée entre dans l’instantané autorisé. Classements, alternatives, notes privées et brouillons non partagés restent dans votre cabinet. Toute personne dont l’acheteur n’est pas autorisé à lire les preuves est nommée sans Passeport.')}</p>
           {meta.stage !== 'completed' && meta.stage !== 'archived' && exercise?.status !== 'submitted' && firmCan(state, actor, orgId, 'bid.prepare') && (
-            <button type="button" className={primary} data-testid="prepare-submission" onClick={() => { const res = prepareSubmission(state, actor, meta.id); run(res, res.error ? undefined : preparedMessage(lang, res.data as { added: number; removed: number })); }}>
+            <button type="button" className={primary} data-testid="prepare-submission" onClick={() => { const res = prepareSubmission(state, actor, meta.id); run(res, res.error ? undefined : preparedMessage(lang, res.data as { added: number; removed: number; updated: number })); }}>
               {L(lang, 'Bring the confirmed team into the submission', 'Reprendre l’équipe confirmée dans la soumission')}
             </button>
           )}
           <fieldset disabled={meta.stage === 'completed' || meta.stage === 'archived'} className="min-w-0">
-            <BidderWorkspaceView state={state} lang={lang} exerciseId={meta.exerciseId} confirmedNominees={plan.flatMap((r) => (r.confirmed ? [r.confirmed.name] : []))} onUpdateState={(s) => update(syncSubmittedStage(s))} onNotify={notify} />
+            <BidderWorkspaceView state={state} lang={lang} exerciseId={meta.exerciseId} teamPreparation={{ standings: nomineeStandings(state, actor, meta.id) }} onUpdateState={(s) => update(syncSubmittedStage(s))} onNotify={notify} />
           </fieldset>
         </section>
       )}

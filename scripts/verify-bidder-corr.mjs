@@ -192,10 +192,10 @@ await journey('CORR-G secondary filters', async () => {
   check('organisation filter narrows the results', (await names()).join() === 'Samuel Nkurunziza', (await names()).join());
   await t('discovery').locator('input[name="organisation"]').fill('');
   await t('discovery').locator('input[name="position"]').fill('civil infrastructure');
-  check('position filter keeps position holders only', (await names()).every((n) => ['Samuel Nkurunziza', 'Yves Hakizimana'].includes(n)));
+  check('position filter keeps position holders only', (await names()).length > 0 && (await names()).every((n) => ['Samuel Nkurunziza', 'Yves Hakizimana'].includes(n)));
   await t('discovery').locator('input[name="position"]').fill('');
   await t('discovery').locator('input[name="years"]').fill('5');
-  check('duration filter drops the junior', !(await names()).includes('Yves Hakizimana'));
+  check('duration filter drops the junior', (await names()).includes('Samuel Nkurunziza') && !(await names()).includes('Yves Hakizimana'));
   await t('discovery').locator('input[name="years"]').fill('');
   check('filters leave the requirements unchanged', (await t('role-requirements').innerText()) === requirements && (await names()).length === all.length);
 });
@@ -254,7 +254,7 @@ await journey('CORR-I unified assignment actions', async () => {
   await shot('09-linked');
 });
 
-await journey('CORR-J buyer sees no private material', async () => {
+await journey('CORR-J buyer landing page shows no private material', async () => {
   await persona('buyer');
   const text = await body();
   check('buyer sees no firm CV candidate or assignment', !text.includes('Samuel Nkurunziza') && !text.includes('Industrial park access works'));

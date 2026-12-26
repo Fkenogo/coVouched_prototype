@@ -118,7 +118,7 @@ const Overview: React.FC<OverviewProps> = (props) => {
       </section>
       {!hasExample && firmCan(state, actor, orgId, 'assignments.manage') && (
         <section className={`${card} space-y-2`}>
-          <p className={muted}>{L(lang, 'Walkthrough aid: adds one synthetic consulting assignment with four CV drafts, assessments and a report.', 'Aide à la démonstration : ajoute une mission de conseil fictive avec quatre brouillons de CV, des évaluations et un rapport.')}</p>
+          <p className={muted}>{L(lang, 'Walkthrough aid: under your name, adds one synthetic consulting assignment with four CV drafts, assessments, reviewer decisions, one member’s recorded confirmation and a report.', 'Aide à la démonstration : ajoute sous votre nom une mission de conseil fictive avec quatre brouillons de CV, des évaluations, des décisions, la confirmation d’un membre et un rapport.')}</p>
           {alert}
           <button type="button" className={secondary} data-testid="load-example" onClick={() => run(loadConsultingExample(state, actor, orgId), L(lang, 'Synthetic example added.', 'Exemple fictif ajouté.'))}>{L(lang, 'Load the synthetic example', 'Charger l’exemple fictif')}</button>
         </section>
@@ -167,7 +167,7 @@ const NewAssignment: React.FC<ScreenProps & { onCreated: (id: string) => void }>
   );
 };
 
-const Assignments: React.FC<HubProps & { openAssignment: (o: Open) => void; initial: 'active' | 'new' }> = (props) => {
+const Assignments: React.FC<HubProps & { openAssignment: (o: Open) => void; initial: 'active' | 'new'; onStarted: () => void }> = (props) => {
   const { state, lang, actor, orgId, update, notify, openAssignment } = props;
   const [filter, setFilter] = useState<'active' | 'past' | 'new'>(props.initial);
   const [exerciseId, setExerciseId] = useState('');
@@ -188,7 +188,7 @@ const Assignments: React.FC<HubProps & { openAssignment: (o: Open) => void; init
       </div>
       {alert}
       {filter === 'new' ? (
-        <NewAssignment {...props} onCreated={(id) => openAssignment({ id, tab: 'requirements' })} />
+        <NewAssignment {...props} onCreated={(id) => { props.onStarted(); openAssignment({ id, tab: 'requirements' }); }} />
       ) : (
         <ul className="space-y-2">
           {shown.length === 0 && shownExercises.length === 0 && <li className={`${card} ${muted}`}>{L(lang, 'Nothing here yet.', 'Rien pour le moment.')}</li>}
@@ -219,7 +219,7 @@ const Assignments: React.FC<HubProps & { openAssignment: (o: Open) => void; init
                     <p className={muted}>{buyer?.reference} · {e.status === 'submitted' ? L(lang, 'Submitted', 'Soumise') : L(lang, 'In preparation', 'En préparation')} · {buyer?.submissionsDeadline}</p>
                   </div>
                   {mayCreate && e.status !== 'submitted' ? (
-                    <button type="button" className={primary} onClick={() => { const res = createLinkedAssignment(state, actor, orgId, e.assignmentId); if (!res.error && run(res)) openAssignment({ id: (res.data as { assignmentId: string }).assignmentId, tab: 'discovery' }); else setExerciseId(e.id); }}>
+                    <button type="button" className={primary} onClick={() => { const res = createLinkedAssignment(state, actor, orgId, e.assignmentId); if (run(res)) openAssignment({ id: (res.data as { assignmentId: string }).assignmentId, tab: 'discovery' }); else setExerciseId(e.id); }}>
                       {L(lang, 'Continue team preparation', 'Poursuivre la préparation')}
                     </button>
                   ) : (
@@ -351,5 +351,5 @@ export const BidderHub: React.FC<HubProps> = (props) => {
   if (page === 'discover') return <Discovery {...props} />;
   if (page === 'saved') return <SavedPassports {...props} initialTab={start.cv ? 'cv' : 'saved'} />;
   if (page === 'enquiries') return <Enquiries {...props} openAssignment={openAssignment} />;
-  return <Assignments key={props.visit} {...props} openAssignment={openAssignment} initial={start.create ? 'new' : 'active'} />;
+  return <Assignments key={props.visit} {...props} openAssignment={openAssignment} initial={start.create ? 'new' : 'active'} onStarted={() => setStart({})} />;
 };

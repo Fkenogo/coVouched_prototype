@@ -132,13 +132,13 @@ test('CORR: preparing a submission reports what it added and removed', () => {
   const p = confirmed('olivier');
   const first = must(d.prepareSubmission(p.s, 'bidder', p.id));
   // The seeded draft already names someone who is not confirmed, and they come out.
-  assert.deepEqual(first.data, { added: 1, removed: 1 });
-  assert.deepEqual(must(d.prepareSubmission(first.nextState, 'bidder', p.id)).data, { added: 0, removed: 0 });
+  assert.deepEqual(first.data, { added: 1, removed: 1, updated: 0 });
+  assert.deepEqual(must(d.prepareSubmission(first.nextState, 'bidder', p.id)).data, { added: 0, removed: 0, updated: 0 });
   const e = d.listEngagements(first.nextState, 'bidder', FIRM).at(-1)!;
   // The candidate becomes unavailable, so preparing again only takes them out.
   const declined = must(d.recordResponse(first.nextState, 'bidder', e.id, 'unavailable', 'Withdrew')).nextState;
   const removal = must(d.prepareSubmission(declined, 'bidder', p.id));
-  assert.deepEqual(removal.data, { added: 0, removed: 1 });
+  assert.deepEqual(removal.data, { added: 0, removed: 1, updated: 0 });
   assert.equal(active(removal.nextState, p.exerciseId).length, 0);
 });
 
@@ -217,4 +217,59 @@ test('CORR preview: the loaded example has reviewed assessments, a confirmed mem
   assert.equal(d.listReports(s, 'bidder', FIRM, id).length, 1);
   assert.equal(d.loadConsultingExample(s, 'bidder', FIRM).error, 'example_already_loaded');
   assert.equal(d.loadConsultingExample(d.createInitialDemoState(), 'member-801', FIRM).error, 'institutional_permission_required');
+});
+
+const standings = (s: DemoState, p: ReturnType<typeof confirmed>, who: Id = 'bidder') => d.nomineeStandings(s, who, p.id);
+const stagedId = (s: DemoState, p: ReturnType<typeof confirmed>) => active(s, p.exerciseId)[0].id;
+
+test('R2-1: a submitted nominee is never relabelled as unconfirmed by a later change', () => {
+  const p = confirmed('olivier');
+  let s = must(d.prepareSubmission(p.s, 'bidder', p.id)).nextState;
+  const id = stagedId(s, p);
+  assert.equal(standings(s, p)![id], 'confirmed');
+  s = d.syncSubmittedStage(must(d.submitBidExercise(s, 'bidder', p.exerciseId, true)).nextState);
+  const e = d.listEngagements(s, 'bidder', FIRM).at(-1)!;
+  s = must(d.recordResponse(s, 'bidder', e.id, 'unavailable', 'Later change')).nextState;
+  assert.equal(standings(s, p)![id], 'submitted');
+});
+
+test('R2-2: without access to assessments no standing is claimed either way', () => {
+  const p = confirmed('olivier');
+  let s = must(d.prepareSubmission(p.s, 'bidder', p.id)).nextState;
+  s = must(d.addInvitation(s, 'bidder', FIRM, { name: 'Divine Staff', roleTitle: 'Writer', permissions: ['bid.prepare'] })).nextState;
+  const accepted = d.acceptInvitation(s, s.orgInvitations![0].reference, { email: 'divine@example.com', password: PASS });
+  s = must(accepted).nextState;
+  assert.equal(standings(s, p, accepted.personId as Id), undefined);
+});
+
+test('R2-3: confirmation is matched on role and person, not on a name', () => {
+  const p = confirmed('olivier');
+  let s = must(d.prepareSubmission(p.s, 'bidder', p.id)).nextState;
+  const staged = active(s, p.exerciseId)[0];
+  const evaluation = d.getEvaluationState(s);
+  const copies = [
+    { ...staged, id: 'other-role', roleId: 'some-other-role' },
+    { ...staged, id: 'namesake', personId: undefined, hasWorkPassport: false },
+  ];
+  s = { ...s, evaluation: { ...evaluation, bidExercises: evaluation.bidExercises.map((b) => (b.id === p.exerciseId ? { ...b, nominees: [...b.nominees, ...copies] } : b)) } };
+  const out = standings(s, p)!;
+  assert.equal(out[staged.id], 'confirmed');
+  assert.equal(out['other-role'], 'earlier');
+  assert.equal(out.namesake, 'earlier');
+});
+
+test('R2-9: a candidate who claimed their passport is filtered on their records again', () => {
+  const made = withDraft(d.createInitialDemoState());
+  const s = claimFirmOnly(made.s, made.draftId);
+  const country = s.workRecords.find((r) => r.ownerId === made.draftId)!.versions.at(-1)!.country;
+  assert.ok(found(s, { workCountry: country }).includes(made.draftId));
+});
+
+test('R2-10: re-staging the same person is reported as an update, not an addition and a removal', () => {
+  const p = confirmed('olivier');
+  const s = must(d.prepareSubmission(p.s, 'bidder', p.id)).nextState;
+  const evaluation = d.getEvaluationState(s);
+  // The draft names the same person the old way, without their Work Passport.
+  const reworded = { ...s, evaluation: { ...evaluation, bidExercises: evaluation.bidExercises.map((e) => (e.id === p.exerciseId ? { ...e, nominees: e.nominees.map((n) => (n.personId === 'olivier' ? { ...n, personId: undefined, hasWorkPassport: false } : n)) } : e)) } };
+  assert.deepEqual(must(d.prepareSubmission(reworded, 'bidder', p.id)).data, { added: 0, removed: 0, updated: 1 });
 });
