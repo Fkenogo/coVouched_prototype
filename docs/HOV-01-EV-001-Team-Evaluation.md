@@ -1441,5 +1441,5 @@ Owner: engineering, unless stated. Items G12, G13 and H1 to H9 still apply.
 | J11 | Linking a confirmation to an existing entry replaces its institution name, title and dates without keeping the earlier wording | Versioned credential history |
 | J12 | Only a missing email can be fixed on an imported draft; other errors need removal and re-import, and draft edits are not in the history | Draft editing with history |
 | J13 | A completed certificate review stays verified after the reviewer's authority or permission is removed | Re-evaluate standing on authority change |
-| J14 | Screens outside Academic show the stated institution without naming a different confirming organisation | One provenance display (with D28) |
+| J14 | A different confirming organisation is shown as "(✓ name)" in My Passport and evaluation evidence, without the words "confirmed by"; other attestations may still show only the stated institution | One localised, accessible provenance display (with D28) |
 | J15 | Correct and Revoke still show on confirmation records to a member without the confirm permission (the command refuses), and the heading "Qualifications naming this institution" also covers awards it only confirmed | Align controls and wording |
