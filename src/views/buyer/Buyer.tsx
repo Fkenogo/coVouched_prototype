@@ -258,7 +258,7 @@ export const SubmittedRegister: React.FC<ScreenProps & Partial<Nav> & { assignme
                 <details className="text-xs">
                   <summary className="min-h-[32px] cursor-pointer text-[#176480]">{L(lang, 'Evidence submitted', 'Preuves soumises')}</summary>
                   <ul className="space-y-0.5">
-                    {r.submission.snapshot.items.filter((i) => i.key.startsWith(`${r.row.member.subjectId}:`) || (!i.key.includes(':') && i.ownerPersonId === r.row.member.personId)).map((i) => (
+                    {r.permitted.map((i) => (
                       <li key={i.key} className="break-words">{i.label} · <span className={muted}>{i.verificationSource === 'independently_confirmed' ? L(lang, 'independently confirmed', 'confirmé') : i.verificationSource === 'document_supplied' ? L(lang, 'document supplied', 'document fourni') : L(lang, 'declared, not confirmed', 'déclaré, non confirmé')}</span></li>
                     ))}
                   </ul>

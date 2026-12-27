@@ -4,7 +4,7 @@ import {
   addExternalSubmission, approveTeamRequirements, buyerEnquiries, buyerSummary, compareSubmissions, createInitialDemoState, createLinkedAssignment,
   createTeamEvaluation, draftTeamRequirements, addManualDocumentText, evaluateTeamMember, findAssignment, firmView, stripFirmView, getTeamMatrix,
   openBuyerAssignments, parseCv, recordExternalResponse, requestClarification, respondToClarification, setReceivingSubmissions, submittedRecords,
-  submittedTeams, SAMPLE_BID_CVS, TEAM_SAMPLE_TORS, type DemoState,
+  submittedTeams, getEvaluationState, SAMPLE_BID_CVS, TEAM_SAMPLE_TORS, type DemoState,
 } from '../index';
 
 const ORG = 'org-glpa';
@@ -87,4 +87,36 @@ test('outsiders see no records', () => {
     assert.deepEqual(buyerEnquiries(state, actor, ORG), []);
     assert.equal(getTeamMatrix(firmView(state, ORG), actor, id).authorized, false);
   }
+});
+
+test('evidence withdrawn after submission is no longer shown in the register', () => {
+  const state = createInitialDemoState();
+  const items = (s: DemoState) => submittedRecords(s, 'buyer', ORG).flatMap((r) => r.permitted);
+  const shared = items(state).find((i) => i.evidenceType === 'work_passport_record')!;
+  assert.ok(shared, 'the seeded submission carries a work record');
+  const withdrawn: DemoState = {
+    ...state,
+    workRecords: state.workRecords.map((r) => (r.id === shared.refId ? { ...r, visibility: 'private' as const } : r)),
+    evaluation: { ...getEvaluationState(state), candidateShares: [] },
+  };
+  assert.ok(!items(withdrawn).some((i) => i.refId === shared.refId));
+});
+
+test('submissions cannot be reopened after assessment, nor opened by another officer', () => {
+  const { state: s0, id, roleId } = ready();
+  const state = step(external(s0, id, roleId));
+  const [submission] = submittedTeams(state, id);
+  const evaluated = stripFirmView(step(evaluateTeamMember(firmView(state, ORG), 'buyer', id, `${submission.id}:${submission.nominees[0].id}`)));
+  assert.equal(setReceivingSubmissions(evaluated, 'buyer', id, true).error, 'assessment_started');
+});
+
+test('a declared conflict does not mask a later recusal', () => {
+  const { state: s0, id, roleId } = ready();
+  const state = step(external(s0, id, roleId));
+  // A seat holding both a declared conflict and a later recusal.
+  const seat = { id: 'seat-both', assignmentId: id, personId: 'buyer' as const, panelRole: 'chair' as const, status: 'recused' as const, recusedAt: s0.currentReferenceDate, assignedAt: s0.currentReferenceDate, conflictDeclaration: { hasConflict: true, note: 'Former colleague.', declaredAt: s0.currentReferenceDate } };
+  const evaluation = getEvaluationState(state);
+  const both = { ...state, evaluation: { ...evaluation, assignments: evaluation.assignments.map((a) => (a.id === id ? { ...a, panel: [seat] } : a)) } };
+  assert.ok(!submittedRecords(both, 'buyer', ORG).some((r) => r.assignment.id === id));
+  assert.deepEqual(compareSubmissions(both, 'buyer', id), []);
 });

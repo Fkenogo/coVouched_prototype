@@ -3,13 +3,15 @@
  * team evaluation engine already holds. It adds no evaluation rules and no authority of its own.
  */
 import type { CvProfile, CvDraft } from './bidderTypes';
-import type { BidSubmission, Clarification, AssignmentRecord, Nominee } from './evaluationTypes';
+import type { BidSubmission, Clarification, AssignmentRecord, EvidenceSnapshotItem, Nominee } from './evaluationTypes';
 import type { DemoState, PersonaId } from './types';
 import { firmView, getBidderState } from './bidder';
 import {
   assignmentMutationBlock,
   captureInstitutionalSnapshot,
   conflictBlock,
+  dependency,
+  dependencyReadable,
   findAssignment,
   getActiveRubric,
   getAssignmentRole,
@@ -36,7 +38,10 @@ const isMember = (state: DemoState, actor: PersonaId, orgId: string) =>
 
 /** Evaluations of this buyer the viewer may open. A recused member does not see that evaluation's records here. */
 export const buyerAssignments = (state: DemoState, actor: PersonaId, orgId: string): AssignmentRecord[] =>
-  listTeamEvaluations(state, actor, orgId, 'procurement').filter((a) => conflictBlock(state, actor, a.id) !== 'reviewer_recused');
+  listTeamEvaluations(state, actor, orgId, 'procurement').filter((a) => !isRecused(a, actor));
+
+/** Checked on its own: conflictBlock reports a declared conflict ahead of a later recusal. */
+const isRecused = (assignment: AssignmentRecord, actor: PersonaId) => assignment.panel.some((m) => m.personId === actor && (m.status === 'recused' || m.recusedAt));
 
 /** An evaluation the actor may manage as a procurement officer. */
 function officer(state: DemoState, actor: PersonaId, assignmentId: string) {
@@ -61,6 +66,9 @@ const hasOwnTeam = (a: AssignmentRecord) => Boolean(a.shortlist?.some((e) => e.s
 export function setReceivingSubmissions(state: DemoState, actor: PersonaId, assignmentId: string, open: boolean): BuyerResult {
   const { assignment, error } = officer(state, actor, assignmentId);
   if (!assignment) return fail(state, error!);
+  // Who may reopen the field to competitors is the evaluation's owner or chair, and only before anyone is assessed.
+  if (assignment.ownerPersonId !== actor && !assignment.panel.some((m) => m.personId === actor && m.panelRole === 'chair' && m.status === 'assigned')) return fail(state, 'institutional_permission_required');
+  if (open && assignment.teamEvaluations?.length) return fail(state, 'assessment_started');
   if (open && hasOwnTeam(assignment)) return fail(state, 'mixed_team_not_allowed');
   const status = open ? 'receiving_submissions' : 'evaluation';
   if (assignment.status === status) return fail(state, 'unchanged');
@@ -207,6 +215,8 @@ export interface SubmittedRecord {
   standing: EvidenceStanding;
   verified: number;
   items: number;
+  /** Submitted evidence that may still be shown. */
+  permitted: EvidenceSnapshotItem[];
   row: TeamMatrixRow;
 }
 
@@ -224,11 +234,17 @@ export function submittedRecords(state: DemoState, actor: PersonaId, orgId: stri
           const { member } = row;
           const kind: RecordKind = member.personId && external.has(member.personId) ? 'cv' : member.hasPassport ? 'passport' : 'named';
           const closed = row.access !== 'submitted' && !['public', 'allowed', 'granted'].includes(row.access);
-          const items = closed || !submission
+          // The snapshot is what was sent; consent withdrawn since then still applies to what is shown.
+          const permitted = closed || !submission
             ? []
-            : submission.snapshot.items.filter((i) => i.key.startsWith(`${member.subjectId}:`) || (!i.key.includes(':') && i.ownerPersonId === member.personId));
-          const count = submission ? items.length : row.evidenceCount;
-          const verified = submission ? items.filter((i) => i.verificationSource === 'independently_confirmed').length : row.confirmedCount;
+            : submission.snapshot.items.filter(
+                (i) =>
+                  (i.key.startsWith(`${member.subjectId}:`) || (!i.key.includes(':') && i.ownerPersonId === member.personId)) &&
+                  !row.withheldRefs.includes(i.refId) &&
+                  dependencyReadable(view, assignment.id, dependency(i, member.personId!, role.id, false))
+              );
+          const count = submission ? permitted.length : row.evidenceCount;
+          const verified = submission ? permitted.filter((i) => i.verificationSource === 'independently_confirmed').length : row.confirmedCount;
           return {
             key: `${assignment.id}:${member.key}`,
             assignment,
@@ -240,6 +256,7 @@ export function submittedRecords(state: DemoState, actor: PersonaId, orgId: stri
             standing: member.hasPassport && closed ? 'closed' : verified ? 'verified' : count ? 'declared' : 'none',
             verified,
             items: count,
+            permitted,
             row,
           };
         })
@@ -313,7 +330,7 @@ export interface SubmissionSummary {
 /** One line per competing submission, in the order received. Nothing is ranked. */
 export function compareSubmissions(state: DemoState, actor: PersonaId, assignmentId: string): SubmissionSummary[] {
   const assignment = findAssignment(state, assignmentId);
-  if (!assignment || conflictBlock(state, actor, assignmentId) === 'reviewer_recused') return [];
+  if (!assignment || isRecused(assignment, actor)) return [];
   const view = firmView(state, assignment.buyerOrgId);
   const teams = submittedTeams(state, assignmentId);
   return (teams.length ? teams : [undefined]).flatMap((submission) => {
