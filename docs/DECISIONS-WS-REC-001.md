@@ -66,7 +66,7 @@ Checked against `Fkenogo/coVouched` main `b8c3c276`: DR-001 ends at D13. PR #9 p
 
 ## Buyer closure decisions (COU-WS-BUY-002-CORR-001, 27 December 2026)
 
-Proposed register numbers D26 to D28, following D23 to D25. Not incorporated; the product repository was not modified. Founder approval as stated in the assignment.
+Register numbers D26 to D28 are proposed, following D23 to D25. **The principles are Founder-approved** (restated in COU-WS-BUY-002-CLOSE, 27 December 2026). Not incorporated in DR-001; the product repository was not modified. Version handling and report validity (carry-forward I1, I2) are Technical Lead recommendations and are not part of D26 to D28.
 
 | ID | Proposed register row | Status in the prototype |
 |---|---|---|

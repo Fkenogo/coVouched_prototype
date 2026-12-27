@@ -137,3 +137,15 @@ Carry-forward `HOV-01-EV-001-Team-Evaluation.md`, sections D to H: G12 recusal, 
 ### Status
 
 PR #15 open; nothing merged or deployed; `Fkenogo/coVouched` not modified. Buyer closure: ready for reconciliation (`CLOSE-WS-BUY-002.md`). Academic Institution: transition brief ready (`TRANSITION-ACADEMIC-001.md`), implementation not started.
+
+---
+
+## COU-WS-BUY-002-CLOSE — consolidation (27 December 2026)
+
+Supersedes the state and status lines above. **Founder-accepted; merge authorised; not deployed. Next owner: Technical Lead.**
+
+- START-01 / PRG-01 and baseline results: `START-01-WS-BUY-002-CLOSE.md`.
+- Reviewed implementation `9b5c102621a50ed09ee0150471e6eb73a2da8983`. Every later commit changes `docs/` only, so the independent source review still applies.
+- Decisions: D26 to D28 principles approved; numbering awaits incorporation.
+- Carry-forward: register section I, including five uncorrected automated review findings (I13 to I17) not listed in earlier handovers.
+- Closure record: `CLOSE-WS-BUY-002.md`. Academic brief: `TRANSITION-ACADEMIC-001.md`.
