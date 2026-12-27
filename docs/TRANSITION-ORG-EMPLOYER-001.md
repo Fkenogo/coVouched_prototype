@@ -69,7 +69,7 @@ A third variant, the bidder firm (`isBidderFirm`), is separate and must not chan
 - Claudine's `org-cedar` membership holds 22 permissions, including member management, assignments, discovery, evaluation and reports.
 - `verify.records` and `issue.records` are in the catalogue but offered to no workspace type. Verification authority lives only on `representatives`.
 - Personas: Claudine (member), Samuel Kato (representative), Aline and other individuals. Demo entry for `organisation` is `hr`.
-- No employer applicant or application records exist. Evaluations use nominees and shortlist entries.
+- No applicant or application record type exists. Evaluations use nominees and shortlist entries; some seeded entries describe a non-passport applicant assessed on alternative CV evidence (`domain/evaluationFixtures.ts`), a path worth reusing.
 
 ## 6. Gaps against the approved direction
 
