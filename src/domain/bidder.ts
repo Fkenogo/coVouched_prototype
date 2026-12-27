@@ -493,6 +493,10 @@ export function deleteCvDraft(state: DemoState, actor: PersonaId, orgId: string,
   const draft = getBidderState(state).drafts.find((d) => d.id === draftId && d.orgId === orgId);
   if (!draft || !firmCan(state, actor, orgId, 'passports.intake')) return fail(state, 'institutional_permission_required');
   if (!activeDraft(draft)) return fail(state, 'draft_not_editable');
+  // Erasing an applicant changes that vacancy, so a member conflicted on it may not do it.
+  if (isEmployer(state, orgId) && getEvaluationState(state).assignments.some((a) => a.shortlist?.some((e) => e.personId === draftId) && conflictBlock(state, actor, a.id))) {
+    return fail(state, 'reviewer_conflict');
+  }
   const next = eraseDraft(state, actor, draft, {});
   return ok(forgetImported(put(next, { drafts: getBidderState(next).drafts.filter((d) => d.id !== draftId) }), draft));
 }
@@ -724,6 +728,7 @@ export function engagementStatus(state: DemoState, e: Engagement): EngagementSta
 export function teamPlan(state: DemoState, actor: PersonaId, assignmentId: string): RolePlan[] {
   const meta = findBidderAssignment(state, actor, assignmentId);
   if (!meta || !canSeeAssessments(state, actor, meta.orgId)) return [];
+  if (isEmployer(state, meta.orgId) && conflictBlock(state, actor, meta.id)) return [];
   const view = firmView(state, meta.orgId);
   const matrix = getTeamMatrix(view, actor, assignmentId);
   if (!matrix.authorized) return [];
@@ -1030,6 +1035,8 @@ export function createBidderReport(state: DemoState, actor: PersonaId, assignmen
   if (!meta || actor === 'visitor') return fail(state, 'assignment_not_found');
   if (meta.stage === 'completed' || meta.stage === 'archived') return fail(state, 'assignment_closed');
   if (!firmCan(state, actor, meta.orgId, 'report.create')) return fail(state, 'institutional_permission_required');
+  const conflicted = isEmployer(state, meta.orgId) ? conflictBlock(state, actor, meta.id) : null;
+  if (conflicted) return fail(state, conflicted);
   // Writing a report reads what goes into it. The author gains that for this composition only: the copy is never saved,
   // and opening the saved report still needs permission to view reports.
   const composing = readingFor(state, actor, meta.orgId);
@@ -1104,6 +1111,7 @@ export const listReports = (state: DemoState, actor: PersonaId, orgId: string, a
 export function readBidderReport(state: DemoState, actor: PersonaId, reportId: string): { content: string; restricted: boolean; report: BidderReport } | null {
   const report = getBidderState(state).reports.find((r) => r.id === reportId);
   if (!report || !firmCan(state, actor, report.orgId, 'reports.view')) return null;
+  if (isEmployer(state, report.orgId) && conflictBlock(state, actor, report.assignmentId)) return null;
   const view = firmView(state, report.orgId);
   const record = findAssignment(view, report.assignmentId);
   if (!record) return null;
