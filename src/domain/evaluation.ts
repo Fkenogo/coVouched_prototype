@@ -2219,6 +2219,7 @@ export function recordAssessment(
   if (conflicted) return { nextState: state, error: conflicted };
   const assignment = findAssignment(state, input.assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
+  if (assessmentDeferred(state, assignment)) return { nextState: state, error: 'assessment_after_close' };
   const mutationBlock = assignmentMutationBlock(state, assignment, true);
   if (mutationBlock) return { nextState: state, error: mutationBlock };
   if (lacks(state, actor, assignment, 'assessment.record')) return refused(state);
@@ -3319,7 +3320,32 @@ export function updateExerciseNotes(
   };
 }
 
-/** Once anyone has been assessed, the field of competitors is fixed. */
+export type SubmissionWindow = 'open' | 'open_late' | 'not_open' | 'closed' | 'deadline_passed';
+
+export const SUBMISSIONS_CLOSED = 'Submissions closed.';
+
+/** When an officer closed submissions, if they have not been reopened since. */
+export function submissionsClosedOn(assignment: AssignmentRecord): string | undefined {
+  if (assignment.status === 'receiving_submissions') return undefined;
+  const history = assignment.statusHistory;
+  const last = (match: (h: (typeof history)[number]) => boolean) => history.map(match).lastIndexOf(true);
+  const closed = last((h) => h.reason === SUBMISSIONS_CLOSED);
+  return closed > last((h) => h.status === 'receiving_submissions') ? history[closed].at : undefined;
+}
+
+/** Whether a submission can be received now. Governed by the status and the published deadline, never by assessment. */
+export function submissionWindow(state: DemoState, assignment: AssignmentRecord): SubmissionWindow {
+  if (['approval', 'completed'].includes(assignment.status) || submissionsClosedOn(assignment)) return 'closed';
+  const past = state.currentReferenceDate > assignment.submissionsDeadline;
+  if (past && !assignment.rules.lateSubmissionsAllowed) return 'deadline_passed';
+  if (assignment.status !== 'receiving_submissions') return 'not_open';
+  return past ? 'open_late' : 'open';
+}
+
+/** A formal procedure defers assessment until the officer closes submissions or the deadline passes. */
+export const assessmentDeferred = (state: DemoState, assignment: AssignmentRecord) =>
+  Boolean(assignment.rules.assessAfterClose) && !['closed', 'deadline_passed'].includes(submissionWindow(state, assignment));
+
 export const assessmentStarted = (state: DemoState, assignment: AssignmentRecord) =>
   Boolean(assignment.teamEvaluations?.length || assignment.teamReports?.length || getEvaluationState(state).assessments.some((a) => a.assignmentId === assignment.id));
 
@@ -3340,18 +3366,14 @@ export function submitBidExercise(
   if (!confirmAuthorised) return { nextState: state, error: 'authorised_snapshot_confirmation_required' };
   const assignment = findAssignment(state, exercise.assignmentId);
   if (!assignment) return { nextState: state, error: 'assignment_not_found' };
-  if (!['approved', 'receiving_submissions'].includes(assignment.status)) {
-    return { nextState: state, error: 'assignment_not_receiving_submissions' };
-  }
-  if (assessmentStarted(state, assignment)) return { nextState: state, error: 'assessment_started' };
+  const window = submissionWindow(state, assignment);
+  if (window === 'deadline_passed') return { nextState: state, error: 'late_submission_not_allowed' };
+  if (window !== 'open' && window !== 'open_late') return { nextState: state, error: 'assignment_not_receiving_submissions' };
   const rubric = getActiveRubric(assignment);
   if (!rubric || rubric.status !== 'approved') return { nextState: state, error: 'approved_rubric_required' };
   const activeNominees = exercise.nominees.filter((n) => n.status !== 'replaced');
   if (!activeNominees.length) return { nextState: state, error: 'nominees_required' };
-  const isLate = state.currentReferenceDate > assignment.submissionsDeadline;
-  if (isLate && !assignment.rules.lateSubmissionsAllowed) {
-    return { nextState: state, error: 'late_submission_not_allowed' };
-  }
+  const isLate = window === 'open_late';
   const nominees: Nominee[] = activeNominees.map((n, idx) => ({
     id: `nom-${exerciseId}-${idx + 1}`,
     roleId: n.roleId,
@@ -3418,7 +3440,6 @@ export function submitBidExercise(
   };
   const nextAssignment: AssignmentRecord = {
     ...assignment,
-    status: assignment.status === 'approved' ? 'receiving_submissions' : assignment.status,
     updatedAt: state.currentReferenceDate,
   };
   return {

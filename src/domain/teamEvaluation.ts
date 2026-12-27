@@ -26,6 +26,7 @@ import {
   getActiveRubric,
   getAssignmentRole,
   getAssignmentWorkspaceType,
+  assessmentDeferred,
   getCurrentSubmissions,
   getEvaluationState,
   latestAnsweredShare,
@@ -884,6 +885,7 @@ export function evaluateTeamMember(state: DemoState, actor: PersonaId, assignmen
   if (blocked) return fail(state, blocked);
   const rubric = getActiveRubric(assignment);
   if (!rubric || rubric.status !== 'approved') return fail(state, 'approved_rubric_required');
+  if (assessmentDeferred(state, assignment)) return fail(state, 'assessment_after_close');
   const member = teamMembers(state, assignment, key.split(':')[0]).find((m) => m.key === key);
   if (!member) return fail(state, 'member_not_found');
   const access = memberAccess(state, assignment, member);

@@ -17,6 +17,10 @@ import {
   closeClarification,
   setReceivingSubmissions,
   competitorFieldBlock,
+  submissionWindow,
+  openingBlock,
+  setSubmissionTerms,
+  termsFixed,
   submittedRecords,
   submittedTeams,
   SAMPLE_BID_CVS,
@@ -28,7 +32,7 @@ import {
   type Language,
   type SubmittedRecord,
 } from '../../domain';
-import { Badge, Field, Heading, L, card, input, muted, primary, secondary, useRun, type ScreenProps, type Tone } from '../bidder/ui';
+import { Badge, Field, Heading, L, card, input, muted, primary, secondary, useRun, windowLabel, type ScreenProps, type Tone } from '../bidder/ui';
 import { ToolCards, type ToolCard } from '../bidder/ToolCards';
 
 export type BuyerPage = 'assignment' | 'register' | 'enquiries';
@@ -353,10 +357,12 @@ export const SubmissionsPanel: React.FC<ScreenProps & { assignmentId: string }> 
   const roles = getActiveRubric(assignment)?.roles.filter((r) => r.kind !== 'firm') ?? [];
   const teams = submittedTeams(state, assignmentId);
   const officer = hasInstitutionalPermission(state, actor, orgId, 'assignments.manage') && !['approval', 'completed'].includes(assignment.status);
-  const mayAdd = officer && !competitorFieldBlock(state, actor, assignment);
-  const mayClose = officer && !competitorFieldBlock(state, actor, assignment, false);
+  const mayAdd = officer && !competitorFieldBlock(actor, assignment);
+  const window = submissionWindow(state, assignment);
+  const [terms, setTerms] = useState({ deadline: assignment.submissionsDeadline, assessAfterClose: Boolean(assignment.rules.assessAfterClose) });
   const own = Boolean(assignment.shortlist?.some((e) => e.status !== 'withdrawn') || assignment.awaitingPassport?.length);
   const open = assignment.status === 'receiving_submissions';
+  const fixed = termsFixed(state, assignment);
   const [form, setForm] = useState({ bidderName: '', receivedOn: state.currentReferenceDate, reference: '' });
   const [members, setMembers] = useState<ExternalMember[]>([]);
   const [roleId, setRoleId] = useState('');
@@ -378,22 +384,39 @@ export const SubmissionsPanel: React.FC<ScreenProps & { assignmentId: string }> 
     <div className="space-y-3" data-testid="submissions-panel">
       <section className={`${card} space-y-2`}>
         <h2 className="text-base font-semibold">{L(lang, 'Submissions', 'Offres')}</h2>
+        <p className="text-sm" data-testid="submission-status">
+          <Badge tone={window === 'open' || window === 'open_late' ? 'good' : 'warn'}>{windowLabel(lang, window)}</Badge>{' '}
+          <span className={muted}>{L(lang, 'Submission deadline', 'Date limite de soumission')} : {assignment.submissionsDeadline}</span>
+        </p>
+        {assignment.rules.assessAfterClose && <p className={muted} data-testid="formal-rule">{L(lang, 'Formal procedure: assessment starts only after submissions close.', 'Procédure formelle : l’évaluation ne commence qu’après la clôture de la réception.')}</p>}
+        {mayAdd && !fixed && (
+          <fieldset className="flex flex-wrap items-end gap-2 rounded border border-[#D9E0E3] p-3" data-testid="submission-terms">
+            <legend className="px-1 text-xs font-semibold">{L(lang, 'Publication terms', 'Conditions de publication')}</legend>
+            <Field label={L(lang, 'Submission deadline', 'Date limite de soumission')}><input type="date" className={input} name="deadline" value={terms.deadline} onChange={(e) => setTerms({ ...terms, deadline: e.target.value })} /></Field>
+            <label className="flex min-h-[40px] items-center gap-2 text-xs"><input type="checkbox" name="assessAfterClose" checked={terms.assessAfterClose} onChange={(e) => setTerms({ ...terms, assessAfterClose: e.target.checked })} />{L(lang, 'Assess only after submissions close', 'Évaluer seulement après la clôture')}</label>
+            <button type="button" className={secondary} data-testid="save-terms" onClick={() => run(setSubmissionTerms(state, actor, assignmentId, terms), L(lang, 'Terms saved.', 'Conditions enregistrées.'))}>{L(lang, 'Save terms', 'Enregistrer')}</button>
+          </fieldset>
+        )}
         {teams.length === 0 && <p className={muted}>{L(lang, 'No submission yet.', 'Aucune offre pour le moment.')}</p>}
         <ul className="divide-y divide-[#D9E0E3] text-sm">
           {teams.map((s) => (
             <li key={s.id} className="py-2" data-testid="submission-row">
               <span className="break-words font-medium">{firm(lang, s.bidderNameEn)}</span>{' '}
               <Badge tone={s.channel === 'external' ? 'warn' : 'good'}>{channelLabel(lang, s.channel === 'external')}</Badge>
-              <span className={`${muted} block break-words`}>{s.submissionRef} · {L(lang, 'received', 'reçue le')} {s.receivedAt}{s.deadlineStatus === 'late' ? ` · ${L(lang, 'late', 'en retard')}` : ''} · {s.nominees.length} {L(lang, 'proposed', 'proposé(s)')}</span>
+              <span className={`${muted} block break-words`}>{s.submissionRef} · {L(lang, 'received', 'reçue le')} {s.receivedAt}{s.deadlineStatus === 'late' ? ` · ${L(lang, 'late', 'en retard')}` : ''}{s.recordedAt ? ` · ${L(lang, 'recorded', 'saisie le')} ${s.recordedAt}` : ''} · {s.nominees.length} {L(lang, 'proposed', 'proposé(s)')}</span>
             </li>
           ))}
         </ul>
-        {(open ? mayClose : mayAdd) && !own && (
-          <div className="space-y-1">
-            <p className={muted}>{open ? L(lang, 'Open: bidding firms can prepare and submit a team through coVouched.', 'Ouverte : les cabinets peuvent préparer et soumettre une équipe via coVouched.') : L(lang, 'Not open to submissions through coVouched.', 'Non ouverte aux offres via coVouched.')}</p>
-            <button type="button" className={secondary} data-testid="toggle-receiving" onClick={() => run(setReceivingSubmissions(state, actor, assignmentId, !open), open ? L(lang, 'Submissions closed.', 'Réception close.') : L(lang, 'Open to submissions.', 'Ouverte aux offres.'))}>
-              {open ? L(lang, 'Close submissions', 'Clore la réception') : L(lang, 'Open for submissions through coVouched', 'Ouvrir aux offres via coVouched')}
-            </button>
+        {mayAdd && !own && (
+          <div className="flex flex-wrap gap-2">
+            {(open || !openingBlock(state, assignment)) && (
+              <button type="button" className={secondary} data-testid="toggle-receiving" onClick={() => run(setReceivingSubmissions(state, actor, assignmentId, !open), open ? L(lang, 'Submissions closed.', 'Réception close.') : L(lang, 'Open to submissions.', 'Ouverte aux offres.'))}>
+                {open ? L(lang, 'Close submissions', 'Clore la réception') : L(lang, 'Open for submissions through coVouched', 'Ouvrir aux offres via coVouched')}
+              </button>
+            )}
+            {window === 'not_open' && assignment.rules.assessAfterClose && (
+              <button type="button" className={secondary} data-testid="close-period" onClick={() => run(setReceivingSubmissions(state, actor, assignmentId, false), L(lang, 'Submissions closed.', 'Réception close.'))}>{L(lang, 'Close the submission period', 'Clore la période de soumission')}</button>
+            )}
           </div>
         )}
         {own && <p className={muted}>{L(lang, 'This evaluation has members added by your institution, so submissions are not mixed into it.', 'Cette évaluation comporte des membres ajoutés par votre institution ; les offres n’y sont pas mêlées.')}</p>}

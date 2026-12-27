@@ -12,8 +12,10 @@ import {
   respondToClarification,
   sendNomineeClarification,
   submitBidExercise,
+  submissionWindow,
   updateExerciseNotes,
 } from '../domain';
+import { windowLabel } from './bidder/ui';
 import {
   labelBidPrepStatus,
   labelClarificationScope,
@@ -105,6 +107,8 @@ export const BidderWorkspaceView: React.FC<BidderWorkspaceViewProps> = ({
     ? selectedId
     : exercises[0]?.id ?? '';
   const projection = effectiveId ? projectBidExercise(state, actor, effectiveId) : null;
+  const buyerAssignment = projection && 'exercise' in projection ? evaluation.assignments.find((a) => a.id === projection.exercise.assignmentId) : undefined;
+  const buyerWindow = buyerAssignment ? submissionWindow(state, buyerAssignment) : undefined;
   const openAssignments = evaluation.assignments.filter(
     (a) => a.status === 'approved' || a.status === 'receiving_submissions'
   );
@@ -160,8 +164,6 @@ export const BidderWorkspaceView: React.FC<BidderWorkspaceViewProps> = ({
         <div role="alert" className="rounded border border-[#F5C2C0] bg-[#FEF2F2] px-3 py-2 text-xs text-[#B42318]">
           {L(lang, 'Action blocked:', 'Action bloquée :')} <strong>{errorMsg === 'nominees_not_confirmed'
             ? L(lang, 'The submission names someone who is not a confirmed team member. Bring the confirmed team into the submission again.', 'La soumission désigne une personne qui n’est pas un membre confirmé. Reprenez l’équipe confirmée dans la soumission.')
-            : errorMsg === 'assessment_started'
-            ? L(lang, 'The buyer has started assessing, so no further submission can be received.', 'L’acheteur a commencé l’évaluation : plus aucune offre ne peut être reçue.')
             : errorMsg}</strong>
         </div>
       )}
@@ -589,6 +591,11 @@ export const BidderWorkspaceView: React.FC<BidderWorkspaceViewProps> = ({
             {/* Submit authorised snapshot */}
             {projection.exercise.status !== 'submitted' && (
               <div className="rounded border border-[#C5DEC0] bg-[#EEF5EC] p-3 space-y-2">
+                {buyerWindow && (
+                  <p className="text-xs font-medium text-[#101820]" data-testid="submission-status">
+                    {windowLabel(lang, buyerWindow)} · {L(lang, 'Submission deadline', 'Date limite de soumission')} : {buyerAssignment!.submissionsDeadline}
+                  </p>
+                )}
                 <label className="flex items-start gap-2 text-xs text-[#101820]">
                   <input
                     type="checkbox"
@@ -606,7 +613,7 @@ export const BidderWorkspaceView: React.FC<BidderWorkspaceViewProps> = ({
                 </label>
                 <button
                   type="button"
-                  disabled={!confirmSubmit}
+                  disabled={!confirmSubmit || (buyerWindow !== 'open' && buyerWindow !== 'open_late')}
                   onClick={() =>
                     handleAction(
                       submitBidExercise(state, actor, projection.exercise.id, confirmSubmit),

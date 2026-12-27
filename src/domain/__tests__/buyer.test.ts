@@ -4,7 +4,7 @@ import {
   addExternalSubmission, approveTeamRequirements, buyerEnquiries, buyerSummary, compareSubmissions, createInitialDemoState, createLinkedAssignment,
   createTeamEvaluation, draftTeamRequirements, addManualDocumentText, evaluateTeamMember, findAssignment, firmView, stripFirmView, getTeamMatrix,
   openBuyerAssignments, parseCv, recordExternalResponse, requestClarification, respondToClarification, setReceivingSubmissions, submittedRecords,
-  submittedTeams, getEvaluationState, previewTeamReport, submitBidExercise, SAMPLE_BID_CVS, TEAM_SAMPLE_TORS, type DemoState,
+  submittedTeams, getEvaluationState, previewTeamReport, submitBidExercise, getActiveRubric, SAMPLE_BID_CVS, TEAM_SAMPLE_TORS, shortlistCandidate, teamMembers, sendCandidateRequest, listEngagements, respondToEnquiry, recordResponse, prepareSubmission, getBidderState, setSubmissionTerms, submissionWindow, type DemoState,
 } from '../index';
 
 const ORG = 'org-glpa';
@@ -108,15 +108,6 @@ test('evidence withdrawn after submission is no longer shown in the register', (
   assert.ok(!items(withdrawn).some((i) => i.refId === shared.refId));
 });
 
-test('submissions cannot be reopened after assessment, nor opened by another officer', () => {
-  const { state: s0, id, roleId } = ready();
-  const state = step(external(s0, id, roleId));
-  const [submission] = submittedTeams(state, id);
-  const evaluated = stripFirmView(step(evaluateTeamMember(firmView(state, ORG), 'buyer', id, `${submission.id}:${submission.nominees[0].id}`)));
-  assert.equal(setReceivingSubmissions(evaluated, 'buyer', id, true).error, 'assessment_started');
-  assert.equal(external(evaluated, id, roleId, 'Late Firm').error, 'assessment_started');
-});
-
 test('a declared conflict does not mask a later recusal', () => {
   const { state: s0, id, roleId } = ready();
   const state = step(external(s0, id, roleId));
@@ -128,14 +119,99 @@ test('a declared conflict does not mask a later recusal', () => {
   assert.deepEqual(compareSubmissions(both, 'buyer', id), []);
 });
 
-test('a bidding firm cannot submit once the buyer has started assessing', () => {
-  const { state: s0, id, roleId } = ready();
-  let state = step(external(s0, id, roleId));
-  state = step(setReceivingSubmissions(state, 'buyer', id, true));
-  const linked = createLinkedAssignment(state, 'bidder', 'org-kigali-advisory', id);
-  state = step(linked);
+const FIRM = 'org-kigali-advisory';
+const DAY_BEFORE = '2026-12-18';
+
+/** A firm takes up the evaluation and confirms one expert, ready to submit. */
+function firmPrepared(state: DemoState, buyerId: string) {
+  const linked = createLinkedAssignment(state, 'bidder', FIRM, buyerId);
+  let s = step(linked);
+  const id = (linked.data as { assignmentId: string }).assignmentId;
+  const roleId = getActiveRubric(findAssignment(s, id)!)!.roles[0].id;
+  s = step(shortlistCandidate(s, 'bidder', id, roleId, 'olivier'));
+  const view = firmView(s, FIRM);
+  const key = teamMembers(view, findAssignment(view, id)!).find((m) => m.personId === 'olivier')!.key;
+  s = stripFirmView(step(evaluateTeamMember(view, 'bidder', id, key)));
+  s = step(sendCandidateRequest(s, 'bidder', id, roleId, 'olivier', { kinds: ['participation'], message: 'm' }));
+  const e = listEngagements(s, 'bidder', FIRM)[0];
+  s = respondToEnquiry(s, 'olivier', e.enquiryId!, 'accepted');
+  s = step(recordResponse(s, 'bidder', e.id, 'confirmed', ''));
+  s = step(prepareSubmission(s, 'bidder', id));
+  const exerciseId = getBidderState(s).assignments.find((a) => a.id === id)!.exerciseId!;
+  return { state: s, exerciseId };
+}
+
+const assess = (state: DemoState, id: string) => {
   const [submission] = submittedTeams(state, id);
-  state = stripFirmView(step(evaluateTeamMember(firmView(state, ORG), 'buyer', id, `${submission.id}:${submission.nominees[0].id}`)));
-  const exercise = getEvaluationState(state).bidExercises.find((e) => e.assignmentId === id && e.bidderOrgId === 'org-kigali-advisory')!;
-  assert.equal(submitBidExercise(state, 'bidder', exercise.id, true).error, 'assessment_started');
+  return evaluateTeamMember(firmView(state, ORG), 'buyer', id, `${submission.id}:${submission.nominees[0].id}`);
+};
+const windowOf = (state: DemoState, id: string) => submissionWindow(state, findAssignment(state, id)!);
+
+test('A and E: assessment does not close submissions, and a later one changes nothing already assessed', () => {
+  const { state: s0, id, roleId } = ready();
+  let state = step(setReceivingSubmissions(s0, 'buyer', id, true));
+  state = step(external(state, id, roleId));
+  const firm = firmPrepared(state, id);
+  state = stripFirmView(step(assess(firm.state, id)));
+  const before = findAssignment(state, id)!;
+  const [first] = submittedTeams(state, id);
+  assert.equal(windowOf(state, id), 'open');
+  state = step(submitBidExercise(state, 'bidder', firm.exerciseId, true));
+  state = step(external(state, id, roleId, 'Third Firm'));
+  const after = findAssignment(state, id)!;
+  assert.equal(submittedTeams(state, id).length, 3);
+  assert.deepEqual(after.teamEvaluations, before.teamEvaluations);
+  assert.deepEqual(after.rubricVersions, before.rubricVersions);
+  assert.deepEqual(submittedTeams(state, id).find((s) => s.id === first.id), first);
+});
+
+test('B: closure and the deadline refuse a firm, and both sides read the same window', () => {
+  const { state: s0, id } = ready();
+  assert.equal(windowOf(s0, id), 'not_open');
+  const firm = firmPrepared(step(setReceivingSubmissions(s0, 'buyer', id, true)), id);
+  const closed = step(setReceivingSubmissions(firm.state, 'buyer', id, false));
+  assert.equal(windowOf(closed, id), 'closed');
+  assert.equal(submitBidExercise(closed, 'bidder', firm.exerciseId, true).error, 'assignment_not_receiving_submissions');
+  const later: DemoState = { ...firm.state, currentReferenceDate: '2027-07-01' };
+  assert.equal(windowOf(later, id), 'deadline_passed');
+  assert.equal(submitBidExercise(later, 'bidder', firm.exerciseId, true).error, 'late_submission_not_allowed');
+  assert.equal(setReceivingSubmissions(step(setReceivingSubmissions(later, 'buyer', id, false)), 'buyer', id, true).error, 'late_submission_not_allowed');
+});
+
+test('C: after closure only a timely received external submission is recorded, with both dates', () => {
+  const { state: s0, id, roleId } = ready();
+  const record = (s: DemoState, receivedOn: string, name: string) =>
+    addExternalSubmission(s, 'buyer', id, { bidderName: name, receivedOn, reference: '', members: [member(roleId)] });
+  const byDeadline = step(setSubmissionTerms(s0, 'buyer', id, { deadline: DAY_BEFORE, assessAfterClose: false }));
+  assert.equal(record(byDeadline, s0.currentReferenceDate, 'Late').error, 'late_submission_not_allowed');
+  const timely = step(record(byDeadline, DAY_BEFORE, 'Timely'));
+  const [submission] = submittedTeams(timely, id);
+  assert.deepEqual([submission.receivedAt, submission.recordedAt, submission.deadlineStatus], [DAY_BEFORE, s0.currentReferenceDate, 'on_time']);
+  // Closed early by the officer: anything that arrived afterwards is refused.
+  const closed = step(setReceivingSubmissions(step(setReceivingSubmissions(s0, 'buyer', id, true)), 'buyer', id, false));
+  const nextDay: DemoState = { ...closed, currentReferenceDate: '2026-12-20' };
+  assert.equal(record(nextDay, '2026-12-20', 'After closure').error, 'received_after_closure');
+  step(record(nextDay, s0.currentReferenceDate, 'Before closure'));
+});
+
+test('D: a formal procedure defers assessment until submissions close', () => {
+  const { state: s0, id, roleId } = ready();
+  let state = step(setSubmissionTerms(s0, 'buyer', id, { deadline: '2027-06-30', assessAfterClose: true }));
+  state = step(external(state, id, roleId));
+  assert.equal(assess(state, id).error, 'assessment_after_close');
+  state = step(setReceivingSubmissions(state, 'buyer', id, false));
+  const assessed = stripFirmView(step(assess(state, id)));
+  assert.equal(setReceivingSubmissions(assessed, 'buyer', id, true).error, 'assessment_started');
+  assert.equal(assess({ ...step(external(s0, id, roleId)), currentReferenceDate: '2027-07-01' }, id).error, undefined);
+});
+
+test('F: only the owner or chair sets the terms or the status, and published terms are fixed', () => {
+  const { state: s0, id, roleId } = ready();
+  const terms = { deadline: '2027-08-01', assessAfterClose: false };
+  for (const actor of ['buyer-evaluator', 'buyer-approver', 'bidder'] as const) {
+    assert.ok(setSubmissionTerms(s0, actor, id, terms).error);
+    assert.ok(setReceivingSubmissions(s0, actor, id, true).error);
+  }
+  assert.equal(setSubmissionTerms(step(setReceivingSubmissions(s0, 'buyer', id, true)), 'buyer', id, terms).error, 'submission_terms_fixed');
+  assert.equal(setSubmissionTerms(step(external(s0, id, roleId)), 'buyer', id, terms).error, 'submission_terms_fixed');
 });

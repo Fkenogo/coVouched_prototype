@@ -8,6 +8,9 @@ import type { DemoState, PersonaId } from './types';
 import { firmView, getBidderState } from './bidder';
 import {
   assessmentStarted,
+  submissionWindow,
+  submissionsClosedOn,
+  SUBMISSIONS_CLOSED,
   assignmentMutationBlock,
   captureInstitutionalSnapshot,
   conflictBlock,
@@ -45,13 +48,35 @@ export const buyerAssignments = (state: DemoState, actor: PersonaId, orgId: stri
 /** Checked on its own: conflictBlock reports a declared conflict ahead of a later recusal. */
 const isRecused = (assignment: AssignmentRecord, actor: PersonaId) => assignment.panel.some((m) => m.personId === actor && (m.status === 'recused' || m.recusedAt));
 
-/**
- * Who may change the field of competitors: the evaluation's owner or chair. Submissions are only added or
- * reopened before anyone has been assessed. Call after the officer checks.
- */
-export function competitorFieldBlock(state: DemoState, actor: PersonaId, assignment: AssignmentRecord, adding = true): string | null {
+/** Who may change the field of competitors: the evaluation's owner or chair. Call after the officer checks. */
+export function competitorFieldBlock(actor: PersonaId, assignment: AssignmentRecord): string | null {
   if (assignment.ownerPersonId !== actor && !assignment.panel.some((m) => m.personId === actor && m.panelRole === 'chair' && m.status === 'assigned')) return 'institutional_permission_required';
-  return adding && assessmentStarted(state, assignment) ? 'assessment_started' : null;
+  return null;
+}
+
+/** Why the officer cannot open submissions. A formal procedure does not reopen once assessment has begun. */
+export function openingBlock(state: DemoState, assignment: AssignmentRecord): string | null {
+  if (assignment.rules.assessAfterClose && assessmentStarted(state, assignment)) return 'assessment_started';
+  return state.currentReferenceDate > assignment.submissionsDeadline && !assignment.rules.lateSubmissionsAllowed ? 'late_submission_not_allowed' : null;
+}
+
+/** The deadline and procedure are published once: before submissions open and before anything is received. */
+export const termsFixed = (state: DemoState, assignment: AssignmentRecord): boolean =>
+  ['approval', 'completed'].includes(assignment.status) || assignment.statusHistory.some((h) => h.status === 'receiving_submissions' || h.reason === SUBMISSIONS_CLOSED) || assessmentStarted(state, assignment) || getEvaluationState(state).submissions.some((s) => s.assignmentId === assignment.id);
+
+export function setSubmissionTerms(state: DemoState, actor: PersonaId, assignmentId: string, terms: { deadline: string; assessAfterClose: boolean }): BuyerResult {
+  const { assignment, error } = officer(state, actor, assignmentId);
+  if (!assignment) return fail(state, error!);
+  const blocked = competitorFieldBlock(actor, assignment);
+  if (blocked) return fail(state, blocked);
+  if (termsFixed(state, assignment)) return fail(state, 'submission_terms_fixed');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(terms.deadline)) return fail(state, 'deadline_required');
+  const next: AssignmentRecord = {
+    ...assignment,
+    submissionsDeadline: terms.deadline,
+    rules: { ...assignment.rules, assessAfterClose: terms.assessAfterClose },
+  };
+  return { nextState: putTeamAssignment(state, next, actor, 'submission_terms_set', `${terms.deadline}${terms.assessAfterClose ? ', assessment after closure' : ''}`) };
 }
 
 /** An evaluation the actor may manage as a procurement officer. */
@@ -77,15 +102,15 @@ const hasOwnTeam = (a: AssignmentRecord) => Boolean(a.shortlist?.some((e) => e.s
 export function setReceivingSubmissions(state: DemoState, actor: PersonaId, assignmentId: string, open: boolean): BuyerResult {
   const { assignment, error } = officer(state, actor, assignmentId);
   if (!assignment) return fail(state, error!);
-  const blocked = competitorFieldBlock(state, actor, assignment, open);
+  const blocked = competitorFieldBlock(actor, assignment) ?? (open ? openingBlock(state, assignment) : null);
   if (blocked) return fail(state, blocked);
   if (open && hasOwnTeam(assignment)) return fail(state, 'mixed_team_not_allowed');
   const status = open ? 'receiving_submissions' : 'evaluation';
-  if (assignment.status === status) return fail(state, 'unchanged');
+  if (open ? assignment.status === status : Boolean(submissionsClosedOn(assignment))) return fail(state, 'unchanged');
   const next: AssignmentRecord = {
     ...assignment,
     status,
-    statusHistory: [...assignment.statusHistory, { status, at: state.currentReferenceDate, by: actor, reason: open ? 'Opened for submissions.' : 'Submissions closed.' }],
+    statusHistory: [...assignment.statusHistory, { status, at: state.currentReferenceDate, by: actor, reason: open ? 'Opened for submissions.' : SUBMISSIONS_CLOSED }],
   };
   return { nextState: putTeamAssignment(state, next, actor, open ? 'submissions_opened' : 'submissions_closed', assignment.reference) };
 }
@@ -108,7 +133,7 @@ export function addExternalSubmission(
 ): BuyerResult {
   const { assignment, error } = officer(state, actor, assignmentId);
   if (!assignment) return fail(state, error!);
-  const blocked = competitorFieldBlock(state, actor, assignment);
+  const blocked = competitorFieldBlock(actor, assignment);
   if (blocked) return fail(state, blocked);
   if (hasOwnTeam(assignment)) return fail(state, 'mixed_team_not_allowed');
   const bidderName = input.bidderName.trim();
@@ -154,6 +179,9 @@ export function addExternalSubmission(
   );
   const late = input.receivedOn > assignment.submissionsDeadline;
   if (late && !assignment.rules.lateSubmissionsAllowed) return fail(state, 'late_submission_not_allowed');
+  // Closing early ends the period too: only what had arrived by then may still be recorded.
+  const closedOn = submissionsClosedOn(assignment);
+  if (closedOn && input.receivedOn > closedOn) return fail(state, 'received_after_closure');
   const submission: BidSubmission = {
     id: submissionId,
     assignmentId,
@@ -178,6 +206,7 @@ export function addExternalSubmission(
     snapshot: { capturedAt: state.currentReferenceDate, rubricVersionId: rubric.id, items },
     isAuthorisedSnapshot: false,
     channel: 'external',
+    recordedAt: state.currentReferenceDate,
     clarificationIds: [],
   };
   const next = putSubmissions(withDrafts, [...evaluation.submissions, submission]);

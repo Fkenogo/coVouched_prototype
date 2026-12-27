@@ -1,4 +1,5 @@
 import { isEmployer, isRecruitmentAgency } from '../../domain';
+import type { SubmissionWindow } from '../../domain';
 import React from 'react';
 import type { CandidateMatch, DemoState, EngagementStatus, Language, PersonaId, RankedCandidate, RequestKind, RolePlan } from '../../domain';
 import { teamMessage } from '../TeamEvaluationWorkspace';
@@ -206,3 +207,11 @@ export const stageLabel = (lang: Language, s: RolePlan['stage']): [Tone, string]
     confirmed: ['warn', L(lang, 'Confirmed, requirements outstanding', 'Confirmé, exigences en attente')],
     ready: ['good', L(lang, 'Role ready', 'Rôle prêt')],
   })[s] as [Tone, string];
+
+/** One wording for both sides of a submission. */
+export const windowLabel = (lang: Language, w: SubmissionWindow) =>
+  w === 'open' ? L(lang, 'Submissions open', 'Réception ouverte')
+  : w === 'open_late' ? L(lang, 'Open to late submissions', 'Ouverte aux offres tardives')
+  : w === 'not_open' ? L(lang, 'Submissions not yet open', 'Réception pas encore ouverte')
+  : w === 'closed' ? L(lang, 'Submissions closed', 'Réception close')
+  : L(lang, 'Deadline passed: submissions closed', 'Date limite dépassée : réception close');

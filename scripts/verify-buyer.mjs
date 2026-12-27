@@ -1,5 +1,5 @@
 /**
- * COU-WS-BUY-002 browser acceptance journeys A to K against a local production build.
+ * COU-WS-BUY-002 browser acceptance journeys A to K, and L for the CORR-001 submission policy, against a local production build.
  * This is new focused coverage; it is not the earlier, unavailable 80-check Buyer suite.
  *
  *   npm run build && npx vite preview --host 127.0.0.1 --port 4210 --strictPort
@@ -117,7 +117,7 @@ await journey('B create an evaluation and its requirements', async () => {
 await journey('C proposed team submitted through coVouched', async () => {
   await step('3. Submissions');
   await t('toggle-receiving').click();
-  check('buyer opens the evaluation for submissions', (await t('submissions-panel').innerText()).includes('Open: bidding firms'));
+  check('buyer opens the evaluation for submissions', (await t('submissions-panel').innerText()).includes('Submissions open'));
   await persona('bidder');
   await nav('Assignments & bids');
   await t('filter-new').click();
@@ -289,6 +289,95 @@ await journey('K other workspaces keep their navigation', async () => {
   await button(/^EN$/).click().catch(async () => { await controls(); await button(/^EN$|English/).click(); });
   const bidder = await page.getByRole('navigation').first().innerText();
   check('bidder navigation unchanged', ['Assignments & bids', 'Discover', 'Saved Work Passports', 'Enquiries'].every((l) => bidder.includes(l)));
+});
+
+await journey('L submission availability, closure and a formal procedure', async () => {
+  const FORMAL = 'Formal road audit';
+  const status = () => t('submissions-panel').getByTestId('submission-status').innerText();
+  const buyerSubmissions = async () => { await persona('buyer'); await nav('Evaluations'); await choose(FORMAL); await step('3. Submissions'); };
+  const firmSubmission = async () => {
+    await persona('bidder');
+    await nav('Assignments & bids');
+    await t('filter-active').click().catch(() => {});
+    await button('Open assignment', t('assignment-row').filter({ hasText: FORMAL })).click();
+    await tab('reports');
+  };
+  const addExternal = async (name) => {
+    const intake = t('external-intake');
+    if (!(await intake.locator('input[name="bidderName"]').isVisible())) await intake.locator('summary').click();
+    await intake.locator('input[name="bidderName"]').fill(name);
+    await t('sample-comms').click();
+    await t('add-expert').click();
+    await t('record-submission').click();
+    await page.waitForTimeout(200);
+  };
+  const assess = async () => {
+    await step('6. Assessment');
+    const picker = page.getByTestId('team-evaluation').locator('select').filter({ has: page.locator('option', { hasText: 'Ituri' }) });
+    if (await picker.count()) await picker.first().selectOption(await picker.first().locator('option', { hasText: 'Ituri' }).first().getAttribute('value'));
+    await button(/View details: Claire/).click();
+    await button(/^Evaluate Claire/).click();
+    await page.waitForTimeout(300);
+  };
+
+  await persona('buyer');
+  await overview();
+  await t('new-evaluation').click();
+  await page.getByLabel('Evaluation name (required)').fill(FORMAL);
+  await button('Synthetic TOR without weights').click();
+  await button('Create and extract team requirements').click();
+  await button('Approve and lock requirements').click();
+  await page.waitForTimeout(300);
+  await step('5. Evaluation panel');
+  if (!(await button('I have no conflict').count())) {
+    const select = page.getByTestId('team-evaluation').locator('select').filter({ has: page.locator('option', { hasText: 'Diane' }) }).first();
+    await select.selectOption(await select.locator('option', { hasText: 'Diane' }).first().getAttribute('value'));
+    await button('Assign').click();
+  }
+  await button('I have no conflict').click();
+  await step('3. Submissions');
+  check('a new evaluation reads as not yet open', (await status()).includes('not yet open'));
+  const terms = t('submission-terms');
+  await terms.locator('input[name="deadline"]').fill('2027-03-31');
+  await terms.locator('input[name="assessAfterClose"]').check();
+  await t('save-terms').click();
+  check('the deadline and formal rule are published', (await status()).includes('2027-03-31') && await t('formal-rule').isVisible());
+  await t('toggle-receiving').click();
+  check('open status is shown and the terms are fixed', (await status()).includes('Submissions open') && (await t('submission-terms').count()) === 0);
+
+  await persona('bidder');
+  await nav('Assignments & bids');
+  await t('filter-new').click();
+  const offer = t('linkable').locator('li', { hasText: FORMAL });
+  check('the firm sees it is open before taking it up', (await offer.innerText()).includes('Submissions open'));
+  await offer.getByRole('button', { name: 'Prepare a team' }).click();
+  await tab('reports');
+  check('the firm sees the same status and deadline', /Submissions open · Submission deadline : 2027-03-31/.test(await t('linked-submission').getByTestId('submission-status').innerText()));
+
+  await buyerSubmissions();
+  await addExternal('Ituri Partners');
+  await assess();
+  check('formal assessment is unavailable while submissions are open', (await body()).includes('assessment starts only after submissions close'));
+  await step('3. Submissions');
+  await t('toggle-receiving').click();
+  check('the buyer sees submissions closed', (await status()).includes('Submissions closed'));
+
+  await firmSubmission();
+  const linked = t('linked-submission');
+  check('the firm sees closed before trying', (await linked.getByTestId('submission-status').innerText()).includes('Submissions closed'));
+  await linked.getByRole('checkbox').last().check();
+  check('the firm cannot submit after closure', await button(/Submit authorised/, linked).isDisabled());
+
+  await buyerSubmissions();
+  await addExternal('Kivu Advisory');
+  check('a timely external submission is still recorded after closure', (await t('submissions-panel').innerText()).includes('Kivu Advisory (external)'));
+  check('receipt and recording dates are both shown', /received \d{4}-\d{2}-\d{2}.*recorded \d{4}-\d{2}-\d{2}/.test(await t('submission-row').last().innerText()));
+  await shot('13-closed-formal');
+  await assess();
+  check('formal assessment is available once closed', !(await body()).includes('assessment starts only after submissions close') && (await main()).includes('Claire'));
+  await persona('buyer-evaluator');
+  check('a limited member has no status or terms controls', (await t('toggle-receiving').count()) === 0 && (await t('submission-terms').count()) === 0);
+  await persona('buyer');
 });
 
 check('no console, page or network errors', errors.length === 0, errors.slice(0, 3).join(' | '));
