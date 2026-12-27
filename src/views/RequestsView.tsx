@@ -242,6 +242,11 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
                         ))}
                       </fieldset>
                     )}
+                    {inv.sourceType !== 'organisation' && (
+                      <p className="text-xs text-[#52616B]" data-testid="personal-capacity">
+                        {lang === 'fr' ? 'Vous répondez à titre personnel : ce n’est pas une confirmation officielle de l’organisation, et aucun espace d’organisation n’est nécessaire. Pour une confirmation officielle, l’organisation doit être revendiquée et vous devez en être un représentant autorisé.' : 'You are answering in a personal capacity: this is not an official organisation confirmation, and no organisation workspace is needed. An official confirmation needs the organisation to be claimed and you to be its authorised representative.'}
+                      </p>
+                    )}
                     {inv.sourceType === 'organisation' && !hasOrgVerificationAuthority(state, scoped.targetVersion.organisationId, inv.intendedVerifierId) && (
                       <p role="alert" className="text-xs font-medium text-[#B42318]" data-testid="authority-lost">
                         {lang === 'fr' ? 'Vous n’avez pas d’habilitation active pour répondre au nom de cette organisation.' : 'You do not hold active authority to answer for this organisation.'}

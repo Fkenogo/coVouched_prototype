@@ -262,6 +262,7 @@ const DIRECTORY: Record<InstitutionKind, { name: string; claimed: boolean }[]> =
   organisation: [
     { name: 'Cedar Bridge Communications', claimed: true },
     { name: 'Lakeview Project Studio', claimed: false },
+    { name: 'Great Lakes Bank', claimed: true },
   ],
   recruitment: [{ name: 'Northfield Talent Partners', claimed: true }],
   academic: [{ name: 'Horizon Skills Institute', claimed: true }],
@@ -522,6 +523,9 @@ const SIGN_IN_GROUPS: {
   {
     key: 'institutions',
     people: [
+      { id: 'bank-admin', name: 'Patrick Nshimirimana', roleEn: 'Employer administrator · Great Lakes Bank', roleFr: 'Administrateur employeur · Great Lakes Bank' },
+      { id: 'bank-verifier', name: 'Chantal Irakoze', roleEn: 'Authorised verifier · Great Lakes Bank', roleFr: 'Vérificatrice autorisée · Great Lakes Bank' },
+      { id: 'bank-evaluator', name: 'Yves Hakizimana', roleEn: 'Recruitment evaluator · Great Lakes Bank', roleFr: 'Évaluateur de recrutement · Great Lakes Bank' },
       { id: 'samuel', name: 'Samuel Kato', roleEn: 'Representative · Cedar Bridge Communications', roleFr: 'Représentant · Cedar Bridge Communications' },
       { id: 'hr', name: 'Claudine Mukamana', roleEn: 'HR (Cedar Bridge) and academic records (Horizon)', roleFr: 'RH (Cedar Bridge) et titres académiques (Horizon)' },
       { id: 'agency-admin', name: 'Sarah Namukasa', roleEn: 'Agency administrator · Northfield Talent Partners', roleFr: 'Administratrice d’agence · Northfield Talent Partners' },

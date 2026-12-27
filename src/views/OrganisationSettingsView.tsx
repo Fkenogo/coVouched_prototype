@@ -8,6 +8,7 @@ import {
   cancelInvitation,
   updateMemberAccess,
   delegablePermissions,
+  isEmployer,
   type InstitutionalPermission,
   type DemoState,
   type FontPreset,
@@ -231,6 +232,14 @@ export const OrganisationSettingsView: React.FC<Props> = ({ state, lang, actor, 
 
       {part === 'billing' && (
         <p className={`${card} text-xs`}>{L(lang, 'Commercial direction: pay for use with consumption units, without a required subscription. This is prototype information only; no units are sold, metered or priced here.', 'Orientation commerciale : paiement à l’usage au moyen d’unités de consommation, sans abonnement obligatoire. Information de prototype uniquement : aucune unité n’est vendue, mesurée ni tarifée ici.')}</p>
+      )}
+
+      {part === 'billing' && isEmployer(state, orgId) && (
+        <section className={card} data-testid="free-and-advanced">
+          <h2 className="text-base font-semibold">{L(lang, 'Free participation and advanced recruitment', 'Participation gratuite et recrutement avancé')}</h2>
+          <p className={muted}>{L(lang, 'Free: registering or claiming your organisation, answering verification requests, official confirmation where you are authorised, and ordinary participation. Verification never depends on a balance.', 'Gratuit : inscrire ou revendiquer votre organisation, répondre aux demandes de vérification, confirmer officiellement si vous y êtes autorisé, et participer. La vérification ne dépend jamais d’un solde.')}</p>
+          <p className={muted}>{L(lang, 'Advanced, possibly usage-based later: requirements extraction, CV extraction, advanced matching, structured evaluation and advanced recruitment reports. No price or charging rule is set, and nothing is deducted.', 'Avancé, éventuellement facturé à l’usage plus tard : extraction des exigences, extraction de CV, recherche avancée, évaluation structurée et rapports avancés. Aucun tarif ni règle de facturation n’est fixé, et rien n’est déduit.')}</p>
+        </section>
       )}
 
       {part === 'billing' && admin && (

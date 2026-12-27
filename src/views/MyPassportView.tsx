@@ -24,6 +24,8 @@ import {
   ownerSkillSuggestions,
   hasPersonalPassport,
   projectOwnerPassport,
+  isEmployer,
+  requestOrganisationVerification,
 } from '../domain';
 import { EvidenceBlock } from '../components/EvidenceBlock';
 import { PassportManagePanel } from './creation/PassportManagePanel';
@@ -586,7 +588,7 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
                 }
                 className="mt-1 min-h-[44px] w-full rounded border border-[#D9E0E3] bg-white px-3 text-sm"
               >
-                {(['mariam', 'grace', 'samuel', 'kevin'] as const)
+                {(['mariam', 'grace', 'samuel', 'kevin', 'bank-evaluator'] as const)
                   .filter((id) => id !== state.activePersona)
                   .map((id) => (
                     <option key={id} value={id}>
@@ -609,6 +611,18 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
                 <option value="organisation">{sourceLabel('organisation_vouched', lang)}</option>
               </select>
             </label>
+            {sourceType === 'organisation' && (
+              <div className="space-y-2 rounded border border-[#D9E0E3] p-3 text-xs" data-testid="send-to-organisation">
+                <p className="text-[#52616B]">{lang === 'fr' ? 'Ou envoyez cet élément à l’organisation elle-même : seul un représentant autorisé pourra donner une confirmation officielle. L’organisation ne voit que cet élément.' : 'Or send this record to the organisation itself: only an authorised representative can give an official confirmation. The organisation sees only this record.'}</p>
+                {state.organisations.filter((o) => isEmployer(state, o.id) && o.claimStatus === 'approved').map((o) => (
+                  <button key={o.id} type="button" data-testid={`send-to-${o.id}`} className="min-h-[40px] rounded border border-[#176480] px-3 font-medium text-[#176480] disabled:opacity-40"
+                    disabled={state.activePersona === 'visitor' || inviteRecord.sharedWithOrgIds?.includes(o.id)}
+                    onClick={() => { apply((s) => requestOrganisationVerification(s, s.activePersona, inviteRecord.id, o.id).nextState); setInviteRecord(null); }}>
+                    {inviteRecord.sharedWithOrgIds?.includes(o.id) ? (lang === 'fr' ? `Déjà envoyé à ${o.name}` : `Already sent to ${o.name}`) : lang === 'fr' ? `Envoyer à ${o.name}` : `Send to ${o.name}`}
+                  </button>
+                ))}
+              </div>
+            )}
             {sourceType === 'supervisor_client' && (
               <label className="block text-sm">
                 <span className="font-medium text-[#101820]">{lang === 'fr' ? 'Sa relation avec ce travail' : 'Their relationship to this work'}</span>

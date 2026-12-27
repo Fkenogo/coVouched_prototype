@@ -141,6 +141,8 @@ interface AppShellProps {
   fontPreset: FontPreset;
   isOnline: boolean;
   samuelCedarAuthority: RepAuthorityStatus;
+  /** Extra prototype-only controls, shown with the demo bar. */
+  demoExtra?: React.ReactNode;
   pendingRequestCount: number;
   agencyAlertCount?: number;
   orgPendingCount: number;
@@ -196,6 +198,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   fontPreset,
   isOnline,
   samuelCedarAuthority,
+  demoExtra,
   pendingRequestCount,
   agencyAlertCount = 0,
   orgPendingCount,
@@ -266,6 +269,7 @@ export const AppShell: React.FC<AppShellProps> = ({
     enquiries: Mail,
     talent: Users,
     clients: Briefcase,
+    verification: ShieldCheck,
   };
   const toolIcons: Record<string, React.ComponentType<{ className?: string }>> = {
     requests: ClipboardCheck,
@@ -397,6 +401,7 @@ export const AppShell: React.FC<AppShellProps> = ({
         fontPreset={fontPreset}
         isOnline={isOnline}
         samuelCedarAuthority={samuelCedarAuthority}
+        extra={demoExtra}
         onChangePersona={onChangePersona}
         onChangeLanguage={onChangeLanguage}
         onChangeFont={onChangeFont}

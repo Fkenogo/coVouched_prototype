@@ -27,6 +27,7 @@ interface DemoControlsBarProps {
   fontPreset: FontPreset;
   isOnline: boolean;
   samuelCedarAuthority: RepAuthorityStatus;
+  extra?: React.ReactNode;
   onChangePersona: (id: PersonaId) => void;
   onChangeLanguage: (lang: Language) => void;
   onChangeFont: (font: FontPreset) => void;
@@ -50,6 +51,9 @@ const PERSONA_OPTIONS: { id: PersonaId; labelEn: string; labelFr: string }[] = [
   { id: 'esther', labelEn: 'Esther Uwimana (Demo candidate)', labelFr: 'Esther Uwimana (Candidate fictive)' },
   { id: 'mariam', labelEn: 'Mariam Niyonzima (Verifier)', labelFr: 'Mariam Niyonzima (Vérificatrice)' },
   { id: 'samuel', labelEn: 'Samuel Kato (Cedar Bridge Rep)', labelFr: 'Samuel Kato (Rep. Cedar Bridge)' },
+  { id: 'bank-admin', labelEn: 'Patrick Nshimirimana (Employer administrator · Great Lakes Bank)', labelFr: 'Patrick Nshimirimana (Administrateur employeur · Great Lakes Bank)' },
+  { id: 'bank-verifier', labelEn: 'Chantal Irakoze (Authorised verifier · Great Lakes Bank)', labelFr: 'Chantal Irakoze (Vérificatrice autorisée · Great Lakes Bank)' },
+  { id: 'bank-evaluator', labelEn: 'Yves Hakizimana (Recruitment evaluator · Great Lakes Bank)', labelFr: 'Yves Hakizimana (Évaluateur · Great Lakes Bank)' },
   { id: 'hr', labelEn: 'Claudine Mukamana (HR Cedar / Academic Horizon)', labelFr: 'Claudine Mukamana (RH Cedar / Académique Horizon)' },
   { id: 'agency-admin', labelEn: 'Sarah Namukasa (Agency Administrator · Northfield)', labelFr: 'Sarah Namukasa (Administratrice · Northfield)' },
   { id: 'daniel', labelEn: 'Daniel Okello (Agency member · Northfield)', labelFr: 'Daniel Okello (Membre · Northfield)' },
@@ -94,6 +98,7 @@ export const DemoControlsBar: React.FC<DemoControlsBarProps> = ({
   fontPreset,
   isOnline,
   samuelCedarAuthority,
+  extra,
   onChangePersona,
   onChangeLanguage,
   onChangeFont,
@@ -221,6 +226,8 @@ export const DemoControlsBar: React.FC<DemoControlsBarProps> = ({
               <option value="revoked">{t('org.repStatus.revoked')}</option>
             </select>
           </label>
+
+          {extra}
 
           <button
             type="button"

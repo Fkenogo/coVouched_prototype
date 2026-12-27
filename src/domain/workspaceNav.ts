@@ -2,7 +2,7 @@ import type { WorkspaceMode } from './types';
 
 /** Shared organization workspace navigation. Grouping only: it grants no access of its own. */
 export type HubPage = 'overview' | 'organization' | 'workspace' | 'billing';
-export type NavSectionId = 'overview' | 'evaluations' | 'organization' | 'workspace' | 'billing' | 'assignments' | 'discover' | 'saved' | 'enquiries' | 'talent' | 'clients';
+export type NavSectionId = 'overview' | 'evaluations' | 'organization' | 'workspace' | 'billing' | 'assignments' | 'discover' | 'saved' | 'enquiries' | 'talent' | 'clients' | 'verification';
 
 /** `id` is `page:<HubPage>` for a shared page, otherwise a tab of the workspace's own view. */
 export interface NavEntry {
@@ -47,10 +47,27 @@ export function workspaceNav(input: {
   member: boolean;
   /** A consulting firm with the bidder workspace. */
   bidderFirm?: boolean;
+  /** An ordinary employer organisation. */
+  employer?: boolean;
 }): WorkspaceNav {
   const { mode, member } = input;
   const admin = member ? settingsAndBilling() : [];
   const own = member ? [profile()] : [];
+
+  if (mode === 'organisation' && input.employer) {
+    const own = (id: NavSectionId, en: string, fr: string) => section(id, en, fr, entry(id, en, fr));
+    const org = section('organization', 'Organisation', 'Organisation', entry('page:organization', 'Organisation', 'Organisation'));
+    const verification = own('verification', 'Verification requests', 'Demandes de vérification');
+    // A representative without a membership gets the same shell, with only what their authority covers.
+    if (!member) return { sections: [overview(), verification, org], tools: [] };
+    return {
+      sections: [
+        overview(), verification, own('assignments', 'Recruitment', 'Recrutement'), own('discover', 'Discover', 'Découvrir'),
+        own('saved', 'Saved Work Passports', 'Passeports enregistrés'), own('enquiries', 'Enquiries', 'Demandes'), org, ...settingsAndBilling(),
+      ],
+      tools: [],
+    };
+  }
 
   if (mode === 'organisation' && !member) {
     return {
