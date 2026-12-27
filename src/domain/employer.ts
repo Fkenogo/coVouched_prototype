@@ -46,6 +46,8 @@ export function requestOrganisationVerification(state: DemoState, actor: Persona
   const record: WorkRecord | undefined = state.workRecords.find((r) => r.id === recordId);
   if (!record || record.ownerId !== actor) return fail(state, 'record_not_yours');
   if (!state.organisations.some((o) => o.id === orgId && !o.isPartnerWorkspace)) return fail(state, 'organisation_not_found');
+  // An employer is asked only about work the record says was done for it.
+  if (isEmployer(state, orgId) && record.versions.find((v) => v.versionId === record.activeVersionId)?.organisationId !== orgId) return fail(state, 'record_names_another_organisation');
   if (record.sharedWithOrgIds.includes(orgId)) return fail(state, 'already_requested');
   return { nextState: { ...state, workRecords: state.workRecords.map((r) => (r.id === recordId ? { ...r, sharedWithOrgIds: [...r.sharedWithOrgIds, orgId] } : r)) } };
 }

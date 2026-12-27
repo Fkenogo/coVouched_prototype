@@ -11,7 +11,7 @@ import type { ImportItem } from './agencyTypes';
 import type { DemoState, InstitutionalPermission, PersonaId, VisibilityLevel, Credential, WorkRecord, Person, Passport } from './types';
 import type { AssignmentRecord, CandidateShare, EvaluationState, RubricRole, RubricVersion } from './evaluationTypes';
 import type { AssignmentStage, BidderAssignment, BidderReport, BidderState, CvDraft, CvProfile, Engagement, EngagementStatus, Opportunity, RequestKind } from './bidderTypes';
-import { getEvaluationState, findAssignment, getActiveRubric, hasInstitutionalPermissionRaw, createBidExercise, addExerciseNominee, replaceExerciseNominee, canAccessBidExercise, dependency, dependencyReadable, buyerEvidenceCount } from './evaluation';
+import { getEvaluationState, findAssignment, getActiveRubric, hasInstitutionalPermissionRaw, createBidExercise, addExerciseNominee, replaceExerciseNominee, canAccessBidExercise, dependency, dependencyReadable, buyerEvidenceCount, conflictBlock } from './evaluation';
 import { createTeamEvaluation, putTeamAssignment, addTeamMember, removeTeamMember, withdrawBidderNomination, passportAccess, canRead, getTeamMatrix, mandatoryText, type TeamMatrixRow } from './teamEvaluation';
 import { previewTeamReport } from './teamReport';
 import { getCandidateDashboard } from './candidateDashboard';
@@ -296,6 +296,11 @@ export function setAssignmentStage(state: DemoState, actor: PersonaId, assignmen
   if (!STAGE_MOVES[meta.stage].includes(stage)) return fail(state, 'stage_not_allowed');
   // A linked assignment is submitted only through the buyer's authorised snapshot.
   if (stage === 'submitted' && meta.entry === 'linked') return fail(state, 'submit_through_buyer_snapshot');
+  // Closing a vacancy is a decision about its applicants, so a declared conflict blocks it too.
+  if (isEmployer(state, meta.orgId) && stage !== 'preparing') {
+    const conflicted = conflictBlock(state, actor, meta.id);
+    if (conflicted) return fail(state, conflicted);
+  }
   return ok(put(state, {
     assignments: getBidderState(state).assignments.map((a) => (a.id === meta.id ? { ...a, stage, closedAt: stage === 'preparing' ? undefined : state.currentReferenceDate } : a)),
   }));

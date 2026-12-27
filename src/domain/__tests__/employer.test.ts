@@ -46,10 +46,12 @@ test('verification permissions are delegable only in employer organisations', ()
 });
 
 test('a holder sends only their own record to an organisation, once', () => {
-  const s = fresh();
-  assert.ok(requestOrganisationVerification(s, 'aline', 'wr-olivier-glbank', 'org-cedar').error);
-  const sent = ok(requestOrganisationVerification(s, 'olivier', 'wr-olivier-glbank', 'org-cedar'));
-  assert.ok(requestOrganisationVerification(sent, 'olivier', 'wr-olivier-glbank', 'org-cedar').error);
+  const seeded = fresh();
+  const s: DemoState = { ...seeded, workRecords: seeded.workRecords.map((r) => (r.id === 'wr-olivier-glbank' ? { ...r, sharedWithOrgIds: [] } : r)) };
+  assert.ok(requestOrganisationVerification(s, 'aline', 'wr-olivier-glbank', BANK).error);
+  assert.ok(requestOrganisationVerification(s, 'olivier', 'wr-olivier-glbank', 'org-cedar').error);
+  const sent = ok(requestOrganisationVerification(s, 'olivier', 'wr-olivier-glbank', BANK));
+  assert.ok(requestOrganisationVerification(sent, 'olivier', 'wr-olivier-glbank', BANK).error);
 });
 
 test('the walkthrough example builds one open and one completed assignment with isolated applicants', () => {
@@ -95,4 +97,16 @@ test('suspended accounts, removed members and undelegated representatives get no
   assert.ok(simulateAuthorityCheck(gone, gone.repNominations![0].id, true).error);
   const removed = ok(revokeRepresentative(asked, 'bank-admin', BANK, 'bank-evaluator'));
   assert.ok(simulateAuthorityCheck(removed, removed.repNominations![0].id, true).error);
+});
+
+test('a record reaches, and is answered by, only the employer it names', () => {
+  const s = fresh();
+  const edit = (organisationId: string): DemoState => ({
+    ...s,
+    workRecords: s.workRecords.map((r) => (r.id === 'wr-esther-glbank' ? { ...r, sharedWithOrgIds: [], versions: r.versions.map((v) => ({ ...v, organisationId })) } : r)),
+  });
+  const elsewhere = edit('org-cedar');
+  assert.ok(requestOrganisationVerification(elsewhere, 'esther', 'wr-esther-glbank', BANK).error);
+  const forced: DemoState = { ...elsewhere, workRecords: elsewhere.workRecords.map((r) => (r.id === 'wr-esther-glbank' ? { ...r, sharedWithOrgIds: [BANK] } : r)) };
+  assert.ok(orgRespondToSharedRecord(forced, BANK, 'bank-verifier', 'wr-esther-glbank', 'confirmed').errorKey);
 });
