@@ -1,3 +1,4 @@
+import { hasOrgVerificationAuthority } from './orgAuthority';
 import { getActiveVersion, resolveEffectiveEvidence } from './evidence';
 import { contributionFields } from './contribution';
 import { findOrganisationByName, normaliseOrgName } from './personalWorkspace';
@@ -917,6 +918,10 @@ export function certificatesSharedWith(state: DemoState, viewerId: PersonaId): S
   return out;
 }
 
+/** An academic institution confirms as issuer only through an authorised representative. */
+export const mayConfirmAsIssuer = (state: DemoState, viewerId: PersonaId, orgId: string) =>
+  !state.organisations.some((o) => o.id === orgId && o.workspaceType === 'academic') || hasOrgVerificationAuthority(state, orgId, viewerId);
+
 export function recordCertificateReview(
   state: DemoState,
   viewerId: PersonaId,
@@ -927,6 +932,7 @@ export function recordCertificateReview(
   if (!shared || viewerId === 'visitor') return { nextState: state, error: 'not_authorised' };
   if (shared.review.status !== 'pending') return { nextState: state, error: 'not_pending' };
   if (!result.scope.trim()) return { nextState: state, error: 'scope_required' };
+  if (result.method === 'issuer_confirmation' && !mayConfirmAsIssuer(state, viewerId, shared.review.orgId)) return { nextState: state, error: 'not_authorised' };
   return {
     nextState: withDraft(state, (d) => ({
       ...d,

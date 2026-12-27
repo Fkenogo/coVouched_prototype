@@ -8,7 +8,7 @@ import {
 } from '../../domain';
 import { CertificateReviewQueue } from '../../components/CertificateReviewQueue';
 import { Badge, Field, Heading, L, card, input, muted, primary, secondary } from '../bidder/ui';
-import { KIND, STANDING, TOPIC, errorText, pick, statusOf } from './labels';
+import { KIND, STANDING, TOPIC, declared, errorText, pick, statusOf } from './labels';
 
 export type AcademicPage = 'overview' | 'verification' | 'records' | 'graduates' | 'partnerships' | 'enquiries';
 /** A quick action: the page to open and the form to start on. */
@@ -152,6 +152,7 @@ const Verification: React.FC<Props> = (props) => {
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="break-words font-semibold">{credential?.title}</p>
+                    <p className={muted} data-testid="declared-details">{declared(lang, credential)}</p>
                     <p className={muted}>{state.people[r.ownerPersonId]?.fullName} · {r.requestedAt} · {lang === 'fr' ? r.requestNoteFr : r.requestNoteEn}</p>
                     {r.reviewNote && <p className={muted}>{L(lang, 'Note', 'Note')}: {r.reviewNote}</p>}
                   </div>
@@ -200,7 +201,8 @@ const IssueForm: React.FC<Props & { purpose: AcademicRecord['purpose']; start?: 
   const blank = { holderName: '', holderEmail: '', studentRef: '', title: '', kind: 'diploma' as AcademicKind, awardedDate: '', expiryDate: '' };
   const [v, setV] = useState(blank);
   const set = (k: keyof typeof blank) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setV({ ...v, [k]: e.target.value });
-  if (!academicAccess(state, actor, orgId).issue) return null;
+  const mine = academicAccess(state, actor, orgId);
+  if (!mine.issue || (purpose === 'confirm' && !mine.confirm)) return null;
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     let res = issueSingleRecord(state, actor, { ...v, orgId, purpose });
@@ -292,7 +294,7 @@ const Records: React.FC<Props & { intent: AcademicIntent }> = (props) => {
   const rows = getAcademicState(state).records.filter((r) => r.orgId === orgId && (kind === 'all' || r.kind === kind) && (status === 'all' || r.status === status)
     && `${r.holderName} ${r.title} ${r.studentRef}`.toLowerCase().includes(query.trim().toLowerCase()));
   // Credentials in this institution's name that predate the register.
-  const earlier = state.credentials.filter((c) => c.issuerOrgId === orgId && !getAcademicState(state).records.some((r) => r.credentialId === c.id));
+  const earlier = state.credentials.filter((c) => c.issuerOrgId === orgId && (c.visibility !== 'private' || c.authenticity === 'issuer_signed') && !getAcademicState(state).records.some((r) => r.credentialId === c.id));
   return (
     <div className="space-y-3" data-testid="academic-records">
       <Heading title={L(lang, 'Academic records', 'Dossiers académiques')} note={L(lang, 'Issued records are private to the individual, who decides any further sharing.', 'Les dossiers émis sont privés ; la personne décide de tout partage.')} />
@@ -308,7 +310,7 @@ const Records: React.FC<Props & { intent: AcademicIntent }> = (props) => {
       {earlier.length > 0 && (
         <section className={`${card} space-y-1 text-sm`} data-testid="earlier-credentials">
           <h2 className="text-base font-semibold">{L(lang, 'Qualifications naming this institution', 'Qualifications citant cet établissement')}</h2>
-          {earlier.map((c) => <p key={c.id} className="break-words border-t border-[#D9E0E3] pt-1">{c.title} <span className={muted}>· {state.people[c.ownerId]?.fullName} · {pick(lang, STANDING[qualificationStanding(state, c)][0])}{c.validity !== 'current' ? ` · ${c.validity === 'expired' ? L(lang, 'expired', 'expiré') : L(lang, 'revoked', 'révoqué')}` : ''}</span></p>)}
+          {earlier.map((c) => <p key={c.id} className="break-words border-t border-[#D9E0E3] pt-1">{c.title} <span className={muted}>· {state.people[c.ownerId]?.fullName} · {pick(lang, STANDING[qualificationStanding(state, c)][0])}{c.validity === 'expired' || c.validity === 'revoked' ? ` · ${c.validity === 'expired' ? L(lang, 'expired', 'expiré') : L(lang, 'revoked', 'révoqué')}` : ''}</span></p>)}
         </section>
       )}
     </div>

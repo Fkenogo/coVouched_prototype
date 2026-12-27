@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { certificatesSharedWith, DemoState, Language, recordCertificateReview, SharedCertificate } from '../domain';
+import { certificatesSharedWith, DemoState, Language, mayConfirmAsIssuer, recordCertificateReview, SharedCertificate } from '../domain';
 import { formatPartialDate, REFINE_COPY } from '../i18n/passportRefine';
 
 const field = 'mt-1 min-h-[44px] w-full rounded border border-[#D9E0E3] bg-white px-3 py-2 text-sm text-[#101820]';
@@ -47,7 +47,7 @@ const Item: React.FC<{
             {c.method}
             <select data-testid="review-method" value={method} onChange={(e) => setMethod(e.target.value as typeof method)} className={field}>
               <option value="document_review">{c.methodDocument}</option>
-              <option value="issuer_confirmation">{c.methodIssuer}</option>
+              {mayConfirmAsIssuer(state, state.activePersona, review.orgId) && <option value="issuer_confirmation">{c.methodIssuer}</option>}
             </select>
           </label>
           <label className="text-xs font-medium text-[#101820]">

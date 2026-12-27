@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {
   HORIZON, SAMPLE_GRADUATE_CSV, academicAccess, academicOverview, answerVerificationRequest, approveRecord, claimAcademicRecord, cohortProgress, cohortStep,
   correctRecord, createInitialDemoState, declareQualification, enquiriesOfPerson, fixDraftRecord, getAcademicState, getInstitutionalState, importGraduates,
-  inviteHolder, issueSingleRecord, listEnquiries, qualificationStanding, recordsOfferedTo, replyEnquiry, requestQualificationVerification, respondToRecord,
-  revokeRecord, setMemberAccess, workspaceNav, type DemoState, type PersonaId,
+  inviteHolder, issueSingleRecord, listEnquiries, qualificationStanding, recordProblems, recordsOfferedTo, replyEnquiry, requestQualificationVerification, respondToRecord,
+  revokeRecord, setMemberAccess, updateMemberAccess, workspaceNav, type DemoState, type PersonaId,
 } from '..';
 
 const ok = <T extends { nextState: DemoState; error?: string }>(r: T) => { assert.equal(r.error, undefined); return r.nextState; };
@@ -110,6 +110,49 @@ test('a partner sees nothing, and enquiries follow permissions', () => {
   assert.equal(listEnquiries(s, 'academic-staff', HORIZON).length, 1);
   assert.equal(listEnquiries(s, 'mariam', HORIZON).length, 0);
   assert.equal(getInstitutionalState(s).partnerships.filter((p) => p.partnerOrgId === HORIZON || p.leadOrgId === HORIZON).length, 3);
+});
+
+test('a confirmation carries the institution’s wording and validity, never the holder’s', () => {
+  const linked = ok(respondToRecord(fresh(), 'grace', 'acr-5', true, 'cred-grace-supply-expired'));
+  const record = getAcademicState(linked).records.find((r) => r.id === 'acr-5')!;
+  assert.equal(cred(linked, 'cred-grace-supply-expired').title, record.title);
+  assert.equal(cred(linked, 'cred-grace-supply-expired').issuedDate, record.awardedDate);
+  const added = declareQualification(fresh(), 'kevin', { title: 'Certificate in Design', institutionName: 'Another College', awardedDate: '2024-05-01' });
+  let s = ok(added);
+  assert.equal(cred(s, added.data!.id!).validity, 'unknown');
+  const req = requestQualificationVerification(s, 'kevin', added.data!.id!, HORIZON, '');
+  s = ok(answerVerificationRequest(ok(req), 'academic-registrar', req.data!.id!, 'verified'));
+  assert.equal(cred(s, added.data!.id!).issuerName, 'Horizon Skills Institute');
+  assert.equal(cred(s, added.data!.id!).validity, 'current');
+});
+
+test('claim references are not guessable and nobody changes their own record', () => {
+  const own = { ...single, holderName: 'Peter', holderEmail: 'someone.new@example.com' };
+  let s = fresh();
+  const made = issueSingleRecord(s, 'academic-registrar', own);
+  const sent = inviteHolder(ok(made), 'academic-registrar', made.data!.id!);
+  s = ok(sent);
+  assert.match(sent.data!.id!, /^ACA-2026-[A-Z0-9]{8}$/);
+  const email = s.people['academic-registrar']!.privateEmail.toLowerCase();
+  s = { ...s, academic: { ...s.academic!, records: s.academic!.records.map((r) => (r.id === made.data!.id ? { ...r, holderEmail: email } : r)) } };
+  for (const res of [
+    correctRecord(s, 'academic-registrar', made.data!.id!, { title: 'Degree', awardedDate: '2026-12-01', reason: 'x' }),
+    revokeRecord(s, 'academic-registrar', made.data!.id!, 'x'),
+  ]) assert.equal(res.error, 'academic_own_record');
+});
+
+test('review findings: links, confirm permission, blank emails and overview activity', () => {
+  const taken = { ...fresh() };
+  taken.credentials = taken.credentials.map((c) => (c.id === 'cred-grace-supply-expired' ? { ...c, validity: 'revoked' as const } : c));
+  assert.equal(respondToRecord(taken, 'grace', 'acr-5', true, 'cred-grace-supply-expired').error, 'credential_not_linkable');
+  const noConfirm = ok(updateMemberAccess(fresh(), 'academic-admin', 'mem-academic-registrar', { permissions: ['academic.issue', 'academic.invite'] }));
+  assert.ok(issueSingleRecord(noConfirm, 'academic-registrar', { ...single, purpose: 'confirm' }).error);
+  ok(issueSingleRecord(noConfirm, 'academic-registrar', single));
+  const imported = ok(importGraduates(fresh(), 'academic-staff', 'cohort-1', SAMPLE_GRADUATE_CSV));
+  const ruth = getAcademicState(imported).records.find((r) => r.holderName === 'Ruth Nakato')!;
+  assert.deepEqual(recordProblems(imported, ruth), ['incomplete']);
+  const bare = ok(updateMemberAccess(fresh(), 'academic-admin', 'mem-academic-staff', { permissions: [] }));
+  assert.equal(academicOverview(bare, 'academic-staff', HORIZON)!.activity.length, 0);
 });
 
 test('academic navigation', () => {

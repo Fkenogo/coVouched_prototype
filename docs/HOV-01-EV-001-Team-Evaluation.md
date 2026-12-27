@@ -1429,7 +1429,7 @@ Owner: engineering, unless stated. Items G12, G13 and H1 to H9 still apply.
 | # | Item | Needed |
 |---|---|---|
 | J1 | Authority, identity, signatures and delivery of invitations are simulated; enforcement is browser-local | Server-side enforcement and real verification |
-| J2 | Claim references are sequential and do not expire | Unguessable, expiring, single-use references |
+| J2 | Claim references are random but do not expire and have no attempt limit; seeded demo references are fixed | Expiry and rate limits |
 | J3 | CSV import splits on commas only; quoted fields are not supported | A real parser with row-level errors |
 | J4 | Email is the only link between an institution record and a person | Identity reconciliation (with H9) |
 | J5 | Graduate data is held before any claim | Lawful basis, notice and retention (Founder and legal) |
@@ -1437,3 +1437,6 @@ Owner: engineering, unless stated. Items G12, G13 and H1 to H9 still apply.
 | J7 | The reused representatives panel carries employer wording and grants verification only, not issuance | Academic authority establishment |
 | J8 | `issueAcademicCredential` and `AcademicWorkspaceProjection` remain for earlier tests; the screens no longer use the former | Retire on consolidation |
 | J9 | Certificate review still covers only the single demo Passport draft | Shared evidence review model |
+| J10 | The earlier `reviewCredentialVerification` and `issueAcademicCredential` commands do not require `academic.confirm` or block own records; no academic screen calls them | Retire with J8 |
+| J11 | Linking a confirmation to an existing entry replaces its title and dates without keeping the earlier wording | Versioned credential history |
+| J12 | Only a missing email can be fixed on an imported draft; other errors need removal and re-import, and draft edits are not in the history | Draft editing with history |

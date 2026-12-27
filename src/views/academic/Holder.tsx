@@ -1,12 +1,12 @@
 /** The individual's side: receiving, claiming and verifying academic qualifications. */
 import React, { useState } from 'react';
 import {
-  academicAccess, answerVerificationRequest, claimAcademicRecord, declareQualification, enquiriesOfPerson, getAcademicState, getInstitutionalState, qualificationStanding,
+  academicAccess, answerVerificationRequest, claimAcademicRecord, declareQualification, enquiriesOfPerson, getAcademicState, getInstitutionalState, listEnquiries, qualificationStanding,
   raiseCorrection, recordsOfferedTo, replyEnquiry, requestQualificationVerification, respondToRecord,
   type DemoState, type Language, type PersonaId,
 } from '../../domain';
 import { Badge, Field, L, card, input, muted, primary, secondary } from '../bidder/ui';
-import { KIND, STANDING, TOPIC, errorText, pick } from './labels';
+import { KIND, STANDING, TOPIC, declared, errorText, pick } from './labels';
 
 interface Props {
   state: DemoState;
@@ -67,7 +67,7 @@ export const AcademicPassport: React.FC<Props> = ({ state, lang, actor, update, 
         return (
           <article key={c.id} className="space-y-1 border-t border-[#D9E0E3] pt-2" data-testid="qualification" data-credential={c.id}>
             <div className="flex flex-wrap items-start justify-between gap-2"><p className="break-words font-semibold">{c.title}</p><Badge tone={standing[1]}>{pick(lang, standing[0])}</Badge></div>
-            <p className={muted}>{L(lang, 'Source', 'Source')}: {c.issuerName} · {c.issuedDate}{c.expiryDate ? ` → ${c.expiryDate}` : ''} · {c.validity === 'revoked' ? L(lang, 'Revoked by the issuer', 'Révoqué par l’émetteur') : c.validity === 'expired' ? L(lang, 'Expired', 'Expiré') : L(lang, 'Current', 'En cours')} · {c.visibility === 'private' ? L(lang, 'Private', 'Privé') : L(lang, 'Shared by you', 'Partagé')}</p>
+            <p className={muted}>{L(lang, 'Source', 'Source')}: {c.issuerName} · {c.issuedDate}{c.expiryDate ? ` → ${c.expiryDate}` : ''} · {c.validity === 'revoked' ? L(lang, 'Revoked by the issuer', 'Révoqué par l’émetteur') : c.validity === 'expired' ? L(lang, 'Expired', 'Expiré') : c.validity === 'unknown' ? L(lang, 'Validity not established', 'Validité non établie') : L(lang, 'Current', 'En cours')} · {c.visibility === 'private' ? L(lang, 'Private', 'Privé') : L(lang, 'Shared by you', 'Partagé')}</p>
             {request && <p className={muted} data-testid="request-status">{state.organisations.find((o) => o.id === request.institutionOrgId)?.name}: {pick(lang, requestStatus[request.status])}{request.reviewNote ? ` — ${request.reviewNote}` : ''}</p>}
             {!record && (!request || request.status === 'rejected') && qualificationStanding(state, c) !== 'institution_confirmed' && (
               <div className="flex flex-wrap items-end gap-2">
@@ -129,6 +129,8 @@ export const LightweightAcademicResponses: React.FC<Props> = ({ state, lang, act
         return (
           <article key={r.id} className="space-y-2 border-t border-[#D9E0E3] pt-2" data-testid="light-request">
             <p className="font-semibold">{state.credentials.find((c) => c.id === r.credentialId)?.title}</p>
+            <p className={muted}>{declared(lang, state.credentials.find((c) => c.id === r.credentialId))}</p>
+            {listEnquiries(state, actor, o.id).filter((e) => e.requestId === r.id).flatMap((e) => e.messages).map((m, i) => <p key={i} className="break-words text-xs" data-testid="light-message"><strong>{m.authorName}</strong>: {m.text}</p>)}
             <p className={muted}>{o.name} · {state.people[r.ownerPersonId]?.fullName} · {lang === 'fr' ? r.requestNoteFr : r.requestNoteEn}</p>
             <Field label={L(lang, 'Note (needed to decline or ask)', 'Note (requise pour refuser ou demander)')}><input className={input} value={notes[r.id] ?? ''} onChange={(e) => setNotes({ ...notes, [r.id]: e.target.value })} /></Field>
             <div className="flex flex-wrap gap-2">
@@ -156,9 +158,9 @@ export const AcademicClaim: React.FC<{ state: DemoState; lang: Language; onClaim
     }}>
       <h2 className="text-base font-semibold">{L(lang, 'Claim an academic record', 'Revendiquer un dossier académique')}</h2>
       <p className={muted}>{L(lang, 'Your institution sent a reference to your email. Creating your account and accepting is what adds the record to your private Work Passport.', 'Votre établissement vous a envoyé une référence. La création du compte et l’acceptation ajoutent le dossier à votre Passeport privé.')}</p>
-      <Field label={L(lang, 'Reference', 'Référence')}><input className={input} name="claimReference" value={v.reference} onChange={(e) => setV({ ...v, reference: e.target.value })} /></Field>
-      <Field label={L(lang, 'Email', 'Adresse électronique')}><input className={input} name="claimEmail" type="email" value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} /></Field>
-      <Field label={L(lang, 'Choose a password', 'Choisissez un mot de passe')}><input className={input} name="claimPassword" type="password" value={v.password} onChange={(e) => setV({ ...v, password: e.target.value })} /></Field>
+      <Field label={L(lang, 'Reference', 'Référence')}><input className={input} name="academicReference" value={v.reference} onChange={(e) => setV({ ...v, reference: e.target.value })} /></Field>
+      <Field label={L(lang, 'Email', 'Adresse électronique')}><input className={input} name="academicEmail" type="email" value={v.email} onChange={(e) => setV({ ...v, email: e.target.value })} /></Field>
+      <Field label={L(lang, 'Choose a password', 'Choisissez un mot de passe')}><input className={input} name="academicPassword" type="password" value={v.password} onChange={(e) => setV({ ...v, password: e.target.value })} /></Field>
       {error && <p role="alert" className="text-xs font-medium text-[#B42318]">{error}</p>}
       <button type="submit" className={primary} data-testid="claim-record">{L(lang, 'Create account and claim', 'Créer le compte et revendiquer')}</button>
     </form>

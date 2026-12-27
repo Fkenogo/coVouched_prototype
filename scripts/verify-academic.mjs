@@ -180,16 +180,16 @@ await journey('F cohort import, review, issue and invite', async () => {
 });
 
 await journey('G new graduate claim', async () => {
-  const reference = (await record('Sandra Atim').getByTestId('reference').innerText()).match(/ACA-\d{4}-R\d+/)[0];
+  const reference = (await record('Sandra Atim').getByTestId('reference').innerText()).match(/ACA-\d{4}-[A-Z0-9]+/)[0];
   await persona('visitor');
   await go('sign-in');
   const form = t('academic-claim');
-  await fill(form, 'claimReference', reference);
-  await fill(form, 'claimEmail', 'someone.else@example.com');
-  await fill(form, 'claimPassword', 'synthetic-pass-1');
+  await fill(form, 'academicReference', reference);
+  await fill(form, 'academicEmail', 'someone.else@example.com');
+  await fill(form, 'academicPassword', 'synthetic-pass-1');
   await click(t('claim-record'));
   check('wrong email refused', (await form.getByRole('alert').count()) === 1);
-  await fill(form, 'claimEmail', 'sandra.atim@example.com');
+  await fill(form, 'academicEmail', 'sandra.atim@example.com');
   await click(t('claim-record'));
   await go('my-passport');
   const passport = await text('academic-passport');

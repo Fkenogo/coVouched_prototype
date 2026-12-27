@@ -35,7 +35,8 @@ export const TOPIC: Record<EnquiryTopic, Pair> = {
 const ERRORS: Record<string, Pair> = {
   academic_authority_required: ['Official confirmation and issuance need established representative authority and the delegated permission.', 'La confirmation et l’émission officielles exigent une autorité de représentation établie et la permission déléguée.'],
   academic_permission_required: ['Your access does not include this.', 'Vos accès ne le comprennent pas.'],
-  academic_own_record: ['You cannot confirm or issue your own record.', 'Vous ne pouvez pas confirmer ni émettre votre propre dossier.'],
+  credential_not_linkable: ['That entry is revoked or already confirmed by someone else. Add it as a new entry instead.', 'Cette qualification est révoquée ou déjà confirmée par un autre établissement. Ajoutez-la comme nouvelle.'],
+  academic_own_record: ['You cannot confirm, issue or change your own record.', 'Vous ne pouvez ni confirmer, ni émettre, ni modifier votre propre dossier.'],
   academic_record_fields_required: ['Complete every required field.', 'Remplissez tous les champs obligatoires.'],
   record_incomplete: ['This record is incomplete: a name, email, qualification and award date are needed.', 'Dossier incomplet : nom, adresse, qualification et date sont nécessaires.'],
   record_duplicate: ['This looks like a record already in the register.', 'Ce dossier semble déjà figurer au registre.'],
@@ -54,3 +55,7 @@ const ERRORS: Record<string, Pair> = {
 };
 
 export const errorText = (lang: Language, code: string) => pick(lang, ERRORS[code] ?? ['That action is not available.', 'Cette action n’est pas possible.']);
+
+/** What the individual's entry claims, shown to whoever is asked to confirm it. */
+export const declared = (lang: Language, c?: { issuerName: string; issuedDate: string; expiryDate?: string }) =>
+  c ? `${lang === 'fr' ? 'Établissement déclaré' : 'Stated institution'}: ${c.issuerName} · ${lang === 'fr' ? 'obtenu le' : 'awarded'} ${c.issuedDate}${c.expiryDate ? ` · ${lang === 'fr' ? 'expire le' : 'expires'} ${c.expiryDate}` : ''}` : '';

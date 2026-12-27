@@ -18,7 +18,7 @@ export const academicPeople = () => ({
   'academic-dean': person('academic-dean', 'Prof. Agnes Kyomugisha', 'Dean of Studies', 'Doyenne des études', 'agnes.kyomugisha@example.com'),
 });
 
-const ALL: InstitutionalPermission[] = ['academic.review', 'academic.confirm', 'academic.issue', 'academic.cohorts', 'academic.invite', 'partnerships.manage', 'reports.view'];
+const ALL: InstitutionalPermission[] = ['academic.review', 'academic.confirm', 'academic.issue', 'academic.cohorts', 'academic.invite', 'partnerships.manage'];
 
 const member = (personId: Id, roleTitleEn: string, roleTitleFr: string, permissions: InstitutionalPermission[]): InstitutionMembership => ({
   id: `mem-${personId}`, personId, orgId: HORIZON, workspaceType: 'academic', roleTitleEn, roleTitleFr, authorityStatus: 'active', permissions,

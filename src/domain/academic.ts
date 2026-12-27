@@ -81,7 +81,7 @@ export function declareQualification(state: DemoState, actor: PersonaId, input: 
   const id = `cred-declared-${state.credentials.length + 1}`;
   const credential: Credential = {
     id, ownerId: actor, title: input.title.trim(), issuerName: input.institutionName.trim(), issuedDate: input.awardedDate,
-    authenticity: 'self_uploaded', validity: 'current', visibility: 'private',
+    authenticity: 'self_uploaded', validity: 'unknown', visibility: 'private',
   };
   return done({ ...state, credentials: [...state.credentials, credential] }, { id });
 }
@@ -119,7 +119,7 @@ export function answerVerificationRequest(state: DemoState, actor: PersonaId, re
       credentialRequests: inst.credentialRequests.map((r) => (r.id === requestId ? { ...r, status: decision, reviewedByPersonId: actor, reviewedAt: state.currentReferenceDate, reviewNote: note.trim() || undefined } : r)),
     },
   };
-  if (decision === 'verified') next = { ...next, credentials: next.credentials.map((c) => (c.id === credential.id ? { ...c, authenticity: 'issuer_signed' as const, issuerOrgId: request.institutionOrgId } : c)) };
+  if (decision === 'verified') next = { ...next, credentials: next.credentials.map((c) => (c.id === credential.id ? { ...c, authenticity: 'issuer_signed' as const, issuerOrgId: request.institutionOrgId, issuerName: state.organisations.find((o) => o.id === request.institutionOrgId)!.name, validity: c.validity === 'unknown' ? ('current' as const) : c.validity } : c)) };
   if (decision === 'clarification_requested') {
     next = addEnquiry(next, {
       orgId: request.institutionOrgId, topic: 'clarification', requestId, personId: request.ownerPersonId,
@@ -152,7 +152,7 @@ export function recordProblems(state: DemoState, r: AcademicRecord | RecordInput
   if (!r.holderName.trim() || !r.title.trim() || !EMAIL.test(r.holderEmail) || !DATE.test(r.awardedDate)) out.push('incomplete');
   const id = 'id' in r ? r.id : undefined;
   const others = getAcademicState(state).records.filter((x) => x.orgId === r.orgId && x.id !== id && x.status !== 'revoked' && x.status !== 'declined');
-  const sameAward = (x: AcademicRecord) => x.title.trim().toLowerCase() === r.title.trim().toLowerCase() && ((r.studentRef && x.studentRef === r.studentRef) || x.holderEmail.toLowerCase() === r.holderEmail.toLowerCase());
+  const sameAward = (x: AcademicRecord) => x.title.trim().toLowerCase() === r.title.trim().toLowerCase() && ((r.studentRef && x.studentRef === r.studentRef) || (Boolean(r.holderEmail) && x.holderEmail.toLowerCase() === r.holderEmail.toLowerCase()));
   // In a draft batch the first of a repeated pair stands; later ones are flagged.
   const mine = id ? Number(id.split('-').pop()) : Infinity;
   if (others.some((x) => sameAward(x) && (x.status !== 'draft' || Number(x.id.split('-').pop()) < mine))) out.push('duplicate');
@@ -172,11 +172,18 @@ function newRecord(state: DemoState, actor: PersonaId, input: RecordInput, how: 
 const patchRecord = (state: DemoState, id: string, patch: (r: AcademicRecord) => AcademicRecord) =>
   put(state, { records: getAcademicState(state).records.map((r) => (r.id === id ? patch(r) : r)) });
 const findRecord = (state: DemoState, id: string) => getAcademicState(state).records.find((r) => r.id === id);
+/** Issuing needs the issue permission; a record that confirms an award also needs the confirm one. */
+const mayAward = (state: DemoState, actor: PersonaId, r: Pick<AcademicRecord, 'orgId' | 'purpose'>) => {
+  const a = academicAccess(state, actor, r.orgId);
+  return a.issue && (r.purpose !== 'confirm' || a.confirm);
+};
+const ownRecord = (state: DemoState, actor: PersonaId, r: AcademicRecord) => r.holderPersonId === actor || r.holderEmail === emailOf(state, actor);
 
 export function approveRecord(state: DemoState, actor: PersonaId, id: string): AcademicResult {
   const r = findRecord(state, id);
   if (!r) return fail(state, 'record_not_found');
-  if (!academicAccess(state, actor, r.orgId).issue) return fail(state, 'academic_authority_required');
+  if (!mayAward(state, actor, r)) return fail(state, 'academic_authority_required');
+  if (ownRecord(state, actor, r)) return fail(state, 'academic_own_record');
   if (r.status !== 'draft') return fail(state, 'unchanged');
   const problems = recordProblems(state, r);
   if (problems.length) return fail(state, `record_${problems[0]}`);
@@ -186,8 +193,8 @@ export function approveRecord(state: DemoState, actor: PersonaId, id: string): A
 export function issueRecord(state: DemoState, actor: PersonaId, id: string): AcademicResult {
   const r = findRecord(state, id);
   if (!r) return fail(state, 'record_not_found');
-  if (!academicAccess(state, actor, r.orgId).issue) return fail(state, 'academic_authority_required');
-  if (r.holderEmail === emailOf(state, actor)) return fail(state, 'academic_own_record');
+  if (!mayAward(state, actor, r)) return fail(state, 'academic_authority_required');
+  if (ownRecord(state, actor, r)) return fail(state, 'academic_own_record');
   if (r.status !== 'approved') return fail(state, 'record_not_approved');
   const next = patchRecord(state, id, (x) => ({ ...x, status: 'issued', history: [...x.history, event(state, actor, 'issued')] }));
   return done(audit(next, actor, r.orgId, 'credential_issued', `Issued "${r.title}" for ${r.holderName}; private until the holder accepts.`));
@@ -195,7 +202,7 @@ export function issueRecord(state: DemoState, actor: PersonaId, id: string): Aca
 
 /** One person, one award, without a cohort: create, approve and issue in one step. */
 export function issueSingleRecord(state: DemoState, actor: PersonaId, input: RecordInput): AcademicResult {
-  if (!academicAccess(state, actor, input.orgId).issue) return fail(state, 'academic_authority_required');
+  if (!mayAward(state, actor, input)) return fail(state, 'academic_authority_required');
   const problems = recordProblems(state, input);
   if (problems.length) return fail(state, `record_${problems[0]}`);
   const record = newRecord(state, actor, input, 'created');
@@ -211,7 +218,8 @@ export function inviteHolder(state: DemoState, actor: PersonaId, id: string): Ac
   if (!academicAccess(state, actor, r.orgId).invite) return fail(state, 'academic_permission_required');
   if (r.status !== 'issued') return fail(state, 'record_not_issued');
   if (r.claimReference) return fail(state, 'already_requested');
-  const reference = `ACA-${state.currentReferenceDate.slice(0, 4)}-${r.id.toUpperCase().replace('ACR-', 'R')}`;
+  const code = Array.from(crypto.getRandomValues(new Uint8Array(8)), (byte) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[byte % 32]).join('');
+  const reference = `ACA-${state.currentReferenceDate.slice(0, 4)}-${code}`;
   return done(patchRecord(state, id, (x) => ({ ...x, claimReference: reference, history: [...x.history, event(state, actor, 'invited')] })), { id: reference });
 }
 
@@ -232,8 +240,10 @@ export function respondToRecord(state: DemoState, actor: PersonaId, id: string, 
   let credentialId = linkCredentialId;
   const official = { issuerOrgId: org.id, issuerName: org.name, authenticity: 'issuer_signed' as const, validity: recordExpired(state, r) ? ('expired' as const) : ('current' as const) };
   if (linkCredentialId) {
-    if (r.purpose !== 'confirm' || !credentials.some((c) => c.id === linkCredentialId && c.ownerId === actor) || getAcademicState(state).records.some((x) => x.credentialId === linkCredentialId)) return fail(state, 'credential_request_not_found');
-    credentials = credentials.map((c) => (c.id === linkCredentialId ? { ...c, ...official } : c));
+    const target = credentials.find((c) => c.id === linkCredentialId && c.ownerId === actor);
+    if (target && (target.validity === 'revoked' || (target.authenticity === 'issuer_signed' && target.issuerOrgId !== r.orgId))) return fail(state, 'credential_not_linkable');
+    if (r.purpose !== 'confirm' || !target || getAcademicState(state).records.some((x) => x.credentialId === linkCredentialId)) return fail(state, 'credential_request_not_found');
+    credentials = credentials.map((c) => (c.id === linkCredentialId ? { ...c, title: r.title, issuedDate: r.awardedDate, expiryDate: r.expiryDate, ...official } : c));
   } else {
     credentialId = `cred-${r.id}`;
     credentials = [...credentials, { id: credentialId, ownerId: actor, title: r.title, issuedDate: r.awardedDate, expiryDate: r.expiryDate, visibility: 'private', ...official }];
@@ -271,6 +281,7 @@ export function correctRecord(state: DemoState, actor: PersonaId, id: string, in
   const r = findRecord(state, id);
   if (!r) return fail(state, 'record_not_found');
   if (!academicAccess(state, actor, r.orgId).issue) return fail(state, 'academic_authority_required');
+  if (ownRecord(state, actor, r)) return fail(state, 'academic_own_record');
   if (r.status === 'revoked') return fail(state, 'unchanged');
   if (!input.title.trim() || !DATE.test(input.awardedDate) || !input.reason.trim()) return fail(state, 'academic_record_fields_required');
   const before = `${r.title} (${r.awardedDate}) — ${input.reason.trim()}`;
@@ -284,6 +295,7 @@ export function revokeRecord(state: DemoState, actor: PersonaId, id: string, rea
   const r = findRecord(state, id);
   if (!r) return fail(state, 'record_not_found');
   if (!academicAccess(state, actor, r.orgId).issue) return fail(state, 'academic_authority_required');
+  if (ownRecord(state, actor, r)) return fail(state, 'academic_own_record');
   if (r.status !== 'issued' && r.status !== 'claimed') return fail(state, 'unchanged');
   if (!reason.trim()) return fail(state, 'review_note_required');
   let next = patchRecord(state, id, (x) => ({ ...x, status: 'revoked', history: [...x.history, event(state, actor, 'revoked', reason.trim())] }));
@@ -407,7 +419,7 @@ export function mayHandleTopic(state: DemoState, actor: PersonaId, orgId: string
 }
 
 export const listEnquiries = (state: DemoState, actor: PersonaId, orgId: string) =>
-  getAcademicState(state).enquiries.filter((e) => e.orgId === orgId && mayHandleTopic(state, actor, orgId, e.topic));
+  getAcademicState(state).enquiries.filter((e) => e.orgId === orgId && mayHandleTopic(state, actor, orgId, e.topic) && (academicAccess(state, actor, orgId).member || Boolean(e.requestId)));
 export const enquiriesOfPerson = (state: DemoState, actor: PersonaId) => getAcademicState(state).enquiries.filter((e) => e.personId === actor);
 
 /** The holder raises a correction on their own record. */
@@ -423,7 +435,7 @@ export function replyEnquiry(state: DemoState, actor: PersonaId, enquiryId: stri
   const e = getAcademicState(state).enquiries.find((x) => x.id === enquiryId);
   if (actor === 'visitor' || !e || !text.trim()) return fail(state, 'enquiry_not_found');
   const fromPerson = e.personId === actor;
-  if (!fromPerson && !mayHandleTopic(state, actor, e.orgId, e.topic)) return fail(state, 'academic_permission_required');
+  if (!fromPerson && (!mayHandleTopic(state, actor, e.orgId, e.topic) || (!academicAccess(state, actor, e.orgId).member && !e.requestId))) return fail(state, 'academic_permission_required');
   const message = { at: state.currentReferenceDate, from: fromPerson ? ('other' as const) : ('institution' as const), authorName: state.people[actor].fullName, text: text.trim() };
   let next = put(state, { enquiries: getAcademicState(state).enquiries.map((x) => (x.id === enquiryId ? { ...x, status: fromPerson ? 'open' : 'answered', messages: [...x.messages, message] } : x)) });
   // The holder's answer returns a request awaiting clarification to the review queue.
@@ -435,6 +447,11 @@ export function replyEnquiry(state: DemoState, actor: PersonaId, enquiryId: stri
 }
 
 /* ------------------------------------------------------------------ overview */
+
+const hasAcademicDuty = (state: DemoState, actor: PersonaId, orgId: string) => {
+  const a = academicAccess(state, actor, orgId);
+  return a.review || a.confirm || a.issue || a.cohorts || a.invite;
+};
 
 export function academicOverview(state: DemoState, actor: PersonaId, orgId: string) {
   if (!academicAccess(state, actor, orgId).member) return null;
@@ -452,6 +469,6 @@ export function academicOverview(state: DemoState, actor: PersonaId, orgId: stri
     drafts: mine.filter((r) => r.status === 'draft').length,
     programmes,
     enquiries: listEnquiries(state, actor, orgId).filter((e) => e.status === 'open').length,
-    activity: getInstitutionalState(state).audit.filter((a) => a.orgId === orgId).slice(-5).reverse(),
+    activity: hasAcademicDuty(state, actor, orgId) ? getInstitutionalState(state).audit.filter((a) => a.orgId === orgId).slice(-5).reverse() : [],
   };
 }
