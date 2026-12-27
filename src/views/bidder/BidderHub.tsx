@@ -27,6 +27,7 @@ import {
   listReports,
   listSaved,
   openBuyerAssignments,
+  submissionWindow,
   progressOpportunity,
   teamCounts,
   teamPlan,
@@ -41,7 +42,7 @@ import { Clients } from '../recruitment/Clients';
 import { SavedPassports } from './SavedPassports';
 import { WorkPassportTools } from './Tools';
 import { EmployerOverview, VerificationRequests } from '../employer/Employer';
-import { Badge, Field, Heading, L, card, input, muted, primary, responseLabel, secondary, useRun, type ScreenProps } from './ui';
+import { Badge, Field, Heading, L, card, input, muted, primary, responseLabel, secondary, useRun, windowLabel, type ScreenProps } from './ui';
 
 export type BidderPage = 'overview' | 'verification' | 'talent' | 'assignments' | 'discover' | 'saved' | 'enquiries' | 'clients';
 
@@ -190,7 +191,7 @@ const NewAssignment: React.FC<ScreenProps & { onCreated: (id: string) => void }>
         <ul className="divide-y divide-[#D9E0E3] text-sm">
           {linkable.map((a) => (
             <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-              <span className="min-w-0 break-words">{lang === 'fr' ? a.titleFr : a.titleEn} <span className={muted}>· {a.reference} · {a.submissionsDeadline} · v{getActiveRubric(a)?.version}</span></span>
+              <span className="min-w-0 break-words">{lang === 'fr' ? a.titleFr : a.titleEn} <span className={muted}>· {a.reference} · {a.submissionsDeadline} · v{getActiveRubric(a)?.version} · {windowLabel(lang, submissionWindow(state, a))}</span></span>
               <button type="button" className={secondary} data-testid={`link-${a.id}`} onClick={() => start(createLinkedAssignment(state, actor, orgId, a.id))}>{L(lang, 'Prepare a team', 'Préparer une équipe')}</button>
             </li>
           ))}

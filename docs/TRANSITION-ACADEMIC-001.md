@@ -2,6 +2,8 @@
 
 27 December 2026, COU-WS-EMP-001-CORR-001. **No Academic source was changed. This is not an implementation assignment.** Assessed by reading source on `feat/employer-workspace-alignment`; no Academic browser walkthrough was run. Paths are under `src/`.
 
+**Programme position (27 December 2026, COU-WS-BUY-002):** Buyer/Procurement experience alignment comes first. Academic Institution implementation does not commence until that alignment is accepted and consolidated.
+
 ## Reusable today
 
 | Capability | Where |
@@ -33,3 +35,33 @@
 ## Suggested next step
 
 Technical Lead and Founder settle decisions 1 to 3, then issue a bounded Academic experience assignment from the `main` that results from merging PR #14.
+
+## Reusable components from the four aligned institutional workspaces (27 December 2026)
+
+Inventory only; no Academic product decision or implementation. Buyer alignment is accepted and consolidated through PR #15.
+
+| Component | From | Where (`src/`) |
+|---|---|---|
+| Action-oriented Overview: figures, items awaiting attention, recent work, deadlines | Buyer, Employer, Bidder | `views/buyer/Buyer.tsx`, `views/employer/Employer.tsx`, `views/bidder/BidderHub.tsx` |
+| Tool cards for quick actions | Bidder, Buyer | `views/bidder/ToolCards.tsx` |
+| Page primitives, permission-aware actions and messages | All | `views/bidder/ui.tsx` |
+| Navigation by workspace mode | All | `domain/workspaceNav.ts` |
+| Members, invitations, permissions, organisation, usage and billing | All | `views/MemberDirectory.tsx`, `domain/permissions.ts`, `domain/orgSettings.ts` |
+| Register with search, filters and provenance | Buyer | `SubmittedRegister` in `views/buyer/Buyer.tsx` |
+| Requests and responses with outstanding state | Buyer, Employer | `BuyerEnquiries`; employer verification requests |
+| Candidate evidence dossier and reports | Buyer, Bidder, Recruitment, Employer | `components/CandidateEvidenceDashboard.tsx`, `domain/teamReport.ts` |
+| Requirements extraction and staged evaluation | All four | `domain/documentIntake.ts`, `views/TeamEvaluationWorkspace.tsx` |
+
+Carry-forward H1 (provenance, proposed D28) applies to anything an institution shows or confirms about a Work Passport.
+
+## Buyer consolidation update (COU-WS-BUY-002-CLOSE, 27 December 2026)
+
+Returned for Technical Lead review. The consolidation precondition above is met once PR #15 is on `main`; an assignment should start from that `main`, not from PR #14 alone. Implementation is still not authorised. Read the capability table above with these additions.
+
+**Current Academic capabilities:** workspace navigation; qualification verification queue; record issuance; partnerships; audit; members, invitations and permissions; holder-shared certificate review. (Source reading only; no Academic browser walkthrough has been run.)
+
+**Shared Work Passport capabilities:** holder-controlled sharing and withdrawal of a certificate review; issued records private to the individual by default; candidate evidence dossier.
+
+**Gaps for product experience discussion:** the seven decisions above, plus what an institution sees about provenance (D28) when it confirms or issues a record.
+
+**Engineering limitations that should not trigger prototype refinement:** simulated authority, identity and signature checks; browser-local enforcement; recusal and consent enforcement (G12, G13); stored-text localisation; demo-only dates and personas in issuance; no CI.

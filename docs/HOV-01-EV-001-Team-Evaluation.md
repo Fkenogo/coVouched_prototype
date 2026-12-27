@@ -995,6 +995,8 @@ No refactor, extraction or new shared architecture was performed. Classification
 
 ## Workspace status register
 
+**Programme sequence (27 December 2026):** Organisation/Employer closed (PR #14, see `CLOSE-WS-EMP-001.md`; its row below predates that closure) → Buyer/Procurement experience alignment (COU-WS-BUY-002, awaiting Founder experience acceptance) → Academic Institution (not commenced).
+
 Status is evidence in this prototype only. Absence of acceptance is not a defect against this PR unless the workspace is inside the Buyer/Procurement boundary.
 
 | Workspace | Current model, route/entry and personas | Implemented capability | Acceptance status | Open gaps / next owner |
@@ -1370,3 +1372,52 @@ Classified by the Founder and Technical Lead, 27 December 2026. Production engin
 - The original 80-check Buyer suite is unavailable and was not run.
 - No CI checks run on PR #14.
 - Production identity, security and representative-authority mechanisms do not exist.
+
+## H. Buyer closure carry-forward (COU-WS-BUY-002-CORR-001, 27 December 2026)
+
+Items in D to G still apply, including the mandatory G12 and G13.
+
+| # | Item | Engineering expectation |
+|---|---|---|
+| H1 | **Mandatory (proposed D28): Work Passport provenance.** CV extract, unclaimed draft, claimed Passport, ownership confirmation and record verification are not consistently distinguished outside Buyer external submissions | One provenance model used by discovery, dossiers, assessment and reports, in every workspace |
+| H2 | Receipt date of an external submission is what the officer states; dates have day precision | Registered, timestamped receipt evidence; exceptions with a second authoriser and audit |
+| H3 | Deadline, closure and formal deferral are enforced in the browser only | Server-side enforcement, procurement rules and time zones |
+| H4 | A past deadline can be set before opening; changing the deadline does not move the clarification deadline | Publication rules and validation |
+| H5 | The firm's assignment header and deadline list do not show open or closed; a not-yet-open refusal is worded "no longer receiving" | One status wording everywhere |
+| H6 | CV records are not confined to their own submission at domain level | Scope records to the submission |
+| H7 | Recusal: a declared conflict without recusal still reads the register and comparison | Covered by G12 |
+| H8 | French screens keep English role titles, access-request purpose and evidence criterion label | Localisation of stored and derived text |
+| H9 | External candidates are not linked to existing Work Passports; duplicate detection covers external submissions only; CV identity unverified | Identity and duplicate handling |
+
+## I. Buyer consolidation carry-forward (COU-WS-BUY-002-CLOSE, 27 December 2026)
+
+Sections D to H still apply. The Founder directed that remaining refinements be addressed during engineering. Nothing here is implemented. I1 and I2 are **Technical Lead recommendations recorded as engineering requirements; they are not separately approved Founder policy.** They do not block prototype adoption.
+
+| # | Item | Engineering expectation |
+|---|---|---|
+| I1 | **Revised submissions** (prototype keeps allowing revisions while submissions are open) | Submission version history; assessments bound to exact submission versions; clear notice when an assessed submission is superseded; reassessment required for revised submissions; procedure-specific restrictions on revision; no silent inheritance of an assessment |
+| I2 | **Reports approved before submissions close** (prototype keeps allowing this) | Report versioning and evidence snapshots; identify reports affected by later eligible submissions; reassessment and regeneration; final approval controls; procedure-specific restrictions on approval before closure |
+| I3 | Production deadline and closure enforcement (H3, H4) | Server-side |
+| I4 | External submission receipt evidence (H2) | Registered, timestamped evidence |
+| I5 | Recusal and conflict of interest (G12, H7) | Mandatory |
+| I6 | Consent withdrawal (G13) | Mandatory |
+| I7 | CV and Work Passport provenance (H1, H6; D28) | One shared model |
+| I8 | Identity reconciliation (H9) | |
+| I9 | Localisation limitations (H8) | |
+| I10 | Reassessment after amendment has no dedicated test | Regression coverage, including I1 and I2 |
+| I11 | The original 80-check Buyer suite was not recovered | Accept the newer journeys or rebuild coverage deliberately |
+| I12 | No CI on this repository; one browser suite times out intermittently on page load | Production CI and required automated regression |
+
+### Automated review findings on PR #15, not corrected
+
+Raised at `709b37d` by the repository's automated reviewer. The code is unchanged at `9b5c102`. Confirmed by reading the source; not reproduced by test.
+
+| # | Finding | Where |
+|---|---|---|
+| I13 | Comparison counts and points include assessments that need reassessment | `compareSubmissions`, `src/domain/buyer.ts` |
+| I14 | Comparison points add every candidate, so two people in one position count its weight twice | `compareSubmissions` |
+| I15 | One approved report marks the whole evaluation completed, hiding other submissions still to assess | `buyerSummary` |
+| I16 | "Open assessment" in the register does not pass the submission, so the first submission opens | `SubmittedRegister`, `src/views/buyer/Buyer.tsx` |
+| I17 | Evidence requests disappear from Enquiries once their requester is recused | `buyerEnquiries` |
+
+I13 to I15 can mislead an award decision; correct them before any real evaluation relies on these figures.

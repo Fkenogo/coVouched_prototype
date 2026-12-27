@@ -80,6 +80,8 @@ import {
   FiveStepRail,
   type EvidenceTarget,
 } from './InstitutionalEvaluationWorkspace';
+import type { BuyerTarget } from './buyer/Buyer';
+import { firmView, stripFirmView } from '../domain';
 
 interface ProcurementWorkspaceViewProps {
   state: DemoState;
@@ -88,6 +90,8 @@ interface ProcurementWorkspaceViewProps {
   onNotify: (msg: string) => void;
   step?: ProcurementStep;
   onChangeStep?: (step: ProcurementStep) => void;
+  /** Set when a dashboard action opens one step of one evaluation. */
+  target?: BuyerTarget | null;
 }
 
 type EvalTab = 'assignments' | 'documents' | 'rubric' | 'panel' | 'submissions' | 'scoring' | 'clarifications' | 'reports';
@@ -106,7 +110,7 @@ const ASSESSMENT_STATUSES: EvidenceAssessmentStatus[] = [
 const TEAM_STEP = { assignment: 'create', nominees: 'team', matrix: 'matrix', evidence: 'matrix', report: 'matrix' } as const;
 
 export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> = (props) => {
-  const { state, lang, onUpdateState, onNotify, step } = props;
+  const { state, lang, onUpdateState, onNotify, step, target } = props;
   const actor = state.activePersona;
   const membership = getInstitutionMemberships(state, actor).find((m) => m.workspaceType === 'procurement' && m.authorityStatus === 'active');
   return (
@@ -116,14 +120,16 @@ export const ProcurementWorkspaceView: React.FC<ProcurementWorkspaceViewProps> =
         membership ? (
           <TeamEvaluationWorkspace
             key={actor}
-            state={state}
+            // CV records of externally received submissions are visible only inside this institution's view.
+            state={firmView(state, membership.orgId)}
             lang={lang}
             actor={actor}
             orgId={membership.orgId}
             workspaceType="procurement"
-            onUpdateState={onUpdateState}
+            onUpdateState={(next) => onUpdateState(stripFirmView(next))}
             onNotify={onNotify}
-            requestedStep={step ? TEAM_STEP[step] : undefined}
+            initialAssignmentId={target?.assignmentId}
+            requestedStep={target?.step ?? (step ? TEAM_STEP[step] : undefined)}
           />
         ) : null
       }

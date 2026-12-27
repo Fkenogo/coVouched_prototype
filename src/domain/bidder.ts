@@ -11,7 +11,7 @@ import type { ImportItem } from './agencyTypes';
 import type { DemoState, InstitutionalPermission, PersonaId, VisibilityLevel, Credential, WorkRecord, Person, Passport } from './types';
 import type { AssignmentRecord, CandidateShare, EvaluationState, RubricRole, RubricVersion } from './evaluationTypes';
 import type { AssignmentStage, BidderAssignment, BidderReport, BidderState, CvDraft, CvProfile, Engagement, EngagementStatus, Opportunity, RequestKind } from './bidderTypes';
-import { getEvaluationState, findAssignment, getActiveRubric, hasInstitutionalPermissionRaw, createBidExercise, addExerciseNominee, replaceExerciseNominee, canAccessBidExercise, dependency, dependencyReadable, buyerEvidenceCount, conflictBlock } from './evaluation';
+import { getEvaluationState, findAssignment, getActiveRubric, hasInstitutionalPermissionRaw, createBidExercise, addExerciseNominee, replaceExerciseNominee, canAccessBidExercise, dependency, dependencyReadable, buyerEvidenceCount, conflictBlock, getAssignmentWorkspaceType } from './evaluation';
 import { createTeamEvaluation, putTeamAssignment, addTeamMember, removeTeamMember, withdrawBidderNomination, passportAccess, canRead, getTeamMatrix, mandatoryText, type TeamMatrixRow } from './teamEvaluation';
 import { previewTeamReport } from './teamReport';
 import { getCandidateDashboard } from './candidateDashboard';
@@ -95,11 +95,14 @@ const activeDraft = (d: CvDraft) => d.status === 'draft' || d.status === 'claim_
  */
 export function firmView(state: DemoState, orgId: string): DemoState {
   const b = getBidderState(state);
-  const drafts = b.drafts.filter((d) => d.orgId === orgId && activeDraft(d));
-  const sharing = b.drafts.filter((d) => d.orgId === orgId && d.status === 'claimed' && d.firmShare);
+  // Already-added drafts are skipped, so viewing a view adds nothing twice.
+  const drafts = b.drafts.filter((d) => d.orgId === orgId && activeDraft(d) && !(d.id in state.people));
+  const sharing = b.drafts.filter((d) => d.orgId === orgId && d.status === 'claimed' && d.firmShare && !getEvaluationState(state).candidateShares.some((s) => s.id.startsWith(CV_SHARE) && s.personId === d.id));
   if (!drafts.length && !sharing.length) return state;
   const evaluation = getEvaluationState(state);
-  const scopes = [SEARCH_SCOPE, ...b.assignments.filter((a) => a.orgId === orgId).map((a) => a.id)];
+  // A procuring institution holds CV records only for submissions it received outside coVouched.
+  const received = evaluation.assignments.filter((a) => a.buyerOrgId === orgId && getAssignmentWorkspaceType(state, a) === 'procurement').map((a) => a.id);
+  const scopes = [SEARCH_SCOPE, ...b.assignments.filter((a) => a.orgId === orgId).map((a) => a.id), ...received];
   const passports: Passport[] = drafts.map((d) => ({ id: `pp-${d.id}`, ownerId: d.id, status: 'active', visibility: 'private', activatedAt: d.createdAt }));
   const records = drafts.flatMap((d) => draftRecords(state, d.id, d, 'private'));
   const credentials = drafts.flatMap((d) => draftCredentials(d.id, d, 'private'));

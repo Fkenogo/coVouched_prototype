@@ -128,6 +128,7 @@ import { PartnerWorkspaceView } from './views/PartnerWorkspaceView';
 import { RecruitmentAgencies } from './views/RecruitmentAgenciesView';
 import { OperatorConsoleView } from './views/OperatorConsoleView';
 import { ProcurementWorkspaceView } from './views/ProcurementWorkspaceView';
+import { BuyerEnquiries, BuyerOverview, SubmittedRegister, type BuyerPage, type BuyerTarget } from './views/buyer/Buyer';
 import { EmployerOrganisation } from './views/employer/Employer';
 import { BidderHub, type BidderPage } from './views/bidder/BidderHub';
 import { ClaimCv } from './views/bidder/ClaimCvView';
@@ -213,6 +214,8 @@ function Prototype() {
   const [legacy, setLegacy] = useState<{ owner: string; tab: PartnerTab } | null>(null);
   const [academicTab, setAcademicTab] = useState<AcademicTab>('verification');
   const [procurementStep, setProcurementStep] = useState<ProcurementStep>('assignment');
+  const [buyerPage, setBuyerPage] = useState<BuyerPage>('assignment');
+  const [buyerTarget, setBuyerTarget] = useState<BuyerTarget | null>(null);
   const [selectedPassportId, setSelectedPassportId] = useState<string>('pp-aline');
   const [demoClaimToken, setDemoClaimToken] = useState<string | undefined>(undefined);
   const [statusToast, setStatusToast] = useState<string | null>(null);
@@ -691,11 +694,18 @@ function Prototype() {
           ? partnerTab
           : workspaceMode === 'academic'
             ? academicTab
-            : 'assignment';
+            : buyerPage;
   /** Choosing a destination again, even the current one, returns to that page's list. */
   const chooseNav = (id: string) => {
     setNavVisit((n) => n + 1);
     selectNav(id);
+  };
+  const openBuyer = (target: BuyerTarget) => {
+    setNavVisit((n) => n + 1);
+    setLegacy(null);
+    setHubPage(null);
+    setBuyerPage('assignment');
+    setBuyerTarget(target);
   };
   const legacyOpen = Boolean(agencyOrgId && legacy && !hubPage && legacy.owner === `${activeWorkspaceKey}-${state.activePersona}`);
   // Onboarding drafts and invitations hold private candidate details: intake permission only.
@@ -710,7 +720,11 @@ function Prototype() {
     if (workspaceMode === 'organisation') setOrgTab(id as OrgTab);
     else if (workspaceMode === 'recruitment') setPartnerTab(id as PartnerTab);
     else if (workspaceMode === 'academic') setAcademicTab(id as AcademicTab);
-    else if (workspaceMode === 'procurement') setProcurementStep(id as ProcurementStep);
+    else if (workspaceMode === 'procurement') {
+      setBuyerPage(id as BuyerPage);
+      setBuyerTarget(null);
+      setProcurementStep('assignment');
+    }
   };
 
   const orgAssignments =
@@ -915,7 +929,19 @@ function Prototype() {
         />
       )}
 
-      {activeContext && hubPage === 'overview' && !hubOrgId ? (
+      {activeContext && hubPage === 'overview' && workspaceMode === 'procurement' ? (
+        <BuyerOverview
+          key={activeWorkspaceKey}
+          state={state}
+          lang={state.language}
+          actor={state.activePersona}
+          orgId={activeContext.orgId}
+          update={setState}
+          notify={showToast}
+          onOpen={openBuyer}
+          onPage={(page) => chooseNav(page)}
+        />
+      ) : activeContext && hubPage === 'overview' && !hubOrgId ? (
         <>
           {(workspaceMode === 'organisation' || workspaceMode === 'academic') && (
             <div className="mb-4 empty:hidden">
@@ -1213,8 +1239,16 @@ function Prototype() {
         />
       )}
 
-      {workspaceMode === 'procurement' && (
+      {workspaceMode === 'procurement' && activeContext && buyerPage === 'register' && (
+        <SubmittedRegister key={`${state.activePersona}-${navVisit}`} state={state} lang={state.language} actor={state.activePersona} orgId={activeContext.orgId} update={setState} notify={showToast} onOpen={openBuyer} />
+      )}
+      {workspaceMode === 'procurement' && activeContext && buyerPage === 'enquiries' && (
+        <BuyerEnquiries key={state.activePersona} state={state} lang={state.language} actor={state.activePersona} orgId={activeContext.orgId} update={setState} notify={showToast} onOpen={openBuyer} onPage={(page) => chooseNav(page)} />
+      )}
+      {workspaceMode === 'procurement' && (buyerPage === 'assignment' || !activeContext) && (
         <ProcurementWorkspaceView
+          key={`buyer-${navVisit}`}
+          target={buyerTarget}
           state={state}
           lang={state.language}
           onUpdateState={setState}

@@ -398,6 +398,8 @@ export interface Clarification {
   respondedByPersonId?: PersonaId;
   respondedAt?: string;
   preservesOriginal: boolean;
+  /** An external bidder's answer, entered by an officer rather than sent by the bidder. */
+  recordedByOfficer?: boolean;
 }
 
 export interface FinancialGate {
@@ -411,6 +413,8 @@ export interface FinancialGate {
 
 export interface AssignmentRules {
   lateSubmissionsAllowed: boolean;
+  /** Formal procedure: nobody is assessed until submissions have closed. */
+  assessAfterClose?: boolean;
   clarificationsAllowed: boolean;
   nomineeReplacementBeforeDeadlineOnly: boolean;
   postDeadlineDocumentReplacement: boolean;
@@ -543,6 +547,10 @@ export interface BidSubmission {
   snapshot: EvidenceSnapshot;
   sourceExerciseId?: string;
   isAuthorisedSnapshot: boolean;
+  /** `external` was received outside coVouched and entered by the institution. Absent means submitted here. */
+  channel?: 'external';
+  /** When an officer entered an external submission; `receivedAt` is when the institution received it. */
+  recordedAt?: string;
   clarificationIds: string[];
 }
 

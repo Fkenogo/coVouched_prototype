@@ -63,3 +63,17 @@ Checked against `Fkenogo/coVouched` main `b8c3c276`: DR-001 ends at D13. PR #9 p
 
 1. **D14 against D24.** D14, as worded in PR #9, limits "institutional evaluation" to the proposed team component of a bid and narrows D13, which names employers. Merged unchanged, it can be read to exclude employer applicant assessment and agency evaluation. Scope D14 to bid evaluation, or record that D24 supersedes it for employers.
 2. **Order.** Settle PRs #9 and #10 before adding D16–D25, so the numbers and the DR-001 table do not collide.
+
+## Buyer closure decisions (COU-WS-BUY-002-CORR-001, 27 December 2026)
+
+Register numbers D26 to D28 are proposed, following D23 to D25. **The principles are Founder-approved** (restated in COU-WS-BUY-002-CLOSE, 27 December 2026). Not incorporated in DR-001; the product repository was not modified. Version handling and report validity (carry-forward I1, I2) are Technical Lead recommendations and are not part of D26 to D28.
+
+| ID | Proposed register row | Status in the prototype |
+|---|---|---|
+| D26 | Submission availability is governed by the published deadline and authorised submission status. Starting assessment does not close submissions. Both routes (through coVouched, and received externally and recorded by the buyer) follow the same policy. A formal procedure may defer assessment until submissions close. An external submission may be recorded after closure only if received within the submission period. | Implemented; enforcement is browser-local |
+| D27 | Buyer and bidding firm are told consistently whether submissions are open or closed; a firm does not discover closure only by trying to submit. | Implemented where a firm takes up and submits |
+| D28 | Mandatory shared engineering requirement: distinguish CV extracts from unclaimed Work Passport drafts; unclaimed from claimed Work Passports; and ownership confirmation from verification of individual work records. Preserve these distinctions in discovery, dossiers, assessment and reports. | **Not implemented across workspaces.** Buyer external submissions carry CV wording; other workspaces show unclaimed drafts as Passport records |
+
+Founder acceptance, same date: the Buyer workspace experience is aligned. This accepts an experience prototype, not production readiness.
+
+D26 to D28 rows belong in DR-001 after D25. D26 and D27 also in EV-001; D28 also in TM-001.

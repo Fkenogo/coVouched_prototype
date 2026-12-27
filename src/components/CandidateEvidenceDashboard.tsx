@@ -249,7 +249,7 @@ export const CandidateDetail: React.FC<
             onKeyDown={(e) => move(e, i)}
             className={`min-h-[40px] shrink-0 border-b-2 px-3 text-xs font-medium focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#176480] ${tab === id ? 'border-[#176480] text-[#176480]' : 'border-transparent text-[#52616B]'}`}
           >
-            {L(lang, en, fr)}
+            {id === 'passport' && data.fromCv ? L(lang, 'CV record', 'Dossier CV') : L(lang, en, fr)}
           </button>
         ))}
       </div>
@@ -318,14 +318,14 @@ export const CandidateDetail: React.FC<
         )}
           </section>
           <section className={card} data-testid="section-records">
-            <h4 className={h4}>{L(lang, 'Supporting Passport records and confirmation scope', 'Expériences du Passeport et portée des confirmations')}</h4>
+            <h4 className={h4}>{data.fromCv ? L(lang, 'Records extracted from a CV (not a Work Passport)', 'Expériences extraites d’un CV (pas un Passeport de travail)') : L(lang, 'Supporting Passport records and confirmation scope', 'Expériences du Passeport et portée des confirmations')}</h4>
             {links.filter((x) => x.status === 'withheld').map((x) => (
               <p key={x.item} className="border-b border-[#D9E0E3] py-2 text-xs text-[#93370D]" data-testid="source-withheld">
                 {L(lang, `Record ${x.item} of evaluation v${x.snapshotVersion} (${x.snapshotDate})`, `Pièce ${x.item} de l’évaluation v${x.snapshotVersion} (${x.snapshotDate})`)}
                 {x.recordVersion !== undefined && L(lang, `, record version ${x.recordVersion}`, `, version ${x.recordVersion} de l’expérience`)}: {L(lang, 'no longer available to this evaluation. Its content is hidden.', 'n’est plus accessible à cette évaluation. Son contenu est masqué.')}
               </p>
             ))}
-            {data.records.length === 0 && <p className={muted}>{L(lang, 'No permitted Passport record to show.', 'Aucune expérience autorisée à afficher.')}</p>}
+            {data.records.length === 0 && <p className={muted}>{data.fromCv ? L(lang, 'No extracted record to show.', 'Aucune expérience extraite à afficher.') : L(lang, 'No permitted Passport record to show.', 'Aucune expérience autorisée à afficher.')}</p>}
         {data.records.map((r) => (
           <div key={r.item.key} className="border-t border-[#D9E0E3] py-2 text-xs first:border-0">
             <strong className="break-words">{r.item.label}</strong>

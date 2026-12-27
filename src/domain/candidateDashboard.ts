@@ -8,7 +8,7 @@ import type { EvidenceSnapshotItem, RubricCriterion, RubricRole, RelatedExperien
 import { hasImpreciseDates, getActiveVersion } from './evidence';
 import { calculateQualifyingMonths, countsTowardsRequirement, snapshotItemToWorkRecordLike } from './evaluation';
 import { SCOPE_FIELDS } from './contribution';
-import { getTeamMatrix, type TeamCell, type TeamMatrixRow } from './teamEvaluation';
+import { getTeamMatrix, submittedTeams, type TeamCell, type TeamMatrixRow } from './teamEvaluation';
 
 export interface DashboardRecord {
   item: EvidenceSnapshotItem;
@@ -60,6 +60,8 @@ export interface ScoreBar {
 
 export interface CandidateDashboard {
   row: TeamMatrixRow;
+  /** The records were extracted from a CV the institution holds privately; they are not a Work Passport. */
+  fromCv: boolean;
   role: RubricRole;
   assignmentTitleEn: string;
   assignmentTitleFr: string;
@@ -195,6 +197,8 @@ export function getCandidateDashboard(
   const accepted = (matrix.assignment.relatedExperience ?? []).filter((a) => a.memberKey === memberKey);
   return {
     row,
+    // By the route it arrived, not by who the person is: a CV draft elsewhere may since be a claimed Work Passport.
+    fromCv: submittedTeams(state, assignmentId).some((s) => s.channel === 'external' && memberKey.startsWith(`${s.id}:`)),
     role: found.role,
     assignmentTitleEn: matrix.assignment.titleEn,
     assignmentTitleFr: matrix.assignment.titleFr,
