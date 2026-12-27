@@ -93,6 +93,10 @@ Local preview `http://localhost:4201` (only while the authoring session's server
 
 Screenshots: `docs/screenshots/ws-aca-001/` (English; French `12-overview-fr.png`, `13-records-fr.png`; mobile `14-*`).
 
+## Pull request
+
+https://github.com/Fkenogo/coVouched_prototype/pull/16 against `main`: open, mergeable, no CI checks. When opened it had no review, comment or thread. Any automated comments that arrive later are unreconciled.
+
 ## Next
 
 Technical Lead reconciliation, then Founder experience acceptance. **Do not merge or deploy.**
