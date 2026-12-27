@@ -1,0 +1,84 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  BANK, createBidderReport, createIndependentAssignment, createInitialDemoState, delegablePermissions, employerAccess, getBidderState, getOutcome,
+  listBidderAssignments, listReports, listVerificationRequests, loadEmployerExample, nominateRepresentative, openBuyerAssignments, orgRespondToSharedRecord,
+  recordOutcome, requestOrganisationVerification, revokeRepresentative, saveCvDraft, searchWorkPassports, setMemberAccess,
+  simulateAuthorityCheck, teamPlan, updateMemberAccess, type DemoState, type PersonaId,
+} from '..';
+
+const ok = <T extends { nextState: DemoState; error?: string; errorKey?: string }>(r: T) => { assert.equal(r.error ?? r.errorKey, undefined); return r.nextState; };
+const fresh = () => createInitialDemoState();
+const answer = (s: DemoState, who: 'bank-admin' | 'bank-verifier' | 'bank-evaluator') => orgRespondToSharedRecord(s, BANK, who, 'wr-olivier-glbank', 'confirmed');
+const perms = (s: DemoState, id: PersonaId) => s.institutional!.memberships.find((m) => m.personId === id && m.orgId === BANK)!.permissions;
+
+test('official confirmation needs both the delegated permission and representative authority', () => {
+  const s = fresh();
+  assert.ok(answer(s, 'bank-admin').errorKey, 'holds the permission but is no representative');
+  assert.ok(answer(s, 'bank-evaluator').errorKey);
+  ok(answer(s, 'bank-verifier'));
+  const stripped = ok(updateMemberAccess(s, 'bank-admin', 'mem-bank-verifier', { permissions: ['verification.view'] }));
+  assert.ok(answer(stripped, 'bank-verifier').errorKey, 'representative without the delegated permission');
+  assert.equal(employerAccess(stripped, 'bank-verifier', BANK).view, true);
+  const suspended = ok(setMemberAccess(s, 'bank-admin', 'mem-bank-verifier', { suspended: true }));
+  assert.ok(answer(suspended, 'bank-verifier').errorKey);
+  assert.equal(listVerificationRequests(suspended, 'bank-verifier', BANK).length, 0);
+});
+
+test('an administrator cannot manufacture representative authority', () => {
+  const s = fresh();
+  assert.ok(nominateRepresentative(s, 'bank-admin', BANK, { personId: 'bank-admin', canVerifyRecords: true, canIssueOffers: false }).error);
+  assert.ok(nominateRepresentative(s, 'bank-evaluator', BANK, { personId: 'bank-verifier', canVerifyRecords: true, canIssueOffers: false }).error);
+  const asked = ok(nominateRepresentative(s, 'bank-admin', BANK, { personId: 'bank-evaluator', canVerifyRecords: true, canIssueOffers: false }));
+  assert.ok(answer(asked, 'bank-evaluator').errorKey, 'a nomination grants nothing');
+  const approved = ok(simulateAuthorityCheck(asked, asked.repNominations![0].id, true));
+  assert.ok(answer(approved, 'bank-evaluator').errorKey, 'still needs the delegated permission');
+  const delegated = ok(updateMemberAccess(approved, 'bank-admin', 'mem-bank-evaluator', { permissions: [...perms(approved, 'bank-evaluator'), 'verification.respond'] }));
+  ok(answer(delegated, 'bank-evaluator'));
+  const revoked = ok(revokeRepresentative(delegated, 'bank-admin', BANK, 'bank-evaluator'));
+  assert.ok(answer(revoked, 'bank-evaluator').errorKey);
+});
+
+test('verification permissions are delegable only in employer organisations', () => {
+  const s = fresh();
+  assert.ok(delegablePermissions(s, 'bank-admin', BANK, 'organisation').includes('verification.respond'));
+  assert.ok(!delegablePermissions(s, 'bidder', 'org-kigali-advisory', 'organisation').includes('verification.view'));
+});
+
+test('a holder sends only their own record to an organisation, once', () => {
+  const s = fresh();
+  assert.ok(requestOrganisationVerification(s, 'aline', 'wr-olivier-glbank', 'org-cedar').error);
+  const sent = ok(requestOrganisationVerification(s, 'olivier', 'wr-olivier-glbank', 'org-cedar'));
+  assert.ok(requestOrganisationVerification(sent, 'olivier', 'wr-olivier-glbank', 'org-cedar').error);
+});
+
+test('the walkthrough example builds one open and one completed assignment with isolated applicants', () => {
+  const s = ok(loadEmployerExample(fresh(), 'bank-admin', BANK));
+  const all = listBidderAssignments(s, 'bank-admin', BANK);
+  assert.deepEqual(all.map((a) => a.stage).sort(), ['completed', 'preparing']);
+  const open = all.find((a) => a.stage === 'preparing')!;
+  const applicants = teamPlan(s, 'bank-admin', open.id)[0].candidates;
+  assert.equal(applicants.length, 4);
+  const namesakes = applicants.filter((c) => c.name === 'Aline Ndayizeye').map((c) => c.personId);
+  assert.equal(new Set(namesakes).size, 2, 'namesakes stay distinct people');
+  assert.equal(getOutcome(s, 'bank-admin', all.find((a) => a.stage === 'completed')!.id)!.result, 'selected');
+  assert.ok(!s.people[getBidderState(s).drafts[0].id], 'private drafts never enter the shared people list');
+  assert.equal(listBidderAssignments(s, 'hr', 'org-cedar').length, 0, 'another employer sees none of it');
+  assert.equal(listBidderAssignments(s, 'bank-admin', 'org-cedar').length, 0);
+  assert.ok(searchWorkPassports(s, 'bank-admin', BANK, { assignmentId: open.id }) !== undefined);
+});
+
+test('recruitment, reporting and outcome permissions are refused when not delegated', () => {
+  const s = ok(loadEmployerExample(fresh(), 'bank-admin', BANK));
+  const open = listBidderAssignments(s, 'bank-admin', BANK).find((a) => a.stage === 'preparing')!;
+  assert.ok(createIndependentAssignment(s, 'bank-evaluator', { orgId: BANK, title: 'x', clientName: 'x', deadline: '' }).error);
+  assert.ok(saveCvDraft(s, 'bank-evaluator', BANK, { profile: { ...getBidderState(s).drafts[0], email: 'z@example.com' }, notInterpreted: [], sourceFile: 'z' }).error);
+  assert.ok(createBidderReport(s, 'bank-evaluator', open.id, 'internal').error);
+  assert.ok(recordOutcome(s, 'bank-evaluator', open.id, { result: 'no_appointment', note: 'n' }).error);
+  assert.ok(listReports(s, 'bank-evaluator', BANK).length >= 1, 'reading reports was delegated');
+  assert.equal(listBidderAssignments(s, 'bank-verifier', BANK).length > 0, true);
+  assert.equal(listReports(s, 'bank-verifier', BANK).length, 0);
+  assert.deepEqual(openBuyerAssignments(s, 'bank-admin', BANK), []);
+  assert.ok(recordOutcome(s, 'bank-admin', open.id, { result: 'selected', personId: 'kevin', note: 'n' }).error);
+});
+

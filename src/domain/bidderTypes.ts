@@ -144,4 +144,16 @@ export interface BidderState {
   engagements: Engagement[];
   preferences: Preference[];
   reports: BidderReport[];
+  /** Employer recruitment results, one per assignment. */
+  outcomes?: RecruitmentOutcome[];
+}
+
+export interface RecruitmentOutcome {
+  assignmentId: string;
+  orgId: string;
+  result: 'selected' | 'no_appointment' | 'cancelled';
+  personId?: Person;
+  note: string;
+  at: string;
+  byPersonId: Person;
 }

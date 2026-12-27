@@ -3,12 +3,17 @@
  * records of the same person: a suspension in either one removes the authority.
  */
 import type { DemoState, PersonaId } from './types';
+import { isEmployer } from './permissions';
 
 function hasOrgAuthority(state: DemoState, orgId: string | undefined, personId: PersonaId, power: 'canVerifyRecords' | 'canIssueOffers'): boolean {
   const org = state.organisations.find((o) => o.id === orgId);
   const rep = org?.representatives.find((r) => r.personId === personId);
   if (!org || org.claimStatus !== 'approved' || !rep || rep.authorityStatus !== 'active' || !rep[power]) return false;
-  return !(state.institutional?.memberships ?? []).some((m) => m.orgId === orgId && m.personId === personId && m.authorityStatus !== 'active');
+  const held = (state.institutional?.memberships ?? []).filter((m) => m.orgId === orgId && m.personId === personId);
+  if (held.some((m) => m.authorityStatus !== 'active')) return false;
+  // In an employer organisation, a representative who is also a member acts only while that permission is delegated to them.
+  const needed = power === 'canVerifyRecords' ? 'verification.respond' : 'records.issue';
+  return !held.length || !isEmployer(state, org.id) || held.some((m) => m.permissions.includes(needed));
 }
 export const hasOrgVerificationAuthority = (state: DemoState, orgId: string | undefined, personId: PersonaId) =>
   hasOrgAuthority(state, orgId, personId, 'canVerifyRecords');

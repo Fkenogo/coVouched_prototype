@@ -118,6 +118,9 @@ export type PersonaId =
   | 'buyer-approver'
   | 'bidder'
   | 'agency-admin'
+  | 'bank-admin'
+  | 'bank-verifier'
+  | 'bank-evaluator'
   | 'hr';
 
 export interface Person {
@@ -269,6 +272,9 @@ export type InstitutionalPermission =
   | 'rubric.edit'
   | 'rubric.approve'
   | 'members.invite'
+  | 'verification.view'
+  | 'verification.respond'
+  | 'records.issue'
   | 'shortlist.manage'
   | 'discovery.search'
   | 'evidence.review'
@@ -353,6 +359,20 @@ export interface ClaimHistoryEntry {
   action: 'directory_created' | 'submitted' | 'evidence_added' | 'approved' | 'declined' | 'appealed';
   actorName?: string;
   note: string;
+}
+
+/** An administrator's request that a member be recognised as a representative. It grants nothing by itself. */
+export interface RepresentativeNomination {
+  id: string;
+  orgId: string;
+  personId: Exclude<PersonaId, 'visitor'>;
+  nominatedByPersonId: Exclude<PersonaId, 'visitor'>;
+  roleTitle: string;
+  canVerifyRecords: boolean;
+  canIssueOffers: boolean;
+  status: 'pending' | 'approved' | 'declined';
+  requestedAt: string;
+  decidedAt?: string;
 }
 
 export interface Organisation {
@@ -638,6 +658,7 @@ export interface DemoState {
   orgSettings?: Record<string, OrganisationSettings>;
   /** Demo invitations awaiting a reply that never comes: see OrganisationInvitation. */
   orgInvitations?: OrganisationInvitation[];
+  repNominations?: RepresentativeNomination[];
   /** Holders who let a procuring institution evaluate their published records when proposed. */
   evaluationPermissions?: EvaluationPermission[];
   /** Guided passport creation draft for the single registrant slot. */

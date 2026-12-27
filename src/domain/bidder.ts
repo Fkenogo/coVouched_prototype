@@ -19,7 +19,7 @@ import { checkPassword } from './onboarding';
 import { findOrganisationByName } from './personalWorkspace';
 import { ensureOrganisation } from './passportCreation';
 import { isListedPublicly, publicPerson } from './passportPublic';
-import { isRecruitmentAgency, runsTalentTools } from './permissions';
+import { isEmployer, isRecruitmentAgency, runsTalentTools } from './permissions';
 import { isPartnerAccessSuspended } from './operatorExtended';
 
 type Id = Exclude<PersonaId, 'visitor'>;
@@ -207,7 +207,7 @@ export function createIndependentAssignment(state: DemoState, actor: PersonaId, 
 /** Buyer assignments the firm may prepare a team against: open for submissions with approved requirements. */
 export function openBuyerAssignments(state: DemoState, actor: PersonaId, orgId: string): AssignmentRecord[] {
   // Bidding against a buyer is a consulting firm's activity, not an agency's.
-  if (isRecruitmentAgency(state, orgId) || !firmCan(state, actor, orgId, 'bid.prepare', 'readiness.view')) return [];
+  if (isRecruitmentAgency(state, orgId) || isEmployer(state, orgId) || !firmCan(state, actor, orgId, 'bid.prepare', 'readiness.view')) return [];
   const taken = new Set(getBidderState(state).assignments.filter((a) => a.orgId === orgId).map((a) => a.linkedAssignmentId));
   return getEvaluationState(state).assignments.filter(
     (a) => a.workspaceType !== 'organisation' && a.buyerOrgId !== orgId && ['approved', 'receiving_submissions'].includes(a.status) &&

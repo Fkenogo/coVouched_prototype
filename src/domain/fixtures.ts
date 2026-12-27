@@ -3,8 +3,9 @@ import { createInitialEvaluationState, withSeededEvaluationWorkflows, withSeeded
 import { withSeededInstitutionalState } from './institutionalFixtures';
 import { DEMO_PEOPLE, withDemoPassports } from './demoPassports';
 import { withSeededTeamEvaluation } from './teamSeed';
+import { bankPeople, withSeededEmployer } from './employerSeed';
 
-export const PROTOTYPE_VERSION = 'coVouched-EX-001-v0.3.0';
+export const PROTOTYPE_VERSION = 'coVouched-EX-001-v0.4.0';
 export const DEMO_STORAGE_KEY = 'covouched_demo_state_v1';
 export const CACHE_PREF_KEY = 'covouched_offline_cache_pref_v1';
 
@@ -17,6 +18,7 @@ export function createInitialDemoState(): DemoState {
     offlineCachingEnabled: true,
     currentReferenceDate: '2026-12-19',
     people: {
+      ...bankPeople(),
       ...DEMO_PEOPLE,
       operator: {
         id: 'operator', fullName: 'Alex Nkurunziza',
@@ -1370,5 +1372,5 @@ export function createInitialDemoState(): DemoState {
       },
     ],
   };
-  return withSeededTeamEvaluation(withDemoPassports(withSeededReports(withSeededInstitutionalState(withSeededEvaluationWorkflows(baseState)))));
+  return withSeededEmployer(withSeededTeamEvaluation(withDemoPassports(withSeededReports(withSeededInstitutionalState(withSeededEvaluationWorkflows(baseState))))));
 }

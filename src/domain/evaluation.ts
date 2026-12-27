@@ -1,4 +1,4 @@
-import { isBidderFirm, isRecruitmentAgency, membershipEnded } from './permissions';
+import { isBidderFirm, isRecruitmentAgency, isEmployer, membershipEnded } from './permissions';
 import { calculateMaxPossibleMonths } from './evidence';
 import { canRead, passportAccess } from './teamEvaluation';
 import { authorisedCredentials, type AuthorisedCredential } from './qualificationEvidence';
@@ -199,12 +199,15 @@ const AGENCY_EVALUATION_PERMISSIONS = [
   'clarification.request', 'clarification.manage', 'reassess.manage', 'report.create', 'report.approve', 'report.export', 'decision.record',
 ] as const;
 
+/** Agencies and employers delegate assignment work to staff by permission. */
+const staffRun = (state: DemoState, orgId: string) => isRecruitmentAgency(state, orgId) || isEmployer(state, orgId);
+
 /**
  * Agency staff acting on a delegated permission without managing assignments. Every caller then checks that permission.
  * A panel seat takes precedence in getAssignmentRole, so evaluators, approvers and recused members gain nothing here.
  */
 export const actsByDelegation = (state: DemoState, actor: PersonaId, assignment: AssignmentRecord, role: ReturnType<typeof getAssignmentRole>) =>
-  role === 'participant' && isRecruitmentAgency(state, assignment.buyerOrgId) &&
+  role === 'participant' && staffRun(state, assignment.buyerOrgId) &&
   (state.institutional?.memberships ?? []).some((m) => m.personId === actor && m.orgId === assignment.buyerOrgId && m.authorityStatus === 'active');
 
 /**
@@ -212,7 +215,7 @@ export const actsByDelegation = (state: DemoState, actor: PersonaId, assignment:
  * A panel seat or a delegated editing permission does not by itself open it.
  */
 export const lacksCandidateReading = (state: DemoState, actor: PersonaId, assignment: AssignmentRecord) =>
-  isRecruitmentAgency(state, assignment.buyerOrgId) &&
+  staffRun(state, assignment.buyerOrgId) &&
   (state.institutional?.memberships ?? []).some((m) => m.personId === actor && m.orgId === assignment.buyerOrgId) &&
   !(['assessment.record', 'shortlist.manage', 'reports.view', 'assignments.manage'] as const).some((p) => hasInstitutionalPermissionRaw(state, actor, assignment.buyerOrgId, p));
 
@@ -236,7 +239,7 @@ export function getAssignmentRole(
   const orgId = assignment.buyerOrgId;
   const staff = (state.institutional?.memberships ?? []).some((m) => m.personId === viewerId && m.orgId === orgId && m.authorityStatus === 'active');
   if (staff && isBidderFirm(state, orgId)) return 'owner';
-  if (staff && isRecruitmentAgency(state, orgId)) {
+  if (staff && staffRun(state, orgId)) {
     if (hasInstitutionalPermissionRaw(state, viewerId, orgId, 'assignments.manage')) return 'owner';
     if (AGENCY_EVALUATION_PERMISSIONS.some((p) => hasInstitutionalPermissionRaw(state, viewerId, orgId, p))) return 'participant';
   }
