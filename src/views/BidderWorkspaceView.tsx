@@ -160,6 +160,8 @@ export const BidderWorkspaceView: React.FC<BidderWorkspaceViewProps> = ({
         <div role="alert" className="rounded border border-[#F5C2C0] bg-[#FEF2F2] px-3 py-2 text-xs text-[#B42318]">
           {L(lang, 'Action blocked:', 'Action bloquée :')} <strong>{errorMsg === 'nominees_not_confirmed'
             ? L(lang, 'The submission names someone who is not a confirmed team member. Bring the confirmed team into the submission again.', 'La soumission désigne une personne qui n’est pas un membre confirmé. Reprenez l’équipe confirmée dans la soumission.')
+            : errorMsg === 'assessment_started'
+            ? L(lang, 'The buyer has started assessing, so no further submission can be received.', 'L’acheteur a commencé l’évaluation : plus aucune offre ne peut être reçue.')
             : errorMsg}</strong>
         </div>
       )}

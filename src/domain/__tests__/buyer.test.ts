@@ -4,7 +4,7 @@ import {
   addExternalSubmission, approveTeamRequirements, buyerEnquiries, buyerSummary, compareSubmissions, createInitialDemoState, createLinkedAssignment,
   createTeamEvaluation, draftTeamRequirements, addManualDocumentText, evaluateTeamMember, findAssignment, firmView, stripFirmView, getTeamMatrix,
   openBuyerAssignments, parseCv, recordExternalResponse, requestClarification, respondToClarification, setReceivingSubmissions, submittedRecords,
-  submittedTeams, getEvaluationState, previewTeamReport, SAMPLE_BID_CVS, TEAM_SAMPLE_TORS, type DemoState,
+  submittedTeams, getEvaluationState, previewTeamReport, submitBidExercise, SAMPLE_BID_CVS, TEAM_SAMPLE_TORS, type DemoState,
 } from '../index';
 
 const ORG = 'org-glpa';
@@ -46,6 +46,9 @@ test('an external submission keeps its provenance and is evaluated by the shared
   const report = previewTeamReport(firmView(evaluated, ORG), 'buyer', id, submission.id);
   assert.match(report.content!, /extracted from a CV; not a Work Passport/);
   assert.match(report.content!, /CV extract/);
+  const seeded = previewTeamReport(evaluated, 'buyer', 'asg-glpa-feasibility', submittedTeams(evaluated, 'asg-glpa-feasibility')[0].id);
+  assert.ok(seeded.ok);
+  assert.doesNotMatch(seeded.content!, /CV extract|extracted from a CV/, 'records submitted through coVouched keep their wording');
   assert.equal(compareSubmissions(evaluated, 'buyer', id)[0].evaluated, 1);
 });
 
@@ -123,4 +126,16 @@ test('a declared conflict does not mask a later recusal', () => {
   const both = { ...state, evaluation: { ...evaluation, assignments: evaluation.assignments.map((a) => (a.id === id ? { ...a, panel: [seat] } : a)) } };
   assert.ok(!submittedRecords(both, 'buyer', ORG).some((r) => r.assignment.id === id));
   assert.deepEqual(compareSubmissions(both, 'buyer', id), []);
+});
+
+test('a bidding firm cannot submit once the buyer has started assessing', () => {
+  const { state: s0, id, roleId } = ready();
+  let state = step(external(s0, id, roleId));
+  state = step(setReceivingSubmissions(state, 'buyer', id, true));
+  const linked = createLinkedAssignment(state, 'bidder', 'org-kigali-advisory', id);
+  state = step(linked);
+  const [submission] = submittedTeams(state, id);
+  state = stripFirmView(step(evaluateTeamMember(firmView(state, ORG), 'buyer', id, `${submission.id}:${submission.nominees[0].id}`)));
+  const exercise = getEvaluationState(state).bidExercises.find((e) => e.assignmentId === id && e.bidderOrgId === 'org-kigali-advisory')!;
+  assert.equal(submitBidExercise(state, 'bidder', exercise.id, true).error, 'assessment_started');
 });

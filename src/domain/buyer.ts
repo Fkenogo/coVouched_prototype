@@ -7,6 +7,7 @@ import type { BidSubmission, Clarification, AssignmentRecord, EvidenceSnapshotIt
 import type { DemoState, PersonaId } from './types';
 import { firmView, getBidderState } from './bidder';
 import {
+  assessmentStarted,
   assignmentMutationBlock,
   captureInstitutionalSnapshot,
   conflictBlock,
@@ -50,11 +51,7 @@ const isRecused = (assignment: AssignmentRecord, actor: PersonaId) => assignment
  */
 export function competitorFieldBlock(state: DemoState, actor: PersonaId, assignment: AssignmentRecord, adding = true): string | null {
   if (assignment.ownerPersonId !== actor && !assignment.panel.some((m) => m.personId === actor && m.panelRole === 'chair' && m.status === 'assigned')) return 'institutional_permission_required';
-  const assessed =
-    assignment.teamEvaluations?.length ||
-    assignment.teamReports?.length ||
-    getEvaluationState(state).assessments.some((a) => a.assignmentId === assignment.id);
-  return adding && assessed ? 'assessment_started' : null;
+  return adding && assessmentStarted(state, assignment) ? 'assessment_started' : null;
 }
 
 /** An evaluation the actor may manage as a procurement officer. */

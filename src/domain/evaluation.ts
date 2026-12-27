@@ -3319,6 +3319,10 @@ export function updateExerciseNotes(
   };
 }
 
+/** Once anyone has been assessed, the field of competitors is fixed. */
+export const assessmentStarted = (state: DemoState, assignment: AssignmentRecord) =>
+  Boolean(assignment.teamEvaluations?.length || assignment.teamReports?.length || getEvaluationState(state).assessments.some((a) => a.assignmentId === assignment.id));
+
 export function submitBidExercise(
   state: DemoState,
   actor: PersonaId,
@@ -3339,6 +3343,7 @@ export function submitBidExercise(
   if (!['approved', 'receiving_submissions'].includes(assignment.status)) {
     return { nextState: state, error: 'assignment_not_receiving_submissions' };
   }
+  if (assessmentStarted(state, assignment)) return { nextState: state, error: 'assessment_started' };
   const rubric = getActiveRubric(assignment);
   if (!rubric || rubric.status !== 'approved') return { nextState: state, error: 'approved_rubric_required' };
   const activeNominees = exercise.nominees.filter((n) => n.status !== 'replaced');
