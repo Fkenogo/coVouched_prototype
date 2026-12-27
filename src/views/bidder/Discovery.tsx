@@ -23,7 +23,7 @@ import {
   type SearchFilters,
 } from '../../domain';
 import { CvIntake } from './SavedPassports';
-import { Badge, own, Field, Heading, L, availabilityLabel, card, input, matchLabel, muted, primary, secondary, sourceLabel, useRun, type ScreenProps } from './ui';
+import { Badge, own, Field, Heading, audience, L, availabilityLabel, card, input, matchLabel, muted, primary, secondary, sourceLabel, useRun, type ScreenProps } from './ui';
 
 /** The permitted view of one candidate: exactly the evidence the match was made on. */
 export const PassportDetail: React.FC<ScreenProps & { match: CandidateMatch }> = ({ lang, match }) => (
@@ -64,7 +64,7 @@ export const CandidateCard: React.FC<ScreenProps & { match: CandidateMatch; chil
           <p className={muted}>{match.headline || candidateHeadline(firmView(state, orgId), match.personId)}</p>
         </div>
         <div className="flex flex-wrap gap-1">
-          <Badge>{own(agency, sourceLabel(lang, match.source))}</Badge>
+          <Badge>{own(audience(state, orgId), sourceLabel(lang, match.source))}</Badge>
           {representation && <Badge tone={representation.status === 'active' ? 'good' : 'warn'}>{representation.status === 'active' ? L(lang, 'Represented', 'Représenté') : L(lang, 'Representation requested', 'Représentation demandée')}</Badge>}
           <Badge tone={match.availability ? 'plain' : 'warn'}>{availabilityLabel(lang, match.availability)}</Badge>
           {match.confirmedCount > 0 && <Badge tone="good">{match.confirmedCount} {L(lang, 'confirmed item(s)', 'élément(s) confirmé(s)')}</Badge>}
@@ -177,7 +177,7 @@ export const Discovery: React.FC<ScreenProps & { assignmentId?: string; initialR
   return (
     <div className="space-y-3" data-testid="discovery">
       {!fixedAssignment && (
-        <Heading title={L(lang, 'Discover', 'Découvrir')} note={own(agency, L(lang, 'Public Work Passports, records shared with your firm, and your firm’s own private drafts. Synthetic data only.', 'Passeports publics, éléments partagés avec votre cabinet et brouillons privés de votre cabinet. Données synthétiques uniquement.'))} />
+        <Heading title={L(lang, 'Discover', 'Découvrir')} note={own(audience(state, orgId), L(lang, 'Public Work Passports, records shared with your firm, and your firm’s own private drafts. Synthetic data only.', 'Passeports publics, éléments partagés avec votre cabinet et brouillons privés de votre cabinet. Données synthétiques uniquement.'))} />
       )}
       <section className={`${card} space-y-3`}>
         <div className="grid gap-2 sm:grid-cols-2">
@@ -260,7 +260,7 @@ export const Discovery: React.FC<ScreenProps & { assignmentId?: string; initialR
               <select className={input} name="source" value={filters.source ?? 'all'} onChange={(e) => set({ source: e.target.value as SearchFilters['source'] })}>
                 <option value="all">{L(lang, 'All permitted', 'Tout ce qui est autorisé')}</option>
                 <option value="public">{sourceLabel(lang, 'public')}</option>
-                <option value="shared">{own(agency, sourceLabel(lang, 'shared'))}</option>
+                <option value="shared">{own(audience(state, orgId), sourceLabel(lang, 'shared'))}</option>
                 <option value="cv">{sourceLabel(lang, 'cv')}</option>
                 <option value="saved">{L(lang, 'Saved', 'Enregistrés')}</option>
               </select>
@@ -324,7 +324,7 @@ export const Discovery: React.FC<ScreenProps & { assignmentId?: string; initialR
           </CandidateCard>
         ))}
       </ul>
-      {assignmentId && rubric?.status !== 'approved' && <p className={muted}>{own(agency, L(lang, 'Approve the team requirements to shortlist people.', 'Approuvez les exigences de l’équipe pour présélectionner.'))}</p>}
+      {assignmentId && rubric?.status !== 'approved' && <p className={muted}>{own(audience(state, orgId), L(lang, 'Approve the team requirements to shortlist people.', 'Approuvez les exigences de l’équipe pour présélectionner.'))}</p>}
     </div>
   );
 };

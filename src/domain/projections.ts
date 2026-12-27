@@ -1,3 +1,4 @@
+import { mayViewOrgRecords } from './orgAuthority';
 import { hasInstitutionalPermission } from './institutional';
 import type { InstitutionalPermission } from './types';
 import { membershipEnded } from './permissions';
@@ -610,6 +611,9 @@ export function projectOrganisationWorkspace(
 
   const rep = org.representatives.find((r) => r.personId === viewerId);
   if (org.claimStatus !== 'approved' || !rep || rep.authorityStatus !== 'active') {
+    return { authorized: false, reasonCode: 'org_not_authorized' };
+  }
+  if (org.workspaceType === 'organisation' && !mayViewOrgRecords(state, orgId, viewerId)) {
     return { authorized: false, reasonCode: 'org_not_authorized' };
   }
 

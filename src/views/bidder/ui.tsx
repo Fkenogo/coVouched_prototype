@@ -1,4 +1,4 @@
-import { isRecruitmentAgency } from '../../domain';
+import { isEmployer, isRecruitmentAgency } from '../../domain';
 import React from 'react';
 import type { CandidateMatch, DemoState, EngagementStatus, Language, PersonaId, RankedCandidate, RequestKind, RolePlan } from '../../domain';
 import { teamMessage } from '../TeamEvaluationWorkspace';
@@ -6,8 +6,12 @@ import { teamMessage } from '../TeamEvaluationWorkspace';
 export const L = (lang: Language, en: string, fr: string) => (lang === 'fr' ? fr : en);
 
 /** Shared screens say "firm"; a recruitment agency reads "agency". */
-export const own = (agency: boolean, text: string) =>
-  agency
+export type Audience = boolean | 'employer';
+export const audience = (state: DemoState, orgId: string): Audience => (isEmployer(state, orgId) ? 'employer' : isRecruitmentAgency(state, orgId));
+export const own = (agency: Audience, text: string) =>
+  agency === 'employer'
+    ? text.replace(/\bfirm’s\b/g, 'organisation’s').replace(/\bfirm\b/g, 'organisation').replace(/\bteam requirements\b/g, 'job requirements').replace(/exigences de l’équipe/g, 'exigences du poste').replace(/votre cabinet/g, 'votre organisation').replace(/Votre cabinet/g, 'Votre organisation').replace(/du cabinet/g, 'de l’organisation').replace(/au cabinet/g, 'à l’organisation').replace(/[Ll]e cabinet/g, 'l’organisation')
+    : agency
     ? text.replace(/\bfirm’s\b/g, 'agency’s').replace(/\bfirm\b/g, 'agency').replace(/\bteam requirements\b/g, 'job requirements').replace(/exigences de l’équipe/g, 'exigences du poste').replace(/votre cabinet/g, 'votre agence').replace(/Votre cabinet/g, 'Votre agence').replace(/de votre cabinet/g, 'de votre agence').replace(/du cabinet/g, 'de l’agence').replace(/au cabinet/g, 'à l’agence').replace(/le cabinet/g, 'l’agence')
     : text;
 
@@ -79,6 +83,11 @@ const MESSAGES: Record<string, [string, string]> = {
   already_requested: ['Permission has already been requested.', 'L’autorisation a déjà été demandée.'],
   nothing_presentable: ['No recommended candidate has permitted presentation yet.', 'Aucun candidat recommandé n’a encore autorisé sa présentation.'],
   permission_withdrawn: ['Someone in this report no longer permits presentation. Prepare a new report.', 'Une personne n’autorise plus sa présentation. Préparez un nouveau rapport.'],
+  outcome_reason_required: ['Give a reason for the outcome.', 'Indiquez le motif du résultat.'],
+  outcome_needs_applicant: ['Choose an applicant on this vacancy.', 'Choisissez une candidature à ce poste.'],
+  nominee_not_member: ['Only an active member can be nominated.', 'Seul un membre actif peut être proposé.'],
+  org_admin_required: ['Only an organisation administrator can do this.', 'Seul un administrateur de l’organisation peut le faire.'],
+  org_own_access: ['You cannot change your own access.', 'Vous ne pouvez pas modifier votre propre accès.'],
   report_out_of_date: ['A record in this report changed. Prepare a new report.', 'Un élément de ce rapport a changé. Préparez un nouveau rapport.'],
   client_exists: ['This client is already recorded.', 'Ce client figure déjà.'],
   name_required: ['Enter a name.', 'Saisissez un nom.'],
@@ -94,12 +103,13 @@ export const message = (lang: Language, code: string) => (MESSAGES[code] ? L(lan
 /** Applies a command result: shows the refusal next to the work, or saves and announces it. */
 export function useRun(lang: Language, update: (s: DemoState) => void, notify: (m: string) => void) {
   const [error, setError] = React.useState<string | null>(null);
-  const [agency, setAgency] = React.useState(false);
+  const [agency, setAgency] = React.useState<Audience>(false);
   const run = (res: { nextState: DemoState; error?: string }, done?: string) => {
     if (res.error) {
       setError(res.error);
       const next = res.nextState;
-      setAgency((next.institutional?.memberships ?? []).some((m) => m.personId === next.activePersona && isRecruitmentAgency(next, m.orgId)));
+      const mine = (next.institutional?.memberships ?? []).filter((m) => m.personId === next.activePersona);
+      setAgency(mine.some((m) => isRecruitmentAgency(next, m.orgId)) || (mine.some((m) => isEmployer(next, m.orgId)) && 'employer'));
       return false;
     }
     setError(null);

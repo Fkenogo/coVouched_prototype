@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BANK, createBidderReport, createIndependentAssignment, createInitialDemoState, delegablePermissions, employerAccess, getBidderState, getOutcome,
-  listBidderAssignments, listReports, listVerificationRequests, loadEmployerExample, nominateRepresentative, openBuyerAssignments, orgRespondToSharedRecord,
+  listBidderAssignments, listReports, listVerificationRequests, loadEmployerExample, nominateRepresentative, openBuyerAssignments, orgRespondToSharedRecord, projectOrganisationWorkspace,
   recordOutcome, requestOrganisationVerification, revokeRepresentative, saveCvDraft, searchWorkPassports, setMemberAccess,
   simulateAuthorityCheck, teamPlan, updateMemberAccess, type DemoState, type PersonaId,
 } from '..';
@@ -82,3 +82,17 @@ test('recruitment, reporting and outcome permissions are refused when not delega
   assert.ok(recordOutcome(s, 'bank-admin', open.id, { result: 'selected', personId: 'kevin', note: 'n' }).error);
 });
 
+
+test('suspended accounts, removed members and undelegated representatives get nothing', () => {
+  const s = fresh();
+  const barred: DemoState = { ...s, operatorOps: { ...s.operatorOps!, suspended: ['bank-verifier'] } };
+  assert.ok(answer(barred, 'bank-verifier').errorKey);
+  assert.equal(listVerificationRequests(barred, 'bank-verifier', BANK).length, 0);
+  const none = ok(updateMemberAccess(s, 'bank-admin', 'mem-bank-verifier', { permissions: [] }));
+  assert.equal(projectOrganisationWorkspace(none, BANK, 'bank-verifier').authorized, false);
+  const asked = ok(nominateRepresentative(s, 'bank-admin', BANK, { personId: 'bank-evaluator', canVerifyRecords: true, canIssueOffers: false }));
+  const gone = ok(setMemberAccess(asked, 'bank-admin', 'mem-bank-evaluator', { suspended: true }));
+  assert.ok(simulateAuthorityCheck(gone, gone.repNominations![0].id, true).error);
+  const removed = ok(revokeRepresentative(asked, 'bank-admin', BANK, 'bank-evaluator'));
+  assert.ok(simulateAuthorityCheck(removed, removed.repNominations![0].id, true).error);
+});

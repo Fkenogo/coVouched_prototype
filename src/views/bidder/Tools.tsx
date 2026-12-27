@@ -1,7 +1,7 @@
 /** Direct entry to the four Work Passport tools. Each one opens an existing screen; none adds authority. */
 import React, { useState } from 'react';
 import { ArrowRight, ClipboardList, FileText, Scale, Search } from 'lucide-react';
-import { canSeeAssessments, findAssignment, firmCan, isRecruitmentAgency, firmView, getActiveRubric, isOpen, listBidderAssignments, teamMembers, type BidderAssignment } from '../../domain';
+import { canSeeAssessments, findAssignment, firmCan, isRecruitmentAgency, isEmployer, firmView, getActiveRubric, isOpen, listBidderAssignments, teamMembers, type BidderAssignment } from '../../domain';
 import type { AssignmentTab } from './AssignmentView';
 import { L, card, muted, primary, secondary, type ScreenProps } from './ui';
 
@@ -35,11 +35,15 @@ export const WorkPassportTools: React.FC<Props> = (props) => {
     { id: 'evaluate', icon: Scale, title: ['Evaluate candidates', 'Évaluer les candidats'], text: ['Compare shortlisted candidates against requirements and prepare a suitable team.', 'Comparez les candidats présélectionnés aux exigences et préparez une équipe.'], action: ['Open evaluation', 'Ouvrir l’évaluation'], allowed: canSeeAssessments(state, actor, orgId),
       steps: [['Select an assignment', 'Choisir une mission'], ['Open the candidate evaluation matrix', 'Ouvrir la matrice d’évaluation'], ['Compare, select and prepare reports', 'Comparer, choisir et rédiger']] },
   ];
-  if (isRecruitmentAgency(state, orgId)) {
+  if (isRecruitmentAgency(state, orgId) || isEmployer(state, orgId)) {
     // The same four tools, worded for recruitment.
     tools[0].title = ['Extract job requirements', 'Extraire les exigences du poste'];
     tools[0].text = ['Upload a job description and identify the role, qualifications and experience criteria.', 'Téléversez une description de poste et identifiez le rôle, les diplômes et les critères d’expérience.'];
     tools[3].text = ['Compare shortlisted candidates against the job requirements.', 'Comparez les candidats présélectionnés aux exigences du poste.'];
+  }
+  if (isEmployer(state, orgId)) {
+    tools[3].title = ['Evaluate applicants', 'Évaluer les candidatures'];
+    tools[1].steps[2] = ['Save private applicant records', 'Enregistrer des dossiers privés'];
   }
   const tool = tools.find((t) => t.id === chosen);
 

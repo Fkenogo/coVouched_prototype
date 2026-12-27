@@ -4,7 +4,7 @@
  */
 import type { DemoState, PersonaId, RepresentativeNomination, Attestation, WorkRecord } from './types';
 import type { RecruitmentOutcome } from './bidderTypes';
-import { hasInstitutionalPermissionRaw } from './evaluation';
+import { conflictBlock, hasInstitutionalPermissionRaw, isAccountActive } from './evaluation';
 import { hasOrgIssuingAuthority, hasOrgVerificationAuthority, withAuthorityLost } from './orgAuthority';
 import { isEmployer } from './permissions';
 import { orgVerificationItems } from './projections';
@@ -20,7 +20,7 @@ const memberships = (state: DemoState, personId: PersonaId, orgId: string) =>
 /** Who may open the verification workspace, answer in it and issue from it. */
 export function employerAccess(state: DemoState, actor: PersonaId, orgId: string) {
   const org = state.organisations.find((o) => o.id === orgId);
-  const approved = Boolean(org && org.claimStatus === 'approved' && isEmployer(state, orgId));
+  const approved = Boolean(org && org.claimStatus === 'approved' && isEmployer(state, orgId) && isAccountActive(state, actor));
   const member = approved && memberships(state, actor, orgId).some((m) => m.authorityStatus === 'active');
   const respond = approved && hasOrgVerificationAuthority(state, orgId, actor);
   const issue = approved && hasOrgIssuingAuthority(state, orgId, actor);
@@ -85,6 +85,10 @@ export function simulateAuthorityCheck(state: DemoState, nominationId: string, a
   const nomination = state.repNominations?.find((n) => n.id === nominationId && n.status === 'pending');
   const org = state.organisations.find((o) => o.id === nomination?.orgId);
   if (!nomination || !org || org.claimStatus !== 'approved') return fail(state, 'nomination_not_found');
+  // Circumstances may have changed since the request was made.
+  if (approve && (!memberships(state, nomination.personId, org.id).some((m) => m.authorityStatus === 'active') || !manages(state, nomination.nominatedByPersonId, org.id))) {
+    return fail(state, 'nomination_no_longer_valid');
+  }
   const person = state.people[nomination.personId];
   const entry = {
     personId: nomination.personId, personName: person.fullName, roleTitle: nomination.roleTitle, authorityStatus: 'active' as const,
@@ -110,7 +114,9 @@ export function revokeRepresentative(state: DemoState, actor: PersonaId, orgId: 
     ...state,
     organisations: state.organisations.map((o) => (o.id === orgId ? { ...o, representatives: o.representatives.map((r) => (r.personId === personId ? { ...r, authorityStatus: 'revoked' as const, updatedAt: state.currentReferenceDate } : r)) } : o)),
   };
-  return { nextState: withAuthorityLost(next, orgId, personId) };
+  // A request made before the removal cannot later restore the authority.
+  const nominations = next.repNominations?.map((n) => (n.orgId === orgId && n.personId === personId && n.status === 'pending' ? { ...n, status: 'declined' as const, decidedAt: state.currentReferenceDate } : n));
+  return { nextState: withAuthorityLost({ ...next, repNominations: nominations }, orgId, personId) };
 }
 
 // ---------- Recruitment outcome ----------
@@ -130,6 +136,8 @@ export function recordOutcome(
   const meta = findBidderAssignment(state, actor, assignmentId);
   if (!meta || actor === 'visitor' || !isEmployer(state, meta.orgId)) return fail(state, 'assignment_not_found');
   if (!firmCan(state, actor, meta.orgId, 'decision.record')) return fail(state, 'institutional_permission_required');
+  const conflicted = conflictBlock(state, actor, assignmentId);
+  if (conflicted) return fail(state, conflicted);
   if (meta.stage === 'completed' || meta.stage === 'archived') return fail(state, 'assignment_closed');
   if (!input.note.trim()) return fail(state, 'outcome_reason_required');
   if (input.result === 'selected' && !teamPlan(state, actor, assignmentId).some((r) => r.candidates.some((c) => c.personId === input.personId))) {

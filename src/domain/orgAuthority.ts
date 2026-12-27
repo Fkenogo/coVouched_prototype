@@ -4,17 +4,27 @@
  */
 import type { DemoState, PersonaId } from './types';
 import { isEmployer } from './permissions';
+import { isAccountActive } from './evaluation';
 
 function hasOrgAuthority(state: DemoState, orgId: string | undefined, personId: PersonaId, power: 'canVerifyRecords' | 'canIssueOffers'): boolean {
   const org = state.organisations.find((o) => o.id === orgId);
   const rep = org?.representatives.find((r) => r.personId === personId);
   if (!org || org.claimStatus !== 'approved' || !rep || rep.authorityStatus !== 'active' || !rep[power]) return false;
+  if (!isAccountActive(state, personId)) return false;
   const held = (state.institutional?.memberships ?? []).filter((m) => m.orgId === orgId && m.personId === personId);
   if (held.some((m) => m.authorityStatus !== 'active')) return false;
   // In an employer organisation, a representative who is also a member acts only while that permission is delegated to them.
   const needed = power === 'canVerifyRecords' ? 'verification.respond' : 'records.issue';
   return !held.length || !isEmployer(state, org.id) || held.some((m) => m.permissions.includes(needed));
 }
+/** In an employer organisation, a member sees requests and offers only with a delegated records permission. */
+export function mayViewOrgRecords(state: DemoState, orgId: string, personId: PersonaId): boolean {
+  if (!isAccountActive(state, personId)) return false;
+  const held = (state.institutional?.memberships ?? []).filter((m) => m.orgId === orgId && m.personId === personId);
+  if (held.some((m) => m.authorityStatus !== 'active')) return false;
+  return !held.length || !isEmployer(state, orgId) || held.some((m) => ['verification.view', 'verification.respond', 'records.issue'].some((p) => (m.permissions as string[]).includes(p)));
+}
+
 export const hasOrgVerificationAuthority = (state: DemoState, orgId: string | undefined, personId: PersonaId) =>
   hasOrgAuthority(state, orgId, personId, 'canVerifyRecords');
 export const hasOrgIssuingAuthority = (state: DemoState, orgId: string | undefined, personId: PersonaId) =>

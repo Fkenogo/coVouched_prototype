@@ -1032,8 +1032,8 @@ export function createBidderReport(state: DemoState, actor: PersonaId, assignmen
   const record = findAssignment(state, assignmentId)!;
   const counts = teamCounts(plan);
   const head = [
-    `# ${kind === 'team' ? 'Proposed team' : isRecruitmentAgency(state, record.buyerOrgId) ? 'Internal candidate assessment (private to the agency)' : 'Internal team assessment (private to the firm)'} — ${record.titleEn}`,
-    `Client: ${meta.clientName} · Reference: ${record.reference} · Deadline: ${meta.deadline || 'not set'} · Prepared: ${state.currentReferenceDate}`,
+    `# ${kind === 'team' ? 'Proposed team' : isEmployer(state, record.buyerOrgId) ? 'Applicant assessment (private to the organisation)' : isRecruitmentAgency(state, record.buyerOrgId) ? 'Internal candidate assessment (private to the agency)' : 'Internal team assessment (private to the firm)'} — ${record.titleEn}`,
+    `${isEmployer(state, record.buyerOrgId) ? 'Employer' : 'Client'}: ${meta.clientName} · Reference: ${record.reference} · Deadline: ${meta.deadline || 'not set'} · Prepared: ${state.currentReferenceDate}`,
     `Synthetic data. ${counts.ready} of ${counts.roles} positions ready; ${counts.vacant} vacant.`,
   ];
   const lines: string[] = [];

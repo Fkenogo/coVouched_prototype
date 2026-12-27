@@ -187,7 +187,7 @@ export function getAssignedPanelMember(
   return member;
 }
 
-function isAccountActive(state: DemoState, personId: PersonaId): boolean {
+export function isAccountActive(state: DemoState, personId: PersonaId): boolean {
   if (personId === 'visitor' || isOperatorPersona(personId)) return false;
   const suspended = state.operatorOps?.suspended ?? ['peter'];
   return !suspended.includes(personId) && Boolean(state.people[personId]);

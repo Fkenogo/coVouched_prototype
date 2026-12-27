@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import {
   SAMPLE_BID_CVS,
+  EMPLOYER_SAMPLE_CVS,
+  isEmployer,
   deleteCvDraft,
   extractTextFromBytes,
   findAssignment,
@@ -25,7 +27,7 @@ import {
 } from '../../domain';
 import { OrganisationPicker } from '../../components/OrganisationPicker';
 import { CandidateCard } from './Discovery';
-import { Badge, own, Field, Heading, L, card, input, message, muted, primary, secondary, useRun, type ScreenProps } from './ui';
+import { Badge, own, Field, Heading, audience, type Audience, L, card, input, message, muted, primary, secondary, useRun, type ScreenProps } from './ui';
 
 interface Review {
   profile: CvProfile;
@@ -137,7 +139,7 @@ export const CvIntake: React.FC<ScreenProps> = ({ state, lang, actor, orgId, upd
       setDuplicate((res.data as { duplicate: { passportId: string } }).duplicate.passportId);
       return;
     }
-    if (run(res, own(isRecruitmentAgency(state, orgId), L(lang, 'Private draft saved to your candidate pool.', 'Brouillon privé ajouté à votre vivier.')))) {
+    if (run(res, own(audience(state, orgId), L(lang, 'Private draft saved to your candidate pool.', 'Brouillon privé ajouté à votre vivier.')))) {
       setReview(null);
       setDuplicate(null);
     }
@@ -155,7 +157,7 @@ export const CvIntake: React.FC<ScreenProps> = ({ state, lang, actor, orgId, upd
           <input type="file" name="cv" accept=".txt,.md,.docx,.pdf" className="block w-full text-xs" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0]).finally(() => (e.target.value = ''))} />
         </Field>
         <div className="flex flex-wrap gap-2">
-          {SAMPLE_BID_CVS.map((s) => (
+          {(isEmployer(state, orgId) ? EMPLOYER_SAMPLE_CVS : SAMPLE_BID_CVS).map((s) => (
             <button key={s.id} type="button" className={secondary} data-testid={`sample-cv-${s.id}`} onClick={() => read(s.text, s.fileName)}>{L(lang, s.en, s.fr)}</button>
           ))}
         </div>
@@ -203,7 +205,7 @@ export const CvIntake: React.FC<ScreenProps> = ({ state, lang, actor, orgId, upd
           <h2 className="text-base font-semibold">{L(lang, 'CV-derived drafts', 'Brouillons issus de CV')}</h2>
           <ul className="divide-y divide-[#D9E0E3]">
             {drafts.map((d) => (
-              <DraftRow key={d.id} agency={isRecruitmentAgency(state, orgId)} draft={d} lang={lang}
+              <DraftRow key={d.id} agency={audience(state, orgId)} draft={d} lang={lang}
                 onEdit={() => setReview({ draftId: d.id, sourceFile: d.sourceFile, notInterpreted: d.notInterpreted, profile: d })}
                 onInvite={() => run(sendClaimInvitation(state, actor, orgId, d.id), L(lang, 'Claim invitation prepared (simulated: nothing is emailed).', 'Invitation préparée (simulation : aucun courriel envoyé).'))}
                 onDelete={() => run(deleteCvDraft(state, actor, orgId, d.id), L(lang, 'Draft deleted.', 'Brouillon supprimé.'))}
@@ -216,7 +218,7 @@ export const CvIntake: React.FC<ScreenProps> = ({ state, lang, actor, orgId, upd
   );
 };
 
-const DraftRow: React.FC<{ agency: boolean; draft: CvDraft; lang: ScreenProps['lang']; onEdit: () => void; onInvite: () => void; onDelete: () => void }> = ({ agency, draft, lang, onEdit, onInvite, onDelete }) => {
+const DraftRow: React.FC<{ agency: Audience; draft: CvDraft; lang: ScreenProps['lang']; onEdit: () => void; onInvite: () => void; onDelete: () => void }> = ({ agency, draft, lang, onEdit, onInvite, onDelete }) => {
   const [confirming, setConfirming] = useState(false);
   const active = draft.status === 'draft' || draft.status === 'claim_sent';
   return (
@@ -271,7 +273,7 @@ export const SavedPassports: React.FC<ScreenProps & { initialTab?: 'saved' | 'cv
 
   return (
     <div className="space-y-3">
-      <Heading title={L(lang, 'Saved Work Passports', 'Passeports de travail enregistrés')} note={own(isRecruitmentAgency(state, orgId), L(lang, 'Your firm’s reusable candidate pool. A saved entry is a reference: you see only what you are still permitted to read.', 'Le vivier réutilisable de votre cabinet. Une entrée est une référence : vous ne voyez que ce qui vous reste autorisé.'))} />
+      <Heading title={L(lang, 'Saved Work Passports', 'Passeports de travail enregistrés')} note={own(audience(state, orgId), L(lang, 'Your firm’s reusable candidate pool. A saved entry is a reference: you see only what you are still permitted to read.', 'Le vivier réutilisable de votre cabinet. Une entrée est une référence : vous ne voyez que ce qui vous reste autorisé.'))} />
       <div className="flex gap-2 overflow-x-auto" role="tablist">
         {([['saved', 'Saved', 'Enregistrés'], ['cv', 'From CVs', 'À partir de CV']] as const).map(([id, en, fr]) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? primary : secondary} onClick={() => setTab(id)}>{L(lang, en, fr)}</button>
@@ -308,7 +310,7 @@ export const SavedPassports: React.FC<ScreenProps & { initialTab?: 'saved' | 'cv
               if (!match) {
                 return (
                   <li key={s.id} className={`${card} flex flex-wrap items-center justify-between gap-2`} data-testid="saved-unavailable">
-                    <p className={muted}>{state.people[s.personId]?.fullName ?? s.personId}: {own(isRecruitmentAgency(state, orgId), L(lang, 'no longer available to your firm.', 'n’est plus accessible à votre cabinet.'))}</p>
+                    <p className={muted}>{state.people[s.personId]?.fullName ?? s.personId}: {own(audience(state, orgId), L(lang, 'no longer available to your firm.', 'n’est plus accessible à votre cabinet.'))}</p>
                     {remove}
                   </li>
                 );
