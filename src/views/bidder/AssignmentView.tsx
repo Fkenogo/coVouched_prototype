@@ -124,10 +124,11 @@ const Details: React.FC<Props> = ({ state, lang, actor, meta, update, notify, or
 /** Source intake for an independent assignment: upload, paste or a synthetic sample, then extraction. */
 const TorIntake: React.FC<Props> = ({ state, lang, actor, orgId, meta, update, notify }) => {
   const [text, setText] = useState('');
-  const [name, setName] = useState('TOR.txt');
+  const employer = isEmployer(state, orgId);
+  const [name, setName] = useState(employer ? 'Job_description.txt' : 'TOR.txt');
   const { run, alert } = useRun(lang, update, notify);
   if (!firmCan(state, actor, orgId, 'tor.manage') || !firmCan(state, actor, orgId, 'rubric.edit')) {
-    return <p role="status" className={`${card} ${muted}`}>{L(lang, 'Extracting requirements from a TOR needs both Manage terms of reference and Edit rubrics.', 'Extraire des exigences d’un TDR nécessite Gérer les termes de référence et Modifier les grilles.')}</p>;
+    return <p role="status" className={`${card} ${muted}`}>{employer ? L(lang, 'Extracting job requirements needs both Manage job descriptions and Edit rubrics.', 'Extraire les exigences du poste nécessite Gérer les descriptions de poste et Modifier les grilles.') : L(lang, 'Extracting requirements from a TOR needs both Manage terms of reference and Edit rubrics.', 'Extraire des exigences d’un TDR nécessite Gérer les termes de référence et Modifier les grilles.')}</p>;
   }
   const extract = (attached: ReturnType<typeof addManualDocumentText>) => {
     if (attached.error) return run(attached);
@@ -142,9 +143,9 @@ const TorIntake: React.FC<Props> = ({ state, lang, actor, orgId, meta, update, n
   };
   return (
     <section className={`${card} space-y-2`} data-testid="tor-intake">
-      <h2 className="text-base font-semibold">{L(lang, 'Terms of reference', 'Termes de référence')}</h2>
-      <p className={muted}>{isRecruitmentAgency(state, orgId) ? L(lang, 'Upload or paste the job requirements. Nothing absent from the document is invented; you can also add criteria by hand below.', 'Téléversez ou collez les exigences du poste. Rien d’absent du document n’est inventé ; vous pouvez aussi ajouter des critères à la main.') : L(lang, 'Only team requirements are read. Methodology and financial proposals are outside this product. Nothing absent from the document is invented; you can also add roles by hand below.', 'Seules les exigences relatives à l’équipe sont lues. La méthodologie et l’offre financière sont hors périmètre. Rien d’absent du document n’est inventé ; vous pouvez aussi ajouter des rôles à la main ci-dessous.')}</p>
-      <Field label={L(lang, 'Upload a TOR (TXT, DOCX, PDF, CSV)', 'Téléverser un TDR (TXT, DOCX, PDF, CSV)')}>
+      <h2 className="text-base font-semibold">{employer ? L(lang, 'Job description', 'Description de poste') : L(lang, 'Terms of reference', 'Termes de référence')}</h2>
+      <p className={muted}>{isRecruitmentAgency(state, orgId) || employer ? L(lang, 'Upload or paste the job requirements. Nothing absent from the document is invented; you can also add criteria by hand below.', 'Téléversez ou collez les exigences du poste. Rien d’absent du document n’est inventé ; vous pouvez aussi ajouter des critères à la main.') : L(lang, 'Only team requirements are read. Methodology and financial proposals are outside this product. Nothing absent from the document is invented; you can also add roles by hand below.', 'Seules les exigences relatives à l’équipe sont lues. La méthodologie et l’offre financière sont hors périmètre. Rien d’absent du document n’est inventé ; vous pouvez aussi ajouter des rôles à la main ci-dessous.')}</p>
+      <Field label={employer ? L(lang, 'Upload a job description (TXT, DOCX, PDF, CSV)', 'Téléverser une description de poste (TXT, DOCX, PDF, CSV)') : L(lang, 'Upload a TOR (TXT, DOCX, PDF, CSV)', 'Téléverser un TDR (TXT, DOCX, PDF, CSV)')}>
         <input type="file" name="tor" accept=".txt,.docx,.pdf,.csv" className="block w-full text-xs" onChange={(e) => e.target.files?.[0] && void upload(e.target.files[0])} />
       </Field>
       <div className="flex flex-wrap gap-2">
@@ -152,12 +153,12 @@ const TorIntake: React.FC<Props> = ({ state, lang, actor, orgId, meta, update, n
           <button key={s.id} type="button" className={secondary} data-testid={`sample-tor-${s.id}`} onClick={() => { setText(s.text); setName(s.name); }}>{L(lang, s.en, s.fr)}</button>
         ))}
       </div>
-      <Field label={L(lang, 'Or paste the team requirements', 'Ou collez les exigences de l’équipe')}>
+      <Field label={employer ? L(lang, 'Or paste the job requirements', 'Ou collez les exigences du poste') : L(lang, 'Or paste the team requirements', 'Ou collez les exigences de l’équipe')}>
         <textarea name="torText" className={`${input} min-h-[120px] py-2 font-mono text-xs`} value={text} onChange={(e) => setText(e.target.value)} />
       </Field>
       {alert}
       <button type="button" className={primary} disabled={!text.trim()} onClick={() => extract(addManualDocumentText(state, actor, meta.id, { name, category: 'tor', text }))}>
-        {L(lang, 'Extract team requirements', 'Extraire les exigences')}
+        {employer ? L(lang, 'Extract job requirements', 'Extraire les exigences du poste') : L(lang, 'Extract team requirements', 'Extraire les exigences')}
       </button>
     </section>
   );

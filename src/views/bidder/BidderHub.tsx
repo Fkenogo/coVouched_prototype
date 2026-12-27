@@ -214,13 +214,6 @@ const Assignments: React.FC<HubProps & { openAssignment: (o: Open) => void; init
   return (
     <div className="space-y-3">
       <Heading title={isEmployer(state, orgId) ? L(lang, 'Recruitment', 'Recrutement') : isRecruitmentAgency(state, orgId) ? L(lang, 'Recruitment assignments', 'Missions de recrutement') : L(lang, 'Assignments & bids', 'Missions et offres')} />
-      {isEmployer(state, orgId) && props.onEarlier && (
-        <div className="flex flex-wrap gap-2" data-testid="earlier-employer">
-          {([['evaluations', 'Earlier HR evaluations', 'Anciennes évaluations RH'], ['reports', 'Earlier reports and analytics', 'Anciens rapports'], ['bidprep', 'Private bid readiness', 'Préparation privée de l’offre']] as const).filter(([id]) => id !== 'bidprep' || orgId === 'org-cedar' /* only Cedar has earlier bid records */).map(([id, en, fr]) => (
-            <button key={id} type="button" className={secondary} data-testid={`earlier-${id}`} onClick={() => props.onEarlier!(id)}>{L(lang, en, fr)}</button>
-          ))}
-        </div>
-      )}
       {isRecruitmentAgency(state, orgId) && props.onLegacy && (
         <button type="button" className={secondary} data-testid="earlier-records" onClick={props.onLegacy}>{L(lang, 'Earlier partner records (previous screens)', 'Anciens dossiers partenaires (écrans précédents)')}</button>
       )}
@@ -242,7 +235,7 @@ const Assignments: React.FC<HubProps & { openAssignment: (o: Open) => void; init
               <li key={a.id} className={`${card} flex flex-wrap items-center justify-between gap-2`} data-testid="assignment-row">
                 <div className="min-w-0">
                   <p className="break-words text-sm font-semibold">{title(state, lang, a.id)}</p>
-                  <p className={muted}>{a.clientName} · {a.deadline || L(lang, 'no deadline', 'sans échéance')} · {plan.length ? L(lang, `${c.ready}/${c.roles} roles ready`, `${c.ready}/${c.roles} rôles prêts`) : L(lang, 'requirements not approved', 'exigences non approuvées')}{listReports(state, actor, orgId, a.id).length > 0 && ` · ${listReports(state, actor, orgId, a.id).length} ${L(lang, 'report(s)', 'rapport(s)')}`}</p>
+                  <p className={muted}>{a.clientName} · {a.deadline || L(lang, 'no deadline', 'sans échéance')} · {plan.length ? isEmployer(state, orgId) ? L(lang, `${c.ready}/${c.roles} positions ready`, `${c.ready}/${c.roles} postes prêts`) : L(lang, `${c.ready}/${c.roles} roles ready`, `${c.ready}/${c.roles} rôles prêts`) : L(lang, 'requirements not approved', 'exigences non approuvées')}{listReports(state, actor, orgId, a.id).length > 0 && ` · ${listReports(state, actor, orgId, a.id).length} ${L(lang, 'report(s)', 'rapport(s)')}`}</p>
                 </div>
                 <div className="flex items-center gap-2">
                   <Badge>{L(lang, ...STAGE_TEXT[a.stage])}</Badge>
@@ -274,6 +267,17 @@ const Assignments: React.FC<HubProps & { openAssignment: (o: Open) => void; init
             );
           })}
         </ul>
+      )}
+      {/* Older records stay reachable from recruitment history without competing with current work. */}
+      {isEmployer(state, orgId) && filter === 'past' && props.onEarlier && (
+        <details className={card} data-testid="earlier-employer">
+          <summary className="cursor-pointer text-sm font-semibold">{L(lang, 'Historical records', 'Archives')}</summary>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {([['evaluations', 'Earlier HR evaluations', 'Anciennes évaluations RH'], ['reports', 'Earlier reports and analytics', 'Anciens rapports'], ['bidprep', 'Private bid readiness', 'Préparation privée de l’offre']] as const).filter(([id]) => id !== 'bidprep' || orgId === 'org-cedar' /* only Cedar has earlier bid records */).map(([id, en, fr]) => (
+              <button key={id} type="button" className={secondary} data-testid={`earlier-${id}`} onClick={() => props.onEarlier!(id)}>{L(lang, en, fr)}</button>
+            ))}
+          </div>
+        </details>
       )}
     </div>
   );

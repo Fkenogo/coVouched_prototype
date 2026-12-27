@@ -92,7 +92,7 @@ export const EMPLOYER_EXAMPLE_TITLE = 'Communications and Community Engagement M
 export const EMPLOYER_CLOSED_TITLE = 'Branch Communications Officer';
 
 const jd = (title: string, years: number) => `Synthetic job description. Fictional employer.
-Section 4 Proposed team
+Section 4 Position
 
 Role: ${title}
 Responsibilities:

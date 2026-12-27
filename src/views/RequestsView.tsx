@@ -33,7 +33,7 @@ interface RequestsViewProps {
     decision: 'confirmed' | 'declined' | 'clarification_requested',
     note?: string,
     selection?: { fields?: ScopeField[]; roles?: ContributionRole[]; affirmation?: 'supervisor' | 'client' | 'colleague' }
-  ) => void;
+  ) => string | undefined;
   onExpireOrRevokeAttestation: (
     attestationId: string,
     action: 'expire' | 'revoke',
@@ -56,6 +56,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
   onRespondCandidateShare,
 }) => {
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [renamed, setRenamed] = useState<Record<string, boolean>>({});
   const [affirmations, setAffirmations] = useState<Record<string, 'supervisor' | 'client' | 'colleague'>>({});
   const [evResponses, setEvResponses] = useState<Record<string, string>>({});
   // What the holder ticks when answering a private request; nothing is ticked for them.
@@ -252,6 +253,11 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
                         {lang === 'fr' ? 'Vous n’avez pas d’habilitation active pour répondre au nom de cette organisation.' : 'You do not hold active authority to answer for this organisation.'}
                       </p>
                     )}
+                    {renamed[inv.id] && (
+                      <p role="alert" className="text-xs font-medium text-[#B42318]" data-testid="employer-name-changed">
+                        {lang === 'fr' ? 'Non confirmé : le nom de l’employeur sur ce dossier ne correspond plus à votre organisation. La demande reste en attente. Vous pouvez demander une clarification ou refuser.' : 'Not confirmed: the employer name on this record no longer matches your organisation. The request is still pending. You can ask for clarification or decline.'}
+                      </p>
+                    )}
                     <div className="flex flex-wrap gap-2">
                       <button
                         type="button"
@@ -259,7 +265,8 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
                           const off = unticked[inv.id] ?? [];
                           const roles = rolesOf(scoped.targetVersion).filter((r) => !off.includes(`role:${r}`));
                           const fields = inv.scopeFields.filter((f) => (f === 'contributionRoles' ? roles.length > 0 : !off.includes(f)));
-                          onRespondInvitation(inv.id, 'confirmed', notes[inv.id], { fields, roles, affirmation: affirmations[inv.id] });
+                          const refused = onRespondInvitation(inv.id, 'confirmed', notes[inv.id], { fields, roles, affirmation: affirmations[inv.id] });
+                          setRenamed((r) => ({ ...r, [inv.id]: refused === 'error.recordNotSharedWithOrg' }));
                         }}
                         disabled={inv.sourceType === 'supervisor_client' && !affirmations[inv.id]}
                         className="disabled:opacity-40 inline-flex min-h-[40px] items-center gap-1.5 rounded bg-[#35642B] px-3 py-1.5 text-xs font-medium text-white"

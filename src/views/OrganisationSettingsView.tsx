@@ -187,10 +187,10 @@ export const OrganisationSettingsView: React.FC<Props> = ({ state, lang, actor, 
               <details>
                 <summary className="w-fit cursor-pointer rounded py-1 text-xs font-medium text-[#176480]">{L(lang, 'Choose access', 'Choisir les accès')}</summary>
                 <div className="mt-1 text-xs">
-                  <PermissionPicker lang={lang} type={workspaceType} value={invite.permissions} delegable={delegable} onChange={(permissions) => setInvite({ ...invite, permissions })} />
+                  <PermissionPicker lang={lang} type={workspaceType} value={invite.permissions} delegable={delegable} onChange={(permissions) => setInvite({ ...invite, permissions })} employer={isEmployer(state, orgId)} />
                 </div>
               </details>
-              <div className="text-xs"><AccessSummary lang={lang} permissions={invite.permissions.filter((p) => delegable.includes(p))} /></div>
+              <div className="text-xs"><AccessSummary lang={lang} permissions={invite.permissions.filter((p) => delegable.includes(p))} employer={isEmployer(state, orgId)} /></div>
               {alert(inviteError)}
               <div className="flex flex-wrap gap-2">
                 <button type="submit" className={button}>{L(lang, 'Add pending invitation', 'Ajouter l’invitation en attente')}</button>
@@ -211,7 +211,7 @@ export const OrganisationSettingsView: React.FC<Props> = ({ state, lang, actor, 
                 {i.reference ? (
                   <>
                     <p className="text-[#52616B]">{i.roleTitle} · {L(lang, 'Reference', 'Référence')}: <strong data-testid="invitation-reference">{i.reference}</strong></p>
-                    <AccessSummary lang={lang} permissions={i.permissions} />
+                    <AccessSummary lang={lang} permissions={i.permissions} employer={isEmployer(state, orgId)} />
                   </>
                 ) : (
                   <p className="text-[#52616B]">{L(lang, 'Saved by an earlier version: cancel and invite again.', 'Enregistrée par une version antérieure : annulez et invitez à nouveau.')}</p>

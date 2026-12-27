@@ -25,6 +25,8 @@ export interface PermissionDefinition {
   types: InstitutionWorkspaceType[];
   /** The action is checked, but no screen a member can open today offers it. */
   noScreen?: boolean;
+  /** What an employer organisation calls it, where the shared name is procurement wording. */
+  employer?: [string, string];
 }
 
 const EVALUATING: InstitutionWorkspaceType[] = ['organisation', 'recruitment', 'procurement'];
@@ -75,9 +77,11 @@ export const PERMISSION_CATALOGUE: PermissionDefinition[] = [
 
 // ponytail: a hand-kept list; drop an entry when its action gets a member screen.
 const NO_MEMBER_SCREEN: InstitutionalPermission[] = ['decision.record', 'reassess.manage', 'clarification.manage', 'evidence.review'];
+PERMISSION_CATALOGUE.find((d) => d.id === 'tor.manage')!.employer = ['Manage job descriptions', 'Gérer les descriptions de poste'];
 for (const d of PERMISSION_CATALOGUE) if (NO_MEMBER_SCREEN.includes(d.id)) d.noScreen = true;
 
 export const permissionDefinition = (id: InstitutionalPermission) => PERMISSION_CATALOGUE.find((d) => d.id === id);
+export const permissionName = (d: PermissionDefinition, employer: boolean): [string, string] => (employer && d.employer) || [d.en, d.fr];
 export const permissionsFor = (type: InstitutionWorkspaceType) => PERMISSION_CATALOGUE.filter((d) => d.types.includes(type));
 
 /** A consulting firm with the bidder workspace. Its members are its staff. */

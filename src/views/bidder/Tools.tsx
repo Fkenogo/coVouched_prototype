@@ -43,6 +43,7 @@ export const WorkPassportTools: React.FC<Props> = (props) => {
   }
   if (isEmployer(state, orgId)) {
     tools[3].title = ['Evaluate applicants', 'Évaluer les candidatures'];
+    tools[0].steps[0] = ['Upload a job description or requirements', 'Téléverser une description de poste'];
     tools[1].steps[2] = ['Save private applicant records', 'Enregistrer des dossiers privés'];
   }
   const tool = tools.find((t) => t.id === chosen);

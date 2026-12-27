@@ -1469,17 +1469,9 @@ function Prototype() {
           t={t}
           apply={(fn) => setState(fn)}
           onRespondInvitation={(invitationId, decision, note, selection) => {
-            setState((prev) => {
-              const res = respondToVerificationInvitation(
-                prev,
-                invitationId,
-                prev.activePersona,
-                decision,
-                note,
-                selection
-              );
-              return res.nextState;
-            });
+            const res = respondToVerificationInvitation(state, invitationId, state.activePersona, decision, note, selection);
+            if (!res.errorKey) setState(res.nextState);
+            return res.errorKey;
           }}
           onExpireOrRevokeAttestation={(attestationId, action, reason) =>
             setState((prev) => expireOrRevokeAttestation(prev, attestationId, action, reason))

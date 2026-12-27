@@ -279,6 +279,116 @@ await journey('L French and mobile', async () => {
   check('no sideways scroll at 320px', narrow <= 1, `${narrow}px`);
 });
 
+await journey('K closure corrections', async () => {
+  const lang = async (code) => { await page.getByRole('button', { name: code === 'fr' ? /^(FR|Français)$/ : /^(EN|English)$/ }).first().click(); await page.waitForTimeout(250); };
+  // Procurement and bid wording that an employer should not be shown.
+  const BID = /\bTOR\b|terms of reference|methodolog|financial (proposal|assessment)|add a role|team requirements|proposed team|\bnominees?\b|\bbid\b|termes de référence|\bTDR\b|méthodologi|offre financière|ajouter un rôle|exigences de l’équipe|équipe proposée/i;
+  const sweep = async (where) => {
+    const all = await page.locator('main').innerText();
+    const found = all.match(BID);
+    check(`no bid wording: ${where}`, !found, found && JSON.stringify(all.slice(Math.max(0, found.index - 90), found.index + 60)));
+  };
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await lang('en');
+  await persona('bank-admin');
+  await nav('Overview');
+  await t('tool-requirements').click();
+  await sweep('overview tool steps');
+  await nav('Recruitment');
+  await t('filter-new').click();
+  await t('new-assignment').locator('input[name="title"]').fill('Records assistant');
+  await button('Create assignment').click();
+  const intake = await text('tor-intake');
+  check('intake uses job wording', ['Job description', 'Upload a job description', 'Or paste the job requirements', 'Extract job requirements'].every((w) => intake.includes(w)), intake);
+  await shot('13-intake-en');
+  await lang('fr');
+  const fr = await text('tor-intake');
+  check('French intake uses job wording', ['Description de poste', 'Téléverser une description de poste', 'Ou collez les exigences du poste', 'Extraire les exigences du poste'].every((w) => fr.includes(w)), fr);
+  await sweep('French intake');
+  await shot('14-intake-fr');
+  await lang('en');
+  await t('sample-tor-employer-jd').click();
+  await button('Extract job requirements').click();
+  await button('Add a position').waitFor();
+  check('requirements review offers a position, not a role', (await button('Add a role').count()) === 0);
+  await sweep('requirements review');
+  await shot('15-requirements-en');
+  await button(/Approve and lock/).click();
+  await page.waitForTimeout(300);
+  for (const id of ['details', 'requirements', 'applicants', 'discovery', 'team', 'evaluation', 'reports', 'outcome']) {
+    await tab(id);
+    await sweep(`${id} tab`);
+  }
+  await openAssignment('Operations officer').catch(async () => { await t('filter-past').click(); await button('Open assignment', t('assignment-row').filter({ hasText: 'Operations officer' })).click(); });
+  for (const id of ['team', 'evaluation', 'reports']) {
+    await tab(id);
+    await sweep(`assessed vacancy, ${id} tab`);
+  }
+  await button('Open', t('reports')).click();
+  await sweep('saved report');
+  await nav('Organisation');
+  await sweep('organisation and permissions');
+  check('permission is named for job descriptions', !(await body()).includes('Manage terms of reference'));
+  await nav('Recruitment');
+  check('history links are not on current work', (await t('earlier-evaluations').count()) === 0);
+  await t('filter-past').click();
+  check('historical records are collapsed in history', (await t('earlier-employer').count()) === 1 && !(await t('earlier-evaluations').isVisible()));
+  await t('earlier-employer').locator('summary').click();
+  await shot('16-history-en');
+  for (const id of ['evaluations', 'reports']) {
+    await t(`earlier-${id}`).click();
+    await t('earlier-back').waitFor();
+    check(`earlier ${id} still open`, (await page.locator('main').innerText()).length > 80);
+    await t('earlier-back').click();
+    await t('filter-past').click();
+    await t('earlier-employer').locator('summary').click();
+  }
+  await lang('fr');
+  await nav('Recrutement');
+  await t('filter-past').click();
+  await t('earlier-employer').locator('summary').click();
+  check('French historical records', (await text('earlier-employer')).includes('Archives'));
+  await shot('17-history-fr');
+  await lang('en');
+
+  // A record whose employer name changed after linking cannot be confirmed; the reason is shown.
+  await persona('esther');
+  await home();
+  await page.getByRole('navigation').getByRole('button', { name: /Passport/ }).first().click();
+  await page.waitForTimeout(500);
+  await button(/Invite verifier/i).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.locator('select').first().selectOption('bank-evaluator');
+  await button(/send|invite/i, dialog.locator('div.flex.justify-end')).click().catch(async () => dialog.locator('button[type="submit"]').click());
+  await page.waitForTimeout(400);
+  const edited = await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => localStorage.getItem(k).includes('"workRecords"'));
+    const data = JSON.parse(localStorage.getItem(key));
+    // The invite screen offers no bank representative, so the pending request is re-addressed here.
+    const inv = data.invitations.filter((i) => i.intendedVerifierId === 'bank-evaluator' && i.status === 'pending').at(-1);
+    if (!inv) return false;
+    Object.assign(inv, { intendedVerifierId: 'bank-verifier', sourceType: 'organisation' });
+    data.workRecords.find((r) => r.id === inv.recordId).versions.find((v) => v.versionId === inv.versionId).organisationId = data.organisations.find((o) => o.name === 'Great Lakes Bank').id;
+    data.workRecords.find((r) => r.id === inv.recordId).versions.find((v) => v.versionId === inv.versionId).organisationName = 'Renamed Employer (Fictional)';
+    localStorage.setItem(key, JSON.stringify(data));
+    return true;
+  });
+  check('an official invitation on a renamed record is set up', edited);
+  await page.reload();
+  await page.waitForTimeout(600);
+  await persona('bank-verifier');
+  await home();
+  await nav('Requests');
+  await button(/^Confirm/).click();
+  check('refused confirmation is explained', (await text('employer-name-changed')).includes('still pending'));
+  check('refusal leaves the request pending', (await button(/^Confirm/).count()) >= 1);
+  await shot('18-refused-en');
+  await lang('fr');
+  check('French refusal message', (await text('employer-name-changed')).includes('en attente'));
+  await shot('19-refused-fr');
+  await lang('en');
+});
+
 check('no console or network errors', errors.length === 0, errors.slice(0, 3).join(' | '));
 await browser.close();
 console.log(`\n${passed} passed, ${failures.length} failed`);

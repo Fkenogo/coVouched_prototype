@@ -3,6 +3,7 @@
  * Work Passport evidence the institution is permitted to read. Matching, snapshots and
  * change detection are the shared evaluation functions; nothing here ranks or awards.
  */
+import { isEmployer } from './permissions';
 import {
   dependency,
   dependencyReadable,
@@ -1419,15 +1420,15 @@ export function summariseTeamMatrix(matrix: TeamMatrix) {
 }
 
 /** The same figures as the cards, for the screen's exports. */
-function summaryLines(matrix: TeamMatrix): [string, string][] {
+function summaryLines(matrix: TeamMatrix, employer = false): [string, string][] {
   const s = summariseTeamMatrix(matrix);
   return [
     ...(s.weighted
       ? ([['Weighted points', s.points === null ? '' : `${s.points} of ${s.availableWeight} (${s.scoredPositions} of ${s.positions} positions scored)`]] as [string, string][])
       : []),
-    ['Fully compliant nominees', `${s.fullyCompliant} of ${s.nominees}`],
+    [employer ? 'Fully compliant applicants' : 'Fully compliant nominees', `${s.fullyCompliant} of ${s.nominees}`],
     ['Open mandatory gaps', String(s.openGaps)],
-    ['Nominees pending verification', String(s.pendingVerification)],
+    [employer ? 'Applicants pending verification' : 'Nominees pending verification', String(s.pendingVerification)],
     ['Vacant positions', `${s.vacantPositions} of ${s.positions}`],
     ...(s.weighted ? ([['Vacant weight', `${s.vacantWeight} of ${s.availableWeight}`]] as [string, string][]) : []),
   ];
@@ -1457,10 +1458,11 @@ export function exportTeamMatrix(
   if (!matrix.rubric) return { ok: false, error: 'approved_rubric_required' };
   const { assignment, rubric } = matrix;
   const name = (id: PersonaId | 'consensus') => (id === 'consensus' ? id : state.people[id as Person]?.fullName ?? id);
-  const header = ['Role', 'Nominee', 'State', 'Requirement', 'Mandatory', 'Result', 'Basis', 'Verification', 'Score', 'Reviewer rationale', 'Reviewer', 'Evidence references', 'Evaluation version', 'Previous decisions'];
+  const employer = isEmployer(state, assignment.buyerOrgId);
+  const header = [employer ? 'Position' : 'Role', employer ? 'Applicant' : 'Nominee', 'State', 'Requirement', 'Mandatory', 'Result', 'Basis', 'Verification', 'Score', 'Reviewer rationale', 'Reviewer', 'Evidence references', 'Evaluation version', 'Previous decisions'];
   const lines: string[][] = [];
   for (const { role, rows } of matrix.roles) {
-    if (!rows.length) lines.push([role.titleEn, '', 'vacant role', '', '', '', '', '', '', '', '', '', '', '']);
+    if (!rows.length) lines.push([role.titleEn, '', employer ? 'vacant position' : 'vacant role', '', '', '', '', '', '', '', '', '', '', '']);
     for (const row of rows) {
       const stateLabel =
         row.access === 'no_passport' ? 'awaiting Work Passport' : row.changes.includes('access_lost') ? 'access withdrawn' : row.stale ? 'requirements changed: evaluate again' : onlyRuleHold(row.changes) ? (row.changes.includes('baseline_unknown') ? 'older evaluation cannot be checked: reassessment needed' : row.changes.includes('history_unknown') ? 'review status cannot be confirmed for this older evaluation: reassessment needed' : 'saved under an earlier evidence rule: reassessment needed') : row.changes.length ? 'evidence changed: reassessment needed' : row.evaluation ? 'evaluated' : 'not evaluated';
@@ -1508,18 +1510,18 @@ export function exportTeamMatrix(
   });
   const audit = (assignment.teamAudit ?? []).map((a) => [a.at, name(a.byPersonId), a.action, a.evidenceAcknowledged ? `${a.detail} [evidence change acknowledged: ${a.evidenceAcknowledged.withdrawn} withdrawn, ${a.evidenceAcknowledged.superseded} superseded]` : a.detail]);
   const scoring = rubric.scoringMode === 'compliance_only' ? 'Compliance only: no numeric scores' : 'Weighted: scores entered by reviewers';
-  const bidder = matrix.submissions.length ? (matrix.submissions.find((s) => s.id === submissionId) ?? matrix.submissions[0]).bidderNameEn : 'Proposed team';
+  const bidder = matrix.submissions.length ? (matrix.submissions.find((s) => s.id === submissionId) ?? matrix.submissions[0]).bidderNameEn : employer ? 'Shortlisted applicants' : 'Proposed team';
   const meta = [
-    ['Team Evaluation Matrix (synthetic prototype)', ''],
+    [employer ? 'Applicant assessment matrix (synthetic prototype)' : 'Team Evaluation Matrix (synthetic prototype)', ''],
     ['Reference', assignment.reference],
     ...(assignment.externalReference ? [['Institution reference', assignment.externalReference]] : []),
     ['Assignment', assignment.titleEn],
-    ['Team', bidder],
+    [employer ? 'Assessed' : 'Team', bidder],
     ['Requirements version', `v${rubric.version} approved ${rubric.approvedAt} by ${name(rubric.approvedBy!)}`],
     ['Scoring', scoring],
     ['Exported', `${state.currentReferenceDate} by ${name(viewerId)}`],
-    ['Note', 'Team members only. No ranking, award or hiring decision.'],
-    ...summaryLines(matrix),
+    ['Note', employer ? 'Shortlisted applicants only. No ranking or automatic hiring decision.' : 'Team members only. No ranking, award or hiring decision.'],
+    ...summaryLines(matrix, employer),
   ];
   const content =
     format === 'csv'
@@ -1529,7 +1531,7 @@ export function exportTeamMatrix(
           ...meta.slice(1).map(([k, v]) => `- ${k}: ${v}`),
           '',
           '## Matrix',
-          mdTable(SUMMARY_HEADER, summary),
+          mdTable(employer ? ['Position', ...SUMMARY_HEADER.slice(1)] : SUMMARY_HEADER, summary),
           '',
           '## Requirement detail',
           mdTable(header, lines),
