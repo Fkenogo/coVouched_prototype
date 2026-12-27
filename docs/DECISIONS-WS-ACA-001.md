@@ -31,7 +31,7 @@
 
 ## D. Outstanding production decisions
 
-Identity verification of graduates; proof of representative authority; signature and integrity of issued records; correction, revocation and expiry policy, and who is notified; the lawful basis and retention for graduate data an institution holds before a claim; delivery and lifetime of claim references; duplicate and identity reconciliation across institutions; accreditation status of institutions.
+Whether an institution may confirm an award it did not make (the prototype allows it, keeps the stated institution and records who confirmed); identity verification of graduates; proof of representative authority; signature and integrity of issued records; correction, revocation and expiry policy, and who is notified; the lawful basis and retention for graduate data an institution holds before a claim; delivery and lifetime of claim references; duplicate and identity reconciliation across institutions; accreditation status of institutions.
 
 ## E. Outstanding commercial decisions
 

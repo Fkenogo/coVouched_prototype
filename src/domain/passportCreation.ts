@@ -920,7 +920,7 @@ export function certificatesSharedWith(state: DemoState, viewerId: PersonaId): S
 
 /** An academic institution confirms as issuer only through an authorised representative. */
 export const mayConfirmAsIssuer = (state: DemoState, viewerId: PersonaId, orgId: string) =>
-  !state.organisations.some((o) => o.id === orgId && o.workspaceType === 'academic') || hasOrgVerificationAuthority(state, orgId, viewerId);
+  !state.organisations.some((o) => o.id === orgId && o.workspaceType === 'academic') || (hasOrgVerificationAuthority(state, orgId, viewerId) && hasInstitutionalPermission(state, viewerId, orgId, 'academic.confirm'));
 
 export function recordCertificateReview(
   state: DemoState,

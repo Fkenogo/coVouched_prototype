@@ -122,7 +122,8 @@ test('a confirmation carries the institution’s wording and validity, never the
   assert.equal(cred(s, added.data!.id!).validity, 'unknown');
   const req = requestQualificationVerification(s, 'kevin', added.data!.id!, HORIZON, '');
   s = ok(answerVerificationRequest(ok(req), 'academic-registrar', req.data!.id!, 'verified'));
-  assert.equal(cred(s, added.data!.id!).issuerName, 'Horizon Skills Institute');
+  assert.equal(cred(s, added.data!.id!).issuerName, 'Another College', 'the stated institution is never rewritten');
+  assert.equal(cred(s, added.data!.id!).issuerOrgId, HORIZON);
   assert.equal(cred(s, added.data!.id!).validity, 'current');
 });
 

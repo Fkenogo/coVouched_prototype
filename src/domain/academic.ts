@@ -119,7 +119,7 @@ export function answerVerificationRequest(state: DemoState, actor: PersonaId, re
       credentialRequests: inst.credentialRequests.map((r) => (r.id === requestId ? { ...r, status: decision, reviewedByPersonId: actor, reviewedAt: state.currentReferenceDate, reviewNote: note.trim() || undefined } : r)),
     },
   };
-  if (decision === 'verified') next = { ...next, credentials: next.credentials.map((c) => (c.id === credential.id ? { ...c, authenticity: 'issuer_signed' as const, issuerOrgId: request.institutionOrgId, issuerName: state.organisations.find((o) => o.id === request.institutionOrgId)!.name, validity: c.validity === 'unknown' ? ('current' as const) : c.validity } : c)) };
+  if (decision === 'verified') next = { ...next, credentials: next.credentials.map((c) => (c.id === credential.id ? { ...c, authenticity: 'issuer_signed' as const, issuerOrgId: request.institutionOrgId, validity: c.validity === 'unknown' ? ('current' as const) : c.validity } : c)) };
   if (decision === 'clarification_requested') {
     next = addEnquiry(next, {
       orgId: request.institutionOrgId, topic: 'clarification', requestId, personId: request.ownerPersonId,
@@ -280,7 +280,7 @@ export function claimAcademicRecord(state: DemoState, input: { reference: string
 export function correctRecord(state: DemoState, actor: PersonaId, id: string, input: { title: string; awardedDate: string; reason: string }): AcademicResult {
   const r = findRecord(state, id);
   if (!r) return fail(state, 'record_not_found');
-  if (!academicAccess(state, actor, r.orgId).issue) return fail(state, 'academic_authority_required');
+  if (!mayAward(state, actor, r)) return fail(state, 'academic_authority_required');
   if (ownRecord(state, actor, r)) return fail(state, 'academic_own_record');
   if (r.status === 'revoked') return fail(state, 'unchanged');
   if (!input.title.trim() || !DATE.test(input.awardedDate) || !input.reason.trim()) return fail(state, 'academic_record_fields_required');
@@ -294,7 +294,7 @@ export function correctRecord(state: DemoState, actor: PersonaId, id: string, in
 export function revokeRecord(state: DemoState, actor: PersonaId, id: string, reason: string): AcademicResult {
   const r = findRecord(state, id);
   if (!r) return fail(state, 'record_not_found');
-  if (!academicAccess(state, actor, r.orgId).issue) return fail(state, 'academic_authority_required');
+  if (!mayAward(state, actor, r)) return fail(state, 'academic_authority_required');
   if (ownRecord(state, actor, r)) return fail(state, 'academic_own_record');
   if (r.status !== 'issued' && r.status !== 'claimed') return fail(state, 'unchanged');
   if (!reason.trim()) return fail(state, 'review_note_required');

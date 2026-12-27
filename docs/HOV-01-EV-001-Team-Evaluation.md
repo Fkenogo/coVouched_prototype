@@ -1440,3 +1440,5 @@ Owner: engineering, unless stated. Items G12, G13 and H1 to H9 still apply.
 | J10 | The earlier `reviewCredentialVerification` and `issueAcademicCredential` commands do not require `academic.confirm` or block own records; no academic screen calls them | Retire with J8 |
 | J11 | Linking a confirmation to an existing entry replaces its title and dates without keeping the earlier wording | Versioned credential history |
 | J12 | Only a missing email can be fixed on an imported draft; other errors need removal and re-import, and draft edits are not in the history | Draft editing with history |
+| J13 | A completed certificate review stays verified after the reviewer's authority or permission is removed | Re-evaluate standing on authority change |
+| J14 | Screens outside Academic show the stated institution without naming a different confirming organisation | One provenance display (with D28) |

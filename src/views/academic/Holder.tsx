@@ -64,10 +64,11 @@ export const AcademicPassport: React.FC<Props> = ({ state, lang, actor, update, 
         const standing = STANDING[qualificationStanding(state, c)];
         const record = getAcademicState(state).records.find((r) => r.credentialId === c.id);
         const request = [...requests].reverse().find((r) => r.credentialId === c.id && !r.issuedCredentialId);
+        const confirmer = state.organisations.find((o) => o.id === c.issuerOrgId)?.name;
         return (
           <article key={c.id} className="space-y-1 border-t border-[#D9E0E3] pt-2" data-testid="qualification" data-credential={c.id}>
             <div className="flex flex-wrap items-start justify-between gap-2"><p className="break-words font-semibold">{c.title}</p><Badge tone={standing[1]}>{pick(lang, standing[0])}</Badge></div>
-            <p className={muted}>{L(lang, 'Source', 'Source')}: {c.issuerName} · {c.issuedDate}{c.expiryDate ? ` → ${c.expiryDate}` : ''} · {c.validity === 'revoked' ? L(lang, 'Revoked by the issuer', 'Révoqué par l’émetteur') : c.validity === 'expired' ? L(lang, 'Expired', 'Expiré') : c.validity === 'unknown' ? L(lang, 'Validity not established', 'Validité non établie') : L(lang, 'Current', 'En cours')} · {c.visibility === 'private' ? L(lang, 'Private', 'Privé') : L(lang, 'Shared by you', 'Partagé')}</p>
+            <p className={muted}>{L(lang, 'Source', 'Source')}: {c.issuerName}{confirmer && confirmer !== c.issuerName ? ` · ${L(lang, 'confirmed by', 'confirmé par')} ${confirmer}` : ''} · {c.issuedDate}{c.expiryDate ? ` → ${c.expiryDate}` : ''} · {c.validity === 'revoked' ? L(lang, 'Revoked by the issuer', 'Révoqué par l’émetteur') : c.validity === 'expired' ? L(lang, 'Expired', 'Expiré') : c.validity === 'unknown' ? L(lang, 'Validity not established', 'Validité non établie') : L(lang, 'Current', 'En cours')} · {c.visibility === 'private' ? L(lang, 'Private', 'Privé') : L(lang, 'Shared by you', 'Partagé')}</p>
             {request && <p className={muted} data-testid="request-status">{state.organisations.find((o) => o.id === request.institutionOrgId)?.name}: {pick(lang, requestStatus[request.status])}{request.reviewNote ? ` — ${request.reviewNote}` : ''}</p>}
             {!record && (!request || request.status === 'rejected') && qualificationStanding(state, c) !== 'institution_confirmed' && (
               <div className="flex flex-wrap items-end gap-2">
