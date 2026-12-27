@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BANK, createBidderReport, createIndependentAssignment, createInitialDemoState, delegablePermissions, employerAccess, getBidderState, getOutcome,
-  listBidderAssignments, listReports, listVerificationRequests, loadEmployerExample, nominateRepresentative, openBuyerAssignments, orgRespondToSharedRecord, setAssignmentStage, getEvaluationState, readBidderReport, listDrafts, deleteCvDraft, toggleRepAuthority, projectOrganisationWorkspace,
+  listBidderAssignments, listReports, listVerificationRequests, loadEmployerExample, nominateRepresentative, openBuyerAssignments, orgRespondToSharedRecord, setAssignmentStage, getEvaluationState, readBidderReport, exportBidderReport, listDrafts, deleteCvDraft, toggleRepAuthority, projectOrganisationWorkspace,
   recordOutcome, requestOrganisationVerification, revokeRepresentative, saveCvDraft, searchWorkPassports, setMemberAccess,
   simulateAuthorityCheck, teamPlan, updateMemberAccess, type DemoState, type PersonaId,
 } from '..';
@@ -130,13 +130,15 @@ test('a member who declared a conflict cannot change or close that vacancy', () 
   assert.equal(setAssignmentStage(conflicted, 'bank-admin', open.id, 'completed').error, 'reviewer_conflict');
   assert.equal(recordOutcome(conflicted, 'bank-admin', open.id, { result: 'cancelled', note: 'Synthetic.' }).error, 'reviewer_conflict');
   assert.ok(teamPlan(s, 'bank-admin', open.id).length > 0);
-  assert.equal(teamPlan(conflicted, 'bank-admin', open.id).length, 0);
+  // Accepted evaluation rule: conflicted members still read, but cannot change or export.
+  assert.ok(teamPlan(conflicted, 'bank-admin', open.id).length > 0);
   assert.equal(createBidderReport(conflicted, 'bank-admin', open.id, 'internal').error, 'reviewer_conflict');
   const done = listBidderAssignments(s, 'bank-admin', BANK).find((a) => a.stage === 'completed')!;
   const report = listReports(s, 'bank-admin', BANK, done.id)[0];
   const onDone: DemoState = { ...s, evaluation: { ...evaluation, assignments: evaluation.assignments.map((a) => (a.id === done.id ? { ...a, panel: [...a.panel, seat] } : a)) } as DemoState['evaluation'] };
   assert.ok(readBidderReport(s, 'bank-admin', report.id));
-  assert.equal(readBidderReport(onDone, 'bank-admin', report.id), null);
+  assert.ok(readBidderReport(onDone, 'bank-admin', report.id));
+  assert.deepEqual(exportBidderReport(onDone, 'bank-admin', report.id), { error: 'reviewer_conflict' });
   const draft = listDrafts(conflicted, 'bank-admin', BANK).find((d) => d.status === 'draft' && teamPlan(s, 'bank-admin', open.id).some((r) => r.candidates.some((c) => c.personId === d.id)))!;
   assert.equal(deleteCvDraft(conflicted, 'bank-admin', BANK, draft.id).error, 'reviewer_conflict');
 });

@@ -427,7 +427,7 @@ const Reports: React.FC<RoleProps> = ({ state, lang, actor, orgId, meta, update,
                   <span className="flex gap-2">
                     <button type="button" className={secondary} onClick={() => setOpenId(openId === r.id ? '' : r.id)}>{L(lang, 'Open', 'Ouvrir')}</button>
                     {firmCan(state, actor, orgId, 'report.export') && (
-                      <button type="button" className={secondary} onClick={() => { const out = exportBidderReport(state, actor, r.id); if ('content' in out) download(out.filename, out.content); }}>{L(lang, 'Export', 'Exporter')}</button>
+                      <button type="button" className={secondary} onClick={() => { const out = exportBidderReport(state, actor, r.id); if ('content' in out) download(out.filename, out.content); else run({ nextState: state, error: out.error }, ''); }}>{L(lang, 'Export', 'Exporter')}</button>
                     )}
                   </span>
                 </li>

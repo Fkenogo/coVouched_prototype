@@ -728,7 +728,6 @@ export function engagementStatus(state: DemoState, e: Engagement): EngagementSta
 export function teamPlan(state: DemoState, actor: PersonaId, assignmentId: string): RolePlan[] {
   const meta = findBidderAssignment(state, actor, assignmentId);
   if (!meta || !canSeeAssessments(state, actor, meta.orgId)) return [];
-  if (isEmployer(state, meta.orgId) && conflictBlock(state, actor, meta.id)) return [];
   const view = firmView(state, meta.orgId);
   const matrix = getTeamMatrix(view, actor, assignmentId);
   if (!matrix.authorized) return [];
@@ -1111,7 +1110,6 @@ export const listReports = (state: DemoState, actor: PersonaId, orgId: string, a
 export function readBidderReport(state: DemoState, actor: PersonaId, reportId: string): { content: string; restricted: boolean; report: BidderReport } | null {
   const report = getBidderState(state).reports.find((r) => r.id === reportId);
   if (!report || !firmCan(state, actor, report.orgId, 'reports.view')) return null;
-  if (isEmployer(state, report.orgId) && conflictBlock(state, actor, report.assignmentId)) return null;
   const view = firmView(state, report.orgId);
   const record = findAssignment(view, report.assignmentId);
   if (!record) return null;
@@ -1126,6 +1124,9 @@ export function readBidderReport(state: DemoState, actor: PersonaId, reportId: s
 export function exportBidderReport(state: DemoState, actor: PersonaId, reportId: string): { error: string } | { filename: string; content: string } {
   const read = readBidderReport(state, actor, reportId);
   if (!read || !firmCan(state, actor, read.report.orgId, 'report.export')) return { error: 'institutional_permission_required' };
+  // As in evaluation: a conflicted member may read, but not take a copy away.
+  const conflicted = isEmployer(state, read.report.orgId) ? conflictBlock(state, actor, getBidderState(state).reports.find((r) => r.id === reportId)!.assignmentId) : null;
+  if (conflicted) return { error: conflicted };
   return { filename: `${read.report.assignmentId}-${read.report.kind}-v${read.report.version}.md`, content: read.content };
 }
 
