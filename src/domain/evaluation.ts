@@ -3324,13 +3324,13 @@ export type SubmissionWindow = 'open' | 'open_late' | 'not_open' | 'closed' | 'd
 
 export const SUBMISSIONS_CLOSED = 'Submissions closed.';
 
-/** When an officer closed submissions, if they have not been reopened since. */
+/** When submissions closed, by either officer screen, if they have not been reopened since. */
 export function submissionsClosedOn(assignment: AssignmentRecord): string | undefined {
   if (assignment.status === 'receiving_submissions') return undefined;
   const history = assignment.statusHistory;
-  const last = (match: (h: (typeof history)[number]) => boolean) => history.map(match).lastIndexOf(true);
-  const closed = last((h) => h.reason === SUBMISSIONS_CLOSED);
-  return closed > last((h) => h.status === 'receiving_submissions') ? history[closed].at : undefined;
+  const opened = history.map((h) => h.status === 'receiving_submissions').lastIndexOf(true);
+  // Leaving the open status closes receipt whatever the reason says. A period never opened is closed only explicitly.
+  return history.slice(opened + 1).find((h) => opened >= 0 || h.reason === SUBMISSIONS_CLOSED)?.at;
 }
 
 /** Whether a submission can be received now. Governed by the status and the published deadline, never by assessment. */

@@ -4,7 +4,7 @@ import {
   addExternalSubmission, approveTeamRequirements, buyerEnquiries, buyerSummary, compareSubmissions, createInitialDemoState, createLinkedAssignment,
   createTeamEvaluation, draftTeamRequirements, addManualDocumentText, evaluateTeamMember, findAssignment, firmView, stripFirmView, getTeamMatrix,
   openBuyerAssignments, parseCv, recordExternalResponse, requestClarification, respondToClarification, setReceivingSubmissions, submittedRecords,
-  submittedTeams, getEvaluationState, previewTeamReport, submitBidExercise, getActiveRubric, SAMPLE_BID_CVS, TEAM_SAMPLE_TORS, shortlistCandidate, teamMembers, sendCandidateRequest, listEngagements, respondToEnquiry, recordResponse, prepareSubmission, getBidderState, setSubmissionTerms, submissionWindow, type DemoState,
+  submittedTeams, getEvaluationState, previewTeamReport, submitBidExercise, getActiveRubric, SAMPLE_BID_CVS, TEAM_SAMPLE_TORS, shortlistCandidate, teamMembers, sendCandidateRequest, listEngagements, respondToEnquiry, recordResponse, prepareSubmission, getBidderState, setSubmissionTerms, submissionWindow, transitionAssignment, type DemoState,
 } from '../index';
 
 const ORG = 'org-glpa';
@@ -214,4 +214,15 @@ test('F: only the owner or chair sets the terms or the status, and published ter
   }
   assert.equal(setSubmissionTerms(step(setReceivingSubmissions(s0, 'buyer', id, true)), 'buyer', id, terms).error, 'submission_terms_fixed');
   assert.equal(setSubmissionTerms(step(external(s0, id, roleId)), 'buyer', id, terms).error, 'submission_terms_fixed');
+});
+
+test('closing through the earlier procurement screen is a closure too', () => {
+  const { state: s0, id, roleId } = ready();
+  let state = step(setReceivingSubmissions(s0, 'buyer', id, true));
+  state = step(external(state, id, roleId));
+  state = step(transitionAssignment(state, 'buyer', id, 'evaluation', 'Receiving closed'));
+  assert.equal(windowOf(state, id), 'closed');
+  const later: DemoState = { ...state, currentReferenceDate: '2027-01-15' };
+  const late = addExternalSubmission(later, 'buyer', id, { bidderName: 'Late', receivedOn: '2027-01-15', reference: '', members: [member(roleId)] });
+  assert.equal(late.error, 'received_after_closure');
 });
