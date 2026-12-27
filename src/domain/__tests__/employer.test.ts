@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BANK, createBidderReport, createIndependentAssignment, createInitialDemoState, delegablePermissions, employerAccess, getBidderState, getOutcome,
-  listBidderAssignments, listReports, listVerificationRequests, loadEmployerExample, nominateRepresentative, openBuyerAssignments, orgRespondToSharedRecord, toggleRepAuthority, projectOrganisationWorkspace,
+  listBidderAssignments, listReports, listVerificationRequests, loadEmployerExample, nominateRepresentative, openBuyerAssignments, orgRespondToSharedRecord, setAssignmentStage, getEvaluationState, toggleRepAuthority, projectOrganisationWorkspace,
   recordOutcome, requestOrganisationVerification, revokeRepresentative, saveCvDraft, searchWorkPassports, setMemberAccess,
   simulateAuthorityCheck, teamPlan, updateMemberAccess, type DemoState, type PersonaId,
 } from '..';
@@ -111,11 +111,22 @@ test('a record reaches, and is answered by, only the employer it names', () => {
   assert.ok(orgRespondToSharedRecord(forced, BANK, 'bank-verifier', 'wr-esther-glbank', 'confirmed').errorKey);
 });
 
-test('a renamed employer, a suspended representative and a conflicted member are all refused', () => {
+test('a renamed employer and a suspended representative are refused', () => {
   const s = fresh();
   const renamed: DemoState = { ...s, workRecords: s.workRecords.map((r) => (r.id === 'wr-esther-glbank' ? { ...r, versions: r.versions.map((v) => ({ ...v, organisationName: 'Another Employer' })) } : r)) };
   assert.ok(orgRespondToSharedRecord(renamed, BANK, 'bank-verifier', 'wr-esther-glbank', 'confirmed').errorKey);
   assert.ok(!listVerificationRequests(renamed, 'bank-verifier', BANK).some((i) => i.record.id === 'wr-esther-glbank'));
   const suspended = toggleRepAuthority(s, BANK, 'bank-verifier', 'suspended');
+  assert.ok(revokeRepresentative(suspended, 'bank-admin', BANK, 'bank-verifier').error);
   assert.ok(nominateRepresentative(suspended, 'bank-admin', BANK, { personId: 'bank-verifier', canVerifyRecords: true, canIssueOffers: false }).error);
+});
+
+test('a member who declared a conflict cannot change or close that vacancy', () => {
+  const s = ok(loadEmployerExample(fresh(), 'bank-admin', BANK));
+  const open = listBidderAssignments(s, 'bank-admin', BANK).find((a) => a.stage === 'preparing')!;
+  const evaluation = getEvaluationState(s);
+  const seat = { personId: 'bank-admin', panelRole: 'evaluator', status: 'assigned', conflictDeclaration: { hasConflict: true } };
+  const conflicted: DemoState = { ...s, evaluation: { ...evaluation, assignments: evaluation.assignments.map((a) => (a.id === open.id ? { ...a, panel: [...a.panel, seat] } : a)) } as DemoState['evaluation'] };
+  assert.equal(setAssignmentStage(conflicted, 'bank-admin', open.id, 'completed').error, 'reviewer_conflict');
+  assert.equal(recordOutcome(conflicted, 'bank-admin', open.id, { result: 'cancelled', note: 'Synthetic.' }).error, 'reviewer_conflict');
 });

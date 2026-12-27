@@ -217,7 +217,8 @@ export const actsByDelegation = (state: DemoState, actor: PersonaId, assignment:
 export const lacksCandidateReading = (state: DemoState, actor: PersonaId, assignment: AssignmentRecord) =>
   staffRun(state, assignment.buyerOrgId) &&
   // Employer panel members kept this reading before employer workspaces; agencies never had it.
-  !(isEmployer(state, assignment.buyerOrgId) && assignment.panel.some((m) => m.personId === actor)) &&
+  !(isEmployer(state, assignment.buyerOrgId) && Boolean(getAssignedPanelMember(assignment, actor)) && !conflictBlock(state, actor, assignment.id)
+    && !(state.institutional?.memberships ?? []).some((m) => m.personId === actor && m.orgId === assignment.buyerOrgId && m.authorityStatus !== 'active')) &&
   (state.institutional?.memberships ?? []).some((m) => m.personId === actor && m.orgId === assignment.buyerOrgId) &&
   !(['assessment.record', 'shortlist.manage', 'reports.view', 'assignments.manage'] as const).some((p) => hasInstitutionalPermissionRaw(state, actor, assignment.buyerOrgId, p));
 

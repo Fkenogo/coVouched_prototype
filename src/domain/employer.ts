@@ -116,9 +116,11 @@ export function simulateAuthorityCheck(state: DemoState, nominationId: string, a
 export function revokeRepresentative(state: DemoState, actor: PersonaId, orgId: string, personId: Id): Result {
   if (!manages(state, actor, orgId)) return fail(state, 'org_admin_required');
   if (personId === actor) return fail(state, 'org_own_access');
+  // Only live authority is removed: turning a suspension into a removal would let it be requested again.
+  if (state.organisations.find((o) => o.id === orgId)?.representatives.some((r) => r.personId === personId && r.authorityStatus === 'suspended')) return fail(state, 'representative_suspended');
   const next: DemoState = {
     ...state,
-    organisations: state.organisations.map((o) => (o.id === orgId ? { ...o, representatives: o.representatives.map((r) => (r.personId === personId ? { ...r, authorityStatus: 'revoked' as const, updatedAt: state.currentReferenceDate } : r)) } : o)),
+    organisations: state.organisations.map((o) => (o.id === orgId ? { ...o, representatives: o.representatives.map((r) => (r.personId === personId && r.authorityStatus === 'active' ? { ...r, authorityStatus: 'revoked' as const, updatedAt: state.currentReferenceDate } : r)) } : o)),
   };
   // A request made before the removal cannot later restore the authority.
   const nominations = next.repNominations?.map((n) => (n.orgId === orgId && n.personId === personId && n.status === 'pending' ? { ...n, status: 'declined' as const, decidedAt: state.currentReferenceDate } : n));

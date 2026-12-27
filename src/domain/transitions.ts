@@ -370,6 +370,10 @@ export function respondToVerificationInvitation(
   if (inv.sourceType === 'organisation' && !hasOrgVerificationAuthority(state, version?.organisationId, responderId)) {
     return { nextState: state, errorKey: 'error.orgUnauthorized' };
   }
+  if (inv.sourceType === 'organisation' && decision === 'confirmed' && record && version?.organisationId &&
+    !recordConcernsOrg(state, { ...record, activeVersionId: inv.versionId }, version.organisationId)) {
+    return { nextState: state, errorKey: 'error.recordNotSharedWithOrg' };
+  }
   const affirms = inv.sourceType === 'supervisor_client' && decision === 'confirmed';
   if (affirms && !['supervisor', 'client', 'colleague'].includes(selection?.affirmation ?? '')) {
     return { nextState: state, errorKey: 'error.affirmRelationship' };

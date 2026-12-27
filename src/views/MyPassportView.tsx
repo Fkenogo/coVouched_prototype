@@ -614,7 +614,7 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
             {sourceType === 'organisation' && (
               <div className="space-y-2 rounded border border-[#D9E0E3] p-3 text-xs" data-testid="send-to-organisation">
                 <p className="text-[#52616B]">{lang === 'fr' ? 'Ou envoyez cet élément à l’organisation elle-même : seul un représentant autorisé pourra donner une confirmation officielle. L’organisation ne voit que cet élément.' : 'Or send this record to the organisation itself: only an authorised representative can give an official confirmation. The organisation sees only this record.'}</p>
-                {state.organisations.filter((o) => isEmployer(state, o.id) && o.claimStatus === 'approved' && o.id === getActiveVersion(inviteRecord).organisationId).map((o) => (
+                {state.organisations.filter((o) => isEmployer(state, o.id) && o.claimStatus === 'approved' && o.id === getActiveVersion(inviteRecord).organisationId && (inviteRecord.sharedWithOrgIds.includes(o.id) || !requestOrganisationVerification(state, state.activePersona, inviteRecord.id, o.id).error)).map((o) => (
                   <button key={o.id} type="button" data-testid={`send-to-${o.id}`} className="min-h-[40px] rounded border border-[#176480] px-3 font-medium text-[#176480] disabled:opacity-40"
                     disabled={state.activePersona === 'visitor' || inviteRecord.sharedWithOrgIds?.includes(o.id)}
                     onClick={() => { apply((s) => requestOrganisationVerification(s, s.activePersona, inviteRecord.id, o.id).nextState); setInviteRecord(null); }}>
