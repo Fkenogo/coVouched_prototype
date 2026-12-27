@@ -30,11 +30,36 @@ Recorded as given in the assignment, which applies it subject to the Founder for
 | A delegated permission works without general assignment management, within access, panel, approval, membership and account-status limits (CORR-A). | Implemented |
 | Candidates who share a name are separate records; matching uses record identifiers or email, never the name alone (CORR-B). | Implemented |
 
-Implementation choices for the Technical Lead to confirm:
+Implementation choices, **confirmed by the Technical Lead on 27 December 2026** (COU-WS-REC-001-CLOSE):
 
-- In an agency, reading candidate material needs an assessing, shortlisting, report-viewing or assignment-management permission, whatever the member's panel seat.
+- Reading candidate material needs relevant delegated authority (assessing, shortlisting, report-viewing or assignment management, whatever the panel seat), assignment scope and applicable consent.
 - A member cannot seat themselves on a panel by delegation.
-- Creating a report does not include reading it; exporting needs both viewing and export.
-- A shared name with no distinguishing email waits for a person to decide.
+- Creating a report does not include reading it; exporting needs both viewing and export. Engineering must still give a creator a usable draft experience.
+- An ambiguous shared name waits for a person to decide. Email may assist matching but does not by itself establish identity.
 
-D16–D22 remain proposed: numbering to be reconciled by the Technical Lead. The product repository was not modified.
+D16–D22 remain proposed until incorporated. The product repository was not modified.
+
+## Incorporation material (reconciled 27 December 2026)
+
+Checked against `Fkenogo/coVouched` main `b8c3c276`: DR-001 ends at D13. PR #9 proposes D14; PR #10, stacked on #9, proposes D15. PR #7 changes MP-001 only and adds no number. So D16–D22 are free, and D23–D25 are **proposed** for the Founder approvals in COU-WS-REC-001-CLOSE.
+
+| ID | Proposed register row (position) | Evidence / status |
+|---|---|---|
+| D23 | Employer verification is lightweight: an organisation can respond to a verification request without mandatory full organisation onboarding. Verification authority must still be established (D04). | Founder approval, 27 December 2026. Proof of authority for a lightweight verifier is open. |
+| D24 | Employer scope is verification, applicant assessment and candidate discovery. | Founder approval, 27 December 2026. |
+| D25 | Organisation participation and verification are free; advanced recruitment capabilities are primarily monetised through usage. Refines D07 and D15; payment never buys credibility or verification status. | Founder approval, 27 December 2026. Metered actions and prices open. |
+
+### Destination records
+
+| Record | Change |
+|---|---|
+| `docs/00-program/coVouched-DR-001-Decision-Register.md` | Rows D16–D25 after D14 and D15; a "Decision updates" entry citing PR #13 and its merge commit |
+| `docs/00-program/coVouched-MP-001-Master-Program.md` | Revision-history and handover entry: Recruitment Agency prototype accepted and merged; Organisation / Employer next |
+| `docs/02-product/coVouched-EV-001-Work-Passport-Evaluation-Engine.md` | Note agency (D16–D22) and employer applicant assessment (D24) uses |
+| `docs/04-experience/coVouched-UX-001-Journeys.md` | Representation, claim and employer verification journeys |
+| `docs/03-trust/coVouched-TM-001-Trust-and-Domain-Model.md` | Representation and consent relationships; lightweight verifier authority |
+
+### Resolve before incorporating
+
+1. **D14 against D24.** D14, as worded in PR #9, limits "institutional evaluation" to the proposed team component of a bid and narrows D13, which names employers. Merged unchanged, it can be read to exclude employer applicant assessment and agency evaluation. Scope D14 to bid evaluation, or record that D24 supersedes it for employers.
+2. **Order.** Settle PRs #9 and #10 before adding D16–D25, so the numbers and the DR-001 table do not collide.

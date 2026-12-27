@@ -1,6 +1,6 @@
 # HOV-01 — COU-WS-REC-001 and CORR-001, Recruitment Agency workspace
 
-Experience prototype: browser-local, synthetic data, simulated extraction, invitations and messages. **Not merged, not deployed.** Stops at Technical Lead review and Founder acceptance. Next owner: Technical Lead.
+Experience prototype: browser-local, synthetic data, simulated extraction, invitations and messages. **Founder-accepted at prototype level on 27 December 2026; merge of PR #13 authorised. Not deployed.** See `CLOSE-WS-REC-001.md`. Sections below record the pre-closure position.
 
 ## 1. Agent and START-01
 Claude Code (Claude Sonnet 5.6), implementation author, under MILEDGE-ECCL-005. Receipts: `START-01-WS-REC-001.md` and `START-01-WS-REC-001-CORR-001.md` (both PASS). Independent R2 by a separate reviewer agent that wrote none of the code.
