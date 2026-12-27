@@ -9,10 +9,51 @@ Experience prototype: browser-local, synthetic data, EN/FR. Not production engin
 | Repository | `Fkenogo/coVouched_prototype` |
 | Start | `49c80076b8f00ff0935ead43fdb48d3efb233ec8` (`main`) |
 | Branch | `feat/employer-workspace-alignment` |
-| Reviewed code SHA | `640ba6127926fae7a0eab48fd182f9529fc0ca33` (later commits change documentation and screenshots only) |
+| Previously reviewed code | `640ba6127926fae7a0eab48fd182f9529fc0ca33` |
+| CORR-001 starting head | `a528006709afffd703f83aafa7805af3543bcbcd` (documentation only after `640ba61`, confirmed) |
+| Reviewed code SHA (final) | `6d4a2a02c0138d23397f138b04010b5b89871f06` (`892b9f8` corrections, `6d4a2a0` review fixes); later commits are documentation and screenshots only |
 | Pull request | against `main`; the PR head is the final SHA |
 | Product repository | `Fkenogo/coVouched` not modified; PR #9 not merged |
 | Documentation branch | `31d7cb1`, `86bc966` cherry-picked with `-x` as `06aa2cc`, `e1fd3a0`; `docs/ws-rec-001-close` not merged |
+
+## CORR-001: final experience alignment (27 December 2026)
+
+**START-01 / PRG-01:** PASS WITH EXPLICIT LIMITATIONS. Start `a528006`, `main` `49c8007`, PR #14 open. Read: `AGENTS.md`, MP-001, DR-001 (product `main` `b8c3c276`, not modified; PR #9 still draft), MILEDGE-ECCL-005 (its header still reads "adoption candidate"), Technical Lead Operating Alignment (19 December 2026), this handover and the carry-forward register.
+
+### Corrections
+| Item | Change |
+|---|---|
+| Terminology (EN/FR) | Employer job description intake, "Add a position", position and applicant wording in the assessment matrix, exports, validation messages, sample job description and the job-description permission name. Other workspaces unchanged |
+| History | "Earlier HR evaluations" and "Earlier reports and analytics" moved to a collapsed **Historical records** section under completed and archived recruitment. Nothing deleted or migrated |
+| Verification feedback | A confirmation refused because the employer name changed now says why. The request stays pending; authority checks are unchanged |
+
+### Confirmed Technical Lead interpretations
+- Cedar Bridge and Great Lakes Bank use the same Organisation / Employer experience.
+- Official verification and record issuance need applicable representative authority and delegated permissions.
+- Establishing representative authority remains simulated.
+- Employer recruitment ends with a recruitment outcome, not a bid submission.
+- Applicants may be assessed from private CV-derived records without an account.
+- Verification is independent of paid recruitment usage.
+
+### Results on `6d4a2a0`
+| Check | Result |
+|---|---|
+| Domain tests / `tsc --noEmit` / build | 454/454 / clean / clean |
+| `scripts/verify-employer.mjs` | 97/97 |
+| Bidder, Bidder corrections, Recruitment, Recruitment corrections | 91/91, 57/57, 76/76, 48/48 |
+
+The refusal browser check edits stored demo data to create the renamed record, because no screen readdresses a request to a bank representative.
+
+### Independent R2 delta review
+Same separate reviewer agent. `892b9f8`: APPROVE WITH MINOR FINDINGS (K1 to K4; it ran type-check, 454/454 and all five browser suites). `6d4a2a0`: **APPROVE**, K1 and K2 fixed (it ran type-check, 454/454 and the employer script; not the build or other suites). K3 and K4 are in the register, section G.
+
+### Screenshots
+`13`, `15`, `16`, `18` English and `14`, `17`, `19` French for the corrections; `01`-`12` regenerated on the final code.
+
+### Related records
+Register `HOV-01-EV-001-Team-Evaluation.md` section G; `ACCEPT-WS-EMP-001.md`; `TRANSITION-ACADEMIC-001.md`.
+
+The sections below describe the parent candidate. Where they differ, this section governs.
 
 ## Approvals and implementation interpretations
 Founder decisions of 27 December 2026 as stated in the assignment: lightweight verification without full onboarding; employer scope of verification, applicant assessment and discovery; free participation and verification; usage-based direction for advanced recruitment. D14 was not applied as a restriction. D16–D25 incorporation and D14 reconciliation remain with the Technical Lead.
