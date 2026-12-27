@@ -3900,14 +3900,16 @@ export function openReassessment(
     snapshot: buildSnapshot(state, assignment, submission.nominees, rubric.id),
     clarificationIds: [...submission.clarificationIds],
   };
+  // A reassessment does not close an open submission period.
+  const status = assignment.status === 'receiving_submissions' ? assignment.status : 'evaluation';
   const nextAssignment: AssignmentRecord = {
     ...assignment,
-    status: 'evaluation',
+    status,
     updatedAt: state.currentReferenceDate,
     statusHistory: [
       ...assignment.statusHistory,
       {
-        status: 'evaluation',
+        status,
         at: state.currentReferenceDate,
         by: actor,
         reason: `Reassessment opened for ${submission.submissionRef}; original snapshot and report retained.`,

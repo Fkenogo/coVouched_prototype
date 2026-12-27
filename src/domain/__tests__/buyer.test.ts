@@ -226,3 +226,14 @@ test('closing through the earlier procurement screen is a closure too', () => {
   const late = addExternalSubmission(later, 'buyer', id, { bidderName: 'Late', receivedOn: '2027-01-15', reference: '', members: [member(roleId)] });
   assert.equal(late.error, 'received_after_closure');
 });
+
+test('amending requirements while submissions are open neither closes them nor lifts a formal deferral', () => {
+  const { state: s0, id, roleId } = ready();
+  let state = step(setSubmissionTerms(s0, 'buyer', id, { deadline: '2027-06-30', assessAfterClose: true }));
+  state = step(setReceivingSubmissions(state, 'buyer', id, true));
+  state = step(external(state, id, roleId));
+  state = step(draftTeamRequirements(state, 'buyer', id, [findAssignment(state, id)!.sourceDocuments!.at(-1)!.id]));
+  state = step(approveTeamRequirements(state, 'buyer', id, { complianceOnly: true, amendmentReason: 'Corrected wording.' }));
+  assert.equal(windowOf(state, id), 'open');
+  assert.equal(assess(state, id).error, 'assessment_after_close');
+});

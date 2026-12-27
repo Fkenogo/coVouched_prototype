@@ -355,15 +355,17 @@ export function approveTeamRequirements(
   const others = assignment.rubricVersions
     .filter((r) => r.status !== 'draft')
     .map((r) => (r.status === 'approved' ? { ...r, status: 'superseded' as const, supersededAt: state.currentReferenceDate } : r));
+  // Only an officer closes submissions: an amendment leaves an open period open.
+  const status = assignment.status === 'receiving_submissions' ? assignment.status : 'evaluation';
   const next: AssignmentRecord = {
     ...assignment,
     teamDraft: undefined,
     rubricVersions: [...others, rubric],
     activeRubricVersionId: rubric.id,
-    status: 'evaluation',
+    status,
     stageDescriptionEn: 'Team evaluation: requirements are locked and proposed members are evaluated one at a time.',
     stageDescriptionFr: 'Évaluation d’équipe : les exigences sont verrouillées et les membres proposés sont évalués un à un.',
-    statusHistory: [...assignment.statusHistory, { status: 'evaluation', at: state.currentReferenceDate, by: actor, reason: `Requirements v${version} approved.` }],
+    statusHistory: [...assignment.statusHistory, { status, at: state.currentReferenceDate, by: actor, reason: `Requirements v${version} approved.` }],
   };
   return { nextState: putTeamAssignment(state, next, actor, 'requirements_approved', `v${version}, ${rubric.scoringMode}`), data: { version } };
 }
