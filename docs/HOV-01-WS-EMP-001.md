@@ -16,6 +16,10 @@ Experience prototype: browser-local, synthetic data, EN/FR. Not production engin
 | Product repository | `Fkenogo/coVouched` not modified; PR #9 not merged |
 | Documentation branch | `31d7cb1`, `86bc966` cherry-picked with `-x` as `06aa2cc`, `e1fd3a0`; `docs/ws-rec-001-close` not merged |
 
+## Closure (27 December 2026)
+
+The Founder accepted the Organisation / Employer workspace as an **experience prototype** and authorised merging PR #14. Not production readiness. Not deployed. Acceptance record: `ACCEPT-WS-EMP-001.md`. Open findings stay in register section G; G12 and G13 are mandatory engineering acceptance requirements. Merge and post-merge verification are recorded in `CLOSE-WS-EMP-001.md`.
+
 ## CORR-001: final experience alignment (27 December 2026)
 
 **START-01 / PRG-01:** PASS WITH EXPLICIT LIMITATIONS. Start `a528006`, `main` `49c8007`, PR #14 open. Read: `AGENTS.md`, MP-001, DR-001 (product `main` `b8c3c276`, not modified; PR #9 still draft), MILEDGE-ECCL-005 (its header still reads "adoption candidate"), Technical Lead Operating Alignment (19 December 2026), this handover and the carry-forward register.

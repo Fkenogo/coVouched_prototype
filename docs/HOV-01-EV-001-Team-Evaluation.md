@@ -1354,6 +1354,15 @@ The prototype differs: a conflict or recusal applies to the whole assignment, no
 | G10 | Reviewer note, by reading only: the shared `message()` fallback does not pass the employer context | Pass it with the wording catalogue |
 | G11 | Employer wording is chosen screen by screen; stored text (audit entries, seeded notes, toasts already on screen) is not re-translated | Contextual message catalogue |
 
+### Mandatory engineering acceptance requirements
+
+Classified by the Founder and Technical Lead, 27 December 2026. Production engineering cannot be accepted until both are demonstrated.
+
+| # | Requirement | Acceptance evidence |
+|---|---|---|
+| G12 | Recusal-related report access (covers G1 to G3): a recused member cannot read affected assessments, comparisons or reports by any path | Server-side enforcement tests for every read path, in every evaluation workspace |
+| G13 | Consent withdrawal: withdrawing consent ends the affected access and use | Enforcement tests and an exercised user journey, with retained consent history |
+
 ### Evidence not obtained
 
 - New organisation registration and claiming: not covered by browser journeys.
