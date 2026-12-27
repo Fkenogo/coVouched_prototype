@@ -107,6 +107,7 @@ Local preview: http://127.0.0.1:4200 (`npm run build`, then `npx vite preview --
 ## Carry-forward
 All earlier items stay (`HOV-01-EV-001-Team-Evaluation.md` A–F). Added:
 - **Open:** a member who declared a conflict and was then recused can still open kept reports, although the comparison is denied. No employer screen was checked for producing that state.
+- **Not verified, outside this assignment:** an automated review reports that Bidder and Recruitment Agency kept reports have no recusal check. Those workspaces were left as accepted.
 - **Open:** a recused member sees empty Applicants, Shortlist and Outcome tabs with no explanation.
 - Decision: should a declared conflict also remove reading for employers? Today it does not.
 - **Open minor finding:** when confirming an invitation on a renamed employer record is refused, the screen shows no message and the request stays pending. No attestation is created.
