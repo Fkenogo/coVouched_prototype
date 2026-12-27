@@ -128,7 +128,7 @@ const MESSAGES: Record<string, [string, string]> = {
   clarification_window_closed: ['The clarification period is closed.', 'La période de clarification est close.'],
   clarification_question_required: ['Write the request first.', 'Rédigez d’abord la demande.'],
   clarification_response_required: ['Write the response first.', 'Saisissez d’abord la réponse.'],
-  assessment_started: ['Assessment has started, so submissions cannot be reopened.', 'L’évaluation a commencé : la réception des offres ne peut pas être rouverte.'],
+  assessment_started: ['Assessment has started, so submissions cannot be added or reopened.', 'L’évaluation a commencé : les offres ne peuvent plus être ajoutées ni la réception rouverte.'],
   unchanged: ['Nothing to change.', 'Rien à modifier.'],
   no_team_roles_found: [
     'No team roles were recognised. Add them by hand, or use lines such as “Role: Team Lead”.',

@@ -16,6 +16,7 @@ import {
   requestClarification,
   closeClarification,
   setReceivingSubmissions,
+  competitorFieldBlock,
   submittedRecords,
   submittedTeams,
   SAMPLE_BID_CVS,
@@ -352,6 +353,8 @@ export const SubmissionsPanel: React.FC<ScreenProps & { assignmentId: string }> 
   const roles = getActiveRubric(assignment)?.roles.filter((r) => r.kind !== 'firm') ?? [];
   const teams = submittedTeams(state, assignmentId);
   const officer = hasInstitutionalPermission(state, actor, orgId, 'assignments.manage') && !['approval', 'completed'].includes(assignment.status);
+  const mayAdd = officer && !competitorFieldBlock(state, actor, assignment);
+  const mayClose = officer && !competitorFieldBlock(state, actor, assignment, false);
   const own = Boolean(assignment.shortlist?.some((e) => e.status !== 'withdrawn') || assignment.awaitingPassport?.length);
   const open = assignment.status === 'receiving_submissions';
   const [form, setForm] = useState({ bidderName: '', receivedOn: state.currentReferenceDate, reference: '' });
@@ -385,7 +388,7 @@ export const SubmissionsPanel: React.FC<ScreenProps & { assignmentId: string }> 
             </li>
           ))}
         </ul>
-        {officer && !own && (
+        {(open ? mayClose : mayAdd) && !own && (
           <div className="space-y-1">
             <p className={muted}>{open ? L(lang, 'Open: bidding firms can prepare and submit a team through coVouched.', 'Ouverte : les cabinets peuvent préparer et soumettre une équipe via coVouched.') : L(lang, 'Not open to submissions through coVouched.', 'Non ouverte aux offres via coVouched.')}</p>
             <button type="button" className={secondary} data-testid="toggle-receiving" onClick={() => run(setReceivingSubmissions(state, actor, assignmentId, !open), open ? L(lang, 'Submissions closed.', 'Réception close.') : L(lang, 'Open to submissions.', 'Ouverte aux offres.'))}>
@@ -396,7 +399,7 @@ export const SubmissionsPanel: React.FC<ScreenProps & { assignmentId: string }> 
         {own && <p className={muted}>{L(lang, 'This evaluation has members added by your institution, so submissions are not mixed into it.', 'Cette évaluation comporte des membres ajoutés par votre institution ; les offres n’y sont pas mêlées.')}</p>}
       </section>
       {alert}
-      {officer && !own && (
+      {mayAdd && !own && (
         <details className={card} data-testid="external-intake">
           <summary className="min-h-[32px] cursor-pointer text-sm font-semibold">{L(lang, 'Add a submission received outside coVouched', 'Ajouter une offre reçue hors de coVouched')}</summary>
           <div className="mt-2 space-y-3">

@@ -18,6 +18,7 @@ import {
   getAssignmentWorkspaceType,
   getEvaluationState,
   hasInstitutionalPermissionRaw,
+  submittedItemsAsNow,
 } from './evaluation';
 import { getTeamMatrix, listTeamEvaluations, putTeamAssignment, submittedTeams, type TeamMatrixRow } from './teamEvaluation';
 
@@ -43,6 +44,19 @@ export const buyerAssignments = (state: DemoState, actor: PersonaId, orgId: stri
 /** Checked on its own: conflictBlock reports a declared conflict ahead of a later recusal. */
 const isRecused = (assignment: AssignmentRecord, actor: PersonaId) => assignment.panel.some((m) => m.personId === actor && (m.status === 'recused' || m.recusedAt));
 
+/**
+ * Who may change the field of competitors: the evaluation's owner or chair. Submissions are only added or
+ * reopened before anyone has been assessed. Call after the officer checks.
+ */
+export function competitorFieldBlock(state: DemoState, actor: PersonaId, assignment: AssignmentRecord, adding = true): string | null {
+  if (assignment.ownerPersonId !== actor && !assignment.panel.some((m) => m.personId === actor && m.panelRole === 'chair' && m.status === 'assigned')) return 'institutional_permission_required';
+  const assessed =
+    assignment.teamEvaluations?.length ||
+    assignment.teamReports?.length ||
+    getEvaluationState(state).assessments.some((a) => a.assignmentId === assignment.id);
+  return adding && assessed ? 'assessment_started' : null;
+}
+
 /** An evaluation the actor may manage as a procurement officer. */
 function officer(state: DemoState, actor: PersonaId, assignmentId: string) {
   const assignment = findAssignment(state, assignmentId);
@@ -66,9 +80,8 @@ const hasOwnTeam = (a: AssignmentRecord) => Boolean(a.shortlist?.some((e) => e.s
 export function setReceivingSubmissions(state: DemoState, actor: PersonaId, assignmentId: string, open: boolean): BuyerResult {
   const { assignment, error } = officer(state, actor, assignmentId);
   if (!assignment) return fail(state, error!);
-  // Who may reopen the field to competitors is the evaluation's owner or chair, and only before anyone is assessed.
-  if (assignment.ownerPersonId !== actor && !assignment.panel.some((m) => m.personId === actor && m.panelRole === 'chair' && m.status === 'assigned')) return fail(state, 'institutional_permission_required');
-  if (open && assignment.teamEvaluations?.length) return fail(state, 'assessment_started');
+  const blocked = competitorFieldBlock(state, actor, assignment, open);
+  if (blocked) return fail(state, blocked);
   if (open && hasOwnTeam(assignment)) return fail(state, 'mixed_team_not_allowed');
   const status = open ? 'receiving_submissions' : 'evaluation';
   if (assignment.status === status) return fail(state, 'unchanged');
@@ -98,6 +111,8 @@ export function addExternalSubmission(
 ): BuyerResult {
   const { assignment, error } = officer(state, actor, assignmentId);
   if (!assignment) return fail(state, error!);
+  const blocked = competitorFieldBlock(state, actor, assignment);
+  if (blocked) return fail(state, blocked);
   if (hasOwnTeam(assignment)) return fail(state, 'mixed_team_not_allowed');
   const bidderName = input.bidderName.trim();
   if (!bidderName) return fail(state, 'bidder_name_required');
@@ -128,7 +143,7 @@ export function addExternalSubmission(
     roleId: input.members[i].roleId,
     displayName: d.fullName,
     personId: d.id as Nominee['personId'],
-    // Lets the engine read the CV-derived record. Every screen labels it as a CV, not a Work Passport.
+    // Lets the engine read the CV-derived record. The register, evidence dossier and report label it as a CV, not a Work Passport.
     hasWorkPassport: true,
     status: 'nominated',
     evidenceScopeNote: EXTERNAL_NOTE,
@@ -235,13 +250,13 @@ export function submittedRecords(state: DemoState, actor: PersonaId, orgId: stri
           const kind: RecordKind = member.personId && external.has(member.personId) ? 'cv' : member.hasPassport ? 'passport' : 'named';
           const closed = row.access !== 'submitted' && !['public', 'allowed', 'granted'].includes(row.access);
           // The snapshot is what was sent; consent withdrawn since then still applies to what is shown.
-          const permitted = closed || !submission
+          const nominee = submission?.nominees.find((n) => `${submission.id}:${n.id}` === member.key);
+          const own = submission?.snapshot.items.filter((i) => i.key.startsWith(`${member.subjectId}:`) || (!i.key.includes(':') && i.ownerPersonId === member.personId)) ?? [];
+          // As it may be relied on today: a confirmation or certificate that has since lapsed no longer counts.
+          const permitted = closed || !nominee
             ? []
-            : submission.snapshot.items.filter(
-                (i) =>
-                  (i.key.startsWith(`${member.subjectId}:`) || (!i.key.includes(':') && i.ownerPersonId === member.personId)) &&
-                  !row.withheldRefs.includes(i.refId) &&
-                  dependencyReadable(view, assignment.id, dependency(i, member.personId!, role.id, false))
+            : submittedItemsAsNow(view, assignment.id, nominee, own).filter(
+                (i) => !row.withheldRefs.includes(i.refId) && dependencyReadable(view, assignment.id, dependency(i, member.personId!, role.id, false))
               );
           const count = submission ? permitted.length : row.evidenceCount;
           const verified = submission ? permitted.filter((i) => i.verificationSource === 'independently_confirmed').length : row.confirmedCount;

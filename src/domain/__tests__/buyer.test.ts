@@ -4,7 +4,7 @@ import {
   addExternalSubmission, approveTeamRequirements, buyerEnquiries, buyerSummary, compareSubmissions, createInitialDemoState, createLinkedAssignment,
   createTeamEvaluation, draftTeamRequirements, addManualDocumentText, evaluateTeamMember, findAssignment, firmView, stripFirmView, getTeamMatrix,
   openBuyerAssignments, parseCv, recordExternalResponse, requestClarification, respondToClarification, setReceivingSubmissions, submittedRecords,
-  submittedTeams, getEvaluationState, SAMPLE_BID_CVS, TEAM_SAMPLE_TORS, type DemoState,
+  submittedTeams, getEvaluationState, previewTeamReport, SAMPLE_BID_CVS, TEAM_SAMPLE_TORS, type DemoState,
 } from '../index';
 
 const ORG = 'org-glpa';
@@ -43,6 +43,9 @@ test('an external submission keeps its provenance and is evaluated by the shared
   assert.ok(record.row.evaluation);
   assert.equal(record.row.changes.length, 0, 'nothing reads as changed straight after evaluating');
   assert.equal(evaluated.passports.length, s0.passports.length, 'no Work Passport is created');
+  const report = previewTeamReport(firmView(evaluated, ORG), 'buyer', id, submission.id);
+  assert.match(report.content!, /extracted from a CV; not a Work Passport/);
+  assert.match(report.content!, /CV extract/);
   assert.equal(compareSubmissions(evaluated, 'buyer', id)[0].evaluated, 1);
 });
 
@@ -108,6 +111,7 @@ test('submissions cannot be reopened after assessment, nor opened by another off
   const [submission] = submittedTeams(state, id);
   const evaluated = stripFirmView(step(evaluateTeamMember(firmView(state, ORG), 'buyer', id, `${submission.id}:${submission.nominees[0].id}`)));
   assert.equal(setReceivingSubmissions(evaluated, 'buyer', id, true).error, 'assessment_started');
+  assert.equal(external(evaluated, id, roleId, 'Late Firm').error, 'assessment_started');
 });
 
 test('a declared conflict does not mask a later recusal', () => {

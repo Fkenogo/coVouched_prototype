@@ -60,6 +60,8 @@ export interface ScoreBar {
 
 export interface CandidateDashboard {
   row: TeamMatrixRow;
+  /** The records were extracted from a CV the institution holds privately; they are not a Work Passport. */
+  fromCv: boolean;
   role: RubricRole;
   assignmentTitleEn: string;
   assignmentTitleFr: string;
@@ -195,6 +197,7 @@ export function getCandidateDashboard(
   const accepted = (matrix.assignment.relatedExperience ?? []).filter((a) => a.memberKey === memberKey);
   return {
     row,
+    fromCv: Boolean(state.bidder?.drafts.some((d) => d.id === (row.member.personId as string))),
     role: found.role,
     assignmentTitleEn: matrix.assignment.titleEn,
     assignmentTitleFr: matrix.assignment.titleFr,

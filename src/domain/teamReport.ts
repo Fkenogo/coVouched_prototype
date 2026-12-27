@@ -54,15 +54,17 @@ const EXPERIENCE_HEADER = ['Candidate', 'Requirement', 'Required', 'Documented q
 function appendix(state: DemoState, viewer: PersonaId, matrix: TeamMatrix, submissionId?: string) {
   const evidence: string[][] = [];
   const experience: string[][] = [];
+  let fromCv = false;
   for (const { role, rows } of matrix.roles) {
     for (const row of rows) {
       const data = getCandidateDashboard(state, viewer, matrix.assignment.id, row.member.key, submissionId);
       if (!data) continue;
+      fromCv ||= data.fromCv;
       for (const r of data.records) {
         evidence.push([
           row.member.name,
           role.titleEn,
-          r.item.label,
+          data.fromCv ? `${r.item.label} [extracted from a CV; not a Work Passport]` : r.item.label,
           (r.item.fields.sources ?? []).map((s) => sourceLabel(s, 'en')).join(', ') || 'Self-declared',
           r.confirmed.filter((f) => f !== 'contributionRoles').map((f) => fieldLabel(f, 'en')).join(', '),
           r.selfDeclared.map((f) => fieldLabel(f, 'en')).join(', '),
@@ -86,7 +88,7 @@ function appendix(state: DemoState, viewer: PersonaId, matrix: TeamMatrix, submi
       }
     }
   }
-  return { evidence, experience };
+  return { evidence, experience, fromCv };
 }
 
 function reviewProcess(state: DemoState, assignment: AssignmentRecord, matrix: TeamMatrix) {
@@ -118,12 +120,14 @@ export function exportTeamReport(state: DemoState, viewer: PersonaId, assignment
   }
   if (!matrix.authorized) return { ok: false, error: matrix.reason };
   const p = reviewProcess(state, matrix.assignment, matrix);
-  const { evidence, experience } = appendix(state, viewer, matrix, submissionId);
+  const { evidence, experience, fromCv } = appendix(state, viewer, matrix, submissionId);
   const sections: [string, string[], string[][]][] = [
     ['Outstanding requirements and verifications', ['Candidate or role', 'Status', 'Requirement'], p.outstanding],
     ['Reviewer assignments and conflict declarations', ['Reviewer', 'Role', 'Seat', 'Declaration', 'Recusal reason'], p.reviewers],
     ['Approvals', ['Report version', 'Date', 'Approver', 'Reason'], p.approvals],
-    ['Candidate evidence and confirmation scope', EVIDENCE_HEADER, evidence],
+    fromCv
+      ? ['Candidate evidence and confirmation scope (extracted from CVs received outside coVouched; not Work Passports)', EVIDENCE_HEADER.map((h) => (h === 'Passport record' ? 'CV extract' : h)), evidence]
+      : ['Candidate evidence and confirmation scope', EVIDENCE_HEADER, evidence],
     ['Experience', EXPERIENCE_HEADER, experience],
   ];
   const extra =
