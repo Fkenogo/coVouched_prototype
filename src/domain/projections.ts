@@ -1,3 +1,4 @@
+import { mayViewOrgRecords, recordConcernsOrg } from './orgAuthority';
 import { hasInstitutionalPermission } from './institutional';
 import type { InstitutionalPermission } from './types';
 import { membershipEnded } from './permissions';
@@ -536,23 +537,10 @@ export interface OrganisationWorkspaceProjection {
   issuedAttestations: Attestation[];
 }
 
-export function projectOrganisationWorkspace(
-  state: DemoState,
-  orgId: string,
-  viewerId: PersonaId
-): OrganisationWorkspaceProjection | DeniedProjection {
-  const org = state.organisations.find((o) => o.id === orgId && !o.isPartnerWorkspace);
-  if (!org || viewerId === 'visitor' || isOperatorPersona(viewerId) || !isPlatformAccountActive(state, viewerId)) {
-    return { authorized: false, reasonCode: 'org_not_authorized' };
-  }
-
-  const rep = org.representatives.find((r) => r.personId === viewerId);
-  if (org.claimStatus !== 'approved' || !rep || rep.authorityStatus !== 'active') {
-    return { authorized: false, reasonCode: 'org_not_authorized' };
-  }
-
-  const sharedRecords = state.workRecords
-    .filter((r) => r.sharedWithOrgIds.includes(orgId))
+/** Records sent to this organisation for confirmation. Callers decide who may see them. */
+export function orgVerificationItems(state: DemoState, orgId: string): OrgSharedVerificationItem[] {
+  return state.workRecords
+    .filter((r) => r.sharedWithOrgIds.includes(orgId) && recordConcernsOrg(state, r, orgId))
     .map((record): OrgSharedVerificationItem => {
       // Sharing a record with an organisation does not add contribution fields to what it sees.
       const activeVersion = versionForViewer(state, record);
@@ -609,6 +597,27 @@ export function projectOrganisationWorkspace(
         }`,
       };
     });
+}
+
+export function projectOrganisationWorkspace(
+  state: DemoState,
+  orgId: string,
+  viewerId: PersonaId
+): OrganisationWorkspaceProjection | DeniedProjection {
+  const org = state.organisations.find((o) => o.id === orgId && !o.isPartnerWorkspace);
+  if (!org || viewerId === 'visitor' || isOperatorPersona(viewerId) || !isPlatformAccountActive(state, viewerId)) {
+    return { authorized: false, reasonCode: 'org_not_authorized' };
+  }
+
+  const rep = org.representatives.find((r) => r.personId === viewerId);
+  if (org.claimStatus !== 'approved' || !rep || rep.authorityStatus !== 'active') {
+    return { authorized: false, reasonCode: 'org_not_authorized' };
+  }
+  if (org.workspaceType === 'organisation' && !mayViewOrgRecords(state, orgId, viewerId)) {
+    return { authorized: false, reasonCode: 'org_not_authorized' };
+  }
+
+  const sharedRecords = orgVerificationItems(state, orgId);
 
   return {
     authorized: true,

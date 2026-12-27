@@ -64,6 +64,8 @@ import {
   type HubPage,
   acceptInvitation,
   isBidderFirm,
+  isEmployer,
+  simulateAuthorityCheck,
   isRecruitmentAgency,
   pendingAgencyCount,
   mayEditPartnerDraft,
@@ -126,6 +128,7 @@ import { PartnerWorkspaceView } from './views/PartnerWorkspaceView';
 import { RecruitmentAgencies } from './views/RecruitmentAgenciesView';
 import { OperatorConsoleView } from './views/OperatorConsoleView';
 import { ProcurementWorkspaceView } from './views/ProcurementWorkspaceView';
+import { EmployerOrganisation } from './views/employer/Employer';
 import { BidderHub, type BidderPage } from './views/bidder/BidderHub';
 import { ClaimCv } from './views/bidder/ClaimCvView';
 import { SettingsView } from './views/SettingsView';
@@ -398,7 +401,7 @@ function Prototype() {
       setWorkspaceMode('organisation');
       setActiveWorkspaceKey(option.key);
       setOrgTab('overview');
-      setHubPage(null);
+      setHubPage('overview');
       return;
     }
     const ctx = workspaceContexts.find((c) => c.membershipId === option.contextId);
@@ -451,7 +454,7 @@ function Prototype() {
       setWorkspaceMode('organisation');
       setActiveWorkspaceKey(`legacy-org:${legacyOrgs[0].org.id}`);
       setOrgTab('overview');
-      setHubPage(null);
+      setHubPage('overview');
       return;
     }
     setState(nextState);
@@ -667,13 +670,18 @@ function Prototype() {
   const bidderOrgId = activeContext?.workspaceType === 'organisation' && workspaceMode === 'organisation' && isBidderFirm(state, activeContext.orgId) ? activeContext.orgId : undefined;
   const agencyOrgId = activeContext?.workspaceType === 'recruitment' && workspaceMode === 'recruitment' && isRecruitmentAgency(state, activeContext.orgId) ? activeContext.orgId : undefined;
   // The consulting-firm and agency workspaces share one hub.
-  const hubOrgId = bidderOrgId ?? agencyOrgId;
-  const nav = workspaceNav({ mode: workspaceMode, orgId: activeContext?.orgId, member: Boolean(activeContext), bidderFirm: Boolean(bidderOrgId) });
+  const legacyRepOrgId = activeWorkspaceKey.startsWith('legacy-org:') ? activeWorkspaceKey.slice(11) : undefined;
+  const organisationOrgId = workspaceMode !== 'organisation' ? undefined : activeContext?.workspaceType === 'organisation' ? activeContext.orgId : legacyRepOrgId;
+  const employerOrgId = organisationOrgId && isEmployer(state, organisationOrgId) ? organisationOrgId : undefined;
+  const hubOrgId = bidderOrgId ?? agencyOrgId ?? employerOrgId;
+  // Evaluation screens that predate the employer workspace stay reachable from Recruitment.
+  const employerEarlier = Boolean(employerOrgId && activeContext && !hubPage && ['evaluations', 'reports', 'bidprep', 'partnerships'].includes(orgTab));
+  const nav = workspaceNav({ mode: workspaceMode, orgId: activeContext?.orgId, member: Boolean(activeContext), bidderFirm: Boolean(bidderOrgId), employer: Boolean(employerOrgId) });
   // Anything that is not one of the hub's own pages falls back to the Overview.
   const hubTab: string = agencyOrgId ? partnerTab : orgTab;
-  const bidderPage: BidderPage = (['talent', 'assignments', 'discover', 'saved', 'enquiries', 'clients'] as const).find((p) => p === hubTab) ?? 'overview';
+  const bidderPage: BidderPage = (['talent', 'verification', 'assignments', 'discover', 'saved', 'enquiries', 'clients'] as const).find((p) => p === hubTab) ?? 'overview';
   const activeNavId =
-    activeContext && hubPage && !(hubOrgId && hubPage === 'overview')
+    (activeContext || employerOrgId) && hubPage && !(hubOrgId && hubPage === 'overview')
       ? `page:${hubPage}`
       : hubOrgId
         ? bidderPage === 'overview' ? 'page:overview' : bidderPage
@@ -838,6 +846,16 @@ function Prototype() {
       fontPreset={state.fontPreset}
       isOnline={isOnline}
       samuelCedarAuthority={samuelCedarAuthority}
+      demoExtra={(state.repNominations ?? []).filter((n) => n.status === 'pending').map((n) => (
+        <span key={n.id} className="flex flex-wrap items-center gap-1.5 rounded border border-[#FEDF89] bg-[#FFFAEB] px-2 py-1" data-testid="sim-authority">
+          <span>{state.language === 'fr' ? 'Contrôle d’autorité simulé' : 'Simulated authority check'}: {state.people[n.personId]?.fullName}</span>
+          {([true, false] as const).map((approve) => (
+            <button key={String(approve)} type="button" data-testid={approve ? 'sim-approve' : 'sim-decline'} className="min-h-[36px] rounded border border-[#D9E0E3] bg-white px-2 text-xs font-medium text-[#176480]" onClick={() => setState((prev) => simulateAuthorityCheck(prev, n.id, approve).nextState)}>
+              {approve ? (state.language === 'fr' ? 'Approuver' : 'Approve') : state.language === 'fr' ? 'Refuser' : 'Decline'}
+            </button>
+          ))}
+        </span>
+      ))}
       pendingRequestCount={pendingRequestCount}
       agencyAlertCount={pendingAgencyCount(state, state.activePersona)}
       orgPendingCount={orgPendingCount}
@@ -915,6 +933,7 @@ function Prototype() {
           />
         </>
       ) : activeContext && hubPage && hubPage !== 'overview' ? (
+        <>
         <OrganisationSettingsView
           key={`${activeWorkspaceKey}-${hubPage}`}
           part={hubPage}
@@ -927,6 +946,15 @@ function Prototype() {
           onChangeLanguage={(language) => setState((prev) => ({ ...prev, language }))}
           onChangeFont={(fontPreset) => setState((prev) => ({ ...prev, fontPreset }))}
         />
+        {employerOrgId && hubPage === 'organization' && (
+          <>
+            <EmployerOrganisation key={`${activeWorkspaceKey}-${state.activePersona}`} state={state} lang={state.language} actor={state.activePersona} orgId={employerOrgId} update={setState} notify={showToast} />
+            <button type="button" data-testid="earlier-partnerships" className="mt-3 min-h-[40px] rounded border border-[#D9E0E3] bg-white px-3 text-xs font-medium text-[#176480]" onClick={() => { setHubPage(null); setOrgTab('partnerships'); }}>{state.language === 'fr' ? 'Partenariats' : 'Partnerships'}</button>
+          </>
+        )}
+        </>
+      ) : employerOrgId && !activeContext && hubPage === 'organization' ? (
+        <EmployerOrganisation state={state} lang={state.language} actor={state.activePersona} orgId={employerOrgId} update={setState} notify={showToast} />
       ) : (
       <>
       {/* Certificate reviews explicitly shared with an organisation this person may review for */}
@@ -1034,7 +1062,7 @@ function Prototype() {
         </>
       )}
 
-      {hubOrgId && !legacyOpen && (
+      {hubOrgId && !legacyOpen && !employerEarlier && (
         <BidderHub
           key={`${activeWorkspaceKey}-${state.activePersona}`}
           state={state}
@@ -1042,6 +1070,7 @@ function Prototype() {
           actor={state.activePersona}
           orgId={hubOrgId}
           page={hubPage === 'overview' ? 'overview' : bidderPage}
+          onEarlier={(tab) => { setHubPage(null); setOrgTab(tab); }}
           visit={navVisit}
           onPage={(page) => selectNav(page === 'overview' ? 'page:overview' : page)}
           onLegacy={() => { setHubPage(null); setLegacy({ owner: `${activeWorkspaceKey}-${state.activePersona}`, tab: 'assignments' }); }}
@@ -1050,8 +1079,12 @@ function Prototype() {
         />
       )}
 
+      {employerEarlier && (
+        <button type="button" data-testid="earlier-back" className="mb-3 min-h-[40px] px-2 text-xs font-semibold text-[#176480]" onClick={() => selectNav('assignments')}>← {state.language === 'fr' ? 'Recrutement' : 'Recruitment'}</button>
+      )}
+
       {workspaceMode === 'organisation' &&
-        !bidderOrgId &&
+        !bidderOrgId && (!employerOrgId || employerEarlier) &&
         activeContext?.workspaceType === 'organisation' && (
           <>
             {orgTab === 'evaluations' && (
@@ -1139,7 +1172,7 @@ function Prototype() {
           </>
         )}
 
-      {workspaceMode === 'organisation' && !activeContext && (
+      {workspaceMode === 'organisation' && !activeContext && !employerOrgId && (
         <OrganisationWorkspaceView
           state={state}
           lang={state.language}
@@ -1436,17 +1469,9 @@ function Prototype() {
           t={t}
           apply={(fn) => setState(fn)}
           onRespondInvitation={(invitationId, decision, note, selection) => {
-            setState((prev) => {
-              const res = respondToVerificationInvitation(
-                prev,
-                invitationId,
-                prev.activePersona,
-                decision,
-                note,
-                selection
-              );
-              return res.nextState;
-            });
+            const res = respondToVerificationInvitation(state, invitationId, state.activePersona, decision, note, selection);
+            if (!res.errorKey) setState(res.nextState);
+            return res.errorKey;
           }}
           onExpireOrRevokeAttestation={(attestationId, action, reason) =>
             setState((prev) => expireOrRevokeAttestation(prev, attestationId, action, reason))

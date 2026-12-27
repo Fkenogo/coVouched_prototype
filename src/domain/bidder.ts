@@ -11,7 +11,7 @@ import type { ImportItem } from './agencyTypes';
 import type { DemoState, InstitutionalPermission, PersonaId, VisibilityLevel, Credential, WorkRecord, Person, Passport } from './types';
 import type { AssignmentRecord, CandidateShare, EvaluationState, RubricRole, RubricVersion } from './evaluationTypes';
 import type { AssignmentStage, BidderAssignment, BidderReport, BidderState, CvDraft, CvProfile, Engagement, EngagementStatus, Opportunity, RequestKind } from './bidderTypes';
-import { getEvaluationState, findAssignment, getActiveRubric, hasInstitutionalPermissionRaw, createBidExercise, addExerciseNominee, replaceExerciseNominee, canAccessBidExercise, dependency, dependencyReadable, buyerEvidenceCount } from './evaluation';
+import { getEvaluationState, findAssignment, getActiveRubric, hasInstitutionalPermissionRaw, createBidExercise, addExerciseNominee, replaceExerciseNominee, canAccessBidExercise, dependency, dependencyReadable, buyerEvidenceCount, conflictBlock } from './evaluation';
 import { createTeamEvaluation, putTeamAssignment, addTeamMember, removeTeamMember, withdrawBidderNomination, passportAccess, canRead, getTeamMatrix, mandatoryText, type TeamMatrixRow } from './teamEvaluation';
 import { previewTeamReport } from './teamReport';
 import { getCandidateDashboard } from './candidateDashboard';
@@ -19,7 +19,7 @@ import { checkPassword } from './onboarding';
 import { findOrganisationByName } from './personalWorkspace';
 import { ensureOrganisation } from './passportCreation';
 import { isListedPublicly, publicPerson } from './passportPublic';
-import { isRecruitmentAgency, runsTalentTools } from './permissions';
+import { isEmployer, isRecruitmentAgency, runsTalentTools } from './permissions';
 import { isPartnerAccessSuspended } from './operatorExtended';
 
 type Id = Exclude<PersonaId, 'visitor'>;
@@ -168,6 +168,8 @@ function editable(state: DemoState, actor: PersonaId, assignmentId: string, ...p
   if (!meta) return { error: 'assignment_not_found' as const };
   if (!firmCan(state, actor, meta.orgId, ...permissions)) return { error: 'institutional_permission_required' as const };
   if (meta.stage === 'completed' || meta.stage === 'archived') return { error: 'assignment_closed' as const };
+  const conflicted = isEmployer(state, meta.orgId) ? conflictBlock(state, actor, meta.id) : null;
+  if (conflicted) return { error: conflicted };
   return { meta };
 }
 
@@ -207,7 +209,7 @@ export function createIndependentAssignment(state: DemoState, actor: PersonaId, 
 /** Buyer assignments the firm may prepare a team against: open for submissions with approved requirements. */
 export function openBuyerAssignments(state: DemoState, actor: PersonaId, orgId: string): AssignmentRecord[] {
   // Bidding against a buyer is a consulting firm's activity, not an agency's.
-  if (isRecruitmentAgency(state, orgId) || !firmCan(state, actor, orgId, 'bid.prepare', 'readiness.view')) return [];
+  if (isRecruitmentAgency(state, orgId) || isEmployer(state, orgId) || !firmCan(state, actor, orgId, 'bid.prepare', 'readiness.view')) return [];
   const taken = new Set(getBidderState(state).assignments.filter((a) => a.orgId === orgId).map((a) => a.linkedAssignmentId));
   return getEvaluationState(state).assignments.filter(
     (a) => a.workspaceType !== 'organisation' && a.buyerOrgId !== orgId && ['approved', 'receiving_submissions'].includes(a.status) &&
@@ -296,6 +298,11 @@ export function setAssignmentStage(state: DemoState, actor: PersonaId, assignmen
   if (!STAGE_MOVES[meta.stage].includes(stage)) return fail(state, 'stage_not_allowed');
   // A linked assignment is submitted only through the buyer's authorised snapshot.
   if (stage === 'submitted' && meta.entry === 'linked') return fail(state, 'submit_through_buyer_snapshot');
+  // Closing a vacancy is a decision about its applicants, so a declared conflict blocks it too.
+  if (isEmployer(state, meta.orgId) && stage !== 'preparing') {
+    const conflicted = conflictBlock(state, actor, meta.id);
+    if (conflicted) return fail(state, conflicted);
+  }
   return ok(put(state, {
     assignments: getBidderState(state).assignments.map((a) => (a.id === meta.id ? { ...a, stage, closedAt: stage === 'preparing' ? undefined : state.currentReferenceDate } : a)),
   }));
@@ -486,6 +493,10 @@ export function deleteCvDraft(state: DemoState, actor: PersonaId, orgId: string,
   const draft = getBidderState(state).drafts.find((d) => d.id === draftId && d.orgId === orgId);
   if (!draft || !firmCan(state, actor, orgId, 'passports.intake')) return fail(state, 'institutional_permission_required');
   if (!activeDraft(draft)) return fail(state, 'draft_not_editable');
+  // Erasing an applicant changes that vacancy, so a member conflicted on it may not do it.
+  if (isEmployer(state, orgId) && getEvaluationState(state).assignments.some((a) => a.shortlist?.some((e) => e.personId === draftId) && conflictBlock(state, actor, a.id))) {
+    return fail(state, 'reviewer_conflict');
+  }
   const next = eraseDraft(state, actor, draft, {});
   return ok(forgetImported(put(next, { drafts: getBidderState(next).drafts.filter((d) => d.id !== draftId) }), draft));
 }
@@ -1023,6 +1034,8 @@ export function createBidderReport(state: DemoState, actor: PersonaId, assignmen
   if (!meta || actor === 'visitor') return fail(state, 'assignment_not_found');
   if (meta.stage === 'completed' || meta.stage === 'archived') return fail(state, 'assignment_closed');
   if (!firmCan(state, actor, meta.orgId, 'report.create')) return fail(state, 'institutional_permission_required');
+  const conflicted = isEmployer(state, meta.orgId) ? conflictBlock(state, actor, meta.id) : null;
+  if (conflicted) return fail(state, conflicted);
   // Writing a report reads what goes into it. The author gains that for this composition only: the copy is never saved,
   // and opening the saved report still needs permission to view reports.
   const composing = readingFor(state, actor, meta.orgId);
@@ -1032,8 +1045,8 @@ export function createBidderReport(state: DemoState, actor: PersonaId, assignmen
   const record = findAssignment(state, assignmentId)!;
   const counts = teamCounts(plan);
   const head = [
-    `# ${kind === 'team' ? 'Proposed team' : isRecruitmentAgency(state, record.buyerOrgId) ? 'Internal candidate assessment (private to the agency)' : 'Internal team assessment (private to the firm)'} — ${record.titleEn}`,
-    `Client: ${meta.clientName} · Reference: ${record.reference} · Deadline: ${meta.deadline || 'not set'} · Prepared: ${state.currentReferenceDate}`,
+    `# ${kind === 'team' ? 'Proposed team' : isEmployer(state, record.buyerOrgId) ? 'Applicant assessment (private to the organisation)' : isRecruitmentAgency(state, record.buyerOrgId) ? 'Internal candidate assessment (private to the agency)' : 'Internal team assessment (private to the firm)'} — ${record.titleEn}`,
+    `${isEmployer(state, record.buyerOrgId) ? 'Employer' : 'Client'}: ${meta.clientName} · Reference: ${record.reference} · Deadline: ${meta.deadline || 'not set'} · Prepared: ${state.currentReferenceDate}`,
     `Synthetic data. ${counts.ready} of ${counts.roles} positions ready; ${counts.vacant} vacant.`,
   ];
   const lines: string[] = [];
@@ -1097,6 +1110,8 @@ export const listReports = (state: DemoState, actor: PersonaId, orgId: string, a
 export function readBidderReport(state: DemoState, actor: PersonaId, reportId: string): { content: string; restricted: boolean; report: BidderReport } | null {
   const report = getBidderState(state).reports.find((r) => r.id === reportId);
   if (!report || !firmCan(state, actor, report.orgId, 'reports.view')) return null;
+  // Recusal removes reading, as it does in the evaluation matrix; a declared conflict does not.
+  if (isEmployer(state, report.orgId) && conflictBlock(state, actor, report.assignmentId) === 'reviewer_recused') return null;
   const view = firmView(state, report.orgId);
   const record = findAssignment(view, report.assignmentId);
   if (!record) return null;
@@ -1111,6 +1126,9 @@ export function readBidderReport(state: DemoState, actor: PersonaId, reportId: s
 export function exportBidderReport(state: DemoState, actor: PersonaId, reportId: string): { error: string } | { filename: string; content: string } {
   const read = readBidderReport(state, actor, reportId);
   if (!read || !firmCan(state, actor, read.report.orgId, 'report.export')) return { error: 'institutional_permission_required' };
+  // As in evaluation: a conflicted member may read, but not take a copy away.
+  const conflicted = isEmployer(state, read.report.orgId) ? conflictBlock(state, actor, getBidderState(state).reports.find((r) => r.id === reportId)!.assignmentId) : null;
+  if (conflicted) return { error: conflicted };
   return { filename: `${read.report.assignmentId}-${read.report.kind}-v${read.report.version}.md`, content: read.content };
 }
 

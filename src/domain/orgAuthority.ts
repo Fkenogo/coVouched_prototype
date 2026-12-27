@@ -1,15 +1,44 @@
+import { findOrganisationByName } from './personalWorkspace';
+import type { WorkRecord } from './types';
 /**
  * Who may confirm records for an organisation. Membership and representative entries are two
  * records of the same person: a suspension in either one removes the authority.
  */
 import type { DemoState, PersonaId } from './types';
+import { isEmployer } from './permissions';
+import { isAccountActive } from './evaluation';
 
 function hasOrgAuthority(state: DemoState, orgId: string | undefined, personId: PersonaId, power: 'canVerifyRecords' | 'canIssueOffers'): boolean {
   const org = state.organisations.find((o) => o.id === orgId);
   const rep = org?.representatives.find((r) => r.personId === personId);
   if (!org || org.claimStatus !== 'approved' || !rep || rep.authorityStatus !== 'active' || !rep[power]) return false;
-  return !(state.institutional?.memberships ?? []).some((m) => m.orgId === orgId && m.personId === personId && m.authorityStatus !== 'active');
+  if (!isAccountActive(state, personId)) return false;
+  const held = (state.institutional?.memberships ?? []).filter((m) => m.orgId === orgId && m.personId === personId);
+  if (held.some((m) => m.authorityStatus !== 'active')) return false;
+  // In an employer organisation, a representative who is also a member acts only while that permission is delegated to them.
+  const needed = power === 'canVerifyRecords' ? 'verification.respond' : 'records.issue';
+  return !held.length || !isEmployer(state, org.id) || held.some((m) => m.permissions.includes(needed));
 }
+/** In an employer organisation, a member sees requests and offers only with a delegated records permission. */
+export function mayViewOrgRecords(state: DemoState, orgId: string, personId: PersonaId): boolean {
+  if (!isAccountActive(state, personId)) return false;
+  const held = (state.institutional?.memberships ?? []).filter((m) => m.orgId === orgId && m.personId === personId);
+  if (held.some((m) => m.authorityStatus !== 'active')) return false;
+  return !held.length || !isEmployer(state, orgId) || held.some((m) => ['verification.view', 'verification.respond', 'records.issue'].some((p) => (m.permissions as string[]).includes(p)));
+}
+
+/**
+ * Whether a shared record is this organisation's to see and answer. Work linked to another claimed
+ * organisation is not; nor is work an employer is linked to but whose name has since been changed.
+ */
+export function recordConcernsOrg(state: DemoState, record: WorkRecord, orgId: string): boolean {
+  const version = record.versions.find((v) => v.versionId === record.activeVersionId);
+  const linked = version?.organisationId;
+  if (!linked) return true;
+  if (linked !== orgId) return !state.organisations.some((o) => o.id === linked && o.claimStatus === 'approved');
+  return !isEmployer(state, orgId) || findOrganisationByName(state.organisations, version.organisationName)?.id === orgId;
+}
+
 export const hasOrgVerificationAuthority = (state: DemoState, orgId: string | undefined, personId: PersonaId) =>
   hasOrgAuthority(state, orgId, personId, 'canVerifyRecords');
 export const hasOrgIssuingAuthority = (state: DemoState, orgId: string | undefined, personId: PersonaId) =>

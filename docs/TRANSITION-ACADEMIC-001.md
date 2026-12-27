@@ -1,0 +1,35 @@
+# Academic Institution — transition brief (read-only preparation)
+
+27 December 2026, COU-WS-EMP-001-CORR-001. **No Academic source was changed. This is not an implementation assignment.** Assessed by reading source on `feat/employer-workspace-alignment`; no Academic browser walkthrough was run. Paths are under `src/`.
+
+## Reusable today
+
+| Capability | Where |
+|---|---|
+| Workspace entry, navigation (overview, organisation, partnerships, audit; tools: qualification verification, record issuance) | `domain/workspaceNav.ts` (`academic` mode) |
+| Permissions `academic.review`, `academic.issue`, with members, invitations and suspension | `domain/permissions.ts`, `domain/orgSettings.ts`, `views/MemberDirectory.tsx` |
+| Request queue (verify or reject, note required to reject), issuance, partnerships, audit | `views/InstitutionalEvaluationWorkspace.tsx` (`AcademicWorkspaceView`); `getAcademicWorkspaceProjection`, `reviewCredentialVerification`, `issueAcademicCredential` in `domain/institutional.ts` |
+| Holder-shared certificate review, withdrawable by the holder, with method, outcome and scope | `requestCertificateReview`, `recordCertificateReview` in `domain/passportCreation.ts`; `components/CertificateReviewQueue.tsx` |
+| Directory, claim, institution registration (simulated) | `views/OrganisationDirectoryView.tsx`, `public/PublicFlows.tsx` |
+| Synthetic institution | Horizon Skills Institute, including a suspended membership for denial (`domain/institutionalFixtures.ts`) |
+| Employer patterns worth copying | Action-oriented Overview, plain-language authority labels, contextual wording on shared screens, historical records under history |
+
+## Decisions needed before an assignment
+
+1. **One verification path or two.** Credential requests (`institutional.credentialRequests`) and certificate reviews (`passportDraft.certificateReviews`) are separate queues with different outcomes. Which does the institution see, and how are they labelled?
+2. **Authority.** Employers need representative authority *and* delegated permission to confirm. Academic review and issuance need only the permission. Should academic confirmation also require established authority?
+3. Whether an institution can answer without full onboarding, as employers now can.
+4. Issued records default to private to the individual: confirm (open since EX-001 v0.3.0).
+5. Correction, revocation and expiry of an issued qualification.
+6. Whether academic verification stays free, and whether any institution usage is charged.
+7. Scope of partnerships, and whether institutions get any discovery or recruitment function.
+
+## Observed limits
+
+- The issuance form picks from all non-operator demo personas and starts from a fixed date.
+- Certificate review covers the single demo passport draft.
+- Authority, identity and signature checks are simulated.
+
+## Suggested next step
+
+Technical Lead and Founder settle decisions 1 to 3, then issue a bounded Academic experience assignment from the `main` that results from merging PR #14.

@@ -8,6 +8,7 @@ import {
   cancelInvitation,
   updateMemberAccess,
   delegablePermissions,
+  isEmployer,
   type InstitutionalPermission,
   type DemoState,
   type FontPreset,
@@ -186,10 +187,10 @@ export const OrganisationSettingsView: React.FC<Props> = ({ state, lang, actor, 
               <details>
                 <summary className="w-fit cursor-pointer rounded py-1 text-xs font-medium text-[#176480]">{L(lang, 'Choose access', 'Choisir les accès')}</summary>
                 <div className="mt-1 text-xs">
-                  <PermissionPicker lang={lang} type={workspaceType} value={invite.permissions} delegable={delegable} onChange={(permissions) => setInvite({ ...invite, permissions })} />
+                  <PermissionPicker lang={lang} type={workspaceType} value={invite.permissions} delegable={delegable} onChange={(permissions) => setInvite({ ...invite, permissions })} employer={isEmployer(state, orgId)} />
                 </div>
               </details>
-              <div className="text-xs"><AccessSummary lang={lang} permissions={invite.permissions.filter((p) => delegable.includes(p))} /></div>
+              <div className="text-xs"><AccessSummary lang={lang} permissions={invite.permissions.filter((p) => delegable.includes(p))} employer={isEmployer(state, orgId)} /></div>
               {alert(inviteError)}
               <div className="flex flex-wrap gap-2">
                 <button type="submit" className={button}>{L(lang, 'Add pending invitation', 'Ajouter l’invitation en attente')}</button>
@@ -210,7 +211,7 @@ export const OrganisationSettingsView: React.FC<Props> = ({ state, lang, actor, 
                 {i.reference ? (
                   <>
                     <p className="text-[#52616B]">{i.roleTitle} · {L(lang, 'Reference', 'Référence')}: <strong data-testid="invitation-reference">{i.reference}</strong></p>
-                    <AccessSummary lang={lang} permissions={i.permissions} />
+                    <AccessSummary lang={lang} permissions={i.permissions} employer={isEmployer(state, orgId)} />
                   </>
                 ) : (
                   <p className="text-[#52616B]">{L(lang, 'Saved by an earlier version: cancel and invite again.', 'Enregistrée par une version antérieure : annulez et invitez à nouveau.')}</p>
@@ -231,6 +232,14 @@ export const OrganisationSettingsView: React.FC<Props> = ({ state, lang, actor, 
 
       {part === 'billing' && (
         <p className={`${card} text-xs`}>{L(lang, 'Commercial direction: pay for use with consumption units, without a required subscription. This is prototype information only; no units are sold, metered or priced here.', 'Orientation commerciale : paiement à l’usage au moyen d’unités de consommation, sans abonnement obligatoire. Information de prototype uniquement : aucune unité n’est vendue, mesurée ni tarifée ici.')}</p>
+      )}
+
+      {part === 'billing' && isEmployer(state, orgId) && (
+        <section className={card} data-testid="free-and-advanced">
+          <h2 className="text-base font-semibold">{L(lang, 'Free participation and advanced recruitment', 'Participation gratuite et recrutement avancé')}</h2>
+          <p className={muted}>{L(lang, 'Free: registering or claiming your organisation, answering verification requests, official confirmation where you are authorised, and ordinary participation. Verification never depends on a balance.', 'Gratuit : inscrire ou revendiquer votre organisation, répondre aux demandes de vérification, confirmer officiellement si vous y êtes autorisé, et participer. La vérification ne dépend jamais d’un solde.')}</p>
+          <p className={muted}>{L(lang, 'Advanced, possibly usage-based later: requirements extraction, CV extraction, advanced matching, structured evaluation and advanced recruitment reports. No price or charging rule is set, and nothing is deducted.', 'Avancé, éventuellement facturé à l’usage plus tard : extraction des exigences, extraction de CV, recherche avancée, évaluation structurée et rapports avancés. Aucun tarif ni règle de facturation n’est fixé, et rien n’est déduit.')}</p>
+        </section>
       )}
 
       {part === 'billing' && admin && (

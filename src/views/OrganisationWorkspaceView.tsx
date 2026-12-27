@@ -58,6 +58,8 @@ interface OrganisationWorkspaceViewProps {
     skills: string[];
   }) => string | null;
   onSubmitOrgClaim: (orgId: string, evidenceNote: string) => void;
+  /** Set inside a real workspace: only this organisation, without the cross-organisation demo selector. */
+  lockedOrgId?: string;
 }
 
 export const OrganisationWorkspaceView: React.FC<OrganisationWorkspaceViewProps> = ({
@@ -69,6 +71,7 @@ export const OrganisationWorkspaceView: React.FC<OrganisationWorkspaceViewProps>
   onRespondVerification,
   onIssueOrgOffer,
   onSubmitOrgClaim,
+  lockedOrgId,
 }) => {
   const nonPartnerOrgs = state.organisations.filter((o) => !o.isPartnerWorkspace);
   const authorizedOrg = nonPartnerOrgs.find((o) =>
@@ -114,7 +117,7 @@ export const OrganisationWorkspaceView: React.FC<OrganisationWorkspaceViewProps>
     );
   }
 
-  const selectedOrg = nonPartnerOrgs.find((o) => o.id === selectedOrgId) ?? nonPartnerOrgs[0];
+  const selectedOrg = nonPartnerOrgs.find((o) => o.id === (lockedOrgId ?? selectedOrgId)) ?? nonPartnerOrgs[0];
   const projection = projectOrganisationWorkspace(state, selectedOrg.id, state.activePersona);
 
   const claimLabel = (status: string) => t(`org.claimStatus.${status}`);
@@ -125,6 +128,7 @@ export const OrganisationWorkspaceView: React.FC<OrganisationWorkspaceViewProps>
 
   // Access denied / no-workspace view without exposing any private records or queue details
   if (!projection.authorized) {
+    if (lockedOrgId) return <p role="status" className="rounded-lg border border-[#D9E0E3] bg-white p-4 text-xs text-[#52616B]">{t('org.deniedBanner')}</p>;
     return (
       <div className="space-y-4">
         <section className="rounded-lg border border-[#D9E0E3] bg-white p-4">
@@ -248,7 +252,8 @@ export const OrganisationWorkspaceView: React.FC<OrganisationWorkspaceViewProps>
 
   return (
     <div className="space-y-5">
-      {/* Cross-org selector inside workspace to test access isolation */}
+      {!lockedOrgId && (
+      /* Cross-org selector inside workspace to test access isolation */
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#D9E0E3] bg-white px-4 py-2.5">
         <label className="flex min-w-0 max-w-full flex-wrap items-center gap-2 text-xs">
           <span className="font-medium text-[#52616B]">
@@ -275,6 +280,7 @@ export const OrganisationWorkspaceView: React.FC<OrganisationWorkspaceViewProps>
           {repStatusLabel(projection.representative.authorityStatus)}
         </span>
       </div>
+      )}
 
       {/* TAB: OVERVIEW */}
       {activeTab === 'overview' && (

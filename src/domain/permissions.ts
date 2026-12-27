@@ -25,6 +25,8 @@ export interface PermissionDefinition {
   types: InstitutionWorkspaceType[];
   /** The action is checked, but no screen a member can open today offers it. */
   noScreen?: boolean;
+  /** What an employer organisation calls it, where the shared name is procurement wording. */
+  employer?: [string, string];
 }
 
 const EVALUATING: InstitutionWorkspaceType[] = ['organisation', 'recruitment', 'procurement'];
@@ -64,16 +66,22 @@ export const PERMISSION_CATALOGUE: PermissionDefinition[] = [
   p('reassess.manage', 'decision', 'act', 'Manage reassessments', 'Gérer les réévaluations', EVALUATING),
   p('academic.review', 'records', 'act', 'Review qualification verification requests and shared certificates', 'Examiner les demandes de vérification de qualification et les certificats partagés', ['academic']),
   p('academic.issue', 'records', 'act', 'Issue academic records', 'Délivrer des titres académiques', ['academic']),
-  // Record verification and issuance rest on verified representative authority, not on membership.
+  // Official verification and issuance need one of these AND established representative authority.
+  p('verification.view', 'records', 'view', 'View verification requests', 'Consulter les demandes de vérification', ['organisation']),
+  p('verification.respond', 'records', 'act', 'Respond to verification requests (needs representative authority)', 'Répondre aux demandes de vérification (autorité de représentation requise)', ['organisation']),
+  p('records.issue', 'records', 'act', 'Issue records (needs representative authority)', 'Émettre des dossiers (autorité de représentation requise)', ['organisation']),
+  // Retired ids: no workspace offers them.
   p('verify.records', 'records', 'act', 'Verify records', 'Vérifier des dossiers', []),
   p('issue.records', 'records', 'act', 'Issue records', 'Émettre des dossiers', []),
 ];
 
 // ponytail: a hand-kept list; drop an entry when its action gets a member screen.
 const NO_MEMBER_SCREEN: InstitutionalPermission[] = ['decision.record', 'reassess.manage', 'clarification.manage', 'evidence.review'];
+PERMISSION_CATALOGUE.find((d) => d.id === 'tor.manage')!.employer = ['Manage job descriptions', 'Gérer les descriptions de poste'];
 for (const d of PERMISSION_CATALOGUE) if (NO_MEMBER_SCREEN.includes(d.id)) d.noScreen = true;
 
 export const permissionDefinition = (id: InstitutionalPermission) => PERMISSION_CATALOGUE.find((d) => d.id === id);
+export const permissionName = (d: PermissionDefinition, employer: boolean): [string, string] => (employer && d.employer) || [d.en, d.fr];
 export const permissionsFor = (type: InstitutionWorkspaceType) => PERMISSION_CATALOGUE.filter((d) => d.types.includes(type));
 
 /** A consulting firm with the bidder workspace. Its members are its staff. */
@@ -82,8 +90,15 @@ export const isBidderFirm = (state: DemoState, orgId: string) => Boolean(state.o
 export const isRecruitmentAgency = (state: DemoState, orgId: string) =>
   state.organisations.some((o) => o.id === orgId && o.workspaceType === 'recruitment' && o.isPartnerWorkspace);
 
+/** An ordinary employer organisation: not a consulting firm, agency, academic institution or buying authority. */
+export const isEmployer = (state: DemoState, orgId: string) =>
+  state.organisations.some((o) => o.id === orgId && !o.isBidderFirm && !o.isPartnerWorkspace && (o.workspaceType ?? (o.id === 'org-glpa' ? 'procurement' : 'organisation')) === 'organisation');
+
+/** Delegable only inside an employer organisation. Holding one never creates representative authority. */
+export const EMPLOYER_ONLY: InstitutionalPermission[] = ['verification.view', 'verification.respond', 'records.issue'];
+
 /** Workspaces that keep a private candidate pool and use CV extraction, matching and evaluation on it. */
-export const runsTalentTools = (state: DemoState, orgId: string) => isBidderFirm(state, orgId) || isRecruitmentAgency(state, orgId);
+export const runsTalentTools = (state: DemoState, orgId: string) => isBidderFirm(state, orgId) || isRecruitmentAgency(state, orgId) || isEmployer(state, orgId);
 
 /** Starting points only. The saved permissions are what count. */
 export const PERMISSION_PRESETS: { id: 'view' | 'evaluator' | 'approver' | 'coordinator'; en: string; fr: string; permissions: InstitutionalPermission[] }[] = [

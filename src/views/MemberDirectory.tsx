@@ -7,6 +7,8 @@ import {
   accessSummary,
   delegablePermissions,
   permissionDefinition,
+  permissionName,
+  isEmployer,
   PERMISSION_GROUPS,
   type PermissionGroup,
   isPartnerAccessSuspended,
@@ -81,10 +83,10 @@ const Editor: React.FC<{
         <span className={muted}>{L(lang, 'Role title (a description; it grants nothing)', 'Fonction (libellé descriptif ; n’accorde rien)')}</span>
         <input autoFocus className={`min-h-[38px] w-full rounded border border-[#D9E0E3] bg-white px-2 text-sm ${focus}`} value={roleTitle} onChange={(e) => setRoleTitle(e.target.value)} />
       </label>
-      <PermissionPicker lang={lang} type={member.workspaceType} value={permissions} delegable={delegablePermissions(state, actor, member.orgId, member.workspaceType, member.personId)} onChange={setPermissions} />
+      <PermissionPicker lang={lang} type={member.workspaceType} value={permissions} delegable={delegablePermissions(state, actor, member.orgId, member.workspaceType, member.personId)} onChange={setPermissions} employer={isEmployer(state, member.orgId)} />
       <div role="status" data-testid="access-summary" className="rounded border border-[#D9E0E3] bg-white p-2">
         <p className={muted}>{L(lang, 'Resulting access once saved', 'Accès obtenu après enregistrement')}</p>
-        <AccessSummary lang={lang} permissions={permissions} />
+        <AccessSummary lang={lang} permissions={permissions} employer={isEmployer(state, member.orgId)} />
         {member.authorityStatus !== 'active' && <p>{L(lang, 'This membership is suspended: saving does not restore access.', 'Cette adhésion est suspendue : l’enregistrement ne rétablit pas l’accès.')}</p>}
       </div>
       <div className="flex flex-wrap gap-2">
@@ -256,7 +258,7 @@ export const MemberDirectory: React.FC<Props> = ({ state, lang, actor, members, 
                           <ul className="list-disc pl-4">
                             {held.map((d) => (
                               <li key={d!.id}>
-                                {L(lang, d!.en, d!.fr)}
+                                {L(lang, ...permissionName(d!, isEmployer(state, m.orgId)))}
                                 {!d!.types.length && <span className={muted}> — {L(lang, 'recorded only; no action checks it', 'enregistrée seulement ; aucune action ne la vérifie')}</span>}
                               </li>
                             ))}
@@ -265,7 +267,7 @@ export const MemberDirectory: React.FC<Props> = ({ state, lang, actor, members, 
                       );
                     })}
                   </div>
-                  <div className="mt-2"><AccessSummary lang={lang} permissions={m.permissions} /></div>
+                  <div className="mt-2"><AccessSummary lang={lang} permissions={m.permissions} employer={isEmployer(state, m.orgId)} /></div>
                 </div>
                 <p className={muted}>{L(lang, 'A recorded permission does not by itself make an action available: an action may also require an assignment role or other conditions. The role title is a description and grants nothing.', 'Une autorisation enregistrée ne suffit pas à rendre une action disponible : celle-ci peut aussi exiger un rôle dans la mission ou d’autres conditions. La fonction est un libellé descriptif et n’accorde rien.')}</p>
               </div>

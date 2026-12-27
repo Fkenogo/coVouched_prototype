@@ -1317,3 +1317,56 @@ Consolidates the engineering items known at closure. It adds to D and E, which s
 | F11 | Server-side authentication, authorisation, consent and isolation, including representation, permission-to-present and client-report rules, and the draft actions gated only in `src/App.tsx` | B1–B3, D9–D11, E1–E2 | Enforced on every command and read, with consent history and retention |
 | F12 | Production storage, messaging, notifications and integrations; message language | B4, E3, E5–E6 | Durable storage, delivery, audit, retention |
 | F13 | Shared component and engine consolidation (evaluation, intake, matching, member management across workspaces) | Shared capability inventory | One engine per concern, server-side |
+
+## G. Employer closure carry-forward (COU-WS-EMP-001-CORR-001, 27 December 2026)
+
+Items in D to F still apply. Nothing here reopens an accepted workspace.
+
+### G0. Proposed common engineering rule: conflict of interest
+
+**Proposed by the Technical Lead; pending authoritative decision incorporation. Not implemented as a whole.**
+
+1. A declared conflict prevents participation in assessment and decisions concerning the affected applicant.
+2. A formal recusal also prevents access to the affected confidential assessments, comparisons and reports.
+3. Restrictions apply consistently across all access paths.
+4. Unrelated assignments stay accessible under existing permissions.
+
+The prototype differs: a conflict or recusal applies to the whole assignment, not one applicant, and recusal is not enforced on every path.
+
+### Recusal findings
+
+| # | Finding | Status |
+|---|---|---|
+| G1 | Employer: a member who declared a conflict **and was then recused** can still open saved reports | **Verified** by the independent reviewer on edited state and by reading `readBidderReport`; not reproduced through the screens |
+| G2 | Employer: a recused member sees empty Applicants, Shortlist and Outcome tabs with no explanation | **Verified** by the independent reviewer |
+| G3 | Bidder and Recruitment Agency saved reports may have no recusal check | **Unverified**: reported by an automated commit review only |
+
+### Other items
+
+| # | Item | Engineering expectation |
+|---|---|---|
+| G4 | Official confirmation and issuance need representative authority and delegated permission; establishing authority is simulated | Real establishment, review and revocation |
+| G5 | Unlinked or unclaimed employer names keep the Cedar Bridge sharing behaviour | One server-side record-ownership rule |
+| G6 | The invite screen offers no Great Lakes Bank representative as a person-addressed organisation confirmer; organisations are reached by sending the record | Decide whether both routes remain |
+| G7 | Other refusals of a person-addressed confirmation (for example lost authority) show no new message beyond the existing notices | Consistent refusal explanations |
+| G8 | Reviewer K3: the employer requirements editor offers "Consultancy engagements only" | Decide whether employers should see it |
+| G9 | Reviewer K4: "role" remains in the matrix column, Discovery, the empty shortlist text and export appendices (predates this correction) | Position wording for employers |
+| G10 | Reviewer note, by reading only: the shared `message()` fallback does not pass the employer context | Pass it with the wording catalogue |
+| G11 | Employer wording is chosen screen by screen; stored text (audit entries, seeded notes, toasts already on screen) is not re-translated | Contextual message catalogue |
+
+### Mandatory engineering acceptance requirements
+
+Classified by the Founder and Technical Lead, 27 December 2026. Production engineering cannot be accepted until both are demonstrated.
+
+| # | Requirement | Acceptance evidence |
+|---|---|---|
+| G12 | Recusal-related report access (covers G1 to G3): a recused member cannot read affected assessments, comparisons or reports by any path | Server-side enforcement tests for every read path, in every evaluation workspace |
+| G13 | Consent withdrawal: withdrawing consent ends the affected access and use | Enforcement tests and an exercised user journey, with retained consent history |
+
+### Evidence not obtained
+
+- New organisation registration and claiming: not covered by browser journeys.
+- Consent withdrawal: not covered by browser journeys.
+- The original 80-check Buyer suite is unavailable and was not run.
+- No CI checks run on PR #14.
+- Production identity, security and representative-authority mechanisms do not exist.

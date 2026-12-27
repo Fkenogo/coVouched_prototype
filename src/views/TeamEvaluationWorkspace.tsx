@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useLayoutEffect, useState } from 'react';
 import { Download, FileText, Plus, Trash2 } from 'lucide-react';
 import {
+  isEmployer,
   RULE_HOLDS,
   onlyRuleHold,
   TEAM_SAMPLE_TORS,
@@ -146,9 +147,18 @@ const MESSAGES: Record<string, [string, string]> = {
   role_title_required: ['Every role needs a title.', 'Chaque rôle doit avoir un intitulé.'],
 };
 
-export function teamMessage(lang: Language, code: string): string {
+/** The same refusals, for an employer filling positions. */
+const EMPLOYER_MESSAGES: Record<string, [string, string]> = {
+  criterion_weights_not_100: ['Criterion weights must total 100 for each position, or approve as compliance-only.', 'Les pondérations des critères doivent totaliser 100 par poste, sinon approuvez en conformité seule.'],
+  role_weight_missing: ['A position has no weight. Enter the supplied weight, or approve as compliance-only.', 'Un poste n’a pas de pondération. Saisissez celle fournie, ou approuvez en conformité seule.'],
+  criteria_required: ['Every position needs at least one requirement.', 'Chaque poste doit avoir au moins une exigence.'],
+  roles_required: ['Add at least one position.', 'Ajoutez au moins un poste.'],
+  role_title_required: ['Every position needs a title.', 'Chaque poste doit avoir un intitulé.'],
+};
+
+export function teamMessage(lang: Language, code: string, employer = false): string {
   const [key, detail] = code.split(':');
-  const message = MESSAGES[key];
+  const message = (employer && EMPLOYER_MESSAGES[key]) || MESSAGES[key];
   return message ? `${L(lang, ...message)}${detail ? ` (${detail})` : ''}` : code;
 }
 
@@ -310,7 +320,7 @@ export const TeamEvaluationWorkspace: React.FC<Props> = ({ state, lang, actor, o
 
       {error && (
         <div role="alert" className="rounded border border-[#F5C2C0] bg-[#FEF2F2] p-3 text-xs text-[#B42318]">
-          {teamMessage(lang, error)}
+          {teamMessage(lang, error, isEmployer(state, orgId))}
         </div>
       )}
 
@@ -493,6 +503,8 @@ const RequirementsStep: React.FC<StepProps & { embedded?: boolean }> = ({ state,
   const draft = assignment.teamDraft;
   const [complianceOnly, setComplianceOnly] = useState(false);
   const [reason, setReason] = useState('');
+  // An employer fills positions; the shared record still calls them roles.
+  const employer = isEmployer(state, assignment.buyerOrgId);
   const canEdit = hasInstitutionalPermission(state, actor, assignment.buyerOrgId, 'rubric.edit');
   const canApprove = hasInstitutionalPermission(state, actor, assignment.buyerOrgId, 'rubric.approve');
 
@@ -572,7 +584,7 @@ const RequirementsStep: React.FC<StepProps & { embedded?: boolean }> = ({ state,
             {canEdit && (
               <button type="button" className={primary} onClick={addRole}>
                 <Plus className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />
-                {L(lang, 'Add a role', 'Ajouter un rôle')}
+                {employer ? L(lang, 'Add a position', 'Ajouter un poste') : L(lang, 'Add a role', 'Ajouter un rôle')}
               </button>
             )}
           </>
@@ -616,11 +628,11 @@ const RequirementsStep: React.FC<StepProps & { embedded?: boolean }> = ({ state,
         <div key={role.id} className={`${card} space-y-2`}>
           <div className="grid gap-2 sm:grid-cols-[1fr_140px_auto]">
             <label>
-              <span className={muted}>{L(lang, 'Role', 'Rôle')}</span>
+              <span className={muted}>{employer ? L(lang, 'Position', 'Poste') : L(lang, 'Role', 'Rôle')}</span>
               <input className={input} defaultValue={role.title} onBlur={(e) => e.target.value !== role.title && setRole(role.id, { title: e.target.value })} />
             </label>
             <label>
-              <span className={muted}>{L(lang, 'Role weight (points)', 'Poids du rôle (points)')}</span>
+              <span className={muted}>{employer ? L(lang, 'Position weight (points)', 'Poids du poste (points)') : L(lang, 'Role weight (points)', 'Poids du rôle (points)')}</span>
               <input
                 className={input}
                 inputMode="decimal"
@@ -629,7 +641,7 @@ const RequirementsStep: React.FC<StepProps & { embedded?: boolean }> = ({ state,
                 onBlur={(e) => num(e.target.value) !== role.weightPoints && setRole(role.id, { weightPoints: num(e.target.value) })}
               />
             </label>
-            <button type="button" className={`${secondary} self-end`} onClick={() => save({ ...draft, roles: draft.roles.filter((r) => r.id !== role.id) })} aria-label={L(lang, `Remove role ${role.title}`, `Retirer le rôle ${role.title}`)}>
+            <button type="button" className={`${secondary} self-end`} onClick={() => save({ ...draft, roles: draft.roles.filter((r) => r.id !== role.id) })} aria-label={employer ? L(lang, `Remove position ${role.title}`, `Retirer le poste ${role.title}`) : L(lang, `Remove role ${role.title}`, `Retirer le rôle ${role.title}`)}>
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </div>
@@ -774,7 +786,7 @@ const RequirementsStep: React.FC<StepProps & { embedded?: boolean }> = ({ state,
 
       <button type="button" className={secondary} onClick={addRole}>
         <Plus className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />
-        {L(lang, 'Add a role', 'Ajouter un rôle')}
+        {employer ? L(lang, 'Add a position', 'Ajouter un poste') : L(lang, 'Add a role', 'Ajouter un rôle')}
       </button>
       </fieldset>
 
@@ -799,7 +811,7 @@ const RequirementsStep: React.FC<StepProps & { embedded?: boolean }> = ({ state,
         {issues.length > 0 && (
           <ul className="list-disc pl-5 text-xs text-[#93370D]">
             {Array.from(new Set(issues)).map((i) => (
-              <li key={i}>{teamMessage(lang, i)}</li>
+              <li key={i}>{teamMessage(lang, i, employer)}</li>
             ))}
           </ul>
         )}
@@ -1209,6 +1221,7 @@ const MatrixStep: React.FC<StepProps & { canRemove: boolean }> = (props) => {
   const block = reviewerBlock(state, actor, assignment.id);
   const open = matrix.roles.flatMap(({ role, rows }) => rows.map((row) => ({ role, row }))).find((x) => x.row.member.key === openKey);
   const cellClass = 'border border-[#D9E0E3] p-1.5 align-top';
+  const employer = isEmployer(state, assignment.buyerOrgId);
   const totals = summariseTeamMatrix(matrix);
   const shown = matrix.roles
     .map((r) => ({ ...r, vacant: !r.rows.length, rows: r.rows.filter((row) => rowMatchesFilter(row, filter)) }))
@@ -1227,23 +1240,25 @@ const MatrixStep: React.FC<StepProps & { canRemove: boolean }> = (props) => {
       L(lang, 'Fully compliant', 'Entièrement conformes'),
       `${totals.fullyCompliant} ${L(lang, 'of', 'sur')} ${totals.nominees}`,
       totals.compliantUnreviewed
-        ? L(lang, `nominees meet every mandatory requirement; ${totals.compliantUnreviewed} not yet reviewed`, `candidats remplissent toutes les exigences ; ${totals.compliantUnreviewed} non revus`)
-        : L(lang, 'nominees meet every mandatory requirement', 'candidats remplissant toutes les exigences obligatoires'),
+        ? L(lang, `${employer ? 'applicants' : 'nominees'} meet every mandatory requirement; ${totals.compliantUnreviewed} not yet reviewed`, `candidats remplissent toutes les exigences ; ${totals.compliantUnreviewed} non revus`)
+        : L(lang, `${employer ? 'applicants' : 'nominees'} meet every mandatory requirement`, 'candidats remplissant toutes les exigences obligatoires'),
     ],
-    [L(lang, 'Open mandatory gaps', 'Écarts obligatoires'), totals.openGaps, L(lang, `across ${totals.nomineesWithGaps} nominee(s)`, `pour ${totals.nomineesWithGaps} candidat(s)`)],
-    [L(lang, 'Pending verification', 'Vérifications en attente'), totals.pendingVerification, L(lang, 'nominee(s) waiting for a confirming party', 'candidat(s) en attente de confirmation')],
+    [L(lang, 'Open mandatory gaps', 'Écarts obligatoires'), totals.openGaps, L(lang, `across ${totals.nomineesWithGaps} ${employer ? 'applicant(s)' : 'nominee(s)'}`, `pour ${totals.nomineesWithGaps} candidat(s)`)],
+    [L(lang, 'Pending verification', 'Vérifications en attente'), totals.pendingVerification, L(lang, `${employer ? 'applicant(s)' : 'nominee(s)'} waiting for a confirming party`, 'candidat(s) en attente de confirmation')],
     [
       L(lang, 'Vacant positions', 'Postes vacants'),
       `${totals.vacantPositions} ${L(lang, 'of', 'sur')} ${totals.positions}`,
-      weighted ? L(lang, `vacant weight ${totals.vacantWeight} of ${totals.availableWeight}`, `poids vacant ${totals.vacantWeight} sur ${totals.availableWeight}`) : L(lang, 'positions without a nominee', 'postes sans candidat'),
+      weighted ? L(lang, `vacant weight ${totals.vacantWeight} of ${totals.availableWeight}`, `poids vacant ${totals.vacantWeight} sur ${totals.availableWeight}`) : L(lang, `positions without ${employer ? 'an applicant' : 'a nominee'}`, 'postes sans candidat'),
     ],
   ];
   const next = !totals.nominees
-    ? L(lang, 'No one is proposed yet. Go to “3. Proposed team” and add a candidate to a role.', 'Personne n’est encore proposé. Allez à « 3. Équipe proposée » et ajoutez un candidat à un rôle.')
+    ? employer
+      ? L(lang, 'No one is shortlisted yet. Add applicants to the shortlist first.', 'Personne n’est encore présélectionné. Ajoutez d’abord des candidatures à la présélection.')
+      : L(lang, 'No one is proposed yet. Go to “3. Proposed team” and add a candidate to a role.', 'Personne n’est encore proposé. Allez à « 3. Équipe proposée » et ajoutez un candidat à un rôle.')
     : totals.assessedNominees < totals.nominees
       ? L(
           lang,
-          `${totals.nominees - totals.assessedNominees} nominee(s) have no current assessment and are left out of the totals. View details to see why, then evaluate.`,
+          `${totals.nominees - totals.assessedNominees} ${employer ? 'applicant(s)' : 'nominee(s)'} have no current assessment and are left out of the totals. View details to see why, then evaluate.`,
           `${totals.nominees - totals.assessedNominees} candidat(s) sans évaluation à jour, exclus des totaux. Voyez les détails pour savoir pourquoi, puis évaluez.`
         )
       : '';
@@ -1323,7 +1338,7 @@ const MatrixStep: React.FC<StepProps & { canRemove: boolean }> = (props) => {
     <section className="space-y-3">
       <div className={`${card} flex flex-wrap items-center justify-between gap-2`}>
         <div>
-          <h2 className="text-base font-semibold">{L(lang, 'Team Evaluation Matrix', 'Matrice d’évaluation de l’équipe')}</h2>
+          <h2 className="text-base font-semibold">{employer ? L(lang, 'Applicant assessment matrix', 'Matrice d’évaluation des candidatures') : L(lang, 'Team Evaluation Matrix', 'Matrice d’évaluation de l’équipe')}</h2>
           <p className={muted}>
             {assignment.reference} · {L(lang, 'Requirements', 'Exigences')} v{matrix.rubric!.version} ·{' '}
             {weighted ? L(lang, 'weighted', 'pondérée') : L(lang, 'compliance only, no numeric score', 'conformité seule, sans note chiffrée')}

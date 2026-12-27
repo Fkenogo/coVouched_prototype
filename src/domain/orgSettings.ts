@@ -6,7 +6,7 @@
 import type { DemoState, InstitutionMembership, InstitutionalPermission, InstitutionWorkspaceType, OrganisationInvitation, Person, PersonaId, OrganisationSettings } from './types';
 import type { InstitutionalAuditEntry } from './institutionalTypes';
 import { withAuthorityLost } from './orgAuthority';
-import { isBidderFirm, permissionsFor, runsTalentTools } from './permissions';
+import { EMPLOYER_ONLY, isBidderFirm, isEmployer, isRecruitmentAgency, permissionsFor, runsTalentTools } from './permissions';
 import { checkPassword } from './onboarding';
 import { getInstitutionalState, getInstitutionMemberships, hasInstitutionalPermission } from './institutional';
 
@@ -37,6 +37,7 @@ export function delegablePermissions(state: DemoState, actor: PersonaId, orgId: 
     .map((d) => d.id)
     .filter((id) => id !== 'bid.prepare' || firmStaff)
     .filter((id) => id !== 'passports.intake' || runsTalentTools(state, orgId))
+    .filter((id) => !EMPLOYER_ONLY.includes(id) || isEmployer(state, orgId))
     .filter((id) =>
       admin
         ? id === 'members.invite' || hasInstitutionalPermission(state, actor, orgId, id)
@@ -254,7 +255,7 @@ export function acceptInvitation(
     country: 'Burundi', city: '', sectorEn: '', sectorFr: '', bioEn: '', bioFr: '', availability: 'not_currently_seeking',
     skills: [], interests: [], personalisationEnabled: false, privateEmail: email, privatePhone: '', roleSummaryEn: '', roleSummaryFr: '',
     // Staff who join a consulting firm work for that firm: no second organisation or profile is needed.
-    ...(runsTalentTools(state, orgId) ? { partnerOrgId: orgId } : {}),
+    ...(isBidderFirm(state, orgId) || isRecruitmentAgency(state, orgId) ? { partnerOrgId: orgId } : {}),
   };
   const membership: InstitutionMembership = {
     id: `mem-${personId}`, personId, orgId, workspaceType,
@@ -274,6 +275,8 @@ export function acceptInvitation(
 
 const ACCESS_AREAS: [InstitutionalPermission[], string, string][] = [
   [['manage.representatives'], 'Manages members and organisation', 'Gère les membres et l’organisation'],
+  [['verification.respond', 'records.issue'], 'Handles verification and records', 'Traite les vérifications et dossiers'],
+  [['verification.view'], 'Views verification requests', 'Consulte les demandes de vérification'],
   [['assignments.manage', 'panel.manage'], 'Manages evaluations', 'Gère les évaluations'],
   [['assessment.record'], 'Assesses candidates', 'Évalue les candidats'],
   [['decision.record', 'report.approve'], 'Records decisions or approves reports', 'Consigne les décisions ou approuve les rapports'],

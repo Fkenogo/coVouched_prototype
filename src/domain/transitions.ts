@@ -1,3 +1,4 @@
+import { recordConcernsOrg } from './orgAuthority';
 import { hasInstitutionalPermission } from './institutional';
 import { hasOrgIssuingAuthority, hasOrgVerificationAuthority, withAuthorityLost } from './orgAuthority';
 import { canRequestConnection, findOrganisationByName } from './personalWorkspace';
@@ -369,6 +370,10 @@ export function respondToVerificationInvitation(
   if (inv.sourceType === 'organisation' && !hasOrgVerificationAuthority(state, version?.organisationId, responderId)) {
     return { nextState: state, errorKey: 'error.orgUnauthorized' };
   }
+  if (inv.sourceType === 'organisation' && decision === 'confirmed' && record && version?.organisationId &&
+    !recordConcernsOrg(state, { ...record, activeVersionId: inv.versionId }, version.organisationId)) {
+    return { nextState: state, errorKey: 'error.recordNotSharedWithOrg' };
+  }
   const affirms = inv.sourceType === 'supervisor_client' && decision === 'confirmed';
   if (affirms && !['supervisor', 'client', 'colleague'].includes(selection?.affirmation ?? '')) {
     return { nextState: state, errorKey: 'error.affirmRelationship' };
@@ -471,6 +476,7 @@ export function orgRespondToSharedRecord(
     return { nextState: state, errorKey: 'error.recordNotSharedWithOrg' };
   }
   if (record.ownerId === repPersonId) return { nextState: state, errorKey: 'error.ownRecord' };
+  if (!recordConcernsOrg(state, record, orgId)) return { nextState: state, errorKey: 'error.recordNotSharedWithOrg' };
 
   const latestOnActive = state.attestations.find(
     (a) =>

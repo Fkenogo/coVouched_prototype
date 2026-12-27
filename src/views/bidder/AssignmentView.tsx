@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import {
   TEAM_SAMPLE_TORS,
+  EMPLOYER_SAMPLE_JD,
+  isEmployer,
   addManualDocumentText,
   attachSourceDocument,
   buyerRequirementsChanged,
@@ -41,8 +43,9 @@ import {
 import { ReviewerPanel, TeamEvaluationWorkspace } from '../TeamEvaluationWorkspace';
 import { BidderWorkspaceView } from '../BidderWorkspaceView';
 import { Discovery } from './Discovery';
+import { Applicants, Outcome } from '../employer/Employer';
 import { ClientReports, DueDiligence, Recommended } from '../recruitment/AgencyStages';
-import { Badge, own, Field, L, REQUEST_KINDS, card, download, eligibilityLabel, input, muted, primary, responseLabel, secondary, stageLabel, useRun, type ScreenProps } from './ui';
+import { Badge, own, Field, audience, L, REQUEST_KINDS, card, download, eligibilityLabel, input, muted, primary, responseLabel, secondary, stageLabel, useRun, type ScreenProps } from './ui';
 
 export const TABS = [
   ['details', 'Details', 'Détails'],
@@ -63,7 +66,17 @@ export const AGENCY_TABS = [
   ['recommended', 'Recommended candidates', 'Candidats recommandés'],
   ['reports', 'Reports and client sharing', 'Rapports et partage client'],
 ] as const;
-export type AssignmentTab = (typeof TABS)[number][0] | 'diligence' | 'recommended';
+export const EMPLOYER_TABS = [
+  ['details', 'Assignment details', 'Détails'],
+  ['requirements', 'Job requirements', 'Exigences du poste'],
+  ['applicants', 'Applicants', 'Candidatures'],
+  ['discovery', 'Find candidates', 'Rechercher'],
+  ['team', 'Shortlist and compare', 'Présélection et comparaison'],
+  ['evaluation', 'Assessment', 'Évaluation'],
+  ['reports', 'Report', 'Rapport'],
+  ['outcome', 'Outcome', 'Résultat'],
+] as const;
+export type AssignmentTab = (typeof TABS)[number][0] | 'diligence' | 'recommended' | 'applicants' | 'outcome';
 
 export const STAGE_TEXT: Record<BidderAssignment['stage'], [string, string]> = {
   preparing: ['In preparation', 'En préparation'],
@@ -72,27 +85,27 @@ export const STAGE_TEXT: Record<BidderAssignment['stage'], [string, string]> = {
   archived: ['Archived', 'Archivée'],
 };
 
-type Props = ScreenProps & { meta: BidderAssignment; tab: AssignmentTab; onTab: (t: AssignmentTab) => void; onBack: () => void };
+type Props = ScreenProps & { meta: BidderAssignment; tab: AssignmentTab; onTab: (t: AssignmentTab) => void; onBack: () => void; onImport?: () => void };
 type RoleProps = Props & { plan: RolePlan[] };
 
 const Details: React.FC<Props> = ({ state, lang, actor, meta, update, notify, orgId, onTab }) => {
   const record = findAssignment(state, meta.id)!;
   const { run, alert } = useRun(lang, update, notify);
   const manage = firmCan(state, actor, orgId, 'assignments.manage');
-  const agency = isRecruitmentAgency(state, orgId);
+  const agency = isRecruitmentAgency(state, orgId) || isEmployer(state, orgId);
   const moves: [BidderAssignment['stage'], string, string][] =
     meta.stage === 'preparing'
-      ? [...(meta.entry === 'independent' ? ([['submitted', 'Mark as submitted', 'Marquer comme soumise']] as [BidderAssignment['stage'], string, string][]) : []), ['completed', 'Mark as completed', 'Marquer comme terminée'], ['archived', 'Archive', 'Archiver']]
+      ? [...(meta.entry === 'independent' && !isEmployer(state, orgId) ? ([['submitted', 'Mark as submitted', 'Marquer comme soumise']] as [BidderAssignment['stage'], string, string][]) : []), ['completed', 'Mark as completed', 'Marquer comme terminée'], ['archived', 'Archive', 'Archiver']]
       : meta.stage === 'submitted' ? [['completed', 'Mark as completed', 'Marquer comme terminée'], ['archived', 'Archive', 'Archiver']]
       : meta.stage === 'completed' ? [['archived', 'Archive', 'Archiver']] : [];
   return (
     <section className={`${card} space-y-3`}>
       <dl className="grid gap-3 text-sm sm:grid-cols-2">
         {([
-          [L(lang, 'Client', 'Client'), meta.clientName],
-          [isRecruitmentAgency(state, orgId) ? L(lang, 'Deadline', 'Échéance') : L(lang, 'Submission deadline', 'Date limite'), meta.deadline || L(lang, 'Not set', 'Non fixée')],
+          [isEmployer(state, orgId) ? L(lang, 'Employer', 'Employeur') : L(lang, 'Client', 'Client'), meta.clientName],
+          [isRecruitmentAgency(state, orgId) || isEmployer(state, orgId) ? L(lang, 'Deadline', 'Échéance') : L(lang, 'Submission deadline', 'Date limite'), meta.deadline || L(lang, 'Not set', 'Non fixée')],
           [L(lang, 'Reference', 'Référence'), [record.reference, record.externalReference].filter(Boolean).join(' · ')],
-          [L(lang, 'Origin', 'Origine'), meta.entry === 'linked' ? L(lang, 'Linked buyer assignment on coVouched', 'Mission d’acheteur liée sur coVouched') : L(lang, 'Independent: the client need not use coVouched', 'Indépendante : le client n’a pas besoin d’utiliser coVouched')],
+          [L(lang, 'Origin', 'Origine'), meta.entry === 'linked' ? L(lang, 'Linked buyer assignment on coVouched', 'Mission d’acheteur liée sur coVouched') : isEmployer(state, orgId) ? L(lang, 'Your organisation’s own vacancy', 'Poste de votre organisation') : L(lang, 'Independent: the client need not use coVouched', 'Indépendante : le client n’a pas besoin d’utiliser coVouched')],
         ]).map(([k, v]) => (
           <div key={k}><dt className={muted}>{k}</dt><dd className="break-words">{v}</dd></div>
         ))}
@@ -111,10 +124,11 @@ const Details: React.FC<Props> = ({ state, lang, actor, meta, update, notify, or
 /** Source intake for an independent assignment: upload, paste or a synthetic sample, then extraction. */
 const TorIntake: React.FC<Props> = ({ state, lang, actor, orgId, meta, update, notify }) => {
   const [text, setText] = useState('');
-  const [name, setName] = useState('TOR.txt');
+  const employer = isEmployer(state, orgId);
+  const [name, setName] = useState(employer ? 'Job_description.txt' : 'TOR.txt');
   const { run, alert } = useRun(lang, update, notify);
   if (!firmCan(state, actor, orgId, 'tor.manage') || !firmCan(state, actor, orgId, 'rubric.edit')) {
-    return <p role="status" className={`${card} ${muted}`}>{L(lang, 'Extracting requirements from a TOR needs both Manage terms of reference and Edit rubrics.', 'Extraire des exigences d’un TDR nécessite Gérer les termes de référence et Modifier les grilles.')}</p>;
+    return <p role="status" className={`${card} ${muted}`}>{employer ? L(lang, 'Extracting job requirements needs both Manage job descriptions and Edit rubrics.', 'Extraire les exigences du poste nécessite Gérer les descriptions de poste et Modifier les grilles.') : L(lang, 'Extracting requirements from a TOR needs both Manage terms of reference and Edit rubrics.', 'Extraire des exigences d’un TDR nécessite Gérer les termes de référence et Modifier les grilles.')}</p>;
   }
   const extract = (attached: ReturnType<typeof addManualDocumentText>) => {
     if (attached.error) return run(attached);
@@ -129,22 +143,22 @@ const TorIntake: React.FC<Props> = ({ state, lang, actor, orgId, meta, update, n
   };
   return (
     <section className={`${card} space-y-2`} data-testid="tor-intake">
-      <h2 className="text-base font-semibold">{L(lang, 'Terms of reference', 'Termes de référence')}</h2>
-      <p className={muted}>{isRecruitmentAgency(state, orgId) ? L(lang, 'Upload or paste the job requirements. Nothing absent from the document is invented; you can also add criteria by hand below.', 'Téléversez ou collez les exigences du poste. Rien d’absent du document n’est inventé ; vous pouvez aussi ajouter des critères à la main.') : L(lang, 'Only team requirements are read. Methodology and financial proposals are outside this product. Nothing absent from the document is invented; you can also add roles by hand below.', 'Seules les exigences relatives à l’équipe sont lues. La méthodologie et l’offre financière sont hors périmètre. Rien d’absent du document n’est inventé ; vous pouvez aussi ajouter des rôles à la main ci-dessous.')}</p>
-      <Field label={L(lang, 'Upload a TOR (TXT, DOCX, PDF, CSV)', 'Téléverser un TDR (TXT, DOCX, PDF, CSV)')}>
+      <h2 className="text-base font-semibold">{employer ? L(lang, 'Job description', 'Description de poste') : L(lang, 'Terms of reference', 'Termes de référence')}</h2>
+      <p className={muted}>{isRecruitmentAgency(state, orgId) || employer ? L(lang, 'Upload or paste the job requirements. Nothing absent from the document is invented; you can also add criteria by hand below.', 'Téléversez ou collez les exigences du poste. Rien d’absent du document n’est inventé ; vous pouvez aussi ajouter des critères à la main.') : L(lang, 'Only team requirements are read. Methodology and financial proposals are outside this product. Nothing absent from the document is invented; you can also add roles by hand below.', 'Seules les exigences relatives à l’équipe sont lues. La méthodologie et l’offre financière sont hors périmètre. Rien d’absent du document n’est inventé ; vous pouvez aussi ajouter des rôles à la main ci-dessous.')}</p>
+      <Field label={employer ? L(lang, 'Upload a job description (TXT, DOCX, PDF, CSV)', 'Téléverser une description de poste (TXT, DOCX, PDF, CSV)') : L(lang, 'Upload a TOR (TXT, DOCX, PDF, CSV)', 'Téléverser un TDR (TXT, DOCX, PDF, CSV)')}>
         <input type="file" name="tor" accept=".txt,.docx,.pdf,.csv" className="block w-full text-xs" onChange={(e) => e.target.files?.[0] && void upload(e.target.files[0])} />
       </Field>
       <div className="flex flex-wrap gap-2">
-        {TEAM_SAMPLE_TORS.map((s) => (
+        {(isEmployer(state, orgId) ? [{ id: 'employer-jd', en: 'Synthetic job description', fr: 'Description de poste fictive', name: 'Job_description_synthetic.txt', text: EMPLOYER_SAMPLE_JD }] : TEAM_SAMPLE_TORS).map((s) => (
           <button key={s.id} type="button" className={secondary} data-testid={`sample-tor-${s.id}`} onClick={() => { setText(s.text); setName(s.name); }}>{L(lang, s.en, s.fr)}</button>
         ))}
       </div>
-      <Field label={L(lang, 'Or paste the team requirements', 'Ou collez les exigences de l’équipe')}>
+      <Field label={employer ? L(lang, 'Or paste the job requirements', 'Ou collez les exigences du poste') : L(lang, 'Or paste the team requirements', 'Ou collez les exigences de l’équipe')}>
         <textarea name="torText" className={`${input} min-h-[120px] py-2 font-mono text-xs`} value={text} onChange={(e) => setText(e.target.value)} />
       </Field>
       {alert}
       <button type="button" className={primary} disabled={!text.trim()} onClick={() => extract(addManualDocumentText(state, actor, meta.id, { name, category: 'tor', text }))}>
-        {L(lang, 'Extract team requirements', 'Extraire les exigences')}
+        {employer ? L(lang, 'Extract job requirements', 'Extraire les exigences du poste') : L(lang, 'Extract team requirements', 'Extraire les exigences')}
       </button>
     </section>
   );
@@ -185,7 +199,7 @@ const Shortlist: React.FC<RoleProps> = ({ state, lang, actor, orgId, meta, plan,
       {alert}
       {plan.map((r) => (
         <section key={r.role.id} className={`${card} space-y-2`} data-role={r.role.id}>
-          <h2 className="text-sm font-semibold">{r.role.titleEn} <Badge>{r.candidates.length} {L(lang, 'shortlisted', 'présélectionné(s)')}</Badge></h2>
+          <h2 className="text-sm font-semibold">{r.role.titleEn} <Badge>{r.candidates.length} {isEmployer(state, orgId) ? L(lang, 'applicant(s)', 'candidature(s)') : L(lang, 'shortlisted', 'présélectionné(s)')}</Badge></h2>
           {r.candidates.length === 0 && <p className={muted}>{L(lang, 'No candidate shortlisted for this role.', 'Aucun candidat présélectionné pour ce rôle.')}</p>}
           {r.candidates.map((c) => (
             <Candidate key={c.memberKey} lang={lang} c={c}>
@@ -240,7 +254,7 @@ export const EngagementPanel: React.FC<ScreenProps & { engagement: Engagement; e
   const open = stage === 'preparing' || stage === 'submitted';
   const lastRecorded = engagement.history.at(-1);
   const firmRecorded = lastRecorded?.status === engagement.status && ['declined', 'unavailable'].includes(engagement.status);
-  const agencyWords = isRecruitmentAgency(state, orgId);
+  const agencyWords = isRecruitmentAgency(state, orgId) || isEmployer(state, orgId);
   const provenance = firmRecorded
     ? L(lang, 'External reply recorded by your firm.', 'Réponse externe consignée par votre cabinet.')
     : engagement.status === 'interested' && engagement.enquiryId
@@ -252,7 +266,7 @@ export const EngagementPanel: React.FC<ScreenProps & { engagement: Engagement; e
           : L(lang, 'Simulated communication recorded by your firm.', 'Communication simulée consignée par votre cabinet.');
   return (
     <div className="w-full space-y-2" data-testid="engagement" data-person={engagement.personId}>
-      <p><Badge tone={tone}>{text}</Badge> <span className={muted}>{own(agencyWords, provenance)}</span></p>
+      <p><Badge tone={tone}>{text}</Badge> <span className={muted}>{own(audience(state, orgId), provenance)}</span></p>
       <details>
         <summary className="cursor-pointer text-xs text-[#176480]">{L(lang, 'History', 'Historique')} ({engagement.history.length})</summary>
         <ul className={muted}>
@@ -291,9 +305,9 @@ const Team: React.FC<RoleProps> = (props) => {
     <div className="space-y-3" data-testid="proposed-team">
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {([
-          ['ready', L(lang, 'Roles ready', 'Rôles prêts'), `${counts.ready} / ${counts.roles}`],
-          ['confirmed', L(lang, 'Confirmed members', 'Membres confirmés'), counts.confirmed],
-          ['vacant', L(lang, 'Vacant roles', 'Rôles vacants'), counts.vacant],
+          ['ready', isEmployer(state, orgId) ? L(lang, 'Positions filled', 'Postes pourvus') : L(lang, 'Roles ready', 'Rôles prêts'), `${counts.ready} / ${counts.roles}`],
+          ['confirmed', isEmployer(state, orgId) ? L(lang, 'Confirmed interest', 'Intérêts confirmés') : L(lang, 'Confirmed members', 'Membres confirmés'), counts.confirmed],
+          ['vacant', isEmployer(state, orgId) ? L(lang, 'Positions without applicants', 'Postes sans candidature') : L(lang, 'Vacant roles', 'Rôles vacants'), counts.vacant],
           ['awaiting', L(lang, 'Replies awaited', 'Réponses attendues'), counts.awaiting],
         ] as const).map(([id, k, v]) => (
           <div key={id} className={card} data-testid={`count-${id}`}><dt className={muted}>{k}</dt><dd className="text-xl font-semibold tabular-nums">{v}</dd></div>
@@ -329,7 +343,7 @@ const Team: React.FC<RoleProps> = (props) => {
               <Badge tone={tone}>{text}</Badge>
             </div>
             <p className="text-xs" data-testid="role-selected">
-              {r.confirmed ? L(lang, `Selected: ${r.confirmed.name}`, `Retenu : ${r.confirmed.name}`) : L(lang, 'No confirmed team member.', 'Aucun membre confirmé.')}
+              {r.confirmed ? L(lang, `Selected: ${r.confirmed.name}`, `Retenu : ${r.confirmed.name}`) : isEmployer(state, orgId) ? L(lang, 'No applicant has confirmed interest.', 'Aucune candidature n’a confirmé son intérêt.') : L(lang, 'No confirmed team member.', 'Aucun membre confirmé.')}
               {r.actions.length > 0 && ` · ${L(lang, 'Outstanding', 'À faire')}: ${r.actions.map((a) => ({
                 discover: L(lang, 'find candidates', 'trouver des candidats'),
                 evaluate: L(lang, 'evaluate the shortlist', 'évaluer la présélection'),
@@ -393,7 +407,7 @@ const Reports: React.FC<RoleProps> = ({ state, lang, actor, orgId, meta, update,
         {/* Creating and reading are separate permissions, so each shows on its own. */}
         {meta.stage !== 'completed' && meta.stage !== 'archived' && firmCan(state, actor, orgId, 'report.create') && (
           <div className="flex flex-wrap gap-2">
-            {(isRecruitmentAgency(state, orgId) ? (['internal'] as const) : (['internal', 'team'] as const)).map((k) => (
+            {(isRecruitmentAgency(state, orgId) || isEmployer(state, orgId) ? (['internal'] as const) : (['internal', 'team'] as const)).map((k) => (
               <button key={k} type="button" className={secondary} data-testid={`make-report-${k}`} onClick={() => run(createBidderReport(state, actor, meta.id, k), L(lang, 'Report prepared.', 'Rapport préparé.'))}>
                 {L(lang, 'Prepare', 'Préparer')}: {kindText(k)}
               </button>
@@ -414,7 +428,7 @@ const Reports: React.FC<RoleProps> = ({ state, lang, actor, orgId, meta, update,
                   <span className="flex gap-2">
                     <button type="button" className={secondary} onClick={() => setOpenId(openId === r.id ? '' : r.id)}>{L(lang, 'Open', 'Ouvrir')}</button>
                     {firmCan(state, actor, orgId, 'report.export') && (
-                      <button type="button" className={secondary} onClick={() => { const out = exportBidderReport(state, actor, r.id); if ('content' in out) download(out.filename, out.content); }}>{L(lang, 'Export', 'Exporter')}</button>
+                      <button type="button" className={secondary} onClick={() => { const out = exportBidderReport(state, actor, r.id); if ('content' in out) download(out.filename, out.content); else run({ nextState: state, error: out.error }, ''); }}>{L(lang, 'Export', 'Exporter')}</button>
                     )}
                   </span>
                 </li>
@@ -455,7 +469,8 @@ export const AssignmentView: React.FC<Props> = (props) => {
   const approved = rubric?.status === 'approved';
   const plan = teamPlan(state, actor, meta.id);
   const agency = isRecruitmentAgency(state, orgId);
-  const tabs = agency ? AGENCY_TABS : TABS;
+  const employer = isEmployer(state, orgId);
+  const tabs = employer ? EMPLOYER_TABS : agency ? AGENCY_TABS : TABS;
   const closed = meta.stage === 'completed' || meta.stage === 'archived';
   const view = firmView(state, orgId);
   const shared = (step: 'requirements' | 'matrix') => (
@@ -468,7 +483,7 @@ export const AssignmentView: React.FC<Props> = (props) => {
   const needs = <p className={`${card} ${muted}`}>{agency ? L(lang, 'Approve the job requirements first.', 'Approuvez d’abord les exigences du poste.') : L(lang, 'Approve the team requirements first.', 'Approuvez d’abord les exigences de l’équipe.')}{' '}<button type="button" className={secondary} onClick={() => onTab('requirements')}>{L(lang, 'Go to requirements', 'Aller aux exigences')}</button></p>;
   return (
     <div className="space-y-3" data-testid="assignment-view">
-      <button type="button" className={secondary} onClick={onBack}>← {agency ? L(lang, 'Recruitment assignments', 'Missions de recrutement') : L(lang, 'Assignments & bids', 'Missions et offres')}</button>
+      <button type="button" className={secondary} onClick={onBack}>← {employer ? L(lang, 'Recruitment', 'Recrutement') : agency ? L(lang, 'Recruitment assignments', 'Missions de recrutement') : L(lang, 'Assignments & bids', 'Missions et offres')}</button>
       <header className="border-b border-[#D9E0E3] pb-2">
         <h1 className="break-words text-xl font-semibold">{lang === 'fr' ? record.titleFr : record.titleEn}</h1>
         <p className={muted}>{meta.clientName} · {L(lang, ...STAGE_TEXT[meta.stage])} · {L(lang, 'synthetic data only', 'données synthétiques uniquement')}</p>
@@ -483,9 +498,16 @@ export const AssignmentView: React.FC<Props> = (props) => {
       {closed && <p role="status" className={`${card} ${muted}`} data-testid="closed-note">{L(lang, 'This assignment is closed. Its evaluations, decisions and reports are kept and can be read.', 'Cette mission est close. Ses évaluations, décisions et rapports sont conservés et consultables.')}</p>}
       {buyerRequirementsChanged(state, meta) && <p role="status" className="rounded border border-[#FEDF89] bg-[#FFFAEB] p-3 text-xs text-[#93370D]">{L(lang, 'The buyer has approved a newer version of the requirements than the one used here.', 'L’acheteur a approuvé une version des exigences plus récente que celle utilisée ici.')}</p>}
 
-      {['shortlist', 'evaluation', 'team', 'diligence', 'recommended'].includes(tab) && !canSeeAssessments(state, actor, orgId) && (
-        <p role="status" data-testid="assessments-not-permitted" className={`${card} ${muted}`}>{own(agency, L(lang, 'Your access does not include the firm’s assessments.', 'Vos accès ne comprennent pas les évaluations du cabinet.'))}</p>
+      {['applicants', 'shortlist', 'evaluation', 'team', 'diligence', 'recommended'].includes(tab) && !canSeeAssessments(state, actor, orgId) && (
+        <p role="status" data-testid="assessments-not-permitted" className={`${card} ${muted}`}>{own(audience(state, orgId), L(lang, 'Your access does not include the firm’s assessments.', 'Vos accès ne comprennent pas les évaluations du cabinet.'))}</p>
       )}
+      {tab === 'applicants' && canSeeAssessments(state, actor, orgId) && (approved ? (
+        <>
+          <Applicants {...props} onImport={() => props.onImport?.()} onFind={() => onTab('discovery')} />
+          <Shortlist {...props} plan={plan} />
+        </>
+      ) : needs)}
+      {tab === 'outcome' && <Outcome {...props} />}
       {tab === 'details' && <Details {...props} />}
       {tab === 'requirements' && (
         <>

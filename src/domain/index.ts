@@ -41,3 +41,5 @@ export * from './consultingExample';
 export * from './agencyTypes';
 export * from './agency';
 export * from './agencyExample';
+export * from './employer';
+export * from './employerSeed';

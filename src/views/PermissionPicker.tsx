@@ -7,6 +7,7 @@ import {
   PERMISSION_GROUPS,
   PERMISSION_PRESETS,
   permissionDefinition,
+  permissionName,
   permissionsFor,
   type InstitutionalPermission,
   type InstitutionWorkspaceType,
@@ -27,14 +28,14 @@ export const KINDS: Record<PermissionKind, [string, string]> = {
 };
 
 /** The resulting access in plain words, viewing kept apart from acting and administering. */
-export const AccessSummary: React.FC<{ lang: Language; permissions: InstitutionalPermission[] }> = ({ lang, permissions }) => (
+export const AccessSummary: React.FC<{ lang: Language; permissions: InstitutionalPermission[]; employer?: boolean }> = ({ lang, permissions, employer = false }) => (
   <dl className="space-y-1">
     {(Object.keys(KINDS) as PermissionKind[]).map((kind) => {
       const held = permissions.map(permissionDefinition).filter((d) => d && d.kind === kind && d.types.length);
       return (
         <div key={kind} className="flex flex-wrap gap-x-1">
           <dt className="font-semibold">{L(lang, ...KINDS[kind])}{lang === 'fr' ? ' :' : ':'}</dt>
-          <dd>{held.map((d) => L(lang, d!.en, d!.fr)).join(', ') || L(lang, 'nothing', 'rien')}</dd>
+          <dd>{held.map((d) => L(lang, ...permissionName(d!, employer))).join(', ') || L(lang, 'nothing', 'rien')}</dd>
         </div>
       );
     })}
@@ -48,9 +49,10 @@ interface Props {
   /** What the person saving may add or remove. Everything else is shown locked. */
   delegable: InstitutionalPermission[];
   onChange: (next: InstitutionalPermission[]) => void;
+  employer?: boolean;
 }
 
-export const PermissionPicker: React.FC<Props> = ({ lang, type, value, delegable, onChange }) => {
+export const PermissionPicker: React.FC<Props> = ({ lang, type, value, delegable, onChange, employer = false }) => {
   const applicable = permissionsFor(type);
   const toggle = (id: InstitutionalPermission, on: boolean) => onChange(on ? [...value, id] : value.filter((p) => p !== id));
   const locked = applicable.some((d) => !delegable.includes(d.id));
@@ -88,7 +90,7 @@ export const PermissionPicker: React.FC<Props> = ({ lang, type, value, delegable
                     onChange={(e) => toggle(d.id, e.target.checked)}
                   />
                   <span className="min-w-0 break-words">
-                    {L(lang, d.en, d.fr)}
+                    {L(lang, ...permissionName(d, employer))}
                     <span className={muted}> · {d.kind === 'view' ? L(lang, 'view', 'consultation') : d.kind === 'admin' ? L(lang, 'administration', 'administration') : L(lang, 'action', 'action')}{d.noScreen && ` · ${L(lang, 'not on current screens yet', 'pas encore dans les écrans actuels')}`}</span>
                   </span>
                 </label>
