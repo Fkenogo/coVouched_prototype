@@ -147,9 +147,18 @@ const MESSAGES: Record<string, [string, string]> = {
   role_title_required: ['Every role needs a title.', 'Chaque rôle doit avoir un intitulé.'],
 };
 
-export function teamMessage(lang: Language, code: string): string {
+/** The same refusals, for an employer filling positions. */
+const EMPLOYER_MESSAGES: Record<string, [string, string]> = {
+  criterion_weights_not_100: ['Criterion weights must total 100 for each position, or approve as compliance-only.', 'Les pondérations des critères doivent totaliser 100 par poste, sinon approuvez en conformité seule.'],
+  role_weight_missing: ['A position has no weight. Enter the supplied weight, or approve as compliance-only.', 'Un poste n’a pas de pondération. Saisissez celle fournie, ou approuvez en conformité seule.'],
+  criteria_required: ['Every position needs at least one requirement.', 'Chaque poste doit avoir au moins une exigence.'],
+  roles_required: ['Add at least one position.', 'Ajoutez au moins un poste.'],
+  role_title_required: ['Every position needs a title.', 'Chaque poste doit avoir un intitulé.'],
+};
+
+export function teamMessage(lang: Language, code: string, employer = false): string {
   const [key, detail] = code.split(':');
-  const message = MESSAGES[key];
+  const message = (employer && EMPLOYER_MESSAGES[key]) || MESSAGES[key];
   return message ? `${L(lang, ...message)}${detail ? ` (${detail})` : ''}` : code;
 }
 
@@ -311,7 +320,7 @@ export const TeamEvaluationWorkspace: React.FC<Props> = ({ state, lang, actor, o
 
       {error && (
         <div role="alert" className="rounded border border-[#F5C2C0] bg-[#FEF2F2] p-3 text-xs text-[#B42318]">
-          {teamMessage(lang, error)}
+          {teamMessage(lang, error, isEmployer(state, orgId))}
         </div>
       )}
 
@@ -802,7 +811,7 @@ const RequirementsStep: React.FC<StepProps & { embedded?: boolean }> = ({ state,
         {issues.length > 0 && (
           <ul className="list-disc pl-5 text-xs text-[#93370D]">
             {Array.from(new Set(issues)).map((i) => (
-              <li key={i}>{teamMessage(lang, i)}</li>
+              <li key={i}>{teamMessage(lang, i, employer)}</li>
             ))}
           </ul>
         )}

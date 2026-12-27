@@ -312,6 +312,10 @@ await journey('K closure corrections', async () => {
   await button('Add a position').waitFor();
   check('requirements review offers a position, not a role', (await button('Add a role').count()) === 0);
   await sweep('requirements review');
+  await button('Add a position').click();
+  const issues = await page.locator('main').innerText();
+  check('validation messages speak of positions', issues.includes('Every position needs a title') && !/Every role needs/.test(issues));
+  await button(/^Remove position ?$/).click();
   await shot('15-requirements-en');
   await button(/Approve and lock/).click();
   await page.waitForTimeout(300);

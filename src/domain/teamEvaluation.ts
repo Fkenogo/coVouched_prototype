@@ -1523,15 +1523,16 @@ export function exportTeamMatrix(
     ['Note', employer ? 'Shortlisted applicants only. No ranking or automatic hiring decision.' : 'Team members only. No ranking, award or hiring decision.'],
     ...summaryLines(matrix, employer),
   ];
+  const summaryHeader = employer ? ['Position', ...SUMMARY_HEADER.slice(1)] : SUMMARY_HEADER;
   const content =
     format === 'csv'
-      ? [...meta, [], SUMMARY_HEADER, ...summary, [], ['Requirement detail'], header, ...lines, [], ['Audit date', 'By', 'Action', 'Detail'], ...audit].map((l) => l.map(csv).join(',')).join('\n')
+      ? [...meta, [], summaryHeader, ...summary, [], ['Requirement detail'], header, ...lines, [], ['Audit date', 'By', 'Action', 'Detail'], ...audit].map((l) => l.map(csv).join(',')).join('\n')
       : [
           `# ${meta[0][0]}`,
           ...meta.slice(1).map(([k, v]) => `- ${k}: ${v}`),
           '',
           '## Matrix',
-          mdTable(employer ? ['Position', ...SUMMARY_HEADER.slice(1)] : SUMMARY_HEADER, summary),
+          mdTable(summaryHeader, summary),
           '',
           '## Requirement detail',
           mdTable(header, lines),
