@@ -1110,6 +1110,8 @@ export const listReports = (state: DemoState, actor: PersonaId, orgId: string, a
 export function readBidderReport(state: DemoState, actor: PersonaId, reportId: string): { content: string; restricted: boolean; report: BidderReport } | null {
   const report = getBidderState(state).reports.find((r) => r.id === reportId);
   if (!report || !firmCan(state, actor, report.orgId, 'reports.view')) return null;
+  // Recusal removes reading, as it does in the evaluation matrix; a declared conflict does not.
+  if (isEmployer(state, report.orgId) && conflictBlock(state, actor, report.assignmentId) === 'reviewer_recused') return null;
   const view = firmView(state, report.orgId);
   const record = findAssignment(view, report.assignmentId);
   if (!record) return null;

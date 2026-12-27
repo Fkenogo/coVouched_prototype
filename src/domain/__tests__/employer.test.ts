@@ -139,6 +139,8 @@ test('a member who declared a conflict cannot change or close that vacancy', () 
   assert.ok(readBidderReport(s, 'bank-admin', report.id));
   assert.ok(readBidderReport(onDone, 'bank-admin', report.id));
   assert.deepEqual(exportBidderReport(onDone, 'bank-admin', report.id), { error: 'reviewer_conflict' });
+  const recused: DemoState = { ...s, evaluation: { ...evaluation, assignments: evaluation.assignments.map((a) => (a.id === done.id ? { ...a, panel: [...a.panel, { personId: 'bank-admin', panelRole: 'evaluator', status: 'recused' }] } : a)) } as DemoState['evaluation'] };
+  assert.equal(readBidderReport(recused, 'bank-admin', report.id), null);
   const draft = listDrafts(conflicted, 'bank-admin', BANK).find((d) => d.status === 'draft' && teamPlan(s, 'bank-admin', open.id).some((r) => r.candidates.some((c) => c.personId === d.id)))!;
   assert.equal(deleteCvDraft(conflicted, 'bank-admin', BANK, draft.id).error, 'reviewer_conflict');
 });
