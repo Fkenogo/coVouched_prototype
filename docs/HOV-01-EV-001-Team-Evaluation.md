@@ -1372,3 +1372,19 @@ Classified by the Founder and Technical Lead, 27 December 2026. Production engin
 - The original 80-check Buyer suite is unavailable and was not run.
 - No CI checks run on PR #14.
 - Production identity, security and representative-authority mechanisms do not exist.
+
+## H. Buyer closure carry-forward (COU-WS-BUY-002-CORR-001, 27 December 2026)
+
+Items in D to G still apply, including the mandatory G12 and G13.
+
+| # | Item | Engineering expectation |
+|---|---|---|
+| H1 | **Mandatory (proposed D28): Work Passport provenance.** CV extract, unclaimed draft, claimed Passport, ownership confirmation and record verification are not consistently distinguished outside Buyer external submissions | One provenance model used by discovery, dossiers, assessment and reports, in every workspace |
+| H2 | Receipt date of an external submission is what the officer states; dates have day precision | Registered, timestamped receipt evidence; exceptions with a second authoriser and audit |
+| H3 | Deadline, closure and formal deferral are enforced in the browser only | Server-side enforcement, procurement rules and time zones |
+| H4 | A past deadline can be set before opening; changing the deadline does not move the clarification deadline | Publication rules and validation |
+| H5 | The firm's assignment header and deadline list do not show open or closed; a not-yet-open refusal is worded "no longer receiving" | One status wording everywhere |
+| H6 | CV records are not confined to their own submission at domain level | Scope records to the submission |
+| H7 | Recusal: a declared conflict without recusal still reads the register and comparison | Covered by G12 |
+| H8 | French screens keep English role titles, access-request purpose and evidence criterion label | Localisation of stored and derived text |
+| H9 | External candidates are not linked to existing Work Passports; duplicate detection covers external submissions only; CV identity unverified | Identity and duplicate handling |

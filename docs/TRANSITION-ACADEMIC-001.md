@@ -35,3 +35,21 @@
 ## Suggested next step
 
 Technical Lead and Founder settle decisions 1 to 3, then issue a bounded Academic experience assignment from the `main` that results from merging PR #14.
+
+## Reusable components from the four aligned institutional workspaces (27 December 2026)
+
+Inventory only; no Academic product decision or implementation. Buyer alignment is in PR #15, not yet merged.
+
+| Component | From | Where (`src/`) |
+|---|---|---|
+| Action-oriented Overview: figures, items awaiting attention, recent work, deadlines | Buyer, Employer, Bidder | `views/buyer/Buyer.tsx`, `views/employer/Employer.tsx`, `views/bidder/BidderHub.tsx` |
+| Tool cards for quick actions | Bidder, Buyer | `views/bidder/ToolCards.tsx` |
+| Page primitives, permission-aware actions and messages | All | `views/bidder/ui.tsx` |
+| Navigation by workspace mode | All | `domain/workspaceNav.ts` |
+| Members, invitations, permissions, organisation, usage and billing | All | `views/MemberDirectory.tsx`, `domain/permissions.ts`, `domain/orgSettings.ts` |
+| Register with search, filters and provenance | Buyer | `SubmittedRegister` in `views/buyer/Buyer.tsx` |
+| Requests and responses with outstanding state | Buyer, Employer | `BuyerEnquiries`; employer verification requests |
+| Candidate evidence dossier and reports | Buyer, Bidder, Recruitment, Employer | `components/CandidateEvidenceDashboard.tsx`, `domain/teamReport.ts` |
+| Requirements extraction and staged evaluation | All four | `domain/documentIntake.ts`, `views/TeamEvaluationWorkspace.tsx` |
+
+Carry-forward H1 (provenance, proposed D28) applies to anything an institution shows or confirms about a Work Passport.
