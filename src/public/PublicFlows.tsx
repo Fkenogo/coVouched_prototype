@@ -524,6 +524,7 @@ const SIGN_IN_GROUPS: {
     people: [
       { id: 'samuel', name: 'Samuel Kato', roleEn: 'Representative · Cedar Bridge Communications', roleFr: 'Représentant · Cedar Bridge Communications' },
       { id: 'hr', name: 'Claudine Mukamana', roleEn: 'HR (Cedar Bridge) and academic records (Horizon)', roleFr: 'RH (Cedar Bridge) et titres académiques (Horizon)' },
+      { id: 'agency-admin', name: 'Sarah Namukasa', roleEn: 'Agency administrator · Northfield Talent Partners', roleFr: 'Administratrice d’agence · Northfield Talent Partners' },
       { id: 'daniel', name: 'Daniel Okello', roleEn: 'Recruitment agency · Northfield Talent Partners', roleFr: 'Agence de recrutement · Northfield Talent Partners' },
       { id: 'buyer', name: 'Diane Uwase', roleEn: 'Procurement chair · Great Lakes Procurement Authority', roleFr: 'Présidente des marchés · Great Lakes Procurement Authority' },
       { id: 'buyer-evaluator', name: 'Hassan Ndayishimiye', roleEn: 'Evaluator · Great Lakes Procurement Authority', roleFr: 'Évaluateur · Great Lakes Procurement Authority' },

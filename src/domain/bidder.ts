@@ -1,3 +1,4 @@
+import type { ImportItem } from './agencyTypes';
 /**
  * The bidding firm's workspace. Requirements, shortlist and assessment are the shared team-evaluation
  * engine; this module adds what only a firm has: a private candidate pool, approaches to candidates,
@@ -18,7 +19,8 @@ import { checkPassword } from './onboarding';
 import { findOrganisationByName } from './personalWorkspace';
 import { ensureOrganisation } from './passportCreation';
 import { isListedPublicly, publicPerson } from './passportPublic';
-import { isBidderFirm } from './permissions';
+import { isRecruitmentAgency, runsTalentTools } from './permissions';
+import { isPartnerAccessSuspended } from './operatorExtended';
 
 type Id = Exclude<PersonaId, 'visitor'>;
 export type BidderResult = { nextState: DemoState; error?: string; data?: unknown };
@@ -29,9 +31,10 @@ export const getBidderState = (state: DemoState): BidderState =>
   state.bidder ?? { assignments: [], opportunities: [], drafts: [], engagements: [], preferences: [], reports: [] };
 const put = (state: DemoState, patch: Partial<BidderState>): DemoState => ({ ...state, bidder: { ...getBidderState(state), ...patch } });
 
-/** Membership of this firm that is active now. Every bidder command and screen starts here. */
+/** Membership of this firm or recruitment agency that is active now. Every command and screen starts here. */
 export const isFirmMember = (state: DemoState, actor: PersonaId, orgId: string) =>
-  isBidderFirm(state, orgId) &&
+  runsTalentTools(state, orgId) &&
+  !(isRecruitmentAgency(state, orgId) && isPartnerAccessSuspended(state, orgId)) &&
   (state.institutional?.memberships ?? []).some((m) => m.personId === actor && m.orgId === orgId && m.authorityStatus === 'active');
 
 export const firmCan = (state: DemoState, actor: PersonaId, orgId: string, ...permissions: InstitutionalPermission[]) =>
@@ -194,7 +197,7 @@ function libraryEntry(state: DemoState, name: string, id?: string) {
 export function createIndependentAssignment(state: DemoState, actor: PersonaId, input: NewAssignment): BidderResult {
   if (actor === 'visitor' || !firmCan(state, actor, input.orgId, 'assignments.manage')) return fail(state, 'institutional_permission_required');
   if (!input.title.trim() || !input.clientName.trim()) return fail(state, 'assignment_fields_required');
-  const created = createTeamEvaluation(state, actor, { orgId: input.orgId, workspaceType: 'organisation', title: input.title.trim() });
+  const created = createTeamEvaluation(state, actor, { orgId: input.orgId, workspaceType: isRecruitmentAgency(state, input.orgId) ? 'recruitment' : 'organisation', title: input.title.trim() });
   if (created.error) return fail(state, created.error);
   const id = (created.data as { assignmentId: string }).assignmentId;
   const client = libraryEntry(created.nextState, input.clientName, input.clientOrgId);
@@ -203,7 +206,8 @@ export function createIndependentAssignment(state: DemoState, actor: PersonaId, 
 
 /** Buyer assignments the firm may prepare a team against: open for submissions with approved requirements. */
 export function openBuyerAssignments(state: DemoState, actor: PersonaId, orgId: string): AssignmentRecord[] {
-  if (!firmCan(state, actor, orgId, 'bid.prepare', 'readiness.view')) return [];
+  // Bidding against a buyer is a consulting firm's activity, not an agency's.
+  if (isRecruitmentAgency(state, orgId) || !firmCan(state, actor, orgId, 'bid.prepare', 'readiness.view')) return [];
   const taken = new Set(getBidderState(state).assignments.filter((a) => a.orgId === orgId).map((a) => a.linkedAssignmentId));
   return getEvaluationState(state).assignments.filter(
     (a) => a.workspaceType !== 'organisation' && a.buyerOrgId !== orgId && ['approved', 'receiving_submissions'].includes(a.status) &&
@@ -416,8 +420,17 @@ export function saveCvDraft(
   const all = getBidderState(state).drafts;
   const existing = input.draftId ? all.find((d) => d.id === input.draftId && d.orgId === orgId) : undefined;
   if (input.draftId && (!existing || !activeDraft(existing))) return fail(state, 'draft_not_editable');
-  if (!existing && all.some((d) => d.orgId === orgId && activeDraft(d) && ((profile.email && d.email === profile.email) || d.fullName.toLowerCase() === profile.fullName.toLowerCase()))) {
-    return fail(state, 'draft_already_exists');
+  if (!existing) {
+    // An email address identifies a candidate. In an agency, namesakes with different addresses are different people,
+    // and a name alone can be overruled by a person deciding they are different.
+    const agency = isRecruitmentAgency(state, orgId);
+    const held = all.filter((d) => d.orgId === orgId && activeDraft(d));
+    const sameEmail = profile.email ? held.find((d) => d.email === profile.email) : undefined;
+    const sameName = agency && input.keepSeparate
+      ? undefined
+      : held.find((d) => d.fullName.toLowerCase() === profile.fullName.toLowerCase() && !(agency && profile.email && d.email && d.email !== profile.email));
+    const match = sameEmail ?? sameName;
+    if (match) return { nextState: state, error: 'draft_already_exists', data: { matchDraftId: match.id, sameEmail: Boolean(sameEmail) } };
   }
   const found = possibleDuplicate(state, profile);
   const duplicate = found && (input.keepSeparate || existing?.duplicate?.resolution) ? { ...found, resolution: 'kept_separate' as const } : found;
@@ -474,7 +487,7 @@ export function deleteCvDraft(state: DemoState, actor: PersonaId, orgId: string,
   if (!draft || !firmCan(state, actor, orgId, 'passports.intake')) return fail(state, 'institutional_permission_required');
   if (!activeDraft(draft)) return fail(state, 'draft_not_editable');
   const next = eraseDraft(state, actor, draft, {});
-  return ok(put(next, { drafts: getBidderState(next).drafts.filter((d) => d.id !== draftId) }));
+  return ok(forgetImported(put(next, { drafts: getBidderState(next).drafts.filter((d) => d.id !== draftId) }), draft));
 }
 
 export function sendClaimInvitation(state: DemoState, actor: PersonaId, orgId: string, draftId: string): BidderResult {
@@ -510,7 +523,7 @@ export function respondToClaim(
   const read = readClaim(state, reference, input.email);
   if ('error' in read) return fail(state, read.error);
   const draft = getBidderState(state).drafts.find((d) => d.claimReference === reference.trim().toUpperCase())!;
-  if (!input.accept) return ok(eraseDraft(state, draft.id, draft, { status: 'declined' }));
+  if (!input.accept) return ok(forgetImported(eraseDraft(state, draft.id, draft, { status: 'declined', fullName: '', sourceFile: '', claimReference: undefined }), draft));
   if (!checkPassword(input.password).ok) return fail(state, 'invite_password_weak');
   const profile = input.profile ?? read.profile;
   if (!profile.fullName.trim()) return fail(state, 'name_required');
@@ -552,7 +565,53 @@ export function respondToClaim(
       d.id === draft.id ? { ...d, fullName: profile.fullName.trim(), email: '', phone: '', headline: '', country: '', city: '', languages: [], skills: [], records: [], qualifications: [], notInterpreted: [], status: 'claimed', claimedAt: state.currentReferenceDate, firmShare: choice === 'firm', sharedRefIds, claimVisibility: choice } : d
     ),
   });
-  return { ...ok(next), personId: draft.id };
+  return { ...ok(askRepresentation(next, draft, draft.id)), personId: draft.id };
+}
+
+/** Import history keeps the row, not the person, once a draft is deleted or declined. Rows are matched by id or email, never by name. */
+function forgetImported(state: DemoState, draft: CvDraft): DemoState {
+  if (!state.agency) return state;
+  const email = draft.email.trim().toLowerCase();
+  const forget = (i: ImportItem): ImportItem => {
+    if (i.draftId === draft.id || (email && i.pending?.profile.email.trim().toLowerCase() === email)) {
+      return { ...i, name: '', sourceFile: '', pending: undefined, matchDraftId: undefined, status: i.status === 'possible_duplicate' ? 'skipped' : i.status };
+    }
+    return i.matchDraftId === draft.id ? { ...i, matchDraftId: undefined } : i;
+  };
+  return { ...state, agency: { ...state.agency, batches: state.agency.batches.map((b) => (b.orgId === draft.orgId ? { ...b, items: b.items.map(forget) } : b)) } };
+}
+
+/** An agency that prepared a draft asks, once it is claimed. The owner answers this separately. */
+function askRepresentation(state: DemoState, draft: CvDraft, personId: Id): DemoState {
+  const agency = state.agency;
+  if (!agency || !isRecruitmentAgency(state, draft.orgId) || agency.representations.some((r) => r.orgId === draft.orgId && r.personId === personId && (r.status === 'pending' || r.status === 'active'))) return state;
+  return {
+    ...state,
+    agency: {
+      ...agency,
+      representations: [...agency.representations, { id: `rep-claim-${draft.id}`, orgId: draft.orgId, personId, status: 'pending', message: state.language === 'fr' ? 'Pouvons-nous vous représenter ? C’est distinct de la revendication de votre Passeport.' : 'May we represent you? This is separate from claiming your Work Passport.', requestedAt: state.currentReferenceDate, requestedByPersonId: draft.createdByPersonId }],
+    },
+  };
+}
+
+/** Claiming an agency draft into an account the person already has. Entries arrive private and self-declared. */
+export function claimWithAccount(state: DemoState, actor: PersonaId, reference: string): BidderResult {
+  const draft = getBidderState(state).drafts.find((d) => d.claimReference === reference.trim().toUpperCase());
+  const mine = actor === 'visitor' ? undefined : state.people[actor];
+  // One answer for an unknown reference and for someone else's invitation.
+  if (actor === 'visitor' || !mine || !draft || draft.status !== 'claim_sent' || !isRecruitmentAgency(state, draft.orgId) || mine.privateEmail.toLowerCase() !== draft.email) return fail(state, 'claim_not_found');
+  const erased = eraseDraft(state, actor, draft, { status: 'claimed', claimedAt: state.currentReferenceDate, claimVisibility: 'private' });
+  // The account may already hold entries numbered like the draft's, so ids carry the draft too.
+  const keyed: CvDraft = {
+    ...draft,
+    records: draft.records.map((r) => ({ ...r, tempId: `${draft.id}-${r.tempId}` })),
+    qualifications: draft.qualifications.map((q) => ({ ...q, tempId: `${draft.id}-${q.tempId}` })),
+  };
+  return ok(askRepresentation({
+    ...erased,
+    workRecords: [...erased.workRecords, ...draftRecords(erased, actor, keyed, 'private')],
+    credentials: [...erased.credentials, ...draftCredentials(actor, keyed, 'private')],
+  }, draft, actor));
 }
 
 /** Firms this person let keep using their reviewed records. Only the holder sees or ends it. */
@@ -640,6 +699,10 @@ export interface RolePlan {
 const participationEnquiryId = (engagement: Engagement) =>
   engagement.participationEnquiryId ??
   (engagement.kinds.includes('participation') ? engagement.enquiryId : undefined);
+
+/** Whether the person was ever asked to take part, as opposed to only for evidence or clarification. */
+export const askedToParticipate = (e: Engagement) =>
+  Boolean(participationEnquiryId(e)) || e.history.some((h) => h.kinds?.includes('participation'));
 
 /** Only a participation request can establish interest in the proposed role. */
 export function engagementStatus(state: DemoState, e: Engagement): EngagementStatus {
@@ -947,18 +1010,29 @@ const STAGE_TEXT: Record<RolePlan['stage'], string> = {
 };
 const ELIGIBILITY_TEXT: Record<Eligibility, string> = { eligible: 'eligible', provisional: 'provisional', ineligible: 'mandatory requirement not met', not_evaluated: 'not evaluated' };
 
+const readingFor = (state: DemoState, actor: PersonaId, orgId: string): DemoState => ({
+  ...state,
+  institutional: {
+    ...state.institutional!,
+    memberships: state.institutional!.memberships.map((m) => (m.personId === actor && m.orgId === orgId ? { ...m, permissions: [...m.permissions, 'reports.view' as const] } : m)),
+  },
+});
+
 export function createBidderReport(state: DemoState, actor: PersonaId, assignmentId: string, kind: BidderReport['kind']): BidderResult {
   const meta = findBidderAssignment(state, actor, assignmentId);
   if (!meta || actor === 'visitor') return fail(state, 'assignment_not_found');
   if (meta.stage === 'completed' || meta.stage === 'archived') return fail(state, 'assignment_closed');
   if (!firmCan(state, actor, meta.orgId, 'report.create')) return fail(state, 'institutional_permission_required');
-  const view = firmView(state, meta.orgId);
-  const plan = teamPlan(state, actor, assignmentId);
+  // Writing a report reads what goes into it. The author gains that for this composition only: the copy is never saved,
+  // and opening the saved report still needs permission to view reports.
+  const composing = readingFor(state, actor, meta.orgId);
+  const view = firmView(composing, meta.orgId);
+  const plan = teamPlan(composing, actor, assignmentId);
   if (!plan.length) return fail(state, 'approved_rubric_required');
   const record = findAssignment(state, assignmentId)!;
   const counts = teamCounts(plan);
   const head = [
-    `# ${kind === 'team' ? 'Proposed team' : 'Internal team assessment (private to the firm)'} — ${record.titleEn}`,
+    `# ${kind === 'team' ? 'Proposed team' : isRecruitmentAgency(state, record.buyerOrgId) ? 'Internal candidate assessment (private to the agency)' : 'Internal team assessment (private to the firm)'} — ${record.titleEn}`,
     `Client: ${meta.clientName} · Reference: ${record.reference} · Deadline: ${meta.deadline || 'not set'} · Prepared: ${state.currentReferenceDate}`,
     `Synthetic data. ${counts.ready} of ${counts.roles} positions ready; ${counts.vacant} vacant.`,
   ];

@@ -63,7 +63,7 @@ import type {
 } from './evaluationTypes';
 import type { DemoState, InstitutionWorkspaceType, PersonaId } from './types';
 import { authorisedCredentials } from './qualificationEvidence';
-import { isBidderFirm } from './permissions';
+import { runsTalentTools } from './permissions';
 
 type Person = Exclude<PersonaId, 'visitor'>;
 const fail = (state: DemoState, error: string): EvaluationResult => ({ nextState: state, error });
@@ -1240,7 +1240,7 @@ export function getTeamMatrix(
     return { authorized: false, reason: 'assignment_not_authorized' };
   }
   // A consulting firm's assessments are read only by staff with an assessing, shortlisting or reporting permission.
-  if (isBidderFirm(state, assignment.buyerOrgId) && !['assessment.record', 'shortlist.manage', 'reports.view', 'assignments.manage'].some((p) => hasInstitutionalPermissionRaw(state, viewerId, assignment.buyerOrgId, p))) {
+  if (runsTalentTools(state, assignment.buyerOrgId) && !['assessment.record', 'shortlist.manage', 'reports.view', 'assignments.manage'].some((p) => hasInstitutionalPermissionRaw(state, viewerId, assignment.buyerOrgId, p))) {
     return { authorized: false, reason: 'institutional_permission_required' };
   }
   const rubric = getActiveRubric(assignment);

@@ -56,6 +56,7 @@ export type PersonalRoute =
   | 'claim-invite'
   | 'requests'
   | 'connections'
+  | 'agencies'
   | 'share'
   | 'settings';
 
@@ -80,6 +81,8 @@ export type PartnerTab =
   | 'discover'
   | 'saved'
   | 'enquiries'
+  | 'talent'
+  | 'clients'
   | 'partnerships'
   | 'onboarding'
   | 'invitations'
@@ -139,6 +142,7 @@ interface AppShellProps {
   isOnline: boolean;
   samuelCedarAuthority: RepAuthorityStatus;
   pendingRequestCount: number;
+  agencyAlertCount?: number;
   orgPendingCount: number;
   partnerAlertCount: number;
   onChangePersona: (id: PersonaId) => void;
@@ -193,6 +197,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   isOnline,
   samuelCedarAuthority,
   pendingRequestCount,
+  agencyAlertCount = 0,
   orgPendingCount,
   partnerAlertCount,
   onChangePersona,
@@ -224,6 +229,7 @@ export const AppShell: React.FC<AppShellProps> = ({
     discover: { label: t('nav.discover'), icon: Compass },
     requests: { label: t('nav.requests'), icon: Inbox },
     connections: { label: t('nav.relationships'), icon: Users },
+    agencies: { label: language === 'fr' ? 'Agences de recrutement' : 'Recruitment Agencies', icon: Briefcase },
     share: { label: t('nav.share'), icon: Share2 },
     settings: { label: t('nav.settings'), icon: Settings },
   };
@@ -258,6 +264,8 @@ export const AppShell: React.FC<AppShellProps> = ({
     discover: Compass,
     saved: Bookmark,
     enquiries: Mail,
+    talent: Users,
+    clients: Briefcase,
   };
   const toolIcons: Record<string, React.ComponentType<{ className?: string }>> = {
     requests: ClipboardCheck,
@@ -436,9 +444,11 @@ export const AppShell: React.FC<AppShellProps> = ({
               onClick={() => setAccountMenuOpen(true)}
               className="inline-flex min-h-[44px] min-w-0 items-center gap-1.5 rounded border border-[#D9E0E3] bg-white px-2.5 py-1.5 text-left text-xs font-medium text-[#101820] hover:bg-[#F8F8F8] sm:gap-2 sm:px-3"
               aria-expanded={accountMenuOpen}
-              aria-label={t('nav.accountMenu')}
+              aria-label={workspaceMode === 'personal' && agencyAlertCount > 0 ? `${t('nav.accountMenu')} · ${language === 'fr' ? 'Agences de recrutement' : 'Recruitment Agencies'} (${agencyAlertCount})` : t('nav.accountMenu')}
             >
               <Menu className="h-4 w-4 shrink-0 text-[#176480]" aria-hidden="true" />
+              {/* On a phone the agencies entry sits inside this menu, so its count shows on the button. */}
+              {workspaceMode === 'personal' && agencyAlertCount > 0 && <span className="tabular-nums text-[11px] font-bold text-[#8A4B00] md:hidden" data-testid="menu-agency-count">{agencyAlertCount}</span>}
               <span className="min-w-0">
                 <span className="block max-w-[150px] truncate sm:max-w-[240px]">{workspaceChipLabel}</span>
                 {contextRole && (
@@ -515,6 +525,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                       >
                         <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                         <span>{item.label}</span>
+                        {item.id === 'agencies' && agencyAlertCount > 0 && <span className="ml-auto tabular-nums text-xs font-semibold text-[#8A4B00]">{agencyAlertCount}</span>}
                       </button>
                     );
                   })}
@@ -748,7 +759,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                         className="flex min-h-[44px] w-full items-center gap-2.5 rounded px-2.5 py-2 text-left text-sm font-medium text-[#101820] hover:bg-[#F8F8F8]"
                       >
                         <Icon className="h-4 w-4 text-[#176480]" aria-hidden="true" />
-                        <span>{item.label}</span>
+                        <span>{item.label}{item.id === 'agencies' && agencyAlertCount > 0 ? ` (${agencyAlertCount})` : ''}</span>
                       </button>
                     );
                   })}
@@ -775,6 +786,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                       ['kevin', 'Kevin Mwangi · Kenya'],
                       ['mariam', 'Mariam Niyonzima · Verifier'],
                       ['samuel', 'Samuel Kato · Cedar Bridge'],
+                      ['agency-admin', language === 'fr' ? 'Sarah Namukasa · Administratrice Northfield' : 'Sarah Namukasa · Northfield administrator'],
                       ['daniel', language === 'fr' ? 'Daniel Okello · Agence Northfield' : 'Daniel Okello · Northfield Recruitment Agency'],
                       ['buyer', language === 'fr' ? 'Diane Uwase · Acheteuse / Présidente' : 'Diane Uwase · Buyer / Chair'],
                       ['buyer-evaluator', 'Hassan Ndayishimiye · Evaluator'],

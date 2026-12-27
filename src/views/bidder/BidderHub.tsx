@@ -2,6 +2,12 @@
 import React, { useState } from 'react';
 import {
   addOpportunity,
+  agencyCan,
+  isRecruitmentAgency,
+  listAgencyOpportunities,
+  listBatches,
+  listRepresentations,
+  loadRecruitmentExample,
   createIndependentAssignment,
   createLinkedAssignment,
   loadConsultingExample,
@@ -29,14 +35,16 @@ import { OrganisationPicker } from '../../components/OrganisationPicker';
 import { BidderWorkspaceView } from '../BidderWorkspaceView';
 import { AssignmentView, EngagementPanel, STAGE_TEXT, type AssignmentTab } from './AssignmentView';
 import { Discovery } from './Discovery';
+import { TalentDatabase } from '../recruitment/TalentDatabase';
+import { Clients } from '../recruitment/Clients';
 import { SavedPassports } from './SavedPassports';
 import { WorkPassportTools } from './Tools';
 import { Badge, Field, Heading, L, card, input, muted, primary, responseLabel, secondary, useRun, type ScreenProps } from './ui';
 
-export type BidderPage = 'overview' | 'assignments' | 'discover' | 'saved' | 'enquiries';
+export type BidderPage = 'overview' | 'talent' | 'assignments' | 'discover' | 'saved' | 'enquiries' | 'clients';
 
 type Open = { id: string; tab: AssignmentTab } | null;
-type HubProps = ScreenProps & { page: BidderPage; onPage: (p: BidderPage) => void; visit: number };
+type HubProps = ScreenProps & { page: BidderPage; onPage: (p: BidderPage) => void; visit: number; onLegacy?: () => void };
 
 const title = (state: ScreenProps['state'], lang: ScreenProps['lang'], id: string) => {
   const a = findAssignment(state, id);
@@ -49,7 +57,7 @@ const unprepared = ({ state, actor, orgId }: ScreenProps) => {
   return getBidderExercisesForViewer(state, actor).filter((e) => e.bidderOrgId === orgId && !taken.has(e.id));
 };
 
-type OverviewProps = HubProps & { openAssignment: (o: Open) => void; onUploadCvs: () => void; onNewAssignment: () => void };
+type OverviewProps = HubProps & { openAssignment: (o: Open) => void; onUploadCvs: () => void; onNewAssignment: () => void; onBulk: () => void };
 
 const Overview: React.FC<OverviewProps> = (props) => {
   const { state, lang, actor, orgId, onPage, openAssignment, update, notify } = props;
@@ -67,7 +75,17 @@ const Overview: React.FC<OverviewProps> = (props) => {
     ...active.filter((a) => a.deadline).map((a) => ({ key: a.id, name: title(state, lang, a.id), date: a.deadline })),
     ...activeExercises.map((e) => ({ key: e.id, name: lang === 'fr' ? e.titleFr : e.titleEn, date: findAssignment(state, e.assignmentId)?.submissionsDeadline ?? '' })),
   ].filter((d) => d.date >= state.currentReferenceDate).sort((a, b) => a.date.localeCompare(b.date));
-  const figures: [string, string, number, () => void][] = [
+  const agency = isRecruitmentAgency(state, orgId);
+  const representations = agency ? listRepresentations(state, actor, orgId) : [];
+  const awaitingReplies = listEngagements(state, actor, orgId).filter((e) => e.status === 'awaiting').length;
+  const agencyFigures: [string, string, number, () => void][] = [
+    ['represented', L(lang, 'Represented talent', 'Talents représentés'), representations.filter((r) => r.status === 'active').length, () => onPage('talent')],
+    ['requests', L(lang, 'Pending representation requests', 'Demandes de représentation en attente'), representations.filter((r) => r.status === 'pending').length, () => onPage('talent')],
+    ['claims', L(lang, 'Imported candidates awaiting claim', 'Candidats importés à revendiquer'), listDrafts(state, actor, orgId).filter((d) => d.status === 'claim_sent').length, () => onPage('talent')],
+    ['active', L(lang, 'Active recruitment assignments', 'Missions de recrutement actives'), active.length, () => onPage('assignments')],
+    ['responses', L(lang, 'Candidate responses awaited', 'Réponses de candidats attendues'), awaitingReplies + (agency ? listAgencyOpportunities(state, actor, orgId).filter((o) => o.status === 'awaiting').length : 0), () => onPage('enquiries')],
+  ];
+  const figures: [string, string, number, () => void][] = agency ? agencyFigures : [
     ['active', L(lang, 'Active assignments and bids', 'Missions et offres actives'), active.length + activeExercises.length, () => onPage('assignments')],
     ['opportunities', L(lang, 'Opportunities to consider', 'Opportunités à étudier'), opportunities, () => onPage('enquiries')],
     ['saved', L(lang, 'Saved Work Passports', 'Passeports enregistrés'), listSaved(state, actor, orgId).length, () => onPage('saved')],
@@ -77,7 +95,7 @@ const Overview: React.FC<OverviewProps> = (props) => {
   return (
     <div className="space-y-4" data-testid="bidder-overview">
       <Heading title={L(lang, 'Overview', 'Vue d’ensemble')} note={`${state.organisations.find((o) => o.id === orgId)?.name} · ${L(lang, 'synthetic data only', 'données synthétiques uniquement')}`} />
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className={`grid grid-cols-2 gap-3 ${agency ? 'sm:grid-cols-5' : 'sm:grid-cols-4'}`}>
         {figures.map(([id, label, value, go]) => (
           <button key={id} type="button" className={`${card} text-left hover:bg-[#EEF6FA]`} onClick={go} data-testid={`figure-${id}`}>
             <span className={`${muted} block`}>{label}</span>
@@ -86,8 +104,11 @@ const Overview: React.FC<OverviewProps> = (props) => {
         ))}
       </div>
       <WorkPassportTools {...props} />
+      {agency && (
+        <button type="button" className={primary} data-testid="bulk-onboarding" onClick={props.onBulk}>{L(lang, 'Bulk candidate onboarding', 'Intégration de candidats en lot')}</button>
+      )}
       <section className={`${card} space-y-2`}>
-        <h2 className="text-base font-semibold">{L(lang, 'Continue team preparation', 'Poursuivre la préparation des équipes')}</h2>
+        <h2 className="text-base font-semibold">{agency ? L(lang, 'Continue recruitment assignments', 'Poursuivre les missions') : L(lang, 'Continue team preparation', 'Poursuivre la préparation des équipes')}</h2>
         {active.length > 0 && (
           <p className={muted} data-testid="overview-team">
             {L(lang, `${sum('ready')} of ${sum('roles')} roles ready · ${sum('vacant')} vacant · ${sum('withGaps')} with candidates but not ready`, `${sum('ready')} rôles prêts sur ${sum('roles')} · ${sum('vacant')} vacants · ${sum('withGaps')} avec candidats mais non prêts`)}
@@ -97,8 +118,8 @@ const Overview: React.FC<OverviewProps> = (props) => {
         <ul className="divide-y divide-[#D9E0E3]">
           {plans.slice(-4).reverse().map(({ a, plan }) => {
             const c = teamCounts(plan);
-            const tab: AssignmentTab = !plan.length ? 'requirements' : c.vacant ? 'discovery' : c.ready < c.roles ? 'team' : 'reports';
-            const next = { requirements: L(lang, 'Set the team requirements', 'Définir les exigences'), discovery: L(lang, 'Fill vacant roles', 'Pourvoir les rôles vacants'), team: L(lang, 'Progress the proposed team', 'Faire avancer l’équipe'), reports: L(lang, 'Prepare the report', 'Préparer le rapport') }[tab as 'requirements'];
+            const tab: AssignmentTab = !plan.length ? 'requirements' : c.vacant ? 'discovery' : agency ? 'diligence' : c.ready < c.roles ? 'team' : 'reports';
+            const next = { requirements: L(lang, 'Set the team requirements', 'Définir les exigences'), discovery: L(lang, 'Fill vacant roles', 'Pourvoir les rôles vacants'), team: L(lang, 'Progress the proposed team', 'Faire avancer l’équipe'), reports: L(lang, 'Prepare the report', 'Préparer le rapport'), diligence: L(lang, 'Progress due diligence', 'Poursuivre les vérifications') }[tab as 'requirements'];
             return (
               <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                 <span className="min-w-0 flex-1 break-words">{title(state, lang, a.id)} <span className={muted}>· {a.clientName} · {plan.length ? L(lang, `${c.roles} required role(s) · ${plan.reduce((n, r) => n + r.candidates.length, 0)} shortlisted · ${c.ready}/${c.roles} ready`, `${c.roles} rôle(s) · ${plan.reduce((n, r) => n + r.candidates.length, 0)} présélectionné(s) · ${c.ready}/${c.roles} prêts`) : L(lang, 'no approved requirements', 'exigences non approuvées')}</span>
@@ -116,7 +137,14 @@ const Overview: React.FC<OverviewProps> = (props) => {
           <ul className="text-sm">{deadlines.slice(0, 5).map((d) => <li key={d.key} className="break-words"><span className="tabular-nums">{d.date}</span> · {d.name}</li>)}</ul>
         )}
       </section>
-      {!hasExample && firmCan(state, actor, orgId, 'assignments.manage') && (
+      {agency && !listBatches(state, actor, orgId).length && agencyCan(state, actor, orgId, 'passports.intake') && (
+        <section className={`${card} space-y-2`}>
+          <p className={muted}>{L(lang, 'Walkthrough aid: imports synthetic CVs, invites two and prepares one client assignment with a shortlist.', 'Aide à la démonstration : importe des CV fictifs, en invite deux et prépare une mission cliente avec présélection.')}</p>
+          {alert}
+          <button type="button" className={secondary} data-testid="load-recruitment-example" onClick={() => run(loadRecruitmentExample(state, actor, orgId), L(lang, 'Synthetic example added.', 'Exemple fictif ajouté.'))}>{L(lang, 'Load the synthetic example', 'Charger l’exemple fictif')}</button>
+        </section>
+      )}
+      {!agency && !hasExample && firmCan(state, actor, orgId, 'assignments.manage') && (
         <section className={`${card} space-y-2`}>
           <p className={muted}>{L(lang, 'Walkthrough aid: under your name, adds one synthetic consulting assignment with four CV drafts, assessments, reviewer decisions, one member’s recorded confirmation and a report.', 'Aide à la démonstration : ajoute sous votre nom une mission de conseil fictive avec quatre brouillons de CV, des évaluations, des décisions, la confirmation d’un membre et un rapport.')}</p>
           {alert}
@@ -135,23 +163,24 @@ const NewAssignment: React.FC<ScreenProps & { onCreated: (id: string) => void }>
   const [form, setForm] = useState<{ title: string; clientName: string; clientOrgId?: string; deadline: string }>({ title: '', clientName: '', deadline: '' });
   const { run, alert } = useRun(lang, update, notify);
   const linkable = openBuyerAssignments(state, actor, orgId);
+  const agency = isRecruitmentAgency(state, orgId);
   const start = (res: ReturnType<typeof createIndependentAssignment>) => {
     if (run(res, L(lang, 'Assignment created.', 'Mission créée.'))) onCreated((res.data as { assignmentId: string }).assignmentId);
   };
   return (
     <div className="space-y-3">
       <section className={`${card} space-y-2`} data-testid="new-assignment">
-        <h2 className="text-base font-semibold">{L(lang, 'New assignment from your own TOR', 'Nouvelle mission à partir de votre TDR')}</h2>
+        <h2 className="text-base font-semibold">{agency ? L(lang, 'New recruitment assignment', 'Nouvelle mission de recrutement') : L(lang, 'New assignment from your own TOR', 'Nouvelle mission à partir de votre TDR')}</h2>
         <p className={muted}>{L(lang, 'The client does not need to use coVouched.', 'Le client n’a pas besoin d’utiliser coVouched.')}</p>
         <div className="grid gap-2 sm:grid-cols-3">
-          <Field label={L(lang, 'Assignment title', 'Intitulé de la mission')}><input name="title" className={input} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field>
+          <Field label={agency ? L(lang, 'Vacancy or assignment title', 'Poste ou intitulé') : L(lang, 'Assignment title', 'Intitulé de la mission')}><input name="title" className={input} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field>
           <OrganisationPicker lang={lang} organisations={state.organisations} label={L(lang, 'Client organisation', 'Organisation cliente')} value={form.clientName} selectedId={form.clientOrgId} inputClassName={input} onChange={(clientName, clientOrgId) => setForm({ ...form, clientName, clientOrgId })} />
-          <Field label={L(lang, 'Submission deadline', 'Date limite')}><input name="deadline" type="date" className={input} value={form.deadline} onChange={(e) => setForm({ ...form, deadline: e.target.value })} /></Field>
+          <Field label={agency ? L(lang, 'Deadline', 'Échéance') : L(lang, 'Submission deadline', 'Date limite')}><input name="deadline" type="date" className={input} value={form.deadline} onChange={(e) => setForm({ ...form, deadline: e.target.value })} /></Field>
         </div>
         {alert}
         <button type="button" className={primary} onClick={() => start(createIndependentAssignment(state, actor, { orgId, ...form }))}>{L(lang, 'Create assignment', 'Créer la mission')}</button>
       </section>
-      <section className={`${card} space-y-2`} data-testid="linkable">
+      {!agency && <section className={`${card} space-y-2`} data-testid="linkable">
         <h2 className="text-base font-semibold">{L(lang, 'Buyer assignments on coVouched', 'Missions d’acheteurs sur coVouched')}</h2>
         {linkable.length === 0 && <p className={muted}>{L(lang, 'No open buyer assignment to add.', 'Aucune mission d’acheteur ouverte à ajouter.')}</p>}
         <ul className="divide-y divide-[#D9E0E3] text-sm">
@@ -162,7 +191,7 @@ const NewAssignment: React.FC<ScreenProps & { onCreated: (id: string) => void }>
             </li>
           ))}
         </ul>
-      </section>
+      </section>}
     </div>
   );
 };
@@ -180,9 +209,12 @@ const Assignments: React.FC<HubProps & { openAssignment: (o: Open) => void; init
   const mayCreate = firmCan(state, actor, orgId, 'assignments.manage');
   return (
     <div className="space-y-3">
-      <Heading title={L(lang, 'Assignments & bids', 'Missions et offres')} />
+      <Heading title={isRecruitmentAgency(state, orgId) ? L(lang, 'Recruitment assignments', 'Missions de recrutement') : L(lang, 'Assignments & bids', 'Missions et offres')} />
+      {isRecruitmentAgency(state, orgId) && props.onLegacy && (
+        <button type="button" className={secondary} data-testid="earlier-records" onClick={props.onLegacy}>{L(lang, 'Earlier partner records (previous screens)', 'Anciens dossiers partenaires (écrans précédents)')}</button>
+      )}
       <div className="flex gap-2 overflow-x-auto">
-        {([['active', 'In preparation', 'En préparation'], ['past', 'Submitted and past', 'Soumises et passées'], ['new', 'New assignment', 'Nouvelle mission']] as const).map(([id, en, fr]) => (
+        {([['active', 'In preparation', 'En préparation'], ['past', isRecruitmentAgency(state, orgId) ? 'Completed and archived' : 'Submitted and past', isRecruitmentAgency(state, orgId) ? 'Terminées et archivées' : 'Soumises et passées'], ['new', 'New assignment', 'Nouvelle mission']] as const).map(([id, en, fr]) => (
           (id !== 'new' || mayCreate) && <button key={id} type="button" data-testid={`filter-${id}`} aria-pressed={filter === id} className={`${filter === id ? primary : secondary} whitespace-nowrap`} onClick={() => { setFilter(id); setExerciseId(''); }}>{L(lang, en, fr)}</button>
         ))}
       </div>
@@ -238,7 +270,8 @@ const Assignments: React.FC<HubProps & { openAssignment: (o: Open) => void; init
 
 const Enquiries: React.FC<HubProps & { openAssignment: (o: Open) => void }> = (props) => {
   const { state, lang, actor, orgId, update, notify, openAssignment, onPage } = props;
-  const [tab, setTab] = useState<'opportunities' | 'candidates'>('opportunities');
+  const agency = isRecruitmentAgency(state, orgId);
+  const [tab, setTab] = useState<'opportunities' | 'candidates'>(agency ? 'candidates' : 'opportunities');
   const [form, setForm] = useState({ title: '', clientName: '', deadline: '', note: '' });
   const { run, alert } = useRun(lang, update, notify);
   const manage = firmCan(state, actor, orgId, 'assignments.manage');
@@ -250,12 +283,24 @@ const Enquiries: React.FC<HubProps & { openAssignment: (o: Open) => void }> = (p
     <div className="space-y-3">
       <Heading title={L(lang, 'Enquiries', 'Demandes')} />
       <div className="flex gap-2">
-        {([['opportunities', 'Opportunities', 'Opportunités'], ['candidates', 'Candidate communications', 'Échanges avec les candidats']] as const).map(([id, en, fr]) => (
+        {([['opportunities', agency ? 'Opportunities offered' : 'Opportunities', agency ? 'Opportunités proposées' : 'Opportunités'], ['candidates', 'Candidate communications', 'Échanges avec les candidats']] as const).map(([id, en, fr]) => (
           <button key={id} type="button" data-testid={`enquiry-${id}`} aria-pressed={tab === id} className={tab === id ? primary : secondary} onClick={() => setTab(id)}>{L(lang, en, fr)}</button>
         ))}
       </div>
       {alert}
-      {tab === 'opportunities' ? (
+      {tab === 'opportunities' && agency ? (
+        <section className={`${card} space-y-2`} data-testid="agency-offers">
+          {listAgencyOpportunities(state, actor, orgId).length === 0 && <p className={muted}>{L(lang, 'No opportunity offered. Offer one from the Talent database or an assignment.', 'Aucune opportunité proposée. Proposez-en depuis la base de talents ou une mission.')}</p>}
+          <ul className="divide-y divide-[#D9E0E3] text-xs">
+            {listAgencyOpportunities(state, actor, orgId).map((o) => (
+              <li key={o.id} className="flex flex-wrap items-center justify-between gap-2 py-2" data-testid="agency-offer">
+                <span className="min-w-0 break-words">{state.people[o.personId]?.fullName} · {o.title} · {o.clientName} · {o.sentAt}</span>
+                <Badge tone={o.status === 'interested' ? 'good' : o.status === 'declined' ? 'bad' : 'warn'}>{responseLabel(lang, o.status)[1]}</Badge>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : tab === 'opportunities' ? (
         <>
           <section className={`${card} space-y-2`}>
             <h2 className="text-base font-semibold">{L(lang, 'Under consideration', 'À l’étude')}</h2>
@@ -294,7 +339,7 @@ const Enquiries: React.FC<HubProps & { openAssignment: (o: Open) => void }> = (p
         </>
       ) : (
         <>
-          <p className={muted}>{L(lang, 'These are your firm’s own approaches to candidates. Buyer clarification requests on submitted bids appear inside the linked assignment, under Reports and submission.', 'Ce sont les démarches de votre cabinet auprès des candidats. Les demandes de précision de l’acheteur sur une offre soumise figurent dans la mission liée, sous Rapports et soumission.')}</p>
+          <p className={muted}>{agency ? L(lang, 'Your agency’s requests to candidates: interest, availability, evidence and clarification.', 'Les demandes de votre agence aux candidats : intérêt, disponibilité, justificatifs et précisions.') : L(lang, 'These are your firm’s own approaches to candidates. Buyer clarification requests on submitted bids appear inside the linked assignment, under Reports and submission.', 'Ce sont les démarches de votre cabinet auprès des candidats. Les demandes de précision de l’acheteur sur une offre soumise figurent dans la mission liée, sous Rapports et soumission.')}</p>
           <section className={`${card} space-y-3`}>
             <h2 className="text-base font-semibold">{L(lang, 'Participation, availability and evidence requests', 'Demandes de participation, disponibilité et justificatifs')}</h2>
             {engagements.length === 0 && <p className={muted}>{L(lang, 'No request sent yet.', 'Aucune demande envoyée.')}</p>}
@@ -305,7 +350,7 @@ const Enquiries: React.FC<HubProps & { openAssignment: (o: Open) => void }> = (p
                 <div key={e.id} className="space-y-1 border-t border-[#D9E0E3] pt-2 text-xs">
                   <p className="break-words"><strong>{c?.name ?? state.people[e.personId]?.fullName ?? '—'}</strong> · {role?.role.titleEn} · {title(state, lang, e.assignmentId)}</p>
                   <EngagementPanel {...props} engagement={e} eligible={!role?.confirmed && (c?.eligibility === 'eligible' || c?.eligibility === 'provisional')} />
-                  <button type="button" className={secondary} onClick={() => openAssignment({ id: e.assignmentId, tab: 'team' })}>{L(lang, 'Open proposed team', 'Ouvrir l’équipe proposée')}</button>
+                  <button type="button" className={secondary} onClick={() => openAssignment({ id: e.assignmentId, tab: agency ? 'diligence' : 'team' })}>{agency ? L(lang, 'Open due diligence', 'Ouvrir les vérifications') : L(lang, 'Open proposed team', 'Ouvrir l’équipe proposée')}</button>
                 </div>
               );
             })}
@@ -332,7 +377,7 @@ export const BidderHub: React.FC<HubProps> = (props) => {
   const [open, setOpen] = useState<Open>(null);
   const [seen, setSeen] = useState(props.visit);
   // Where an Overview tool asked to start; forgotten as soon as the navigation is used.
-  const [start, setStart] = useState<{ cv?: boolean; create?: boolean }>({});
+  const [start, setStart] = useState<{ cv?: boolean; create?: boolean; bulk?: boolean }>({});
   // Choosing a destination in the navigation leaves any open assignment.
   if (seen !== props.visit) {
     setSeen(props.visit);
@@ -347,7 +392,10 @@ export const BidderHub: React.FC<HubProps> = (props) => {
   if (page === 'assignments' && meta) {
     return <AssignmentView {...props} meta={meta} tab={open!.tab} onTab={(tab) => setOpen({ id: meta.id, tab })} onBack={() => setOpen(null)} />;
   }
-  if (page === 'overview') return <Overview {...props} openAssignment={openAssignment} onUploadCvs={() => { setStart({ cv: true }); onPage('saved'); }} onNewAssignment={() => { setStart({ create: true }); onPage('assignments'); }} />;
+  const agency = isRecruitmentAgency(state, props.orgId);
+  if (page === 'talent') return <TalentDatabase key={props.visit} {...props} initialPanel={start.bulk ? 'bulk' : start.cv ? 'cv' : ''} />;
+  if (page === 'clients') return <Clients {...props} openAssignment={openAssignment} />;
+  if (page === 'overview') return <Overview {...props} openAssignment={openAssignment} onBulk={() => { setStart({ bulk: true }); onPage('talent'); }} onUploadCvs={() => { setStart({ cv: true }); onPage(agency ? 'talent' : 'saved'); }} onNewAssignment={() => { setStart({ create: true }); onPage('assignments'); }} />;
   if (page === 'discover') return <Discovery {...props} />;
   if (page === 'saved') return <SavedPassports {...props} initialTab={start.cv ? 'cv' : 'saved'} />;
   if (page === 'enquiries') return <Enquiries {...props} openAssignment={openAssignment} />;

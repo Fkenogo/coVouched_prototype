@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { readClaim, type CvProfile, type DemoState, type Language, type VisibilityLevel } from '../../domain';
 import { CvReviewFields } from './SavedPassports';
-import { Field, L, card, input, message, muted, primary, secondary } from './ui';
+import { Field, L, card, input, message, muted, primary, own, secondary } from './ui';
 
 export type ClaimAnswer = { reference: string; email: string; password: string; accept: boolean; profile?: CvProfile; visibility?: VisibilityLevel | 'firm' };
 
@@ -16,6 +16,7 @@ export const ClaimCv: React.FC<{ state: DemoState; lang: Language; onRespond: (a
   const [error, setError] = useState('');
   const [done, setDone] = useState('');
 
+  const agency = state.organisations.some((o) => o.name === firm && o.workspaceType === 'recruitment');
   const open = () => {
     const read = readClaim(state, reference, email);
     if ('error' in read) return setError(read.error);
@@ -28,7 +29,7 @@ export const ClaimCv: React.FC<{ state: DemoState; lang: Language; onRespond: (a
     if (failed) return setError(failed);
     setError('');
     setProfile(null);
-    if (!accept) setDone(L(lang, 'You declined. The extracted details have been removed from the firm’s draft.', 'Vous avez refusé. Les informations extraites ont été retirées du brouillon du cabinet.'));
+    if (!accept) setDone(own(agency, L(lang, 'You declined. The extracted details have been removed from the firm’s draft.', 'Vous avez refusé. Les informations extraites ont été retirées du brouillon du cabinet.')));
   };
 
   return (
@@ -65,7 +66,7 @@ export const ClaimCv: React.FC<{ state: DemoState; lang: Language; onRespond: (a
             </div>
           </div>
         )}
-        {error && <p role="alert" className="text-xs text-[#B42318]">{message(lang, error)}</p>}
+        {error && <p role="alert" className="text-xs text-[#B42318]">{own(agency, message(lang, error))}{agency && error === 'invite_email_in_use' && ` ${L(lang, 'Sign in instead, then enter this reference under Recruitment Agencies.', 'Connectez-vous, puis saisissez la référence sous Agences de recrutement.')}`}</p>}
       </div>
     </details>
   );

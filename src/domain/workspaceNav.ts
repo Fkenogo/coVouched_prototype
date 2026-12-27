@@ -2,7 +2,7 @@ import type { WorkspaceMode } from './types';
 
 /** Shared organization workspace navigation. Grouping only: it grants no access of its own. */
 export type HubPage = 'overview' | 'organization' | 'workspace' | 'billing';
-export type NavSectionId = 'overview' | 'evaluations' | 'organization' | 'workspace' | 'billing' | 'assignments' | 'discover' | 'saved' | 'enquiries';
+export type NavSectionId = 'overview' | 'evaluations' | 'organization' | 'workspace' | 'billing' | 'assignments' | 'discover' | 'saved' | 'enquiries' | 'talent' | 'clients';
 
 /** `id` is `page:<HubPage>` for a shared page, otherwise a tab of the workspace's own view. */
 export interface NavEntry {
@@ -84,6 +84,23 @@ export function workspaceNav(input: {
     const bid = entry('bidprep', 'Private bid readiness', 'Préparation privée de l’offre');
     return {
       sections: [overview(), evaluations(hr, bid, reports), organization(...own, partnerships, directory), ...admin],
+      tools: [],
+    };
+  }
+  if (mode === 'recruitment' && member) {
+    const own = (id: NavSectionId, en: string, fr: string) => section(id, en, fr, entry(id, en, fr));
+    return {
+      sections: [
+        overview(),
+        own('talent', 'Talent database', 'Base de talents'),
+        own('assignments', 'Recruitment assignments', 'Missions de recrutement'),
+        own('discover', 'Discover', 'Découvrir'),
+        own('saved', 'Saved Work Passports', 'Passeports enregistrés'),
+        own('enquiries', 'Enquiries', 'Demandes'),
+        own('clients', 'Clients', 'Clients'),
+        section('organization', 'Organisation', 'Organisation', entry('page:organization', 'Profile and members', 'Profil et membres')),
+        ...settingsAndBilling(),
+      ],
       tools: [],
     };
   }

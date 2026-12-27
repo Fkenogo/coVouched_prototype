@@ -1,3 +1,5 @@
+import { hasInstitutionalPermissionRaw } from './evaluation';
+import { isRecruitmentAgency } from './permissions';
 /**
  * Report and audit for a team evaluation: what is still outstanding, the report with its evidence
  * appendix, and approval by an authorised approver. An approved report is frozen and kept.
@@ -110,6 +112,10 @@ export function exportTeamReport(state: DemoState, viewer: PersonaId, assignment
   const base = exportTeamMatrix(state, viewer, assignmentId, format, submissionId, allowed);
   if (!base.ok) return base;
   const matrix = getTeamMatrix(state, viewer, assignmentId, submissionId);
+  // In an agency, taking a report away also needs permission to read reports.
+  if (matrix.authorized && isRecruitmentAgency(state, matrix.assignment.buyerOrgId) && !hasInstitutionalPermissionRaw(state, viewer, matrix.assignment.buyerOrgId, 'reports.view')) {
+    return { ok: false, error: 'report_permission_required' };
+  }
   if (!matrix.authorized) return { ok: false, error: matrix.reason };
   const p = reviewProcess(state, matrix.assignment, matrix);
   const { evidence, experience } = appendix(state, viewer, matrix, submissionId);

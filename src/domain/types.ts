@@ -117,6 +117,7 @@ export type PersonaId =
   | 'buyer-evaluator'
   | 'buyer-approver'
   | 'bidder'
+  | 'agency-admin'
   | 'hr';
 
 export interface Person {
@@ -284,6 +285,9 @@ export type InstitutionalPermission =
   | 'bid.prepare'
   | 'passports.intake'
   | 'share.client'
+  | 'talent.manage'
+  | 'representation.manage'
+  | 'clients.manage'
   | 'partnerships.manage'
   | 'verify.records'
   | 'issue.records'
@@ -629,6 +633,8 @@ export interface PassportDraft {
 }
 
 export interface DemoState {
+  /** Recruitment agency records: representation, clients, offers and presentation consent. */
+  agency?: import('./agencyTypes').AgencyState;
   orgSettings?: Record<string, OrganisationSettings>;
   /** Demo invitations awaiting a reply that never comes: see OrganisationInvitation. */
   orgInvitations?: OrganisationInvitation[];

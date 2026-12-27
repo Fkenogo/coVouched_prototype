@@ -13,6 +13,7 @@ import {
   findBidderAssignment,
   hasAccount,
   firmCan,
+  isRecruitmentAgency,
   firmView,
   getActiveRubric,
   getEvaluationState,
@@ -37,10 +38,11 @@ import {
   type RequestKind,
   type RolePlan,
 } from '../../domain';
-import { TeamEvaluationWorkspace } from '../TeamEvaluationWorkspace';
+import { ReviewerPanel, TeamEvaluationWorkspace } from '../TeamEvaluationWorkspace';
 import { BidderWorkspaceView } from '../BidderWorkspaceView';
 import { Discovery } from './Discovery';
-import { Badge, Field, L, REQUEST_KINDS, card, download, eligibilityLabel, input, muted, primary, responseLabel, secondary, stageLabel, useRun, type ScreenProps } from './ui';
+import { ClientReports, DueDiligence, Recommended } from '../recruitment/AgencyStages';
+import { Badge, own, Field, L, REQUEST_KINDS, card, download, eligibilityLabel, input, muted, primary, responseLabel, secondary, stageLabel, useRun, type ScreenProps } from './ui';
 
 export const TABS = [
   ['details', 'Details', 'Détails'],
@@ -51,7 +53,17 @@ export const TABS = [
   ['team', 'Proposed team', 'Équipe proposée'],
   ['reports', 'Reports and submission', 'Rapports et soumission'],
 ] as const;
-export type AssignmentTab = (typeof TABS)[number][0];
+export const AGENCY_TABS = [
+  ['details', 'Assignment details', 'Détails'],
+  ['requirements', 'Job requirements', 'Exigences du poste'],
+  ['discovery', 'Candidate discovery', 'Découverte'],
+  ['shortlist', 'Shortlist', 'Présélection'],
+  ['evaluation', 'Evaluation', 'Évaluation'],
+  ['diligence', 'Due diligence', 'Vérifications préalables'],
+  ['recommended', 'Recommended candidates', 'Candidats recommandés'],
+  ['reports', 'Reports and client sharing', 'Rapports et partage client'],
+] as const;
+export type AssignmentTab = (typeof TABS)[number][0] | 'diligence' | 'recommended';
 
 export const STAGE_TEXT: Record<BidderAssignment['stage'], [string, string]> = {
   preparing: ['In preparation', 'En préparation'],
@@ -67,6 +79,7 @@ const Details: React.FC<Props> = ({ state, lang, actor, meta, update, notify, or
   const record = findAssignment(state, meta.id)!;
   const { run, alert } = useRun(lang, update, notify);
   const manage = firmCan(state, actor, orgId, 'assignments.manage');
+  const agency = isRecruitmentAgency(state, orgId);
   const moves: [BidderAssignment['stage'], string, string][] =
     meta.stage === 'preparing'
       ? [...(meta.entry === 'independent' ? ([['submitted', 'Mark as submitted', 'Marquer comme soumise']] as [BidderAssignment['stage'], string, string][]) : []), ['completed', 'Mark as completed', 'Marquer comme terminée'], ['archived', 'Archive', 'Archiver']]
@@ -77,7 +90,7 @@ const Details: React.FC<Props> = ({ state, lang, actor, meta, update, notify, or
       <dl className="grid gap-3 text-sm sm:grid-cols-2">
         {([
           [L(lang, 'Client', 'Client'), meta.clientName],
-          [L(lang, 'Submission deadline', 'Date limite'), meta.deadline || L(lang, 'Not set', 'Non fixée')],
+          [isRecruitmentAgency(state, orgId) ? L(lang, 'Deadline', 'Échéance') : L(lang, 'Submission deadline', 'Date limite'), meta.deadline || L(lang, 'Not set', 'Non fixée')],
           [L(lang, 'Reference', 'Référence'), [record.reference, record.externalReference].filter(Boolean).join(' · ')],
           [L(lang, 'Origin', 'Origine'), meta.entry === 'linked' ? L(lang, 'Linked buyer assignment on coVouched', 'Mission d’acheteur liée sur coVouched') : L(lang, 'Independent: the client need not use coVouched', 'Indépendante : le client n’a pas besoin d’utiliser coVouched')],
         ]).map(([k, v]) => (
@@ -86,7 +99,7 @@ const Details: React.FC<Props> = ({ state, lang, actor, meta, update, notify, or
       </dl>
       {alert}
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={primary} onClick={() => onTab('requirements')}>{L(lang, 'Continue to team requirements', 'Passer aux exigences')}</button>
+        <button type="button" className={primary} onClick={() => onTab('requirements')}>{agency ? L(lang, 'Continue to job requirements', 'Passer aux exigences') : L(lang, 'Continue to team requirements', 'Passer aux exigences')}</button>
         {manage && moves.map(([stage, en, fr]) => (
           <button key={stage} type="button" className={secondary} onClick={() => run(setAssignmentStage(state, actor, meta.id, stage), L(lang, 'Assignment updated.', 'Mission mise à jour.'))}>{L(lang, en, fr)}</button>
         ))}
@@ -117,7 +130,7 @@ const TorIntake: React.FC<Props> = ({ state, lang, actor, orgId, meta, update, n
   return (
     <section className={`${card} space-y-2`} data-testid="tor-intake">
       <h2 className="text-base font-semibold">{L(lang, 'Terms of reference', 'Termes de référence')}</h2>
-      <p className={muted}>{L(lang, 'Only team requirements are read. Methodology and financial proposals are outside this product. Nothing absent from the document is invented; you can also add roles by hand below.', 'Seules les exigences relatives à l’équipe sont lues. La méthodologie et l’offre financière sont hors périmètre. Rien d’absent du document n’est inventé ; vous pouvez aussi ajouter des rôles à la main ci-dessous.')}</p>
+      <p className={muted}>{isRecruitmentAgency(state, orgId) ? L(lang, 'Upload or paste the job requirements. Nothing absent from the document is invented; you can also add criteria by hand below.', 'Téléversez ou collez les exigences du poste. Rien d’absent du document n’est inventé ; vous pouvez aussi ajouter des critères à la main.') : L(lang, 'Only team requirements are read. Methodology and financial proposals are outside this product. Nothing absent from the document is invented; you can also add roles by hand below.', 'Seules les exigences relatives à l’équipe sont lues. La méthodologie et l’offre financière sont hors périmètre. Rien d’absent du document n’est inventé ; vous pouvez aussi ajouter des rôles à la main ci-dessous.')}</p>
       <Field label={L(lang, 'Upload a TOR (TXT, DOCX, PDF, CSV)', 'Téléverser un TDR (TXT, DOCX, PDF, CSV)')}>
         <input type="file" name="tor" accept=".txt,.docx,.pdf,.csv" className="block w-full text-xs" onChange={(e) => e.target.files?.[0] && void upload(e.target.files[0])} />
       </Field>
@@ -227,6 +240,7 @@ export const EngagementPanel: React.FC<ScreenProps & { engagement: Engagement; e
   const open = stage === 'preparing' || stage === 'submitted';
   const lastRecorded = engagement.history.at(-1);
   const firmRecorded = lastRecorded?.status === engagement.status && ['declined', 'unavailable'].includes(engagement.status);
+  const agencyWords = isRecruitmentAgency(state, orgId);
   const provenance = firmRecorded
     ? L(lang, 'External reply recorded by your firm.', 'Réponse externe consignée par votre cabinet.')
     : engagement.status === 'interested' && engagement.enquiryId
@@ -238,7 +252,7 @@ export const EngagementPanel: React.FC<ScreenProps & { engagement: Engagement; e
           : L(lang, 'Simulated communication recorded by your firm.', 'Communication simulée consignée par votre cabinet.');
   return (
     <div className="w-full space-y-2" data-testid="engagement" data-person={engagement.personId}>
-      <p><Badge tone={tone}>{text}</Badge> <span className={muted}>{provenance}</span></p>
+      <p><Badge tone={tone}>{text}</Badge> <span className={muted}>{own(agencyWords, provenance)}</span></p>
       <details>
         <summary className="cursor-pointer text-xs text-[#176480]">{L(lang, 'History', 'Historique')} ({engagement.history.length})</summary>
         <ul className={muted}>
@@ -248,7 +262,7 @@ export const EngagementPanel: React.FC<ScreenProps & { engagement: Engagement; e
       {open && engagement.status !== 'confirmed' && (
         <div className="flex flex-wrap items-end gap-2">
           {engagement.status === 'interested' && firmCan(state, actor, orgId, 'shortlist.manage') && (
-            <button type="button" className={primary} disabled={!eligible} onClick={() => reply('confirmed')}>{L(lang, 'Confirm as team member', 'Confirmer comme membre')}</button>
+            <button type="button" className={primary} disabled={!eligible} onClick={() => reply('confirmed')}>{agencyWords ? L(lang, 'Confirm interest', 'Confirmer l’intérêt') : L(lang, 'Confirm as team member', 'Confirmer comme membre')}</button>
           )}
           {canRecord && !['declined', 'unavailable'].includes(engagement.status) && (
             <>
@@ -376,21 +390,22 @@ const Reports: React.FC<RoleProps> = ({ state, lang, actor, orgId, meta, update,
     <div className="space-y-3">
       <section className={`${card} space-y-2`} data-testid="reports">
         <h2 className="text-base font-semibold">{L(lang, 'Reports', 'Rapports')}</h2>
+        {/* Creating and reading are separate permissions, so each shows on its own. */}
+        {meta.stage !== 'completed' && meta.stage !== 'archived' && firmCan(state, actor, orgId, 'report.create') && (
+          <div className="flex flex-wrap gap-2">
+            {(isRecruitmentAgency(state, orgId) ? (['internal'] as const) : (['internal', 'team'] as const)).map((k) => (
+              <button key={k} type="button" className={secondary} data-testid={`make-report-${k}`} onClick={() => run(createBidderReport(state, actor, meta.id, k), L(lang, 'Report prepared.', 'Rapport préparé.'))}>
+                {L(lang, 'Prepare', 'Préparer')}: {kindText(k)}
+              </button>
+            ))}
+          </div>
+        )}
+        {alert}
         {!firmCan(state, actor, orgId, 'reports.view') ? (
           <p role="status" className={muted}>{L(lang, 'Your access does not include reading reports.', 'Vos accès ne comprennent pas la consultation des rapports.')}</p>
         ) : (
           <>
             <p className={muted}>{L(lang, 'A report is kept as written. Nothing is sent to anyone: export it yourself if you are authorised.', 'Un rapport est conservé tel qu’il a été rédigé. Rien n’est envoyé : exportez-le vous-même si vous y êtes autorisé.')}</p>
-            {meta.stage !== 'completed' && meta.stage !== 'archived' && firmCan(state, actor, orgId, 'report.create') && (
-              <div className="flex flex-wrap gap-2">
-                {(['internal', 'team'] as const).map((k) => (
-                  <button key={k} type="button" className={secondary} data-testid={`make-report-${k}`} onClick={() => run(createBidderReport(state, actor, meta.id, k), L(lang, 'Report prepared.', 'Rapport préparé.'))}>
-                    {L(lang, 'Prepare', 'Préparer')}: {kindText(k)}
-                  </button>
-                ))}
-              </div>
-            )}
-            {alert}
             {reports.length === 0 && <p className={muted}>{L(lang, 'No report yet.', 'Aucun rapport pour le moment.')}</p>}
             <ul className="divide-y divide-[#D9E0E3] text-xs">
               {reports.map((r) => (
@@ -439,25 +454,27 @@ export const AssignmentView: React.FC<Props> = (props) => {
   const rubric = getActiveRubric(record);
   const approved = rubric?.status === 'approved';
   const plan = teamPlan(state, actor, meta.id);
+  const agency = isRecruitmentAgency(state, orgId);
+  const tabs = agency ? AGENCY_TABS : TABS;
   const closed = meta.stage === 'completed' || meta.stage === 'archived';
   const view = firmView(state, orgId);
   const shared = (step: 'requirements' | 'matrix') => (
     <TeamEvaluationWorkspace
-      state={view} lang={lang} actor={actor} orgId={orgId} workspaceType="organisation"
+      state={view} lang={lang} actor={actor} orgId={orgId} workspaceType={agency ? 'recruitment' : 'organisation'}
       onUpdateState={(s) => update(stripFirmView(s))} onNotify={notify}
       embedded={{ assignmentId: meta.id, step, readOnly: closed, onStep: (s) => onTab(s === 'team' ? 'discovery' : s === 'matrix' ? 'evaluation' : s === 'report' ? 'reports' : 'requirements') }}
     />
   );
-  const needs = <p className={`${card} ${muted}`}>{L(lang, 'Approve the team requirements first.', 'Approuvez d’abord les exigences de l’équipe.')}{' '}<button type="button" className={secondary} onClick={() => onTab('requirements')}>{L(lang, 'Go to requirements', 'Aller aux exigences')}</button></p>;
+  const needs = <p className={`${card} ${muted}`}>{agency ? L(lang, 'Approve the job requirements first.', 'Approuvez d’abord les exigences du poste.') : L(lang, 'Approve the team requirements first.', 'Approuvez d’abord les exigences de l’équipe.')}{' '}<button type="button" className={secondary} onClick={() => onTab('requirements')}>{L(lang, 'Go to requirements', 'Aller aux exigences')}</button></p>;
   return (
     <div className="space-y-3" data-testid="assignment-view">
-      <button type="button" className={secondary} onClick={onBack}>← {L(lang, 'Assignments & bids', 'Missions et offres')}</button>
+      <button type="button" className={secondary} onClick={onBack}>← {agency ? L(lang, 'Recruitment assignments', 'Missions de recrutement') : L(lang, 'Assignments & bids', 'Missions et offres')}</button>
       <header className="border-b border-[#D9E0E3] pb-2">
         <h1 className="break-words text-xl font-semibold">{lang === 'fr' ? record.titleFr : record.titleEn}</h1>
         <p className={muted}>{meta.clientName} · {L(lang, ...STAGE_TEXT[meta.stage])} · {L(lang, 'synthetic data only', 'données synthétiques uniquement')}</p>
       </header>
       <nav className="flex gap-1.5 overflow-x-auto pb-1" aria-label={L(lang, 'Assignment stages', 'Étapes de la mission')}>
-        {TABS.map(([id, en, fr], i) => (
+        {tabs.map(([id, en, fr], i) => (
           <button key={id} type="button" data-testid={`tab-${id}`} aria-current={tab === id ? 'step' : undefined} className={`${tab === id ? primary : secondary} whitespace-nowrap`} onClick={() => onTab(id)}>
             {i + 1}. {L(lang, en, fr)}
           </button>
@@ -466,8 +483,8 @@ export const AssignmentView: React.FC<Props> = (props) => {
       {closed && <p role="status" className={`${card} ${muted}`} data-testid="closed-note">{L(lang, 'This assignment is closed. Its evaluations, decisions and reports are kept and can be read.', 'Cette mission est close. Ses évaluations, décisions et rapports sont conservés et consultables.')}</p>}
       {buyerRequirementsChanged(state, meta) && <p role="status" className="rounded border border-[#FEDF89] bg-[#FFFAEB] p-3 text-xs text-[#93370D]">{L(lang, 'The buyer has approved a newer version of the requirements than the one used here.', 'L’acheteur a approuvé une version des exigences plus récente que celle utilisée ici.')}</p>}
 
-      {['shortlist', 'evaluation', 'team'].includes(tab) && !canSeeAssessments(state, actor, orgId) && (
-        <p role="status" data-testid="assessments-not-permitted" className={`${card} ${muted}`}>{L(lang, 'Your access does not include the firm’s assessments.', 'Vos accès ne comprennent pas les évaluations du cabinet.')}</p>
+      {['shortlist', 'evaluation', 'team', 'diligence', 'recommended'].includes(tab) && !canSeeAssessments(state, actor, orgId) && (
+        <p role="status" data-testid="assessments-not-permitted" className={`${card} ${muted}`}>{own(agency, L(lang, 'Your access does not include the firm’s assessments.', 'Vos accès ne comprennent pas les évaluations du cabinet.'))}</p>
       )}
       {tab === 'details' && <Details {...props} />}
       {tab === 'requirements' && (
@@ -482,7 +499,11 @@ export const AssignmentView: React.FC<Props> = (props) => {
         teamMembers(view, findAssignment(view, meta.id)!).length ? shared('matrix') : <p className={`${card} ${muted}`}>{L(lang, 'Shortlist people to evaluate them.', 'Présélectionnez des personnes pour les évaluer.')}</p>
       ) : needs)}
       {tab === 'team' && canSeeAssessments(state, actor, orgId) && (approved ? <Team {...props} plan={plan} /> : needs)}
+      {tab === 'diligence' && canSeeAssessments(state, actor, orgId) && (approved ? <DueDiligence {...props} plan={plan} /> : needs)}
+      {tab === 'recommended' && canSeeAssessments(state, actor, orgId) && (approved ? <Recommended {...props} plan={plan} /> : needs)}
+      {tab === 'reports' && agency && <ClientReports {...props} plan={plan} />}
       {tab === 'reports' && <Reports {...props} plan={plan} />}
+      {tab === 'reports' && agency && firmCan(state, actor, orgId, 'panel.manage') && <ReviewerPanel state={state} lang={lang} actor={actor} assignmentId={meta.id} closed={closed} onUpdateState={update} onNotify={notify} />}
     </div>
   );
 };

@@ -1,3 +1,5 @@
+import { hasInstitutionalPermission } from './institutional';
+import type { InstitutionalPermission } from './types';
 import { membershipEnded } from './permissions';
 import { isListedPublicly } from './passportPublic';
 import { FieldStatus, fieldStatuses, rolesOf, versionForViewer } from './contribution';
@@ -660,13 +662,19 @@ export function projectPartnerWorkspace(
       };
     });
 
+  // Staff with a membership see candidate material only as their permissions allow.
+  const member = (state.institutional?.memberships ?? []).some((m) => m.personId === viewerId && m.orgId === partnerOrgId);
+  const may = (...ps: InstitutionalPermission[]) => !member || ps.some((p) => hasInstitutionalPermission(state, viewerId, partnerOrgId, p));
+  const intake = may('passports.intake');
+  const candidates = may('shortlist.manage', 'clarification.request');
+
   return {
     authorized: true,
     partnerOrg: org,
-    batches: state.partnerBatches.filter((b) => b.partnerOrgId === partnerOrgId),
-    drafts: state.partnerDrafts.filter((d) => d.partnerOrgId === partnerOrgId),
-    shortlist,
-    enquiries: state.enquiries.filter((e) => e.partnerOrgId === partnerOrgId),
+    batches: intake ? state.partnerBatches.filter((b) => b.partnerOrgId === partnerOrgId) : [],
+    drafts: intake ? state.partnerDrafts.filter((d) => d.partnerOrgId === partnerOrgId) : [],
+    shortlist: candidates ? shortlist : [],
+    enquiries: candidates ? state.enquiries.filter((e) => e.partnerOrgId === partnerOrgId) : [],
   };
 }
 

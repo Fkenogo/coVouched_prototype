@@ -1000,8 +1000,8 @@ Status is evidence in this prototype only. Absence of acceptance is not a defect
 | Workspace | Current model, route/entry and personas | Implemented capability | Acceptance status | Open gaps / next owner |
 |---|---|---|---|---|
 | **Buyer/Procurement** | `WorkspaceMode`/`InstitutionWorkspaceType` `procurement`; `org-glpa`; Diane Uwase (`buyer`, Chair/admin), Hassan Ndayishimiye (`buyer-evaluator`), Solange Iradukunda (`buyer-approver`); enters via persona switch / Workspace settings | Five-step institutional evaluation (submitted nominees only, sealed financial envelope, clarifications, per-submission weighted matrix, evidence, reports/exports/approval); member directory/access editor, permissions/presets, invitations and acceptance, suspension/admin controls through Organization | **Founder-accepted Buyer/Procurement prototype experience** on the authority of COU-WS-ACCESS-001; verified at `57bd0df`; CORR-001 verified at `47059c8`; merge of PR #11 authorised (see Final closure record, 26 December 2026); production open. | `tor.manage`/`rubric.edit` conflict resolved by CORR-001 for the implemented prototype surface. Still open: `shortlist.manage` naming/default admin, invitation lifecycle and production requirements. Owner: Technical Lead then Founder. |
-| **Bidder/Consulting Firm** | Organisation workspace for a consulting firm (`org-kigali-advisory`, Eric Mugisha) with its own Bidder navigation; reviewed source `b86ffbe` | Overview tools, independent and linked assignments, TOR and CV extraction (simulated), requirements-driven discovery, shortlist, evaluation matrix, proposed team, reports, submission, saved passports, enquiries, organisation and delegated permissions | **Experience accepted for prototype closure** (Founder direction and Technical Lead assessment, 26 December 2026; see Bidder closure). Not production ready. PR #12 unmerged pending explicit Founder merge authorisation. | Carry-forward section D. Owner: Technical Lead. |
-| **Recruitment Agency** | `WorkspaceMode`/type `recruitment`; `org-northfield` (and isolated `org-riftvalley`); Daniel Okello (`daniel`); `PartnerWorkspaceView` plus embedded shared evaluation panels | Client assignments/evaluations, public discovery, saved shortlist, private enquiries, candidate onboarding batches/duplicates, invitations/retention, readiness, client-safe shortlist shares, partnerships, reports | Existing prototype; **not accepted in this closure** and not reopened. | No seeded administrator; `shortlist.manage` bundle naming; shared invitation model vs legacy partner onboarding; terminology. Owner: Technical Lead. |
+| **Bidder/Consulting Firm** | Organisation workspace for a consulting firm (`org-kigali-advisory`, Eric Mugisha) with its own Bidder navigation; reviewed source `b86ffbe` | Overview tools, independent and linked assignments, TOR and CV extraction (simulated), requirements-driven discovery, shortlist, evaluation matrix, proposed team, reports, submission, saved passports, enquiries, organisation and delegated permissions | **Experience accepted for prototype closure** (Founder direction and Technical Lead assessment, 26 December 2026; see Bidder closure). Not production ready. PR #12 merged at `16c150c` on 26 December 2026. | Carry-forward section D. Owner: Technical Lead. |
+| **Recruitment Agency** | `WorkspaceMode`/type `recruitment`; `org-northfield` (and isolated `org-riftvalley`); Sarah Namukasa (administrator), Daniel Okello (member) | Overview tools, talent database, imports and claim, representation, assignments, matching, evaluation, consented client reporting, due diligence, delegated permissions (COU-WS-REC-001, reviewed source `e9ba0e4`) | **Founder-accepted at prototype level**, 27 December 2026 (`CLOSE-WS-REC-001.md`). Not production ready. | Carry-forward sections E and F. Owner: Technical Lead. |
 | **Organisation/Employer** | `WorkspaceMode`/type `organisation`; `org-cedar` (Claudine `hr` HR evaluation membership; Samuel Kato legacy representative), `org-kigali-advisory` bidder variant | HR evaluations via shared engine, reports, partnerships, directory; legacy verification queue/record offers/directory/representatives; member access editor for members | Existing prototype; **not accepted in this closure**. | Dual legacy representative vs membership authority; browser recheck of HR editor; policy boundaries on verification/issuance. Owner: Technical Lead. |
 | **Academic Institution** | `WorkspaceMode`/type `academic`; `org-horizon`; Claudine Mukamana (`hr`, second membership), Mariam Niyonzima suspended seed | Qualification verification queue with human note, credential issuance (private default), limited partnerships, audit history; member settings/editor shell | Existing prototype; **not accepted in this closure**. | No seeded administrator; browser check of editor and suspended/revoked states missing; verification/issuance policy authority. Owner: Technical Lead. |
 | **Personal/Individual** | `WorkspaceMode` `personal`; Aline, Grace, Kevin, Jeanne, Olivier, Esther and others; public passport + personal routes (`for-you`, `my-passport`, `discover`, `cv-import`, `claim-invite`, `requests`, `connections`, `share`, `settings`) | Passport ownership, visibility/share controls, requests/enquiries, connections, CV import, individual invitations/claims, settings | Existing prototype; **not accepted in this closure**. | Real account/auth and data rights; cross-workspace consistency of access requests/evidence; production privacy. Owner: Technical Lead/Founder. |
@@ -1286,3 +1286,34 @@ Added at COU-WS-BID-001 closure. These are engineering requirements and open not
 
 No open finding was identified by review as a blocking security or data-isolation defect.
 
+
+## E. Recruitment Agency alignment carry-forward (COU-WS-REC-001, 26 December 2026)
+
+Items in D still apply. Added for engineering:
+
+1. Representation, permission-to-present and client-report rules enforced server-side, with consent history and retention.
+2. Partner draft edit, merge, delete, batch staging and invitations are gated in `src/App.tsx`, not in the domain commands.
+3. Real bulk migration: file formats, column mapping, duplicate detection and identity matching.
+4. Earlier partner screens (seeded assignments, reports, onboarding, invitations, partnerships): migrate or retire.
+5. Seeded candidate messages are English only; generated text follows the language in use when it was written.
+6. No notification delivery; individuals see a count in the menu only.
+
+## F. Recruitment Agency closure carry-forward (COU-WS-REC-001-CLOSE, 27 December 2026)
+
+Consolidates the engineering items known at closure. It adds to D and E, which still apply; nothing here was fixed by the closure, and none of it reopens prototype work. No item was found to block closure.
+
+| # | Item | Source | Engineering expectation |
+|---|---|---|---|
+| F1 | Real-document extraction reliability | D1–D2 | Layouts, tables, scans, structured CVs; reproduce the SEZ upload failure with the original |
+| F2 | Unknown country handling | D6–D7 | Unknown stays unknown; assignment country separate from residence |
+| F3 | Namesake identity and participation confirmation | D8, TL choice 4 | Identifier-based matching; email assists only; a person resolves ambiguity |
+| F4 | Original Buyer regression coverage incomplete | D13–D14 | Rebuild the lost 80-check coverage, including submitted-record Buyer views |
+| F5 | No "Add a reviewer" control for an assignment manager who neither created the assignment nor chairs it | R2 note | Control and command agree |
+| F6 | Report creation, viewing and approval inconsistencies: raw `report_permission_required` for create-without-view; approval offered then refused without view | R2 notes, TL choice 3 | Usable draft creation without read rights; consistent controls |
+| F7 | No agency reassessment screen (verified in domain only) | CORR-A | Provide the interface |
+| F8 | `listInstitutionAssignments` and `assignmentReports` return raw records, including shortlists | HOV-01-WS-REC-001 §6 | Server returns only permitted projections |
+| F9 | Legacy import rows lack record links and can keep a name after deletion; a saved name-only waiting row can be mislabelled | HOV-01-WS-REC-001 §6 | Migrate or purge; do not carry unlinked rows |
+| F10 | Earlier partner screens and records: consolidate and retire | E4 | Migration plan; records stay accessible until then |
+| F11 | Server-side authentication, authorisation, consent and isolation, including representation, permission-to-present and client-report rules, and the draft actions gated only in `src/App.tsx` | B1–B3, D9–D11, E1–E2 | Enforced on every command and read, with consent history and retention |
+| F12 | Production storage, messaging, notifications and integrations; message language | B4, E3, E5–E6 | Durable storage, delivery, audit, retention |
+| F13 | Shared component and engine consolidation (evaluation, intake, matching, member management across workspaces) | Shared capability inventory | One engine per concern, server-side |

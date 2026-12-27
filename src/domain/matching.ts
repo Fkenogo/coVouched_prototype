@@ -12,6 +12,7 @@ import { candidateSource, canSeePool, firmView, getBidderState, SEARCH_SCOPE, ty
 import { isListedPublicly, publicLanguages, publicPerson } from './passportPublic';
 import { getActiveVersion } from './evidence';
 import { isOperatorPersona } from './operatorExtended';
+import { isRepresented } from './agency';
 
 type Id = Exclude<PersonaId, 'visitor'>;
 
@@ -38,6 +39,7 @@ export interface CandidateMatch {
   languages: string[];
   records: { title: string; organisation: string; period: string; confirmed: boolean }[];
   credentials: string[];
+  confirmedCredentials: string[];
   confirmedCount: number;
   experienceMonths: number;
   matches: CriterionMatch[];
@@ -60,6 +62,8 @@ export interface SearchFilters {
   confirmedOnly?: boolean;
   minYears?: number;
   hideNotMet?: boolean;
+  /** Recruitment agencies choose which sets to search. A person in any selected set is included. */
+  within?: ('represented' | 'saved' | 'drafts' | 'wider')[];
 }
 
 const STATUS: Record<string, MatchStatus> = { met: 'met', partly_met: 'not_met', not_met: 'not_met', not_evidenced: 'missing', pending_verification: 'unverified' };
@@ -152,6 +156,7 @@ export function searchWorkPassports(
       languages,
       records: versions.map((v, i) => ({ title: v.roleTitle, organisation: v.organisationName, period: `${v.startDate} – ${v.isOngoing ? '…' : v.endDate ?? ''}`, confirmed: confirmed(records[i].id) })),
       credentials: snapshot.items.filter((i) => i.evidenceType === 'credential').map((i) => i.fields.title ?? i.label),
+      confirmedCredentials: snapshot.items.filter((i) => i.evidenceType === 'credential' && i.verificationSource === 'independently_confirmed').map((i) => i.fields.title ?? i.label),
       confirmedCount: snapshot.items.filter((i) => i.verificationSource === 'independently_confirmed').length,
       experienceMonths: coveredMonths(versions, state.currentReferenceDate),
       matches,
@@ -170,6 +175,11 @@ export function searchWorkPassports(
     if (q && !q.split(/\s+/).every((word) => haystack.includes(word))) continue;
     if (filters.country && filters.country !== 'all' && result.country !== filters.country) continue;
     if (filters.source === 'saved' ? !saved.has(id) : filters.source && filters.source !== 'all' && source !== filters.source) continue;
+    if (filters.within && !filters.within.some((set) =>
+      set === 'represented' ? isRepresented(state, orgId, id)
+      : set === 'saved' ? saved.has(id)
+      : set === 'drafts' ? source === 'cv'
+      : source !== 'cv' && !isRepresented(state, orgId, id))) continue;
     if (filters.skill && !skills.some((s) => s.toLowerCase().includes(filters.skill!.toLowerCase()))) continue;
     if (filters.language && !languages.some((l) => l.toLowerCase().includes(filters.language!.toLowerCase()))) continue;
     const onRecord = (wanted: string | undefined, read: (v: (typeof versions)[number]) => string) =>
