@@ -88,6 +88,7 @@ const MESSAGES: Record<string, [string, string]> = {
   nominee_not_member: ['Only an active member can be nominated.', 'Seul un membre actif peut être proposé.'],
   org_admin_required: ['Only an organisation administrator can do this.', 'Seul un administrateur de l’organisation peut le faire.'],
   org_own_access: ['You cannot change your own access.', 'Vous ne pouvez pas modifier votre propre accès.'],
+  representative_suspended: ['This person’s authority is suspended. Asking again does not lift it.', 'L’habilitation de cette personne est suspendue. Une nouvelle demande ne la rétablit pas.'],
   report_out_of_date: ['A record in this report changed. Prepare a new report.', 'Un élément de ce rapport a changé. Préparez un nouveau rapport.'],
   client_exists: ['This client is already recorded.', 'Ce client figure déjà.'],
   name_required: ['Enter a name.', 'Saisissez un nom.'],

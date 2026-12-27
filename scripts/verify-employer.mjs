@@ -237,6 +237,22 @@ await journey('H free verification, fictional usage', async () => {
   await shot('11-billing');
 });
 
+await journey('R review corrections', async () => {
+  await persona('bank-verifier');
+  await nav('Verification requests');
+  await t('vr-issue').click();
+  const issue = await page.locator('main').innerText();
+  check('issue records stays inside this organisation', !issue.includes('Cedar Bridge') && !/Inspect organisation|Access boundary/i.test(issue));
+  await persona('bank-admin');
+  await nav('Enquiries');
+  check('enquiries use organisation wording', !/your firm|submitted bids/i.test(await body()));
+  await openAssignment('Communications and Community Engagement Manager');
+  check('no bidder submission for a vacancy', (await button('Mark as submitted').count()) === 0);
+  await persona('samuel');
+  await page.waitForTimeout(400);
+  check('representative without membership sees no talent tools', (await t('work-passport-tools').count()) === 0 && (await t('figure-active').count()) === 0);
+});
+
 await journey('J accepted workspaces intact', async () => {
   await persona('bidder');
   const s = await side();

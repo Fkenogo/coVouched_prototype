@@ -275,6 +275,8 @@ export function acceptInvitation(
 
 const ACCESS_AREAS: [InstitutionalPermission[], string, string][] = [
   [['manage.representatives'], 'Manages members and organisation', 'Gère les membres et l’organisation'],
+  [['verification.respond', 'records.issue'], 'Handles verification and records', 'Traite les vérifications et dossiers'],
+  [['verification.view'], 'Views verification requests', 'Consulte les demandes de vérification'],
   [['assignments.manage', 'panel.manage'], 'Manages evaluations', 'Gère les évaluations'],
   [['assessment.record'], 'Assesses candidates', 'Évalue les candidats'],
   [['decision.record', 'report.approve'], 'Records decisions or approves reports', 'Consigne les décisions ou approuve les rapports'],

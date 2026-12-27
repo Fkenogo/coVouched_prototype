@@ -95,7 +95,7 @@ const Details: React.FC<Props> = ({ state, lang, actor, meta, update, notify, or
   const agency = isRecruitmentAgency(state, orgId) || isEmployer(state, orgId);
   const moves: [BidderAssignment['stage'], string, string][] =
     meta.stage === 'preparing'
-      ? [...(meta.entry === 'independent' ? ([['submitted', 'Mark as submitted', 'Marquer comme soumise']] as [BidderAssignment['stage'], string, string][]) : []), ['completed', 'Mark as completed', 'Marquer comme terminée'], ['archived', 'Archive', 'Archiver']]
+      ? [...(meta.entry === 'independent' && !isEmployer(state, orgId) ? ([['submitted', 'Mark as submitted', 'Marquer comme soumise']] as [BidderAssignment['stage'], string, string][]) : []), ['completed', 'Mark as completed', 'Marquer comme terminée'], ['archived', 'Archive', 'Archiver']]
       : meta.stage === 'submitted' ? [['completed', 'Mark as completed', 'Marquer comme terminée'], ['archived', 'Archive', 'Archiver']]
       : meta.stage === 'completed' ? [['archived', 'Archive', 'Archiver']] : [];
   return (
@@ -105,7 +105,7 @@ const Details: React.FC<Props> = ({ state, lang, actor, meta, update, notify, or
           [isEmployer(state, orgId) ? L(lang, 'Employer', 'Employeur') : L(lang, 'Client', 'Client'), meta.clientName],
           [isRecruitmentAgency(state, orgId) || isEmployer(state, orgId) ? L(lang, 'Deadline', 'Échéance') : L(lang, 'Submission deadline', 'Date limite'), meta.deadline || L(lang, 'Not set', 'Non fixée')],
           [L(lang, 'Reference', 'Référence'), [record.reference, record.externalReference].filter(Boolean).join(' · ')],
-          [L(lang, 'Origin', 'Origine'), meta.entry === 'linked' ? L(lang, 'Linked buyer assignment on coVouched', 'Mission d’acheteur liée sur coVouched') : L(lang, 'Independent: the client need not use coVouched', 'Indépendante : le client n’a pas besoin d’utiliser coVouched')],
+          [L(lang, 'Origin', 'Origine'), meta.entry === 'linked' ? L(lang, 'Linked buyer assignment on coVouched', 'Mission d’acheteur liée sur coVouched') : isEmployer(state, orgId) ? L(lang, 'Your organisation’s own vacancy', 'Poste de votre organisation') : L(lang, 'Independent: the client need not use coVouched', 'Indépendante : le client n’a pas besoin d’utiliser coVouched')],
         ]).map(([k, v]) => (
           <div key={k}><dt className={muted}>{k}</dt><dd className="break-words">{v}</dd></div>
         ))}
@@ -253,7 +253,7 @@ export const EngagementPanel: React.FC<ScreenProps & { engagement: Engagement; e
   const open = stage === 'preparing' || stage === 'submitted';
   const lastRecorded = engagement.history.at(-1);
   const firmRecorded = lastRecorded?.status === engagement.status && ['declined', 'unavailable'].includes(engagement.status);
-  const agencyWords = isRecruitmentAgency(state, orgId);
+  const agencyWords = isRecruitmentAgency(state, orgId) || isEmployer(state, orgId);
   const provenance = firmRecorded
     ? L(lang, 'External reply recorded by your firm.', 'Réponse externe consignée par votre cabinet.')
     : engagement.status === 'interested' && engagement.enquiryId
@@ -342,7 +342,7 @@ const Team: React.FC<RoleProps> = (props) => {
               <Badge tone={tone}>{text}</Badge>
             </div>
             <p className="text-xs" data-testid="role-selected">
-              {r.confirmed ? L(lang, `Selected: ${r.confirmed.name}`, `Retenu : ${r.confirmed.name}`) : L(lang, 'No confirmed team member.', 'Aucun membre confirmé.')}
+              {r.confirmed ? L(lang, `Selected: ${r.confirmed.name}`, `Retenu : ${r.confirmed.name}`) : isEmployer(state, orgId) ? L(lang, 'No applicant has confirmed interest.', 'Aucune candidature n’a confirmé son intérêt.') : L(lang, 'No confirmed team member.', 'Aucun membre confirmé.')}
               {r.actions.length > 0 && ` · ${L(lang, 'Outstanding', 'À faire')}: ${r.actions.map((a) => ({
                 discover: L(lang, 'find candidates', 'trouver des candidats'),
                 evaluate: L(lang, 'evaluate the shortlist', 'évaluer la présélection'),

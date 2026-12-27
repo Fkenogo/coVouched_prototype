@@ -216,7 +216,7 @@ const Assignments: React.FC<HubProps & { openAssignment: (o: Open) => void; init
       <Heading title={isEmployer(state, orgId) ? L(lang, 'Recruitment', 'Recrutement') : isRecruitmentAgency(state, orgId) ? L(lang, 'Recruitment assignments', 'Missions de recrutement') : L(lang, 'Assignments & bids', 'Missions et offres')} />
       {isEmployer(state, orgId) && props.onEarlier && (
         <div className="flex flex-wrap gap-2" data-testid="earlier-employer">
-          {([['evaluations', 'Earlier HR evaluations', 'Anciennes évaluations RH'], ['reports', 'Earlier reports and analytics', 'Anciens rapports'], ['bidprep', 'Private bid readiness', 'Préparation privée de l’offre']] as const).map(([id, en, fr]) => (
+          {([['evaluations', 'Earlier HR evaluations', 'Anciennes évaluations RH'], ['reports', 'Earlier reports and analytics', 'Anciens rapports'], ['bidprep', 'Private bid readiness', 'Préparation privée de l’offre']] as const).filter(([id]) => id !== 'bidprep' || orgId === 'org-cedar' /* only Cedar has earlier bid records */).map(([id, en, fr]) => (
             <button key={id} type="button" className={secondary} data-testid={`earlier-${id}`} onClick={() => props.onEarlier!(id)}>{L(lang, en, fr)}</button>
           ))}
         </div>
@@ -295,7 +295,7 @@ const Enquiries: React.FC<HubProps & { openAssignment: (o: Open) => void }> = (p
     <div className="space-y-3">
       <Heading title={L(lang, 'Enquiries', 'Demandes')} />
       <div className="flex gap-2">
-        {([['opportunities', agency ? 'Opportunities offered' : 'Opportunities', agency ? 'Opportunités proposées' : 'Opportunités'], ['candidates', 'Candidate communications', 'Échanges avec lescandidats']] as const).filter(([id]) => !employer || id !== 'opportunities').map(([id, en, fr]) => (
+        {([['opportunities', agency ? 'Opportunities offered' : 'Opportunities', agency ? 'Opportunités proposées' : 'Opportunités'], ['candidates', 'Candidate communications', 'Échanges avec les candidats']] as const).filter(([id]) => !employer || id !== 'opportunities').map(([id, en, fr]) => (
           <button key={id} type="button" data-testid={`enquiry-${id}`} aria-pressed={tab === id} className={tab === id ? primary : secondary} onClick={() => setTab(id)}>{L(lang, en, fr)}</button>
         ))}
       </div>
@@ -351,7 +351,7 @@ const Enquiries: React.FC<HubProps & { openAssignment: (o: Open) => void }> = (p
         </>
       ) : (
         <>
-          <p className={muted}>{agency ? L(lang, 'Your agency’s requests to candidates: interest, availability, evidence and clarification.', 'Les demandes de votre agence aux candidats : intérêt, disponibilité, justificatifs et précisions.') : L(lang, 'These are your firm’s own approaches to candidates. Buyer clarification requests on submitted bids appear inside the linked assignment, under Reports and submission.', 'Ce sont les démarches de votre cabinet auprès des candidats. Les demandes de précision de l’acheteur sur une offre soumise figurent dans la mission liée, sous Rapports et soumission.')}</p>
+          <p className={muted}>{employer ? L(lang, 'Your organisation’s requests to candidates and applicants: interest, availability, evidence and clarification.', 'Les demandes de votre organisation aux candidats : intérêt, disponibilité, justificatifs et précisions.') : agency ? L(lang, 'Your agency’s requests to candidates: interest, availability, evidence and clarification.', 'Les demandes de votre agence aux candidats : intérêt, disponibilité, justificatifs et précisions.') : L(lang, 'These are your firm’s own approaches to candidates. Buyer clarification requests on submitted bids appear inside the linked assignment, under Reports and submission.', 'Ce sont les démarches de votre cabinet auprès des candidats. Les demandes de précision de l’acheteur sur une offre soumise figurent dans la mission liée, sous Rapports et soumission.')}</p>
           <section className={`${card} space-y-3`}>
             <h2 className="text-base font-semibold">{L(lang, 'Participation, availability and evidence requests', 'Demandes de participation, disponibilité et justificatifs')}</h2>
             {engagements.length === 0 && <p className={muted}>{L(lang, 'No request sent yet.', 'Aucune demande envoyée.')}</p>}
@@ -362,7 +362,7 @@ const Enquiries: React.FC<HubProps & { openAssignment: (o: Open) => void }> = (p
                 <div key={e.id} className="space-y-1 border-t border-[#D9E0E3] pt-2 text-xs">
                   <p className="break-words"><strong>{c?.name ?? state.people[e.personId]?.fullName ?? '—'}</strong> · {role?.role.titleEn} · {title(state, lang, e.assignmentId)}</p>
                   <EngagementPanel {...props} engagement={e} eligible={!role?.confirmed && (c?.eligibility === 'eligible' || c?.eligibility === 'provisional')} />
-                  <button type="button" className={secondary} onClick={() => openAssignment({ id: e.assignmentId, tab: agency ? 'diligence' : 'team' })}>{agency ? L(lang, 'Open due diligence', 'Ouvrir les vérifications') : L(lang, 'Open proposed team', 'Ouvrir l’équipe proposée')}</button>
+                  <button type="button" className={secondary} onClick={() => openAssignment({ id: e.assignmentId, tab: agency ? 'diligence' : employer ? 'applicants' : 'team' })}>{employer ? L(lang, 'Open shortlist', 'Ouvrir la présélection') : agency ? L(lang, 'Open due diligence', 'Ouvrir les vérifications') : L(lang, 'Open proposed team', 'Ouvrir l’équipe proposée')}</button>
                 </div>
               );
             })}

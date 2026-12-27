@@ -1,4 +1,4 @@
-import { mayViewOrgRecords } from './orgAuthority';
+import { mayViewOrgRecords, recordConcernsOrg } from './orgAuthority';
 import { hasInstitutionalPermission } from './institutional';
 import type { InstitutionalPermission } from './types';
 import { membershipEnded } from './permissions';
@@ -540,7 +540,7 @@ export interface OrganisationWorkspaceProjection {
 /** Records sent to this organisation for confirmation. Callers decide who may see them. */
 export function orgVerificationItems(state: DemoState, orgId: string): OrgSharedVerificationItem[] {
   return state.workRecords
-    .filter((r) => r.sharedWithOrgIds.includes(orgId))
+    .filter((r) => r.sharedWithOrgIds.includes(orgId) && recordConcernsOrg(state, r, orgId))
     .map((record): OrgSharedVerificationItem => {
       // Sharing a record with an organisation does not add contribution fields to what it sees.
       const activeVersion = versionForViewer(state, record);

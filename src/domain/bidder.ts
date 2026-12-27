@@ -168,6 +168,8 @@ function editable(state: DemoState, actor: PersonaId, assignmentId: string, ...p
   if (!meta) return { error: 'assignment_not_found' as const };
   if (!firmCan(state, actor, meta.orgId, ...permissions)) return { error: 'institutional_permission_required' as const };
   if (meta.stage === 'completed' || meta.stage === 'archived') return { error: 'assignment_closed' as const };
+  const conflicted = isEmployer(state, meta.orgId) ? conflictBlock(state, actor, meta.id) : null;
+  if (conflicted) return { error: conflicted };
   return { meta };
 }
 

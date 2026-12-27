@@ -1,3 +1,4 @@
+import { recordConcernsOrg } from './orgAuthority';
 import { hasInstitutionalPermission } from './institutional';
 import { hasOrgIssuingAuthority, hasOrgVerificationAuthority, withAuthorityLost } from './orgAuthority';
 import { canRequestConnection, findOrganisationByName } from './personalWorkspace';
@@ -471,12 +472,7 @@ export function orgRespondToSharedRecord(
     return { nextState: state, errorKey: 'error.recordNotSharedWithOrg' };
   }
   if (record.ownerId === repPersonId) return { nextState: state, errorKey: 'error.ownRecord' };
-  // Work linked to a different claimed organisation is that organisation's to answer, including
-  // after a later edit. Unlinked and unclaimed names keep the accepted sharing behaviour.
-  const linked = record.versions.find((v) => v.versionId === record.activeVersionId)?.organisationId;
-  if (linked && linked !== orgId && state.organisations.some((o) => o.id === linked && o.claimStatus === 'approved')) {
-    return { nextState: state, errorKey: 'error.recordNotSharedWithOrg' };
-  }
+  if (!recordConcernsOrg(state, record, orgId)) return { nextState: state, errorKey: 'error.recordNotSharedWithOrg' };
 
   const latestOnActive = state.attestations.find(
     (a) =>

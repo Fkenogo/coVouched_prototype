@@ -12,6 +12,12 @@ import { OrganisationWorkspaceView } from '../OrganisationWorkspaceView';
 import { Badge, Field, Heading, L, card, input, muted, primary, secondary, useRun, type ScreenProps } from '../bidder/ui';
 import type { AssignmentTab } from '../bidder/AssignmentView';
 
+const STATUS: Record<string, [string, string]> = {
+  confirmed: ['confirmed', 'confirmée'], declined: ['declined', 'refusée'], clarification_requested: ['clarification requested', 'précisions demandées'],
+  revoked: ['revoked', 'retirée'], expired: ['expired', 'expirée'], active: ['active', 'active'], suspended: ['suspended', 'suspendue'],
+};
+const status = (lang: Language, value: string) => (STATUS[value] ? L(lang, ...STATUS[value]) : value.replace(/_/g, ' '));
+
 const personName = (state: DemoState, id: PersonaId) => (id === 'visitor' ? '' : state.people[id]?.fullName) ?? getBidderState(state).drafts.find((d) => d.id === id)?.fullName ?? id;
 
 export const confirmationLabel = (lang: Language, kind: ReturnType<typeof confirmationKind>) =>
@@ -85,7 +91,7 @@ export const VerificationRequests: React.FC<ScreenProps> = (props) => {
       {error && <p role="alert" className="rounded border border-[#F5C2C0] bg-[#FEF2F2] p-3 text-xs text-[#B42318]">{t(error)}</p>}
       {view === 'issue' && access.issue ? (
         <OrganisationWorkspaceView
-          state={state} lang={lang} t={t} activeTab="offers" onChangeTab={() => {}}
+          state={state} lang={lang} t={t} activeTab="offers" onChangeTab={() => {}} lockedOrgId={orgId}
           onRespondVerification={() => null}
           onIssueOrgOffer={(params) => {
             if (actor === 'visitor') return 'error.orgUnauthorized';
@@ -101,7 +107,7 @@ export const VerificationRequests: React.FC<ScreenProps> = (props) => {
           {history.length === 0 && <li className={`${card} ${muted}`}>{L(lang, 'No answer recorded yet.', 'Aucune réponse enregistrée.')}</li>}
           {history.map((a) => (
             <li key={a.id} className={`${card} text-xs`} data-testid="history-row">
-              <strong>{a.issuerName}</strong> · {a.status.replace(/_/g, ' ')} · {a.issuedAt}
+              <strong>{a.issuerName}</strong> · {status(lang, a.status)} · {a.issuedAt}
               <p className={muted}>{confirmationLabel(lang, confirmationKind(a))} · {a.scopeSummary}</p>
               {a.authorityLostAt && <Badge tone="warn">{L(lang, 'Issuer’s authority has since ended', 'L’autorité de l’émetteur a pris fin depuis')}</Badge>}
             </li>
@@ -117,7 +123,7 @@ export const VerificationRequests: React.FC<ScreenProps> = (props) => {
                 <Badge>{i.activeVersion.isOngoing ? L(lang, 'Current employee', 'Employé en poste') : L(lang, 'Former employee', 'Ancien employé')}</Badge>
               </div>
               <p className={muted}>{i.activeVersion.organisationName} · {i.activeVersion.startDate} – {i.activeVersion.isOngoing ? L(lang, 'present', 'en cours') : i.activeVersion.endDate} · {L(lang, 'You see only this record, not the rest of the Work Passport.', 'Vous ne voyez que cette expérience, pas le reste du Passeport.')}</p>
-              {i.latestOrgAttestation && <p>{L(lang, 'Last answer', 'Dernière réponse')}: {i.latestOrgAttestation.status.replace(/_/g, ' ')} · {i.latestOrgAttestation.comment ?? ''}</p>}
+              {i.latestOrgAttestation && <p>{L(lang, 'Last answer', 'Dernière réponse')}: {status(lang, i.latestOrgAttestation.status)} · {i.latestOrgAttestation.comment ?? ''}</p>}
               {access.respond && !i.isAlreadyProcessed && (
                 <>
                   <Field label={L(lang, 'Comment (optional)', 'Commentaire (facultatif)')}><input className={input} value={notes[i.record.id] ?? ''} onChange={(e) => setNotes({ ...notes, [i.record.id]: e.target.value })} /></Field>
@@ -160,7 +166,7 @@ export const EmployerOrganisation: React.FC<ScreenProps> = (props) => {
             <li key={r.personId} className="flex flex-wrap items-center justify-between gap-2 py-2" data-testid="representative" data-person={r.personId}>
               <span>{r.personName} · {r.roleTitle} · {[r.canVerifyRecords && L(lang, 'verify', 'vérifier'), r.canIssueOffers && L(lang, 'issue', 'émettre')].filter(Boolean).join(', ')}</span>
               <span className="flex items-center gap-2">
-                <Badge tone={r.authorityStatus === 'active' ? 'good' : 'warn'}>{r.authorityStatus}</Badge>
+                <Badge tone={r.authorityStatus === 'active' ? 'good' : 'warn'}>{status(lang, r.authorityStatus)}</Badge>
                 {admin && r.personId !== actor && r.authorityStatus === 'active' && (
                   <button type="button" className={secondary} data-testid="revoke-rep" onClick={() => run(revokeRepresentative(state, actor, orgId, r.personId), L(lang, 'Authority removed.', 'Autorité retirée.'))}>{L(lang, 'Remove authority', 'Retirer l’autorité')}</button>
                 )}
@@ -216,11 +222,13 @@ export const EmployerOverview: React.FC<ScreenProps & { tools: React.ReactNode; 
     ['active', L(lang, 'Active recruitment assignments', 'Recrutements en cours'), active.length, () => onPage('assignments')],
     ['applicants', L(lang, 'Applicants under consideration', 'Candidatures à l’étude'), applicants, () => onPage('assignments')],
   ];
+  // A representative without a membership has verification only.
+  const shown = access.member ? figures : figures.slice(0, 2);
   return (
     <div className="space-y-4" data-testid="employer-overview">
       <Heading title={L(lang, 'Overview', 'Vue d’ensemble')} note={`${state.organisations.find((o) => o.id === orgId)?.name} · ${L(lang, 'synthetic data only', 'données synthétiques uniquement')}`} />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {figures.map(([id, label, value, go]) => (
+        {shown.map(([id, label, value, go]) => (
           <button key={id} type="button" className={`${card} text-left hover:bg-[#EEF6FA]`} onClick={go} data-testid={`figure-${id}`}>
             <span className={`${muted} block`}>{label}</span>
             <span className="text-2xl font-semibold tabular-nums">{value}</span>
@@ -233,8 +241,8 @@ export const EmployerOverview: React.FC<ScreenProps & { tools: React.ReactNode; 
           ? <p className="flex flex-wrap items-center justify-between gap-2">{L(lang, `${pending} employment verification request(s)`, `${pending} demande(s) de vérification`)}<button type="button" className={primary} onClick={() => onPage('verification')}>{L(lang, 'Review requests', 'Examiner')}</button></p>
           : <p className={muted}>{L(lang, 'Nothing is waiting for you.', 'Rien en attente.')}</p>}
       </section>
-      {tools}
-      <section className={`${card} space-y-2 text-sm`} data-testid="continue-recruitment">
+      {access.member && tools}
+      {access.member && <section className={`${card} space-y-2 text-sm`} data-testid="continue-recruitment">
         <h2 className="text-base font-semibold">{L(lang, 'Continue recruitment', 'Poursuivre le recrutement')}</h2>
         {active.length === 0 && <p className={muted}>{L(lang, 'No assignment in progress.', 'Aucun recrutement en cours.')}</p>}
         {active.slice(-4).map((a) => {
@@ -247,11 +255,11 @@ export const EmployerOverview: React.FC<ScreenProps & { tools: React.ReactNode; 
             </p>
           );
         })}
-      </section>
+      </section>}
       {recent.length > 0 && (
         <section className={`${card} space-y-1 text-xs`}>
           <h2 className="text-base font-semibold">{L(lang, 'Recent verification activity', 'Activité de vérification récente')}</h2>
-          {recent.map((a) => <p key={a.id}>{a.issuedAt} · {a.issuerName} · {a.status.replace(/_/g, ' ')}</p>)}
+          {recent.map((a) => <p key={a.id}>{a.issuedAt} · {a.issuerName} · {status(lang, a.status)}</p>)}
         </section>
       )}
       {!loaded && firmCan(state, actor, orgId, 'assignments.manage') && (
@@ -325,7 +333,7 @@ export const Outcome: React.FC<ScreenProps & { meta: BidderAssignment }> = ({ st
           {L(lang, ...RESULTS[outcome.result])}{outcome.personId && `: ${applicants.find((a) => a.personId === outcome.personId)?.name ?? personName(state, outcome.personId)}`} · {outcome.at} · {outcome.note} · {L(lang, 'recorded by', 'consigné par')} {personName(state, outcome.byPersonId)}
         </p>
       ) : meta.stage !== 'preparing' || !firmCan(state, actor, orgId, 'decision.record') ? (
-        <p role="status" className={muted}>{L(lang, 'No outcome to show, or your access does not include recording decisions.', 'Aucun résultat, ou vos accès ne comprennent pas la consignation des décisions.')}</p>
+        <p role="status" className={muted}>{meta.stage !== 'preparing' ? L(lang, 'This assignment was closed without a recorded outcome.', 'Cette mission a été close sans résultat consigné.') : L(lang, 'Your access does not include recording decisions.', 'Vos accès ne comprennent pas la consignation des décisions.')}</p>
       ) : (
         <>
           <p className={muted}>{L(lang, 'Your organisation’s own decision. Nothing is sent and no Work Passport changes. Recording it closes the assignment.', 'La décision de votre organisation. Rien n’est envoyé et aucun Passeport ne change. La mission est ensuite close.')}</p>

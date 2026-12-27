@@ -1,3 +1,4 @@
+import { recordConcernsOrg } from './orgAuthority';
 /**
  * What an employer organisation adds to the shared talent tools: verification access, representative
  * nomination and the recruitment outcome. Identity and representative checks are simulated.
@@ -47,7 +48,7 @@ export function requestOrganisationVerification(state: DemoState, actor: Persona
   if (!record || record.ownerId !== actor) return fail(state, 'record_not_yours');
   if (!state.organisations.some((o) => o.id === orgId && !o.isPartnerWorkspace)) return fail(state, 'organisation_not_found');
   // An employer is asked only about work the record says was done for it.
-  if (isEmployer(state, orgId) && record.versions.find((v) => v.versionId === record.activeVersionId)?.organisationId !== orgId) return fail(state, 'record_names_another_organisation');
+  if (isEmployer(state, orgId) && (record.versions.find((v) => v.versionId === record.activeVersionId)?.organisationId !== orgId || !recordConcernsOrg(state, record, orgId))) return fail(state, 'record_names_another_organisation');
   if (record.sharedWithOrgIds.includes(orgId)) return fail(state, 'already_requested');
   return { nextState: { ...state, workRecords: state.workRecords.map((r) => (r.id === recordId ? { ...r, sharedWithOrgIds: [...r.sharedWithOrgIds, orgId] } : r)) } };
 }
@@ -66,6 +67,8 @@ export function nominateRepresentative(
   input: { personId: Id; canVerifyRecords: boolean; canIssueOffers: boolean }
 ): Result {
   if (actor === 'visitor' || !manages(state, actor, orgId)) return fail(state, 'org_admin_required');
+  // A suspension is lifted where it was imposed, never by asking for authority again.
+  if (state.organisations.find((o) => o.id === orgId)?.representatives.some((r) => r.personId === input.personId && r.authorityStatus === 'suspended')) return fail(state, 'representative_suspended');
   if (input.personId === actor) return fail(state, 'org_own_access');
   const held = memberships(state, input.personId, orgId).find((m) => m.authorityStatus === 'active');
   if (!held) return fail(state, 'nominee_not_member');
@@ -88,6 +91,7 @@ export function simulateAuthorityCheck(state: DemoState, nominationId: string, a
   const org = state.organisations.find((o) => o.id === nomination?.orgId);
   if (!nomination || !org || org.claimStatus !== 'approved') return fail(state, 'nomination_not_found');
   // Circumstances may have changed since the request was made.
+  if (approve && org.representatives.some((r) => r.personId === nomination.personId && r.authorityStatus === 'suspended')) return fail(state, 'representative_suspended');
   if (approve && (!memberships(state, nomination.personId, org.id).some((m) => m.authorityStatus === 'active') || !manages(state, nomination.nominatedByPersonId, org.id))) {
     return fail(state, 'nomination_no_longer_valid');
   }
