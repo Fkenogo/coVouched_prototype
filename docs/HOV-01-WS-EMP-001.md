@@ -9,7 +9,7 @@ Experience prototype: browser-local, synthetic data, EN/FR. Not production engin
 | Repository | `Fkenogo/coVouched_prototype` |
 | Start | `49c80076b8f00ff0935ead43fdb48d3efb233ec8` (`main`) |
 | Branch | `feat/employer-workspace-alignment` |
-| Reviewed code SHA | `5cd97851ae963b0e07e31139221ce0d0444d1347` (later commits change documentation and screenshots only) |
+| Reviewed code SHA | `640ba6127926fae7a0eab48fd182f9529fc0ca33` (later commits change documentation and screenshots only) |
 | Pull request | against `main`; the PR head is the final SHA |
 | Product repository | `Fkenogo/coVouched` not modified; PR #9 not merged |
 | Documentation branch | `31d7cb1`, `86bc966` cherry-picked with `-x` as `06aa2cc`, `e1fd3a0`; `docs/ws-rec-001-close` not merged |
@@ -45,7 +45,7 @@ Interpretations to confirm:
 | Simulations needing engineering | Identity and representative checks, claim approval, invitations and email, document extraction, matching, usage metering, persistence and server-side authorisation |
 
 ## Permission and authority coverage
-Independently delegable: view verification requests, respond, issue records, manage assignments, import, search, contact, assess, shortlist, create/view/export reports, manage members, settings and billing. Enforced in the domain layer and the UI. An administrator cannot create representative authority; suspended accounts, suspended or removed memberships and suspended representatives are refused; conflicted or recused members cannot change or close an employer vacancy.
+Independently delegable: view verification requests, respond, issue records, manage assignments, import, search, contact, assess, shortlist, create/view/export reports, manage members, settings and billing. Enforced in the domain layer and the UI. A member with a declared conflict can still read, as in the accepted evaluation rule, but cannot change, create reports, export or delete a shortlisted applicant record. An administrator cannot create representative authority; suspended accounts, suspended or removed memberships and suspended representatives are refused; conflicted or recused members cannot change or close an employer vacancy.
 
 ## Verification (author-run)
 | Check | Result |
@@ -55,7 +55,7 @@ Independently delegable: view verification requests, respond, issue records, man
 | `scripts/verify-employer.mjs` | 67/67 |
 | Bidder, Bidder corrections, Recruitment, Recruitment corrections browser suites | 91/91, 57/57, 76/76, 48/48 (run with a 30 s step timeout) |
 
-The reviewer independently reproduced type-check, 454/454 domain tests, the employer script and all four suites on `5cd9785`. The original 80-check Buyer suite was never committed and was **not** rerun; Buyer is covered by domain tests and one smoke check.
+The reviewer independently reproduced all of these on `5cd9785`; on `41a4d67` the type-check, domain tests and employer script; on `640ba61` the type-check and domain tests. The author ran every suite on `640ba61`. The original 80-check Buyer suite was never committed and was **not** rerun; Buyer is covered by domain tests and one smoke check.
 
 ### Acceptance journeys (`scripts/verify-employer.mjs`)
 | Journey | Covers |
@@ -78,7 +78,8 @@ Reviewer: a separate Claude agent that wrote none of the code.
 |---|---|---|
 | 1 | `4f94e6d` | CHANGES REQUIRED: four material (old organisation workspace inside record issuance; bidder wording in Enquiries; non-member representative shown dead tools; "Mark as submitted" blocked the outcome), six minor |
 | 2 | `b117865` | APPROVE WITH MINOR FINDINGS: material findings fixed; N1 invitation path around the renamed-employer rule, N2 silent send failure, N3 overstated test |
-| 3 | `5cd97851ae963b0e07e31139221ce0d0444d1347` | **APPROVE WITH MINOR FINDINGS** (final): one minor open item, listed under carry-forward |
+| 3 | `5cd9785` | APPROVE WITH MINOR FINDINGS |
+| 4–6 | `263d09c`, `41a4d67`, `640ba61` (conflict-of-interest corrections) | **APPROVE WITH MINOR FINDINGS** (final, `640ba6127926fae7a0eab48fd182f9529fc0ca33`): open items under carry-forward |
 
 An automated commit security review also raised findings on several commits; they were fixed, except requiring every employer record to be linked and name-matched (interpretation 4).
 
@@ -105,6 +106,9 @@ Local preview: http://127.0.0.1:4200 (`npm run build`, then `npx vite preview --
 
 ## Carry-forward
 All earlier items stay (`HOV-01-EV-001-Team-Evaluation.md` A–F). Added:
+- **Open:** a member who declared a conflict and was then recused can still open kept reports, although the comparison is denied. No employer screen was checked for producing that state.
+- **Open:** a recused member sees empty Applicants, Shortlist and Outcome tabs with no explanation.
+- Decision: should a declared conflict also remove reading for employers? Today it does not.
 - **Open minor finding:** when confirming an invitation on a renamed employer record is refused, the screen shows no message and the request stays pending. No attestation is created.
 - An unlinked, differently named record placed directly into an employer queue can still be confirmed (not reachable through the screens; reviewer assessed the risk as small).
 - No test yet for the employer panel-seat reading exception.
