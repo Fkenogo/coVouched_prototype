@@ -26,6 +26,7 @@ import {
   projectOwnerPassport,
   isEmployer,
   requestOrganisationVerification,
+  attributedIssuer,
 } from '../domain';
 import { EvidenceBlock } from '../components/EvidenceBlock';
 import { PassportManagePanel } from './creation/PassportManagePanel';
@@ -469,7 +470,7 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
               <div key={cred.id} className="border-t border-[#D9E0E3] pt-2.5 text-xs">
                 <p className="text-sm font-semibold text-[#101820]">{cred.title}</p>
                 <p className="text-[#52616B]">
-                  {cred.issuerName} · {formatFullDate(cred.issuedDate, lang)}
+                  {attributedIssuer(state, cred)} · {formatFullDate(cred.issuedDate, lang)}
                   {cred.expiryDate && ` → ${formatFullDate(cred.expiryDate, lang)}`}
                 </p>
                 <p className="mt-1 text-[#101820]">

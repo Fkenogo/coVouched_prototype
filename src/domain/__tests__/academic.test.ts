@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  HORIZON, SAMPLE_GRADUATE_CSV, academicAccess, academicOverview, answerVerificationRequest, approveRecord, claimAcademicRecord, cohortProgress, cohortStep,
+  HORIZON, SAMPLE_GRADUATE_CSV, attributedIssuer, academicAccess, academicOverview, answerVerificationRequest, approveRecord, claimAcademicRecord, cohortProgress, cohortStep,
   correctRecord, createInitialDemoState, declareQualification, enquiriesOfPerson, fixDraftRecord, getAcademicState, getInstitutionalState, importGraduates,
   inviteHolder, issueSingleRecord, listEnquiries, qualificationStanding, recordProblems, recordsOfferedTo, replyEnquiry, requestQualificationVerification, respondToRecord,
   revokeRecord, setMemberAccess, updateMemberAccess, workspaceNav, type DemoState, type PersonaId,
@@ -124,6 +124,7 @@ test('a confirmation carries the institution’s wording and validity, never the
   s = ok(answerVerificationRequest(ok(req), 'academic-registrar', req.data!.id!, 'verified'));
   assert.equal(cred(s, added.data!.id!).issuerName, 'Another College', 'the stated institution is never rewritten');
   assert.equal(cred(s, added.data!.id!).issuerOrgId, HORIZON);
+  assert.equal(attributedIssuer(s, cred(s, added.data!.id!)), 'Another College (✓ Horizon Skills Institute)');
   assert.equal(cred(s, added.data!.id!).validity, 'current');
 });
 

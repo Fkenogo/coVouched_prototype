@@ -1438,7 +1438,8 @@ Owner: engineering, unless stated. Items G12, G13 and H1 to H9 still apply.
 | J8 | `issueAcademicCredential` and `AcademicWorkspaceProjection` remain for earlier tests; the screens no longer use the former | Retire on consolidation |
 | J9 | Certificate review still covers only the single demo Passport draft | Shared evidence review model |
 | J10 | The earlier `reviewCredentialVerification` and `issueAcademicCredential` commands do not require `academic.confirm` or block own records; no academic screen calls them | Retire with J8 |
-| J11 | Linking a confirmation to an existing entry replaces its title and dates without keeping the earlier wording | Versioned credential history |
+| J11 | Linking a confirmation to an existing entry replaces its institution name, title and dates without keeping the earlier wording | Versioned credential history |
 | J12 | Only a missing email can be fixed on an imported draft; other errors need removal and re-import, and draft edits are not in the history | Draft editing with history |
 | J13 | A completed certificate review stays verified after the reviewer's authority or permission is removed | Re-evaluate standing on authority change |
 | J14 | Screens outside Academic show the stated institution without naming a different confirming organisation | One provenance display (with D28) |
+| J15 | Correct and Revoke still show on confirmation records to a member without the confirm permission (the command refuses), and the heading "Qualifications naming this institution" also covers awards it only confirmed | Align controls and wording |
