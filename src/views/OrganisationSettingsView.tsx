@@ -234,6 +234,10 @@ export const OrganisationSettingsView: React.FC<Props> = ({ state, lang, actor, 
         <p className={`${card} text-xs`}>{L(lang, 'Commercial direction: pay for use with consumption units, without a required subscription. This is prototype information only; no units are sold, metered or priced here.', 'Orientation commerciale : paiement à l’usage au moyen d’unités de consommation, sans abonnement obligatoire. Information de prototype uniquement : aucune unité n’est vendue, mesurée ni tarifée ici.')}</p>
       )}
 
+      {part === 'billing' && workspaceType === 'academic' && (
+        <p className={`${card} text-xs`} data-testid="academic-commercial">{L(lang, 'No charge and no unit deduction applies to verifying, issuing, importing, inviting or claiming academic records. Commercial terms for academic institutions are not decided.', 'Aucun frais ni prélèvement d’unités pour vérifier, émettre, importer, inviter ou revendiquer un dossier académique. Les conditions commerciales pour les établissements ne sont pas arrêtées.')}</p>
+      )}
+
       {part === 'billing' && isEmployer(state, orgId) && (
         <section className={card} data-testid="free-and-advanced">
           <h2 className="text-base font-semibold">{L(lang, 'Free participation and advanced recruitment', 'Participation gratuite et recrutement avancé')}</h2>

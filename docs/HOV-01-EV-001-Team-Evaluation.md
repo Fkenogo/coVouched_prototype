@@ -1421,3 +1421,19 @@ Raised at `709b37d` by the repository's automated reviewer. The code is unchange
 | I17 | Evidence requests disappear from Enquiries once their requester is recused | `buyerEnquiries` |
 
 I13 to I15 can mislead an award decision; correct them before any real evaluation relies on these figures.
+
+## J. Academic alignment carry-forward (COU-WS-ACA-001, 27 December 2026)
+
+Owner: engineering, unless stated. Items G12, G13 and H1 to H9 still apply.
+
+| # | Item | Needed |
+|---|---|---|
+| J1 | Authority, identity, signatures and delivery of invitations are simulated; enforcement is browser-local | Server-side enforcement and real verification |
+| J2 | Claim references are sequential and do not expire | Unguessable, expiring, single-use references |
+| J3 | CSV import splits on commas only; quoted fields are not supported | A real parser with row-level errors |
+| J4 | Email is the only link between an institution record and a person | Identity reconciliation (with H9) |
+| J5 | Graduate data is held before any claim | Lawful basis, notice and retention (Founder and legal) |
+| J6 | Audit entries, cohort names and stored notes are not localised | With H8 |
+| J7 | The reused representatives panel carries employer wording and grants verification only, not issuance | Academic authority establishment |
+| J8 | `issueAcademicCredential` and `AcademicWorkspaceProjection` remain for earlier tests; the screens no longer use the former | Retire on consolidation |
+| J9 | Certificate review still covers only the single demo Passport draft | Shared evidence review model |

@@ -12,6 +12,9 @@ export interface InstitutionalPartnership {
   createdAt: string;
   createdByPersonId: PersonaId;
   note: string;
+  /** Academic register: how the relationship arose, and the partner's name when it is not a listed organisation. */
+  kind?: 'agency_introduction' | 'direct' | 'professional_body';
+  partnerName?: string;
 }
 
 export interface CredentialVerificationRequest {
@@ -21,7 +24,7 @@ export interface CredentialVerificationRequest {
   institutionOrgId: string;
   requestNoteEn: string;
   requestNoteFr: string;
-  status: 'pending' | 'verified' | 'rejected';
+  status: 'pending' | 'verified' | 'rejected' | 'clarification_requested';
   requestedAt: string;
   reviewedByPersonId?: PersonaId;
   reviewedAt?: string;
@@ -37,6 +40,9 @@ export interface InstitutionalAuditEntry {
   action:
     | 'credential_reviewed'
     | 'credential_issued'
+    | 'academic_record_corrected'
+    | 'academic_record_revoked'
+    | 'graduates_imported'
     | 'partnership_created'
     | 'partnership_status_changed'
     | 'shortlist_shared'

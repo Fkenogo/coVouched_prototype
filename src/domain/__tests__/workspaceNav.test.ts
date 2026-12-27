@@ -33,7 +33,7 @@ test('a bidder firm has its own eight destinations and no standalone directory o
 });
 
 test('unsupported destinations are left out, not shown empty', () => {
-  assert.deepEqual(sectionIds('academic'), ['overview', 'organization', 'workspace', 'billing']);
+  assert.deepEqual(sectionIds('academic'), ['overview', 'verification', 'records', 'graduates', 'partnerships', 'enquiries', 'organization', 'workspace', 'billing']);
   assert.deepEqual(sectionIds('organisation', false), ['overview', 'organization']);
   assert.deepEqual(sectionIds('personal'), []);
 });
@@ -47,6 +47,7 @@ test('no existing workspace function is lost', () => {
   has(ids('organisation'), ['evaluations', 'bidprep', 'reports', 'partnerships', 'directory']);
   // Onboarding and invitations now live in the talent database; reports live inside each assignment.
   has(ids('recruitment'), ['talent', 'assignments', 'discover', 'saved', 'enquiries', 'clients']);
-  has(ids('academic'), ['verification', 'issuance', 'partnerships', 'audit']);
+  // Issuance moved into Academic records, and audit history into each record.
+  has(ids('academic'), ['verification', 'records', 'graduates', 'partnerships', 'enquiries']);
   has(ids('organisation', false), ['overview', 'requests', 'offers', 'directory', 'settings']);
 });

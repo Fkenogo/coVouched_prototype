@@ -65,3 +65,7 @@ Returned for Technical Lead review. The consolidation precondition above is met 
 **Gaps for product experience discussion:** the seven decisions above, plus what an institution sees about provenance (D28) when it confirms or issues a record.
 
 **Engineering limitations that should not trigger prototype refinement:** simulated authority, identity and signature checks; browser-local enforcement; recusal and consent enforcement (G12, G13); stored-text localisation; demo-only dates and personas in issuance; no CI.
+
+## Update (COU-WS-ACA-001, 27 December 2026)
+
+Academic alignment is implemented on `feat/academic-workspace-alignment`, awaiting Technical Lead reconciliation and Founder experience acceptance. It is not merged. Decisions 1 to 7 above are answered for the prototype in `DECISIONS-WS-ACA-001.md`; production and commercial questions remain open there. The sections above describe the position before this assignment.

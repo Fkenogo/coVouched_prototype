@@ -1,4 +1,5 @@
 import { authorisedCredentials } from './qualificationEvidence';
+import { hasOrgIssuingAuthority, hasOrgVerificationAuthority } from './orgAuthority';
 import { calculateMaxPossibleMonths } from './evidence';
 import type {
   DemoState,
@@ -2356,7 +2357,8 @@ export function reviewCredentialVerification(
   const request = inst.credentialRequests.find((r) => r.id === requestId);
   if (!request) return { nextState: state, error: 'credential_request_not_found' };
   if (
-    !hasInstitutionalPermission(state, actor, request.institutionOrgId, 'academic.review')
+    !hasInstitutionalPermission(state, actor, request.institutionOrgId, 'academic.review') ||
+    !hasOrgVerificationAuthority(state, request.institutionOrgId, actor)
   ) {
     return { nextState: state, error: 'academic_permission_required' };
   }
@@ -2413,7 +2415,7 @@ export function issueAcademicCredential(
     note?: string;
   }
 ): EvaluationResult {
-  if (!hasInstitutionalPermission(state, actor, input.orgId, 'academic.issue')) {
+  if (!hasInstitutionalPermission(state, actor, input.orgId, 'academic.issue') || !hasOrgIssuingAuthority(state, input.orgId, actor)) {
     return { nextState: state, error: 'academic_permission_required' };
   }
   const org = state.organisations.find((o) => o.id === input.orgId);

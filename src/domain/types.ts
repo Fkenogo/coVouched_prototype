@@ -121,6 +121,10 @@ export type PersonaId =
   | 'bank-admin'
   | 'bank-verifier'
   | 'bank-evaluator'
+  | 'academic-admin'
+  | 'academic-registrar'
+  | 'academic-staff'
+  | 'academic-dean'
   | 'hr';
 
 export interface Person {
@@ -267,6 +271,9 @@ export type InstitutionWorkspaceType =
   | 'procurement';
 
 export type InstitutionalPermission =
+  | 'academic.confirm'
+  | 'academic.cohorts'
+  | 'academic.invite'
   | 'assignments.manage'
   | 'tor.manage'
   | 'rubric.edit'
@@ -670,6 +677,7 @@ export interface DemoState {
   bidder?: import('./bidderTypes').BidderState;
   evaluation?: import('./evaluationTypes').EvaluationState;
   institutional?: import('./institutionalTypes').InstitutionalState;
+  academic?: import('./academicTypes').AcademicState;
   schemaVersion?: string;
   activePersona: PersonaId;
   language: Language;
