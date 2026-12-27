@@ -369,12 +369,12 @@ await journey('I Buyer shared screens', async () => {
   const step = async (name) => { await button(name).click(); await pause(); };
   await step('2. Team requirements');
   check('Buyer requirements step is not view-only', (await t('view-only').count()) === 0);
-  await step('3. Proposed team');
+  await step('3. Submissions');
   check('Buyer team step is not view-only', (await t('view-only').count()) === 0);
-  await step('4. Evaluation matrix');
+  await step('6. Assessment');
   check('Buyer matrix shows the walkthrough candidates', (await t('team-evaluation').innerText()).includes('Olivier Ndikumana') && (await t('matrix-table').count()) >= 1);
   await shot('buyer-01-matrix');
-  await step('Report and Audit');
+  await step('8. Reports and outcome');
   check('Buyer report and audit renders', (await t('report-audit').count()) === 1);
   await shot('buyer-02-report');
 });

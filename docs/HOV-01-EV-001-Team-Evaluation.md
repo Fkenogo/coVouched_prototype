@@ -995,6 +995,8 @@ No refactor, extraction or new shared architecture was performed. Classification
 
 ## Workspace status register
 
+**Programme sequence (27 December 2026):** Organisation/Employer closed (PR #14, see `CLOSE-WS-EMP-001.md`; its row below predates that closure) → Buyer/Procurement experience alignment (COU-WS-BUY-002, awaiting Founder experience acceptance) → Academic Institution (not commenced).
+
 Status is evidence in this prototype only. Absence of acceptance is not a defect against this PR unless the workspace is inside the Buyer/Procurement boundary.
 
 | Workspace | Current model, route/entry and personas | Implemented capability | Acceptance status | Open gaps / next owner |

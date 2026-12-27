@@ -396,12 +396,12 @@ await journey('M buyer preservation', async () => {
   await persona('buyer');
   await nav('Evaluations');
   const text = await t('team-evaluation').innerText();
-  check('buyer evaluation steps unchanged', ['1. Create evaluation', '2. Team requirements', '3. Proposed team', '4. Evaluation matrix', 'Report and Audit'].every((s) => text.includes(s)));
-  await button('4. Evaluation matrix').click();
+  check('buyer evaluation stages present', ['1. Assignment details', '2. Team requirements', '3. Submissions', '6. Assessment', '8. Reports and outcome'].every((s) => text.includes(s)));
+  await button('6. Assessment').click();
   check('buyer matrix renders the walkthrough', (await t('team-evaluation').innerText()).includes('Olivier Ndikumana'));
-  await button('Report and Audit').click();
+  await button('8. Reports and outcome').click();
   check('buyer report and audit renders', (await t('team-evaluation').innerText()).length > 400);
-  await nav('Organization');
+  await nav('Organisation');
   check('buyer organisation management renders', (await body()).includes('Invite member'));
   check('bidder-only permission not offered to the buyer', !(await body()).includes('Add candidates from CVs'));
   await shot('12-buyer');

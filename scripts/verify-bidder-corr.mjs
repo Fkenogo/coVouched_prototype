@@ -323,7 +323,7 @@ await fresh();
 await journey('BUYER reconstructed regression', async () => {
   await persona('buyer');
   await nav('Evaluations');
-  await button(/^1\. Create evaluation$/).click();
+  await button(/^1\. Assignment details$/).click();
   const create = t('team-evaluation');
   await create.getByLabel(/Evaluation name/).fill('Buyer regression evaluation');
   await button('Synthetic TOR without weights', create).click();
@@ -338,9 +338,9 @@ await journey('BUYER reconstructed regression', async () => {
   await team.locator('input[type="search"]').fill('Olivier');
   check('buyer must still ask for access or add a permitted passport', (await team.getByRole('button', { name: /Request access|Add to role/ }).count()) > 0);
   await team.getByRole('button', { name: /Request access|Add to role/ }).first().click();
-  await button('4. Evaluation matrix').click();
+  await button('6. Assessment').click();
   check('buyer matrix renders', (await t('team-evaluation').innerText()).length > 300);
-  await button('Report and Audit').click();
+  await button('8. Reports and outcome').click();
   check('buyer report renders', (await t('team-evaluation').innerText()).includes('Buyer regression evaluation'));
   await shot('12-buyer');
 });

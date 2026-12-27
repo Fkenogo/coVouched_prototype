@@ -83,6 +83,8 @@ import { EvidenceWarning } from '../components/EvidenceWarning';
 import { CandidateDetail } from '../components/CandidateEvidenceDashboard';
 import { labelAssessmentStatus, labelEvidenceConfidence, labelReviewerRole } from './evaluationLabels';
 
+import { CompareSubmissions, SubmissionsPanel, SubmittedRegister } from './buyer/Buyer';
+
 const L = (lang: Language, en: string, fr: string) => (lang === 'fr' ? fr : en);
 
 const STEPS = [
@@ -91,7 +93,17 @@ const STEPS = [
   ['team', '3. Proposed team', '3. Équipe proposée'],
   ['matrix', '4. Evaluation matrix', '4. Matrice d’évaluation'],
 ] as const;
-type Step = (typeof STEPS)[number][0] | 'report';
+/** The same stages as a procuring institution names them, with its evidence, panel and comparison views. */
+const PROCUREMENT_STEPS = [
+  ['create', '1. Assignment details', '1. Détails de la mission'],
+  ['requirements', '2. Team requirements', '2. Exigences de l’équipe'],
+  ['team', '3. Submissions', '3. Offres'],
+  ['evidence', '4. Candidate evidence', '4. Preuves des candidats'],
+  ['panel', '5. Evaluation panel', '5. Comité d’évaluation'],
+  ['matrix', '6. Assessment', '6. Évaluation'],
+  ['compare', '7. Compare submissions', '7. Comparer les offres'],
+] as const;
+type Step = (typeof PROCUREMENT_STEPS)[number][0] | 'report';
 
 const MESSAGES: Record<string, [string, string]> = {
   linked_requirements_fixed: ['These requirements come from the buyer and are not edited here.', 'Ces exigences viennent de l’acheteur et ne sont pas modifiées ici.'],
@@ -107,6 +119,16 @@ const MESSAGES: Record<string, [string, string]> = {
   reviewer_not_assigned: ['That reviewer has no active seat.', 'Cet évaluateur n’a pas de siège actif.'],
   assignment_reference_exists: ['That reference is already used.', 'Cette référence est déjà utilisée.'],
   manual_text_required: ['Paste or type the requirement text.', 'Collez ou saisissez le texte des exigences.'],
+  bidder_name_required: ['Enter the bidding organisation’s name.', 'Saisissez le nom du soumissionnaire.'],
+  received_date_required: ['Enter the date received, not later than today.', 'Saisissez la date de réception, au plus tard aujourd’hui.'],
+  duplicate_submission: ['A submission from this organisation is already recorded.', 'Une offre de cette organisation est déjà enregistrée.'],
+  nominees_required: ['Add at least one proposed expert.', 'Ajoutez au moins un expert proposé.'],
+  mixed_team_not_allowed: ['This evaluation has members added by your institution. Submissions cannot be mixed into it.', 'Cette évaluation comporte des membres ajoutés par votre institution. Les offres ne peuvent pas y être mêlées.'],
+  late_submission_not_allowed: ['It was received after the deadline and this exercise does not accept late submissions.', 'Elle est arrivée après la date limite et cette consultation n’accepte pas les offres tardives.'],
+  clarification_window_closed: ['The clarification period is closed.', 'La période de clarification est close.'],
+  clarification_question_required: ['Write the request first.', 'Rédigez d’abord la demande.'],
+  clarification_response_required: ['Write the response first.', 'Saisissez d’abord la réponse.'],
+  unchanged: ['Nothing to change.', 'Rien à modifier.'],
   no_team_roles_found: [
     'No team roles were recognised. Add them by hand, or use lines such as “Role: Team Lead”.',
     'Aucun rôle d’équipe reconnu. Ajoutez-les à la main, ou utilisez des lignes comme « Poste : Chef d’équipe ».',
@@ -198,6 +220,7 @@ interface Props {
   onNotify: (msg: string) => void;
   /** A step chosen in the surrounding navigation. */
   requestedStep?: Step;
+  initialAssignmentId?: string;
   /** Shows one step of one evaluation inside another journey, which then owns the navigation. */
   embedded?: { assignmentId: string; step: Step; readOnly: boolean; onStep: (step: Step) => void };
 }
@@ -208,9 +231,10 @@ export const EvaluationSwitch: React.FC<{ lang: Language; team: React.ReactNode 
 /** Runs a domain command, reports a refusal next to the work, and applies the result. */
 type Run = (res: EvaluationResult, done?: string) => boolean;
 
-export const TeamEvaluationWorkspace: React.FC<Props> = ({ state, lang, actor, orgId, workspaceType, onUpdateState, onNotify, requestedStep, embedded }) => {
+export const TeamEvaluationWorkspace: React.FC<Props> = ({ state, lang, actor, orgId, workspaceType, onUpdateState, onNotify, requestedStep, initialAssignmentId, embedded }) => {
   const assignments = listTeamEvaluations(state, actor, orgId, workspaceType);
-  const [selectedId, setSelectedId] = useState('');
+  const [selectedId, setSelectedId] = useState(initialAssignmentId ?? '');
+  const procurement = workspaceType === 'procurement' && !embedded;
   const [chosenStep, setStep] = useState<Step>(requestedStep ?? 'create');
   const firstNav = useRef(requestedStep);
   useEffect(() => {
@@ -225,7 +249,7 @@ export const TeamEvaluationWorkspace: React.FC<Props> = ({ state, lang, actor, o
   const rubric = assignment ? getActiveRubric(assignment) : undefined;
   const approved = rubric?.status === 'approved';
   const wanted = embedded?.step ?? chosenStep;
-  const step: Step = (wanted === 'team' || wanted === 'matrix') && !approved ? (assignment ? 'requirements' : 'create') : wanted;
+  const step: Step = (['team', 'matrix', 'evidence', 'compare'] as string[]).includes(wanted) && !approved ? (assignment ? 'requirements' : 'create') : wanted;
 
   const run: Run = (res, done) => {
     if (res.error) {
@@ -254,7 +278,7 @@ export const TeamEvaluationWorkspace: React.FC<Props> = ({ state, lang, actor, o
     <div className="space-y-4" data-testid="team-evaluation">
       {!embedded && (
       <header className="border-b border-[#D9E0E3] pb-3">
-        <h1 className="text-xl font-semibold text-[#101820]">{L(lang, 'Team evaluation', 'Évaluation d’équipe')}</h1>
+        <h1 className="text-xl font-semibold text-[#101820]">{procurement ? L(lang, 'Evaluations', 'Évaluations') : L(lang, 'Team evaluation', 'Évaluation d’équipe')}</h1>
         <p className={muted}>
           {L(
             lang,
@@ -287,12 +311,12 @@ export const TeamEvaluationWorkspace: React.FC<Props> = ({ state, lang, actor, o
 
       {!embedded && (
       <nav className="flex gap-1.5 overflow-x-auto pb-1" aria-label={L(lang, 'Team evaluation steps', 'Étapes de l’évaluation')}>
-        {STEPS.map(([id, en, fr]) => (
+        {(procurement ? PROCUREMENT_STEPS : STEPS).map(([id, en, fr]) => (
           <button
             key={id}
             type="button"
             aria-current={step === id ? 'step' : undefined}
-            disabled={id !== 'create' && (!assignment || ((id === 'team' || id === 'matrix') && !approved))}
+            disabled={id !== 'create' && (!assignment || (id !== 'requirements' && id !== 'panel' && !approved))}
             onClick={() => go(id)}
             className={`${step === id ? primary : secondary} whitespace-nowrap`}
           >
@@ -301,7 +325,7 @@ export const TeamEvaluationWorkspace: React.FC<Props> = ({ state, lang, actor, o
         ))}
         <button type="button" disabled={!assignment} aria-current={step === 'report' ? 'step' : undefined} onClick={() => go('report')} className={`${step === 'report' ? primary : secondary} whitespace-nowrap`}>
           <FileText className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />
-          {L(lang, 'Report and Audit', 'Rapport et audit')}
+          {procurement ? L(lang, '8. Reports and outcome', '8. Rapports et résultat') : L(lang, 'Report and Audit', 'Rapport et audit')}
         </button>
       </nav>
       )}
@@ -340,7 +364,12 @@ export const TeamEvaluationWorkspace: React.FC<Props> = ({ state, lang, actor, o
       )}
       {shared && (step === 'requirements' || (step === 'team' && approved)) && (
         <fieldset disabled={viewOnly || Boolean(conflictBlock(state, actor, assignment!.id))} className="min-w-0 disabled:opacity-60">
-          {step === 'requirements' ? <RequirementsStep key={assignment!.id} {...shared} embedded={Boolean(embedded)} /> : <TeamStep key={assignment!.id} {...shared} />}
+          {step === 'requirements' ? <RequirementsStep key={assignment!.id} {...shared} embedded={Boolean(embedded)} /> : (
+            <div className="space-y-3">
+              {procurement && <SubmissionsPanel key={`sub-${assignment!.id}`} state={state} lang={lang} actor={actor} orgId={orgId} assignmentId={assignment!.id} update={onUpdateState} notify={onNotify} />}
+              <TeamStep key={assignment!.id} {...shared} />
+            </div>
+          )}
         </fieldset>
       )}
       {shared && step === 'matrix' && approved && (
@@ -348,6 +377,9 @@ export const TeamEvaluationWorkspace: React.FC<Props> = ({ state, lang, actor, o
           <MatrixStep key={assignment!.id} {...shared} canRemove={Boolean(embedded && !embedded.readOnly && can('shortlist.manage', 'assignments.manage'))} />
         </fieldset>
       )}
+      {shared && step === 'evidence' && approved && <SubmittedRegister key={assignment!.id} state={state} lang={lang} actor={actor} orgId={orgId} assignmentId={assignment!.id} update={onUpdateState} notify={onNotify} />}
+      {shared && step === 'panel' && <ReviewerSettings key={assignment!.id} {...shared} />}
+      {shared && step === 'compare' && approved && <CompareSubmissions state={state} lang={lang} actor={actor} assignmentId={assignment!.id} onReport={() => go('report')} />}
       {shared && step === 'report' && <ReportAuditStep key={assignment!.id} {...shared} />}
     </div>
   );
@@ -1254,6 +1286,8 @@ const MatrixStep: React.FC<StepProps & { canRemove: boolean }> = (props) => {
   const next = !totals.nominees
     ? employer
       ? L(lang, 'No one is shortlisted yet. Add applicants to the shortlist first.', 'Personne n’est encore présélectionné. Ajoutez d’abord des candidatures à la présélection.')
+      : assignment.workspaceType === 'procurement'
+        ? L(lang, 'No one is proposed yet. Record or receive a submission under “3. Submissions”.', 'Personne n’est encore proposé. Enregistrez ou recevez une offre à l’étape « 3. Offres ».')
       : L(lang, 'No one is proposed yet. Go to “3. Proposed team” and add a candidate to a role.', 'Personne n’est encore proposé. Allez à « 3. Équipe proposée » et ajoutez un candidat à un rôle.')
     : totals.assessedNominees < totals.nominees
       ? L(

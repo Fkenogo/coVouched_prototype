@@ -15,7 +15,7 @@ test('every organization workspace lands on Overview', () => {
 });
 
 test('buyer keeps the five destinations in order', () => {
-  assert.deepEqual(sectionIds('procurement'), ['overview', 'evaluations', 'organization', 'workspace', 'billing']);
+  assert.deepEqual(sectionIds('procurement'), ['overview', 'evaluations', 'saved', 'enquiries', 'organization', 'workspace', 'billing']);
 });
 
 test('a recruitment agency has its ten destinations, with no function listed twice', () => {

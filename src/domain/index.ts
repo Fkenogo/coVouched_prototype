@@ -43,3 +43,4 @@ export * from './agency';
 export * from './agencyExample';
 export * from './employer';
 export * from './employerSeed';
+export * from './buyer';

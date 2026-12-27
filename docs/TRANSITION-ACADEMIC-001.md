@@ -2,6 +2,8 @@
 
 27 December 2026, COU-WS-EMP-001-CORR-001. **No Academic source was changed. This is not an implementation assignment.** Assessed by reading source on `feat/employer-workspace-alignment`; no Academic browser walkthrough was run. Paths are under `src/`.
 
+**Programme position (27 December 2026, COU-WS-BUY-002):** Buyer/Procurement experience alignment comes first. Academic Institution implementation does not commence until that alignment is accepted and consolidated.
+
 ## Reusable today
 
 | Capability | Where |

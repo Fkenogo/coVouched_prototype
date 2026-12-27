@@ -398,6 +398,8 @@ export interface Clarification {
   respondedByPersonId?: PersonaId;
   respondedAt?: string;
   preservesOriginal: boolean;
+  /** An external bidder's answer, entered by an officer rather than sent by the bidder. */
+  recordedByOfficer?: boolean;
 }
 
 export interface FinancialGate {
@@ -543,6 +545,8 @@ export interface BidSubmission {
   snapshot: EvidenceSnapshot;
   sourceExerciseId?: string;
   isAuthorisedSnapshot: boolean;
+  /** `external` was received outside coVouched and entered by the institution. Absent means submitted here. */
+  channel?: 'external';
   clarificationIds: string[];
 }
 

@@ -2653,7 +2653,8 @@ export function requestClarification(
   assignmentId: string,
   submissionId: string,
   question: string,
-  scope: Clarification['scope'] = 'evidence'
+  scope: Clarification['scope'] = 'evidence',
+  nominationId?: string
 ): EvaluationResult {
   const conflicted = conflictBlock(state, actor, assignmentId);
   if (conflicted) return { nextState: state, error: conflicted };
@@ -2676,6 +2677,7 @@ export function requestClarification(
     id: `clarify-${assignmentId}-${assignment.clarifications.length + 1}`,
     assignmentId,
     submissionId,
+    nominationId,
     scope,
     question: question.trim(),
     requestedByPersonId: actor,

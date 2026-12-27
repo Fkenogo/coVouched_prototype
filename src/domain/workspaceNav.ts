@@ -149,7 +149,16 @@ export function workspaceNav(input: {
   }
   if (mode === 'procurement') {
     return {
-      sections: [overview(), evaluations(entry('assignment', 'Team evaluations', 'Évaluations d’équipe')), organization(...own), ...admin],
+      sections: [
+        overview(),
+        evaluations(entry('assignment', 'Evaluations', 'Évaluations')),
+        ...(member ? [
+          section('saved', 'Submitted Work Passports', 'Passeports soumis', entry('register', 'Submitted Work Passports', 'Passeports soumis')),
+          section('enquiries', 'Enquiries', 'Demandes', entry('enquiries', 'Enquiries', 'Demandes')),
+        ] : []),
+        section('organization', 'Organisation', 'Organisation', ...own),
+        ...admin,
+      ],
       tools: [],
     };
   }
