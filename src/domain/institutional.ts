@@ -2306,7 +2306,7 @@ export function getAcademicWorkspaceProjection(
       };
     });
   const issuedCredentials = state.credentials
-    .filter((c) => c.issuerOrgId === orgId)
+    .filter((c) => c.issuerOrgId === orgId && (c.visibility !== 'private' || c.authenticity === 'issuer_signed'))
     .map((c) => ({
       id: c.id,
       ownerId: c.ownerId,
@@ -2363,6 +2363,7 @@ export function reviewCredentialVerification(
   ) {
     return { nextState: state, error: 'academic_permission_required' };
   }
+  if (request.ownerPersonId === actor) return { nextState: state, error: 'academic_own_record' };
   if (request.status !== 'pending') return { nextState: state, error: 'unchanged' };
   const target = state.credentials.find((c) => c.id === request.credentialId && c.ownerId === request.ownerPersonId);
   if (!withinAwardAuthority(state, request.institutionOrgId, target?.issuerOrgId)) return { nextState: state, error: 'not_awarding_institution' };

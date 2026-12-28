@@ -299,7 +299,8 @@ export function ensureOrganisation(
   city: string
 ): { organisations: Organisation[]; orgId?: string } {
   const trimmed = name.trim();
-  if (id && state.organisations.some((o) => o.id === id)) return { organisations: state.organisations, orgId: id };
+  // A picked id counts only while it still matches the written name, so identity and wording cannot diverge.
+  if (id && state.organisations.some((o) => o.id === id && normaliseOrgName(o.name) === normaliseOrgName(trimmed))) return { organisations: state.organisations, orgId: id };
   if (!trimmed) return { organisations: state.organisations };
   const existing = findOrganisationByName(state.organisations, trimmed);
   if (existing) return { organisations: state.organisations, orgId: existing.id };
@@ -565,7 +566,7 @@ export function updateQualification(
     skills: uniqueSkills(input.skills ?? before.skills ?? []),
   };
   // A review covered the earlier claim. A material change needs a fresh one.
-  const material = (['kind', 'institutionName', 'title', 'field', 'startDate', 'endDate', 'status'] as const).some(
+  const material = (['kind', 'institutionId', 'institutionName', 'title', 'field', 'startDate', 'endDate', 'status'] as const).some(
     (k) => before[k] !== after[k]
   );
   return {

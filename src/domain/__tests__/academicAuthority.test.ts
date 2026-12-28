@@ -3,8 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   HORIZON, addQualification, answerVerificationRequest, addEvidence, certificateReviewOrganisations, certificatesSharedWith,
-  createInitialDemoState, declareQualification, getInstitutionalState, recordCertificateReview, requestCertificateReview,
-  requestQualificationVerification, respondToRecord, reviewCredentialVerification, type DemoState,
+  createInitialDemoState, declareQualification, getAcademicWorkspaceProjection, getInstitutionalState, recordCertificateReview, requestCertificateReview,
+  requestQualificationVerification, respondToRecord, reviewCredentialVerification, updateQualification, type DemoState,
 } from '..';
 
 const ok = <T extends { nextState: DemoState; error?: string }>(r: T) => { assert.equal(r.error, undefined); return r.nextState; };
@@ -87,4 +87,36 @@ test('a shared certificate reaches an academic institution only for its own awar
   const moved = { ...shared, passportDraft: { ...draft, qualifications: draft.qualifications.map((q) => ({ ...q, institutionId: 'org-elsewhere' })) } };
   assert.equal(certificatesSharedWith(moved, 'hr').length, 0);
   assert.ok(recordCertificateReview(moved, 'hr', reviewId, { method: 'document_review', outcome: 'confirmed', scope: 'Title' }).error);
+});
+
+test('a self-declared private entry is not listed to the institution it names', () => {
+  const added = declareQualification(fresh(), 'kevin', { title: 'Privately declared', institutionName: 'Horizon Skills Institute', awardedDate: '2024-05-01' });
+  const view = getAcademicWorkspaceProjection(ok(added), 'hr', HORIZON);
+  assert.ok(view.authorized);
+  assert.ok(!view.issuedCredentials.some((c) => c.id === added.data!.id));
+});
+
+test('nobody confirms their own qualification through the earlier command', () => {
+  const s = fresh();
+  const mine = { ...s, credentials: s.credentials.map((c) => (c.id === 'cred-aline-horizon' ? { ...c, ownerId: 'hr' as const } : c)) };
+  const inst = getInstitutionalState(mine);
+  const state = { ...mine, institutional: { ...inst, credentialRequests: inst.credentialRequests.map((r) => (r.id === 'cvreq-aline-certificate' ? { ...r, ownerPersonId: 'hr' as const } : r)) } };
+  assert.equal(reviewCredentialVerification(state, 'hr', 'cvreq-aline-certificate', 'verified').error, 'academic_own_record');
+});
+
+test('a picked institution id that does not match the written name confers nothing', () => {
+  const s = ok(addQualification(fresh(), { kind: 'degree', institutionName: 'University of Burundi', institutionId: HORIZON, title: 'BSc Testing', field: 'Testing', startDate: '2015-09', endDate: '2018-06', status: 'completed', skills: [] }) as { nextState: DemoState; error?: string });
+  assert.notEqual(s.passportDraft!.qualifications.at(-1)!.institutionId, HORIZON);
+});
+
+test('changing the awarding institution’s identity withdraws the earlier review', () => {
+  const input = { kind: 'degree' as const, institutionName: 'Horizon Skills Institute', title: 'BSc Testing', field: 'Testing', startDate: '2015-09', endDate: '2018-06', status: 'completed' as const, skills: [] };
+  let s = addQualification(fresh(), input).nextState;
+  const id = s.passportDraft!.qualifications.at(-1)!.id;
+  s = addEvidence(s, { kind: 'certificate', name: 'Certificate', fileLabel: 'certificate.pdf', linkedType: 'qualification', linkedId: id }).nextState;
+  s = ok(requestCertificateReview(s, s.passportDraft!.evidence.at(-1)!.id, HORIZON));
+  // The same written name now resolves to a different directory entry.
+  const renamed = { ...s, organisations: [{ ...s.organisations.find((o) => o.id === HORIZON)!, id: 'org-namesake' }, ...s.organisations.filter((o) => o.id !== HORIZON)] };
+  const edited = updateQualification(renamed, id, input).nextState;
+  assert.equal(edited.passportDraft!.certificateReviews.at(-1)!.status, 'withdrawn');
 });
