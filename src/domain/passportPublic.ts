@@ -134,14 +134,18 @@ function standingOf(state: DemoState, ownerId: Exclude<PersonaId, 'visitor'>, id
   const validity = copy.validity === 'revoked' ? 'revoked' : copy.validity === 'expired' || (copy.expiryDate && copy.expiryDate < state.currentReferenceDate) ? 'expired' : undefined;
   if (validity) return { trust: 'self_declared', validity };
   if (!qualificationStanding(state, copy).startsWith('institution_')) return own;
-  // The confirmation covers the institution's wording, so that is what is shown with it. Anything it
-  // did not state is left out when the entry says something different.
-  const entry = draftOwnedBy(state, ownerId)?.qualifications.find((q) => q.id === id);
-  const same = entry?.title === copy.title && entry.institutionName === copy.issuerName && entry.endDate === copy.issuedDate.slice(0, entry.endDate.length);
+  // Only what the institution itself states is shown beside its confirmation. Fields it never saw
+  // (field of study, start date, skills, a certificate review) are left out.
   return {
-    ...own,
     trust: 'organisation_confirmed',
-    ...(same ? {} : { title: copy.title, institutionName: copy.issuerName, endDate: copy.issuedDate.slice(0, 7), startDate: '', field: '', skills: [], kind: copy.kind ?? entry?.kind, review: undefined }),
+    title: copy.title,
+    institutionName: copy.issuerName,
+    endDate: copy.issuedDate.slice(0, 7),
+    startDate: '',
+    field: '',
+    skills: [],
+    kind: copy.kind ?? draftOwnedBy(state, ownerId)?.qualifications.find((q) => q.id === id)?.kind,
+    review: undefined,
   };
 }
 

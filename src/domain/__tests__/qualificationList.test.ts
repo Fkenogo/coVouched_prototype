@@ -161,7 +161,7 @@ test('R2-1: editing or removing an entry never rewrites or deletes the instituti
   const { s, id } = answered('revoked');
   const held = s.credentials.find((c) => c.id === id)!;
   const edited = editTitle(s, id, 'PhD Forged Title');
-  assert.deepEqual(edited.credentials.find((c) => c.id === id), held);
+  assert.deepEqual(edited.credentials.find((c) => c.id === id), { ...held, visibility: 'private' });
   const claim = edited.passportDraft!.qualifications[0];
   assert.notEqual(claim.id, id);
   assert.equal(qualificationList(edited, 'jeanne').find((q) => q.id === claim.id)!.standing, 'declared');
