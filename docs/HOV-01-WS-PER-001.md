@@ -92,7 +92,8 @@ No merge and no deployment were performed. Founder acceptance and merge authoris
 | Item | Value |
 |---|---|
 | Starting SHA | `218cc9f6786f7bcc0b3a9dde0557764bd55388dd` |
-| Final SHA and R2 result | Recorded on pull request #17 |
+| Final code SHA | `9d175a9bc21899307508e27c4010e84e2550a8f6` (later commits are documentation only) |
+| Independent R2 | No blocking finding open on that SHA |
 | Author | Claude Code (Claude Sonnet 5.6) |
 | Receipts | [START-01 and PRG-01](START-01-WS-PER-001-CORR-001.md) |
 | Decisions and carry-forward | [DECISIONS-WS-PER-001](DECISIONS-WS-PER-001.md), D40 to D45 |
@@ -121,7 +122,7 @@ Preview is local: `npm run build && npx vite preview --host 127.0.0.1 --port 422
 
 ## Test results
 
-Type check and build pass. Domain tests 541/541. Browser checks: Personal 100, Academic 68, Bidder 91, Bidder corrections 57, Buyer 76, Employer 97, Recruitment 76, Recruitment corrections 47; all pass on the reviewed code.
+Type check and build pass. Domain tests 543/543. Browser checks: Personal 100, Academic 68, Bidder 91, Bidder corrections 57, Buyer 76, Employer 97, Recruitment 76, Recruitment corrections 47; all pass on the final code SHA.
 
 - One full run timed out in Personal, Bidder and Bidder corrections while other programs had the machine at a load above 100; all three passed when rerun.
 - The recruitment corrections check "report prepared without any other permission", reported as intermittent before, failed once during this work together with two claim checks. The two claim checks failed because of a change of ours (a hidden panel), since reverted. All three passed afterwards, but we have not shown that the report failure had the same cause, so the intermittency should still be treated as open.
@@ -134,7 +135,14 @@ Type check and build pass. Domain tests 541/541. Browser checks: Personal 100, A
 
 **Automated commit security reviews during this work:** edits to a declared qualification now require an active account, refuse revoked entries and drop earlier validity; study fields count as evidence changes; institution standing no longer covers a holder's period; reusing the demo registrant slot clears every collection tied to that person; access ids are not reused; the creation preview shows the chosen photograph. All fixed.
 
-**Independent R2 delta review:** recorded on the pull request against its exact SHA.
+**Independent R2 delta review** (a separate agent, not the author). On `3f3fcdf` it found no privacy, access or withdrawal defect, and five others: an institution record could inherit "still studying" (blocking); some guided entries could not be saved from the list editor (blocking); asking for confirmation blanked the date evaluators see; an answered enquiry's message disappeared; a clarification enquiry and a declined connection were left behind. On `9d175a9` it closed these, with one leftover below, and reported no blocking finding.
+
+Not blocking, left for engineering:
+- After an institution asks for clarification, editing or removing a guided entry leaves the answered enquiry open to replies.
+- The certificate-review route and an unused verification command do not check that study is complete.
+- An ongoing professional entry can be marked finished only in the guided education step, not in the list editor.
+
+**Choice for the Technical Lead:** an unfinished study can no longer be sent for confirmation through a verification request. Say if enrolment confirmation is wanted instead.
 
 ## Operator transition brief
 
