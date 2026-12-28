@@ -31,7 +31,7 @@ export function visibleItems(state: DemoState, lang: Language, c: CreationCopy):
   const t0 = REFINE_COPY[lang];
   const me = ensurePassportDraft(state).passportDraft!.profile;
   // The summary card is discoverable for public and private passports alike.
-  const summary = [t0.publish.name, photoSrc(me.photoId) ? t0.publish.photo : '', c.review.headline, c.review.location].filter(Boolean);
+  const summary = [t0.publish.name, state.people[CREATION_OWNER].photoData || photoSrc(me.photoId) ? t0.publish.photo : '', c.review.headline, c.review.location].filter(Boolean);
   if (passportVisibilityChoice(state) !== 'public') return summary;
   const draft = ensurePassportDraft(state).passportDraft!;
   const r = c.review;
@@ -69,7 +69,7 @@ export const VisibilityList: React.FC<{
   const p = draft.profile;
   const person = state.people[CREATION_OWNER];
   const records = state.workRecords.filter((x) => x.ownerId === CREATION_OWNER);
-  const photo = photoSrc(p.photoId);
+  const photo = person.photoData || photoSrc(p.photoId);
   const dob = /^\d{4}-\d{2}-\d{2}$/.test(p.dateOfBirth) ? formatPartialDate(p.dateOfBirth, lang) : '';
 
   const field = (f: PassportField, subject: string) => (

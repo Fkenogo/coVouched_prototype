@@ -1038,6 +1038,15 @@ export function createInitialDemoState(): DemoState {
         createdAt: '2026-12-12',
       },
       {
+        id: 'rel-pending-esther-aline',
+        fromPersonId: 'esther',
+        toPersonId: 'aline',
+        type: 'collaborator',
+        sharedContext: 'Would like to exchange notes on field guides for community health campaigns.',
+        status: 'pending',
+        createdAt: '2026-12-20',
+      },
+      {
         id: 'rel-accepted-grace-kevin',
         fromPersonId: 'grace',
         toPersonId: 'kevin',
