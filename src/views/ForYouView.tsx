@@ -88,7 +88,10 @@ export const ForYouView: React.FC<ForYouViewProps> = ({
         </div>
       )}
 
-      <h2 className="text-base font-semibold text-[#101820]">{t('forYou.title')}</h2>
+      <div>
+        <h2 className="text-base font-semibold text-[#101820]">{lang === 'fr' ? 'Personnes qui pourraient vous intéresser' : 'People you may want to work with'}</h2>
+        <p className="text-xs text-[#52616B]">{t('forYou.subtitle')}</p>
+      </div>
       {!person.personalisationEnabled ? (
         <div className="rounded-lg border border-[#D9E0E3] bg-white p-6 text-sm text-[#52616B]">
           {t('forYou.disabledNotice')}

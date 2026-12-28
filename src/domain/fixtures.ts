@@ -921,6 +921,7 @@ export function createInitialDemoState(): DemoState {
       {
         id: 'cred-aline-degree',
         ownerId: 'aline',
+        kind: 'degree',
         title: 'BSc Public Health & Communications',
         issuerName: 'Great Lakes University (Fictional)',
         issuedDate: '2019-07-01',
@@ -932,6 +933,7 @@ export function createInitialDemoState(): DemoState {
       {
         id: 'cred-grace-registration',
         ownerId: 'grace',
+        kind: 'professional',
         title: 'Registered Supply-Chain Compliance Practitioner',
         issuerName: 'Rwanda Supply-Chain Practitioners Board (Fictional)',
         issuedDate: '2024-02-01',
@@ -944,6 +946,7 @@ export function createInitialDemoState(): DemoState {
       {
         id: 'cred-kevin-degree',
         ownerId: 'kevin',
+        kind: 'degree',
         title: 'BSc Information Design',
         issuerName: 'Nairobi Institute of Design (Fictional)',
         issuedDate: '2020-11-01',
@@ -955,6 +958,7 @@ export function createInitialDemoState(): DemoState {
       {
         id: 'cred-aline-horizon',
         ownerId: 'aline',
+        kind: 'certificate',
         title: 'Certificate in Strategic Development Communications',
         issuerOrgId: 'org-horizon',
         issuerName: 'Horizon Skills Institute',
@@ -968,6 +972,7 @@ export function createInitialDemoState(): DemoState {
       {
         id: 'cred-grace-supply-expired',
         ownerId: 'grace',
+        kind: 'certificate',
         title: 'East Africa Cold-Chain Compliance Practicum',
         issuerOrgId: 'org-horizon',
         issuerName: 'Horizon Skills Institute',
