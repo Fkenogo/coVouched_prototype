@@ -1,5 +1,5 @@
 import { authorisedCredentials } from './qualificationEvidence';
-import { hasOrgIssuingAuthority, hasOrgVerificationAuthority } from './orgAuthority';
+import { hasOrgIssuingAuthority, hasOrgVerificationAuthority, withinAwardAuthority } from './orgAuthority';
 import { calculateMaxPossibleMonths } from './evidence';
 import type {
   DemoState,
@@ -2358,11 +2358,14 @@ export function reviewCredentialVerification(
   if (!request) return { nextState: state, error: 'credential_request_not_found' };
   if (
     !hasInstitutionalPermission(state, actor, request.institutionOrgId, 'academic.review') ||
+    !hasInstitutionalPermission(state, actor, request.institutionOrgId, 'academic.confirm') ||
     !hasOrgVerificationAuthority(state, request.institutionOrgId, actor)
   ) {
     return { nextState: state, error: 'academic_permission_required' };
   }
   if (request.status !== 'pending') return { nextState: state, error: 'unchanged' };
+  const target = state.credentials.find((c) => c.id === request.credentialId && c.ownerId === request.ownerPersonId);
+  if (!withinAwardAuthority(state, request.institutionOrgId, target?.issuerOrgId)) return { nextState: state, error: 'not_awarding_institution' };
   if (decision === 'rejected' && !note.trim()) {
     return { nextState: state, error: 'review_note_required' };
   }

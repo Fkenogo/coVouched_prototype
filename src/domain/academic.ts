@@ -8,7 +8,8 @@ import type { CredentialVerificationRequest, InstitutionalPartnership, Instituti
 import type { Credential, DemoState, InstitutionalPermission, Person, PersonaId } from './types';
 import { getInstitutionalState, hasInstitutionalPermission } from './institutional';
 import { isAccountActive } from './evaluation';
-import { hasOrgIssuingAuthority, hasOrgVerificationAuthority } from './orgAuthority';
+import { hasOrgIssuingAuthority, hasOrgVerificationAuthority, withinAwardAuthority } from './orgAuthority';
+import { findOrganisationByName } from './personalWorkspace';
 import { checkPassword } from './onboarding';
 
 type Id = Exclude<PersonaId, 'visitor'>;
@@ -79,8 +80,10 @@ export function declareQualification(state: DemoState, actor: PersonaId, input: 
   if (actor === 'visitor' || !isAccountActive(state, actor)) return fail(state, 'account_required');
   if (!input.title.trim() || !input.institutionName.trim() || !DATE.test(input.awardedDate)) return fail(state, 'academic_record_fields_required');
   const id = `cred-declared-${state.credentials.length + 1}`;
+  // The stated institution takes its directory identity here; authority checks then use the identity only.
+  const awarding = findOrganisationByName(state.organisations, input.institutionName);
   const credential: Credential = {
-    id, ownerId: actor, title: input.title.trim(), issuerName: input.institutionName.trim(), issuedDate: input.awardedDate,
+    id, ownerId: actor, title: input.title.trim(), issuerName: input.institutionName.trim(), issuerOrgId: awarding?.id, issuedDate: input.awardedDate,
     authenticity: 'self_uploaded', validity: 'unknown', visibility: 'private',
   };
   return done({ ...state, credentials: [...state.credentials, credential] }, { id });
@@ -90,6 +93,7 @@ export function requestQualificationVerification(state: DemoState, actor: Person
   const credential = state.credentials.find((c) => c.id === credentialId && c.ownerId === actor);
   if (actor === 'visitor' || !credential) return fail(state, 'credential_request_not_found');
   if (!state.organisations.some((o) => o.id === orgId && o.workspaceType === 'academic' && o.claimStatus === 'approved')) return fail(state, 'institution_not_found');
+  if (!withinAwardAuthority(state, orgId, credential.issuerOrgId)) return fail(state, 'not_awarding_institution');
   const inst = getInstitutionalState(state);
   if (inst.credentialRequests.some((r) => r.credentialId === credentialId && r.institutionOrgId === orgId && (r.status === 'pending' || r.status === 'clarification_requested' || r.status === 'verified'))) return fail(state, 'already_requested');
   const text = note.trim() || 'Please confirm this qualification.';
@@ -100,18 +104,25 @@ export function requestQualificationVerification(state: DemoState, actor: Person
   return done({ ...state, institutional: { ...inst, credentialRequests: [...inst.credentialRequests, request] } }, { id: request.id });
 }
 
-/** Confirm, decline or ask for clarification. Declining and asking need a note. */
-export function answerVerificationRequest(state: DemoState, actor: PersonaId, requestId: string, decision: 'verified' | 'rejected' | 'clarification_requested', note = ''): AcademicResult {
+/**
+ * Confirm, decline or ask for clarification; declining and asking need a note. A request about an award
+ * the institution did not make allows none of these: it can only be returned to the individual.
+ */
+export function answerVerificationRequest(state: DemoState, actor: PersonaId, requestId: string, decision: Exclude<CredentialVerificationRequest['status'], 'pending'>, note = ''): AcademicResult {
   const inst = getInstitutionalState(state);
   const request = inst.credentialRequests.find((r) => r.id === requestId);
   if (!request) return fail(state, 'credential_request_not_found');
   const access = academicAccess(state, actor, request.institutionOrgId);
-  if (decision === 'clarification_requested' ? !(access.review || access.confirm) : !access.confirm) return fail(state, 'academic_authority_required');
+  const returning = decision === 'not_awarding_institution';
+  if (returning || decision === 'clarification_requested' ? !(access.review || access.confirm) : !access.confirm) return fail(state, 'academic_authority_required');
   if (request.ownerPersonId === actor) return fail(state, 'academic_own_record');
   if (request.status !== 'pending' && request.status !== 'clarification_requested') return fail(state, 'unchanged');
-  if (decision !== 'verified' && !note.trim()) return fail(state, 'review_note_required');
   const credential = state.credentials.find((c) => c.id === request.credentialId && c.ownerId === request.ownerPersonId);
   if (!credential) return fail(state, 'credential_request_not_found');
+  const ours = withinAwardAuthority(state, request.institutionOrgId, credential.issuerOrgId);
+  if (returning && ours) return fail(state, 'unchanged');
+  if (!returning && !ours) return fail(state, 'not_awarding_institution');
+  if (!returning && decision !== 'verified' && !note.trim()) return fail(state, 'review_note_required');
   let next: DemoState = {
     ...state,
     institutional: {
@@ -126,7 +137,7 @@ export function answerVerificationRequest(state: DemoState, actor: PersonaId, re
       counterparty: state.people[request.ownerPersonId]?.fullName ?? '', text: note.trim(), from: 'institution', authorName: state.people[actor as Id].fullName,
     });
   }
-  return done(audit(next, actor, request.institutionOrgId, 'credential_reviewed', `Qualification request ${decision.replace('_', ' ')}: ${credential.title}.`));
+  return done(audit(next, actor, request.institutionOrgId, 'credential_reviewed', returning ? `Qualification request returned, not awarded by this institution: ${credential.title}.` : `Qualification request ${decision.replace('_', ' ')}: ${credential.title}.`));
 }
 
 /* ------------------------------------------------------------------ records */
@@ -241,7 +252,7 @@ export function respondToRecord(state: DemoState, actor: PersonaId, id: string, 
   const official = { issuerOrgId: org.id, issuerName: org.name, authenticity: 'issuer_signed' as const, validity: recordExpired(state, r) ? ('expired' as const) : ('current' as const) };
   if (linkCredentialId) {
     const target = credentials.find((c) => c.id === linkCredentialId && c.ownerId === actor);
-    if (target && (target.validity === 'revoked' || (target.authenticity === 'issuer_signed' && target.issuerOrgId !== r.orgId))) return fail(state, 'credential_not_linkable');
+    if (target && (target.validity === 'revoked' || !withinAwardAuthority(state, r.orgId, target.issuerOrgId))) return fail(state, 'credential_not_linkable');
     if (r.purpose !== 'confirm' || !target || getAcademicState(state).records.some((x) => x.credentialId === linkCredentialId)) return fail(state, 'credential_request_not_found');
     credentials = credentials.map((c) => (c.id === linkCredentialId ? { ...c, title: r.title, issuedDate: r.awardedDate, expiryDate: r.expiryDate, ...official } : c));
   } else {

@@ -14,13 +14,13 @@ const single = { orgId: HORIZON, purpose: 'issue' as const, title: 'Diploma in T
 
 test('confirmation needs both representative authority and the delegated permission', () => {
   const s = fresh();
-  const answer = (who: PersonaId) => answerVerificationRequest(s, who, 'cvreq-kevin-degree', 'verified');
+  const answer = (who: PersonaId) => answerVerificationRequest(s, who, 'cvreq-aline-certificate', 'verified');
   for (const who of ['academic-admin', 'academic-staff', 'mariam', 'agency-admin', 'kevin'] as const) assert.ok(answer(who).error, who);
   assert.equal(academicAccess(s, 'academic-admin', HORIZON).issue, false, 'administration is not authority');
   ok(answer('academic-registrar'));
   ok(answer('academic-dean'));
   const suspended = ok(setMemberAccess(s, 'academic-admin', 'mem-academic-registrar', { suspended: true }));
-  assert.ok(answerVerificationRequest(suspended, 'academic-registrar', 'cvreq-kevin-degree', 'verified').error);
+  assert.ok(answerVerificationRequest(suspended, 'academic-registrar', 'cvreq-aline-certificate', 'verified').error);
   assert.ok(issueSingleRecord(suspended, 'academic-registrar', single).error);
 });
 
@@ -117,14 +117,13 @@ test('a confirmation carries the institution’s wording and validity, never the
   const record = getAcademicState(linked).records.find((r) => r.id === 'acr-5')!;
   assert.equal(cred(linked, 'cred-grace-supply-expired').title, record.title);
   assert.equal(cred(linked, 'cred-grace-supply-expired').issuedDate, record.awardedDate);
-  const added = declareQualification(fresh(), 'kevin', { title: 'Certificate in Design', institutionName: 'Another College', awardedDate: '2024-05-01' });
+  const added = declareQualification(fresh(), 'kevin', { title: 'Certificate in Design', institutionName: 'Horizon Skills Institute', awardedDate: '2024-05-01' });
   let s = ok(added);
   assert.equal(cred(s, added.data!.id!).validity, 'unknown');
   const req = requestQualificationVerification(s, 'kevin', added.data!.id!, HORIZON, '');
   s = ok(answerVerificationRequest(ok(req), 'academic-registrar', req.data!.id!, 'verified'));
-  assert.equal(cred(s, added.data!.id!).issuerName, 'Another College', 'the stated institution is never rewritten');
-  assert.equal(cred(s, added.data!.id!).issuerOrgId, HORIZON);
-  assert.equal(attributedIssuer(s, cred(s, added.data!.id!)), 'Another College (✓ Horizon Skills Institute)');
+  assert.equal(cred(s, added.data!.id!).issuerName, 'Horizon Skills Institute', 'the stated institution is never rewritten');
+  assert.equal(attributedIssuer(s, cred(s, added.data!.id!)), 'Horizon Skills Institute');
   assert.equal(cred(s, added.data!.id!).validity, 'current');
 });
 

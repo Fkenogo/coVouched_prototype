@@ -37,7 +37,7 @@ export const EvidenceBlock: React.FC<{
   const c = CREATION_COPY[lang];
   const certificate = linkedType === 'qualification';
   const items = evidenceFor(state, linkedType, linkedId);
-  const reviewOrgs = certificate ? certificateReviewOrganisations(state) : [];
+  const reviewOrgs = certificate ? certificateReviewOrganisations(state, state.passportDraft?.qualifications.find((q) => q.id === linkedId)?.institutionId) : [];
   const reviews = state.passportDraft?.certificateReviews ?? [];
   const blank = (): EvidenceInput => ({ kind: certificate ? 'certificate' : 'reference_letter', name: '', fileLabel: '', url: '', linkedType, linkedId });
   const [editing, setEditing] = useState<string | null>(null);
@@ -99,6 +99,13 @@ export const EvidenceBlock: React.FC<{
                         <button type="button" onClick={() => apply((s) => withdrawCertificateReview(s, review.id))} className={ghost}>{r.review.removeResult(state.organisations.find((o) => o.id === review.orgId)?.name ?? '')}</button>
                       </div>
                     )
+                  )}
+                  {mine.length === 0 && reviewOrgs.length === 0 && (
+                    <p data-testid="no-review-route">
+                      {lang === 'fr'
+                        ? 'Seul l’établissement qui a délivré la qualification peut l’examiner, et il ne le fait pas encore sur coVouched.'
+                        : 'Only the institution that awarded this qualification can review it, and it does not do so on coVouched yet.'}
+                    </p>
                   )}
                   {mine.length === 0 &&
                     reviewOrgs.map((o) => (

@@ -136,6 +136,28 @@ await journey('D lightweight response', async () => {
   check('request answered', (await count('light-request')) === before - 1);
 });
 
+await journey('M awarding authority (CORR-001)', async () => {
+  // The dean has already confirmed Horizon's own award in D. Kevin's degree is another institution's.
+  await persona('academic-dean');
+  const wrong = () => page.locator('[data-testid="light-request"]').filter({ hasText: 'BSc Information Design' });
+  check('lightweight: no confirm on another institution’s award', (await wrong().getByTestId('light-confirm').count()) === 0 && (await wrong().getByTestId('light-not-our-award').count()) === 1);
+  await shot('04b-lightweight-not-our-award');
+  await click(wrong().getByTestId('light-return'));
+  check('lightweight: returned to the individual', (await wrong().count()) === 0);
+  await persona('kevin');
+  await go('my-passport');
+  const degree = page.locator('[data-testid="qualification"][data-credential="cred-kevin-degree"]');
+  check('holder told it was returned', (await degree.getByTestId('request-status').innerText()).includes('did not award'));
+  check('holder offered no other institution', (await degree.getByTestId('request-verification').count()) === 0 && (await degree.getByTestId('no-verification-route').count()) === 1);
+  await persona('academic-registrar');
+  await nav('Verification requests');
+  const other = () => page.locator('[data-testid="request"][data-request="cvreq-grace-registration"]');
+  check('workspace: no official action on another body’s award', (await other().getByTestId('confirm').count()) + (await other().getByTestId('decline').count()) + (await other().getByTestId('clarify').count()) === 0);
+  await shot('02b-workspace-not-our-award');
+  await click(other().getByTestId('return-request'));
+  check('workspace: returned', (await other().innerText()).includes('not our award'));
+});
+
 await journey('E individual issuance', async () => {
   await persona('academic-registrar');
   await nav('Academic records');

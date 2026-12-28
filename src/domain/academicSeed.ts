@@ -67,6 +67,15 @@ export function withSeededAcademic(state: DemoState): DemoState {
     ],
     institutional: {
       ...inst,
+      // A correctly directed request: Horizon's own award. The two older seeded requests name other
+      // awarding bodies and so can only be returned to the individual.
+      credentialRequests: [
+        ...inst.credentialRequests,
+        {
+          id: 'cvreq-aline-certificate', credentialId: 'cred-aline-horizon', ownerPersonId: 'aline' as const, institutionOrgId: HORIZON,
+          requestNoteEn: 'Please confirm my certificate.', requestNoteFr: 'Merci de confirmer mon certificat.', status: 'pending' as const, requestedAt: '2026-12-19',
+        },
+      ],
       memberships: [
         ...inst.memberships.map((m) => (m.id === 'mem-horizon-records' ? { ...m, permissions: [...ALL] } : m)),
         member('academic-admin', 'Institution Administrator', 'Administratrice de l’établissement', ['manage.representatives', 'members.invite', ...ALL]),

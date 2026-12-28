@@ -24,7 +24,7 @@ export interface CredentialVerificationRequest {
   institutionOrgId: string;
   requestNoteEn: string;
   requestNoteFr: string;
-  status: 'pending' | 'verified' | 'rejected' | 'clarification_requested';
+  status: 'pending' | 'verified' | 'rejected' | 'clarification_requested' | 'not_awarding_institution';
   requestedAt: string;
   reviewedByPersonId?: PersonaId;
   reviewedAt?: string;

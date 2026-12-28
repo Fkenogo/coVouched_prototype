@@ -505,7 +505,8 @@ test('qualification dates: an unknown month is stored as unknown, never as Janua
 
 const FILE = 'sample-certificate.pdf (fictional)';
 function withCertificate() {
-  let s = addQualification(profile(registrant()), qual()).nextState;
+  // An academic institution reviews only its own awards, so the certificate is one Horizon awarded.
+  let s = addQualification(profile(registrant()), qual({ institutionName: 'Horizon Skills Institute' })).nextState;
   const qId = s.passportDraft!.qualifications[0].id;
   s = addEvidence(s, { kind: 'certificate', name: 'Confidential BSc scan', fileLabel: FILE, url: 'https://example.org/private-cert', linkedType: 'qualification', linkedId: qId }).nextState;
   return { s, qId, evId: s.passportDraft!.evidence[0].id };
@@ -516,7 +517,7 @@ test('a file or URL alone is Certificate provided; only an authorised issuer con
   let s = base.s;
   const trust = () => qualificationTrust(s, base.qId).trust;
   assert.equal(trust(), 'certificate_provided');
-  const org = certificateReviewOrganisations(s).find((o) => o.id === 'org-horizon')!;
+  const org = certificateReviewOrganisations(s, s.passportDraft!.qualifications[0].institutionId).find((o) => o.id === 'org-horizon')!;
   assert.ok(org);
   assert.equal(certificatesSharedWith(s, 'hr').length, 0, 'nothing is shared until the owner shares it');
   s = requestCertificateReview(s, base.evId, org.id).nextState;

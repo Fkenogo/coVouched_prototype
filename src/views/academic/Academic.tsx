@@ -3,12 +3,12 @@ import { FilePlus2, Mail, ShieldCheck, Upload } from 'lucide-react';
 import {
   SAMPLE_GRADUATE_CSV, academicAccess, academicOverview, addPartnership, answerVerificationRequest, approveRecord, cohortProgress, cohortStep, correctRecord, createCohort,
   fixDraftRecord, getAcademicState, getInstitutionalState, importGraduates, inviteHolder, issueRecord, issueSingleRecord, listEnquiries, mayExpire, partnerNameOf,
-  partnershipsOf, qualificationStanding, recordProblems, replyEnquiry, revokeRecord,
+  partnershipsOf, qualificationStanding, recordProblems, replyEnquiry, revokeRecord, withinAwardAuthority,
   type AcademicKind, type AcademicRecord, type DemoState, type Language, type PersonaId,
 } from '../../domain';
 import { CertificateReviewQueue } from '../../components/CertificateReviewQueue';
 import { Badge, Field, Heading, L, card, input, muted, primary, secondary } from '../bidder/ui';
-import { KIND, STANDING, TOPIC, declared, errorText, pick, statusOf } from './labels';
+import { KIND, STANDING, TOPIC, declared, errorText, notOurAward, pick, statusOf } from './labels';
 
 export type AcademicPage = 'overview' | 'verification' | 'records' | 'graduates' | 'partnerships' | 'enquiries';
 /** A quick action: the page to open and the form to start on. */
@@ -132,7 +132,7 @@ const Verification: React.FC<Props> = (props) => {
   const access = academicAccess(state, actor, orgId);
   const requests = getInstitutionalState(state).credentialRequests.filter((r) => r.institutionOrgId === orgId);
   const initiated = getAcademicState(state).records.filter((r) => r.orgId === orgId && r.purpose === 'confirm');
-  const statusText: Record<string, [string, string]> = { pending: ['Awaiting response', 'En attente'], clarification_requested: ['Clarification requested', 'Précision demandée'], verified: ['Confirmed', 'Confirmée'], rejected: ['Declined', 'Refusée'] };
+  const statusText: Record<string, [string, string]> = { pending: ['Awaiting response', 'En attente'], clarification_requested: ['Clarification requested', 'Précision demandée'], verified: ['Confirmed', 'Confirmée'], rejected: ['Declined', 'Refusée'], not_awarding_institution: ['Returned: not our award', 'Renvoyée : autre établissement'] };
   const open = access.review || access.confirm;
   return (
     <div className="space-y-4" data-testid="academic-verification">
@@ -146,7 +146,8 @@ const Verification: React.FC<Props> = (props) => {
           {requests.map((r) => {
             const credential = state.credentials.find((c) => c.id === r.credentialId);
             const live = r.status === 'pending' || r.status === 'clarification_requested';
-            const answer = (decision: 'verified' | 'rejected' | 'clarification_requested', done: string) => act(answerVerificationRequest(state, actor, r.id, decision, notes[r.id] ?? ''), done);
+            const ours = withinAwardAuthority(state, orgId, credential?.issuerOrgId);
+            const answer = (decision: 'verified' | 'rejected' | 'clarification_requested' | 'not_awarding_institution', done: string) => act(answerVerificationRequest(state, actor, r.id, decision, notes[r.id] ?? ''), done);
             return (
               <article key={r.id} className={`${card} space-y-2 text-sm`} data-testid="request" data-request={r.id}>
                 <div className="flex flex-wrap items-start justify-between gap-2">
@@ -158,7 +159,13 @@ const Verification: React.FC<Props> = (props) => {
                   </div>
                   <Badge tone={r.status === 'verified' ? 'good' : live ? 'warn' : 'plain'}>{pick(lang, statusText[r.status])}</Badge>
                 </div>
-                {live && (
+                {live && !ours && (
+                  <div className="space-y-2" data-testid="not-our-award">
+                    <p className={muted}>{notOurAward(lang, orgName(state, orgId))}</p>
+                    <button type="button" className={secondary} data-testid="return-request" disabled={!(access.review || access.confirm)} onClick={() => answer('not_awarding_institution', L(lang, 'Returned to the individual.', 'Renvoyée à la personne.'))}>{L(lang, 'Return to the individual', 'Renvoyer à la personne')}</button>
+                  </div>
+                )}
+                {live && ours && (
                   <>
                     <Field label={L(lang, 'Note to the individual (needed to decline or ask)', 'Note à la personne (requise pour refuser ou demander)')}>
                       <input className={input} data-testid="request-note" value={notes[r.id] ?? ''} onChange={(e) => setNotes({ ...notes, [r.id]: e.target.value })} />

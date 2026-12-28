@@ -1,4 +1,4 @@
-import { hasOrgVerificationAuthority } from './orgAuthority';
+import { hasOrgVerificationAuthority, withinAwardAuthority } from './orgAuthority';
 import { getActiveVersion, resolveEffectiveEvidence } from './evidence';
 import { contributionFields } from './contribution';
 import { findOrganisationByName, normaliseOrgName } from './personalWorkspace';
@@ -842,10 +842,11 @@ function withdrawReviews(list: CertificateReview[], match: (r: CertificateReview
   return list.map((r) => (match(r) && r.status !== 'withdrawn' ? { ...r, status: 'withdrawn' as const } : r));
 }
 
-/** Organisations that currently have someone authorised to review qualifications. */
-export function certificateReviewOrganisations(state: DemoState): Organisation[] {
+/** Organisations that currently have someone authorised to review this qualification. */
+export function certificateReviewOrganisations(state: DemoState, awardingOrgId: string | undefined): Organisation[] {
   const people = Object.keys(state.people) as Exclude<PersonaId, 'visitor'>[];
   return state.organisations.filter((o) =>
+    withinAwardAuthority(state, o.id, awardingOrgId) &&
     people.some((p) => p !== CREATION_OWNER && hasInstitutionalPermission(state, p, o.id, 'academic.review'))
   );
 }
@@ -860,7 +861,8 @@ export function requestCertificateReview(
   const item = draft.evidence.find((e) => e.id === evidenceId);
   if (!item || item.linkedType !== 'qualification') return { nextState: state, error: 'not_found' };
   if (item.kind !== 'certificate') return { nextState: state, error: 'not_certificate' };
-  if (!certificateReviewOrganisations(state).some((o) => o.id === orgId)) {
+  const awardingOrgId = draft.qualifications.find((q) => q.id === item.linkedId)?.institutionId;
+  if (!certificateReviewOrganisations(state, awardingOrgId).some((o) => o.id === orgId)) {
     return { nextState: state, error: 'not_authorised' };
   }
   if (draft.certificateReviews.some((r) => r.evidenceId === evidenceId && r.orgId === orgId && r.status === 'pending')) {
@@ -900,7 +902,7 @@ export function certificatesSharedWith(state: DemoState, viewerId: PersonaId): S
     if (!hasInstitutionalPermission(state, viewerId, review.orgId, 'academic.review')) continue;
     const evidence = draft.evidence.find((e) => e.id === review.evidenceId);
     const q = draft.qualifications.find((x) => x.id === review.qualificationId);
-    if (!evidence || !q) continue;
+    if (!evidence || !q || !withinAwardAuthority(state, review.orgId, q.institutionId)) continue;
     out.push({
       review,
       ownerName: state.people[draft.ownerId].fullName,

@@ -52,6 +52,7 @@ const ERRORS: Record<string, Pair> = {
   invite_password_weak: ['Use at least 8 characters with letters and numbers.', 'Au moins 8 caractères, avec lettres et chiffres.'],
   invite_email_in_use: ['That email already has an account. Sign in to accept the record.', 'Cette adresse a déjà un compte. Connectez-vous pour accepter le dossier.'],
   unchanged: ['Nothing to change.', 'Rien à modifier.'],
+  not_awarding_institution: ['An institution can only confirm qualifications it awarded.', 'Un établissement ne peut confirmer que les qualifications qu’il a délivrées.'],
 };
 
 export const errorText = (lang: Language, code: string) => pick(lang, ERRORS[code] ?? ['That action is not available.', 'Cette action n’est pas possible.']);
@@ -59,3 +60,9 @@ export const errorText = (lang: Language, code: string) => pick(lang, ERRORS[cod
 /** What the individual's entry claims, shown to whoever is asked to confirm it. */
 export const declared = (lang: Language, c?: { issuerName: string; issuedDate: string; expiryDate?: string }) =>
   c ? `${lang === 'fr' ? 'Établissement déclaré' : 'Stated institution'}: ${c.issuerName} · ${lang === 'fr' ? 'obtenu le' : 'awarded'} ${c.issuedDate}${c.expiryDate ? ` · ${lang === 'fr' ? 'expire le' : 'expires'} ${c.expiryDate}` : ''}` : '';
+
+/** Shown where a request reached an institution that did not make the award. */
+export const notOurAward = (lang: Language, institution: string) =>
+  lang === 'fr'
+    ? `${institution} n’a pas délivré cette qualification et ne peut ni la confirmer ni l’examiner. Renvoyez la demande : la personne doit s’adresser à l’établissement qui l’a délivrée.`
+    : `${institution} did not award this qualification, so it cannot confirm or review it. Return the request: the individual needs the institution that awarded it.`;
