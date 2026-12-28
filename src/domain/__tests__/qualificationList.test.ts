@@ -206,3 +206,11 @@ test('R2-N1: a confirmation is shown only against what the institution confirmed
   assert.equal(v.qualifications[0].field, '');
   assert.equal(v.qualifications[0].startDate, '');
 });
+
+test('editing then removing an entry leaves the detached institution record unpublished', () => {
+  const { s, id } = answered('current');
+  const edited = editTitle(s, id, 'MSc Changed');
+  assert.equal(edited.credentials.find((c) => c.id === id)!.visibility, 'private');
+  const gone = removeQualification(edited, edited.passportDraft!.qualifications[0].id);
+  assert.deepEqual(publicIds(gone), []);
+});

@@ -584,7 +584,9 @@ export function updateQualification(
     certificateReviews: material ? withdrawReviews(d.certificateReviews, (r) => r.qualificationId === id) : d.certificateReviews,
   }));
   const uninvited = withoutInvites(edited, id);
-  if (!material || nextId !== id) return { nextState: material ? uninvited : edited };
+  if (!material) return { nextState: edited };
+  // The detached record stops being published; the holder can publish it again from the list.
+  if (nextId !== id) return { nextState: withCopy(uninvited, id, (c) => ({ ...c, visibility: 'private' })) };
   // A copy sent to an institution described the earlier claim: restate it, unconfirmed, and drop its requests.
   return {
     nextState: withoutRequests(
