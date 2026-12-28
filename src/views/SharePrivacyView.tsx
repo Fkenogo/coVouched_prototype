@@ -9,6 +9,7 @@ import {
   projectShareRecipient,
   qualificationList,
 } from '../domain';
+import { STANDING } from './academic/labels';
 import { EvidenceBadge } from '../components/EvidenceBadge';
 import { QrCodeSvg } from '../components/QrCodeSvg';
 import { formatFullDate, formatMonthYear } from '../i18n/dictionary';
@@ -296,7 +297,7 @@ export const SharePrivacyView: React.FC<SharePrivacyViewProps> = ({
                 {testedGrant.label} — {testedGrant.ownerName}
               </p>
               <p className="text-xs text-[#52616B]">{t('passport.privateBoundaryNotice')}</p>
-              {testedGrant.qualifications.map((q) => <p key={q.id} className="border-t border-[#D9E0E3] pt-2 text-xs" data-testid="shared-qualification"><span className="font-semibold text-[#101820]">{q.title}</span> · {q.institutionName}{q.validity === 'revoked' ? (lang === 'fr' ? ' · Révoquée par l’émetteur' : ' · Revoked by the issuer') : q.validity === 'expired' ? (lang === 'fr' ? ' · Expirée' : ' · Expired') : ''}</p>)}
+              {testedGrant.qualifications.map((q) => <p key={q.id} className="border-t border-[#D9E0E3] pt-2 text-xs" data-testid="shared-qualification"><span className="font-semibold text-[#101820]">{q.title}</span> · {q.institutionName} · {STANDING[q.standing][0][lang === 'fr' ? 1 : 0]}{q.validity === 'revoked' ? (lang === 'fr' ? ' · Révoquée par l’émetteur' : ' · Revoked by the issuer') : q.validity === 'expired' ? (lang === 'fr' ? ' · Expirée' : ' · Expired') : ''}</p>)}
               {testedGrant.records.map((rec) => {
                 const v = rec.activeVersion;
                 return (

@@ -79,7 +79,8 @@ export function qualificationStanding(state: DemoState, credential: Credential):
 export function declareQualification(state: DemoState, actor: PersonaId, input: { title: string; institutionName: string; awardedDate: string; kind?: AcademicKind }): AcademicResult {
   if (actor === 'visitor' || !isAccountActive(state, actor)) return fail(state, 'account_required');
   if (!input.title.trim() || !input.institutionName.trim() || !DATE.test(input.awardedDate)) return fail(state, 'academic_record_fields_required');
-  const id = `cred-declared-${state.credentials.length + 1}`;
+  // Never derived from the list length alone: removal would let an id come back.
+  const id = `cred-declared-${state.credentials.length + 1}-${Math.random().toString(36).slice(2, 8)}`;
   // The stated institution takes its directory identity here; authority checks then use the identity only.
   const awarding = findOrganisationByName(state.organisations, input.institutionName);
   const credential: Credential = {

@@ -16,6 +16,8 @@ import {
   inviteInstitution,
   projectPublicPassport,
   qualificationList,
+  sendCollaborationEnquiry,
+  addEndorsementOrRecommendation,
   registerDemoAccount,
   requestConfirmation,
   setQualificationVisibility,
@@ -140,4 +142,57 @@ test('a revoked or expired credential is never presented as currently valid', ()
   });
   const s = { ...base, credentials: [make('r', 'revoked'), make('e', 'current', '2021-01-01'), make('ok', 'current')] };
   assert.deepEqual(publishedCredentials(s, 'aline').map((q) => q.validity), ['revoked', 'expired', 'current']);
+});
+
+/** A guided entry sent for confirmation and then answered by the institution (credential marked as the issuer's). */
+function answered(validity: 'current' | 'revoked') {
+  const { s, id } = published();
+  return { id, s: { ...s, credentials: s.credentials.map((c) => (c.id === id ? { ...c, authenticity: 'issuer_signed' as const, validity } : c)) } };
+}
+const editTitle = (s: DemoState, id: string, title: string) => {
+  const q = s.passportDraft!.qualifications[0];
+  return updateQualification(s, id, {
+    kind: q.kind, institutionName: q.institutionName, institutionId: q.institutionId, title, field: q.field,
+    startDate: q.startDate, endDate: q.endDate, status: q.status,
+  }).nextState;
+};
+
+test('R2-1: editing or removing an entry never rewrites or deletes the institution record', () => {
+  const { s, id } = answered('revoked');
+  const held = s.credentials.find((c) => c.id === id)!;
+  const edited = editTitle(s, id, 'PhD Forged Title');
+  assert.deepEqual(edited.credentials.find((c) => c.id === id), held);
+  const claim = edited.passportDraft!.qualifications[0];
+  assert.notEqual(claim.id, id);
+  assert.equal(qualificationList(edited, 'jeanne').find((q) => q.id === claim.id)!.standing, 'declared');
+  const removed = removeQualification(s, id);
+  assert.deepEqual(removed.credentials.find((c) => c.id === id), { ...held, visibility: 'private' });
+});
+
+test('R2-2: the public passport reflects institution confirmation and revocation', () => {
+  const shown = (s: DemoState) => {
+    const v = projectPublicPassport(s, s.passports.find((p) => p.ownerId === 'jeanne')!.id, 'visitor');
+    assert.ok(v.authorized);
+    return v.qualifications[0];
+  };
+  const ok = shown(answered('current').s);
+  assert.equal(ok.trust, 'organisation_confirmed');
+  const gone = shown(answered('revoked').s);
+  assert.equal(gone.validity, 'revoked');
+  assert.equal(gone.trust, 'self_declared');
+});
+
+test('R2-3: a declared qualification never reuses an id', () => {
+  const add = (s: DemoState, title: string) => declareQualification(s, 'jeanne', { title, institutionName: 'Somewhere', awardedDate: '2020-01-01', kind: 'certificate' }).nextState;
+  const { s, id } = published();
+  const first = add(s, 'First');
+  const second = add(removeQualification(first, id), 'Second');
+  const ids = second.credentials.map((c) => c.id);
+  assert.equal(new Set(ids).size, ids.length);
+});
+
+test('R2-4: a private holder cannot be sent an enquiry, endorsed or recommended by a stranger', () => {
+  const s = createInitialDemoState();
+  assert.equal(sendCollaborationEnquiry(s, 'kevin', 'mariam', 'p', 'm'), s);
+  assert.equal(addEndorsementOrRecommendation(s, 'endorsement', { authorId: 'kevin', recipientId: 'mariam', skillOrTitle: 'x', context: 'y', visibility: 'public' }), s);
 });

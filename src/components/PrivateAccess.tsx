@@ -43,6 +43,10 @@ export const PrivateAccess: React.FC<{
         <p className="text-xs text-[#52616B]">{c.notPermission}</p>
         {state.activePersona === 'visitor' ? (
           <p className="text-sm text-[#52616B]">{c.signIn}</p>
+        ) : latest?.status === 'approved' ? (
+          <p role="status" className="text-sm font-medium text-[#35642B]" data-testid="access-approved">
+            {lang === 'fr' ? 'Accès approuvé. Ouvrez ce passeport depuis Découvrir dans votre espace personnel.' : 'Access approved. Open this passport from Discover in your Personal workspace.'}
+          </p>
         ) : latest?.status === 'pending' ? (
           <>
             <p role="status" data-testid="access-pending" className="text-sm font-medium text-[#8A4B00]">{c.sent}</p>

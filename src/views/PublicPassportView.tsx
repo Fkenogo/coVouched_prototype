@@ -124,6 +124,11 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
     ...projection.qualifications.flatMap((x) => x.skills),
   ]);
 
+  const privateHolder = state.passports.find((p) => p.id === passportId)?.visibility === 'private';
+  const connected = state.relationships.some(
+    (x) => x.status === 'accepted' && [x.fromPersonId, x.toPersonId].includes(state.activePersona as never) && [x.fromPersonId, x.toPersonId].includes(projection.ownerId)
+  );
+
   return (
     <div className="space-y-5">
       <button
@@ -199,7 +204,8 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
           </div>
           </div>
 
-          {state.activePersona !== projection.ownerId && (
+          {/* Approved access to a private passport is not permission to contact its holder. */}
+          {state.activePersona !== projection.ownerId && !privateHolder && (
             <button
               type="button"
               onClick={() => setShowEnquiryModal(true)}
@@ -307,7 +313,13 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
                     )}
                     {q.skills.length > 0 && <span className="block text-xs text-[#3A4953]">{q.skills.join(' · ')}</span>}
                     <span className="mt-1 block">
-                      <TrustChip lang={lang} status={q.trust} />
+                      {q.validity ? (
+                        <span className="text-xs font-semibold text-[#8A4B00]" data-testid="qualification-validity">
+                          {q.validity === 'revoked' ? (lang === 'fr' ? 'Révoquée par l’émetteur' : 'Revoked by the issuer') : lang === 'fr' ? 'Expirée' : 'Expired'}
+                        </span>
+                      ) : (
+                        <TrustChip lang={lang} status={q.trust} />
+                      )}
                     </span>
                     <ReviewLine lang={lang} review={q.review} />
                   </li>
@@ -391,15 +403,17 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
         </section>
       )}
 
-      <PassportRelationshipPanel
-        state={state}
-        lang={lang}
-        ownerId={projection.ownerId}
-        ownerSkills={shownSkills}
-        onRequest={onRequestRelationship}
-        onRespond={onRespondRelationship}
-        onEndorseOrRecommend={onEndorseOrRecommend}
-      />
+      {(!privateHolder || connected) && (
+        <PassportRelationshipPanel
+          state={state}
+          lang={lang}
+          ownerId={projection.ownerId}
+          ownerSkills={shownSkills}
+          onRequest={onRequestRelationship}
+          onRespond={onRespondRelationship}
+          onEndorseOrRecommend={onEndorseOrRecommend}
+        />
+      )}
 
       {/* Collaboration enquiry / Simulated sign-in modal */}
       {showEnquiryModal && (

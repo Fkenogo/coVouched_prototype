@@ -1,3 +1,4 @@
+import { getAcademicState } from './academic';
 import { hasOrgVerificationAuthority, withinAwardAuthority } from './orgAuthority';
 import { getActiveVersion, resolveEffectiveEvidence } from './evidence';
 import { contributionFields } from './contribution';
@@ -573,16 +574,21 @@ export function updateQualification(
   const material = (['kind', 'institutionId', 'institutionName', 'title', 'field', 'startDate', 'endDate', 'status'] as const).some(
     (k) => before[k] !== after[k]
   );
+  // An institution's record is not the holder's to rewrite: the edited entry becomes a separate, unconfirmed claim.
+  const nextId = material && heldByInstitution(base, id) ? `${id}-edit-${Math.random().toString(36).slice(2, 8)}` : id;
   const edited = withDraft({ ...base, organisations }, (d) => ({
     ...d,
-    qualifications: d.qualifications.map((q) => (q.id === id ? after : q)),
+    evidence: d.evidence.map((e) => (e.linkedType === 'qualification' && e.linkedId === id ? { ...e, linkedId: nextId } : e)),
+    hiddenItems: d.hiddenItems.map((x) => (x === id ? nextId : x)),
+    qualifications: d.qualifications.map((q) => (q.id === id ? { ...after, id: nextId } : q)),
     certificateReviews: material ? withdrawReviews(d.certificateReviews, (r) => r.qualificationId === id) : d.certificateReviews,
   }));
-  if (!material) return { nextState: edited };
+  const uninvited = withoutInvites(edited, id);
+  if (!material || nextId !== id) return { nextState: material ? uninvited : edited };
   // A copy sent to an institution described the earlier claim: restate it, unconfirmed, and drop its requests.
   return {
     nextState: withoutRequests(
-      withCopy(edited, id, (c) => ({
+      withCopy(uninvited, id, (c) => ({
         ...c, title: after.title, issuerName: after.institutionName, issuerOrgId: orgId, issuedDate: after.endDate,
         kind: after.kind === 'short_course' ? 'certificate' : after.kind, authenticity: 'self_uploaded', validity: 'unknown',
       })),
@@ -602,11 +608,22 @@ const withoutRequests = (state: DemoState, id: string): DemoState =>
     ? { ...state, institutional: { ...state.institutional, credentialRequests: state.institutional.credentialRequests.filter((r) => r.credentialId !== id) } }
     : state;
 
+const withoutInvites = (state: DemoState, id: string): DemoState =>
+  state.institutionInvites ? { ...state, institutionInvites: state.institutionInvites.filter((i) => i.qualificationId !== id) } : state;
+
+/** True once an institution's own record stands behind the credential. */
+const heldByInstitution = (state: DemoState, id: string): boolean =>
+  getAcademicState(state).records.some((r) => r.credentialId === id) ||
+  state.credentials.some((c) => c.id === id && c.authenticity === 'issuer_signed');
+
 export function removeQualification(state: DemoState, id: string): DemoState {
-  const trimmed = withoutRequests(
-    { ...state, credentials: state.credentials.filter((c) => !(c.id === id && c.ownerId === CREATION_OWNER)) },
-    id
-  );
+  // The institution's record stays, private, so removing an entry never leaves it published.
+  const trimmed = heldByInstitution(state, id)
+    ? withCopy(withoutInvites(state, id), id, (c) => ({ ...c, visibility: 'private' }))
+    : withoutRequests(
+        { ...withoutInvites(state, id), credentials: state.credentials.filter((c) => !(c.id === id && c.ownerId === CREATION_OWNER)) },
+        id
+      );
   return withDraft(trimmed, (d) => ({
     ...d,
     qualifications: d.qualifications.filter((q) => q.id !== id),

@@ -72,7 +72,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             {SUMMARY_FIELDS.map((f) => (
               <li key={f}>
                 <label className={toggle}>
-                  <span>{c.fields[f]}</span>
+                  <span>
+                    {c.fields[f]}
+                    {f === 'skills' && <span className="block text-xs text-[#52616B]">{language === 'fr' ? 'Cocher affiche toutes vos compétences sur la fiche, y compris celles marquées privées à la création.' : 'Ticking this shows all your skills on the card, including any you marked private during creation.'}</span>}
+                  </span>
                   <input type="checkbox" className={box} data-testid={`summary-${f}`} checked={summaryShows(passport, f)} onChange={(e) => update(setSummaryField(state, me, f, e.target.checked))} />
                 </label>
               </li>

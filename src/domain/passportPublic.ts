@@ -1,3 +1,4 @@
+import { qualificationStanding } from './academic';
 import { getActiveVersion } from './evidence';
 import { uniqueSkills } from './skills';
 import { photoSrc } from './photoFixtures';
@@ -24,6 +25,8 @@ export interface PublicQualification extends QualificationTrust {
   endDate: string;
   status: DraftQualification['status'];
   skills: string[];
+  /** Set when the institution's record no longer holds. */
+  validity?: 'revoked' | 'expired';
 }
 
 export interface PublicLanguage {
@@ -123,6 +126,16 @@ export function publicBirth(
   return draft.profile.dobDisplay === 'age' ? { age: ageOn(dob, state.currentReferenceDate) } : { date: dob };
 }
 
+/** The institution's answer on the credential copy wins over what the draft entry knows. */
+function standingOf(state: DemoState, ownerId: Exclude<PersonaId, 'visitor'>, id: string): QualificationTrust & { validity?: 'revoked' | 'expired' } {
+  const own = qualificationTrust(state, id);
+  const copy = state.credentials.find((c) => c.id === id && c.ownerId === ownerId);
+  if (!copy) return own;
+  const validity = copy.validity === 'revoked' ? 'revoked' : copy.validity === 'expired' || (copy.expiryDate && copy.expiryDate < state.currentReferenceDate) ? 'expired' : undefined;
+  if (validity) return { trust: 'self_declared', validity };
+  return qualificationStanding(state, copy).startsWith('institution_') ? { ...own, trust: 'organisation_confirmed' } : own;
+}
+
 export function publicQualifications(
   state: DemoState,
   ownerId: Exclude<PersonaId, 'visitor'>
@@ -141,7 +154,7 @@ export function publicQualifications(
       endDate: q.endDate,
       status: q.status,
       skills: q.skills ?? [],
-      ...qualificationTrust(state, q.id),
+      ...standingOf(state, ownerId, q.id),
     }));
 }
 
