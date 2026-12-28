@@ -196,3 +196,13 @@ test('R2-4: a private holder cannot be sent an enquiry, endorsed or recommended 
   assert.equal(sendCollaborationEnquiry(s, 'kevin', 'mariam', 'p', 'm'), s);
   assert.equal(addEndorsementOrRecommendation(s, 'endorsement', { authorId: 'kevin', recipientId: 'mariam', skillOrTitle: 'x', context: 'y', visibility: 'public' }), s);
 });
+
+test('R2-N1: a confirmation is shown only against what the institution confirmed', () => {
+  const { s, id } = answered('current');
+  const linked = { ...s, credentials: s.credentials.map((c) => (c.id === id ? { ...c, title: 'Short Certificate in Farming', issuedDate: '2020-01-01' } : c)) };
+  const v = projectPublicPassport(linked, linked.passports.find((p) => p.ownerId === 'jeanne')!.id, 'visitor');
+  assert.ok(v.authorized);
+  assert.equal(v.qualifications[0].title, 'Short Certificate in Farming');
+  assert.equal(v.qualifications[0].field, '');
+  assert.equal(v.qualifications[0].startDate, '');
+});

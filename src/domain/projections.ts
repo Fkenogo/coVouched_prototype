@@ -231,7 +231,7 @@ export function projectPublicSearch(
     const latest = (summaryShows(passport, 'recentWork') ? recentRecords : [])
       .map((r) => getActiveVersion(r))
       .sort((a, b) => Number(b.isOngoing) - Number(a.isOngoing) || b.startDate.localeCompare(a.startDate))[0];
-    const qualification = summaryShows(passport, 'records') ? qualifications[0] : undefined;
+    const qualification = summaryShows(passport, 'records') ? qualifications.find((x) => !x.validity) : undefined;
     const searchableSkills = open
       ? uniqueSkills([
           ...person.skills,
