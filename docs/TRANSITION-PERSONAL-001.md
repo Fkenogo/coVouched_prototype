@@ -1,6 +1,6 @@
 # Personal workspace — transition brief (read-only preparation)
 
-28 December 2026, COU-WS-ACA-001-CORR-001. **This is not an implementation assignment. No Personal work has started.** Assessed by reading source on `feat/academic-workspace-alignment`, plus the Academic browser journeys; no Personal walkthrough was run for this brief. Paths are under `src/`.
+28 December 2026, COU-WS-ACA-001-CORR-001, updated by CORR-002. **This is not an implementation assignment. No Personal work has started.** Assessed by reading source on `feat/academic-workspace-alignment`, plus the Academic browser journeys; no Personal walkthrough was run for this brief. Paths are under `src/`.
 
 ## What the Academic alignment added to the Personal side
 
@@ -19,6 +19,8 @@
 | Choosing the awarding institution | The academic form is free text matched to the directory; the guided form has a directory picker. One picker would be clearer | K11 |
 | Externally performed checks | How a person sees a check a recruiter or employer ran elsewhere, clearly not institution-confirmed | D32, K2 |
 | French and mobile | Remaining strings and layouts | K5 |
+| Type of a self-entered qualification | No record type is captured, so a confirmed “Licence …” reads as registration. Decide where the type is asked | K16 |
+| Publishing an institution record | The academic list shows Private or Shared but has no control to publish a record to public discovery | CORR-002 observation |
 
 ## Founder or Technical Lead questions to settle first
 
@@ -32,4 +34,4 @@ Operator review: shared partnership records (K7) and the older misdirected seede
 
 ## Suggested next step
 
-Technical Lead reconciles Academic closure, assigns or defers K9 and K10, then issues a bounded Personal experience assignment.
+Technical Lead reconciles Academic closure, assigns or defers K10 and K16, then issues a bounded Personal experience assignment.

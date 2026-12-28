@@ -1,6 +1,6 @@
 # Academic Institution — closure readiness
 
-28 December 2026, COU-WS-ACA-001-CORR-001. **Ready for Technical Lead reconciliation and Founder acceptance. Not accepted, not merged, not deployed.** Experience prototype with synthetic data; not production ready.
+28 December 2026, updated by COU-WS-ACA-001-CORR-002. **Ready for Technical Lead reconciliation and Founder acceptance. Not accepted, not merged, not deployed.** Experience prototype with synthetic data; not production ready.
 
 ## Founder direction reflected
 
@@ -17,13 +17,17 @@
 - A certificate can be shared for review with an academic institution only if it awarded that qualification. A person whose qualification is from elsewhere now sees no review option.
 - Only Horizon is an academic institution in the demo data, so two older seeded requests (Grace's registration, Kevin's degree) now demonstrate the return outcome. One correctly directed request (Aline's certificate) was added. Stored demo data resets.
 
+## Closed since
+
+**K9:** an accepted institution record keeps its type (degree, diploma, certificate, professional, other). Evidence: `HOV-01-WS-ACA-001-CORR-002.md`.
+
 ## Before acceptance, please note
 
-1. **K9, material and open:** an accepted record loses its kind, so a degree titled with a word the evaluation reads as registration (for example the French "Licence") can count as registration evidence. Not caused by this correction and outside its scope.
+1. **K16, material and open:** an entry a person typed themselves has no record type. If it is titled “Licence …” and the institution confirms it, evaluation reads it as professional registration. K9 (the same effect for *issued* records) is closed; this is the self-declared route (also K17, K18).
 2. **K10:** each programme's Continue button opens the first programme.
 3. French covers only part of the Academic screens; mobile was checked for overflow on two screens.
 4. Identity and authority are simulated and enforced only in the browser. The awarding institution is identified when a qualification is entered, from the directory picker or by matching its name (ignoring case, punctuation, accents and legal suffixes).
 
 ## Deferred
 
-`HOV-01-EV-001-Team-Evaluation.md`, section K (with sections G, H and J). Personal review: K6. Operator review: K7, K12. To assign: K9, K10. Engineering: the rest.
+`HOV-01-EV-001-Team-Evaluation.md`, section K (with sections G, H and J). Personal review: K6. Operator review: K7, K12. To assign: K10, K16. Engineering: the rest.
