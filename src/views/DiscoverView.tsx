@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowRight, Filter, Search, ShieldCheck, X } from 'lucide-react';
+import { PassportSummaryCard } from '../components/PassportSummaryCard';
 import {
   AvailabilityStatus,
   Country,
@@ -9,13 +10,9 @@ import {
   PublicSearchFilters,
   projectPublicSearch,
   publicQualifications,
-  publicSkills,
-  publicPerson,
   getActiveVersion,
   uniqueSkills,
 } from '../domain';
-import { REFINE_COPY, experienceText } from '../i18n/passportRefine';
-import { formatLocation, formatMatchReason, TrustSummaryLine } from '../components/PublicSummary';
 
 interface DiscoverViewProps {
   state: DemoState;
@@ -47,16 +44,16 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
   const availableOptions = useMemo(() => {
     const sectors = new Set<string>();
     const skills = new Set<string>();
-    for (const p of state.passports) {
-      if (p.status !== 'active' || p.visibility !== 'public') continue;
-      const person = publicPerson(state, state.people[p.ownerId]);
-      const sector = lang === 'fr' ? person.sectorFr : person.sectorEn;
+    // Options come from what the cards and public passports show, never from withheld data.
+    for (const card of projectPublicSearch(state, '', DEFAULT_FILTERS)) {
+      const sector = lang === 'fr' ? card.sectorFr : card.sectorEn;
       if (sector) sectors.add(sector);
-      for (const s of publicSkills(state, person)) skills.add(s);
+      card.skills.forEach((x) => skills.add(x));
+      if (card.visibility !== 'public') continue;
       for (const r of state.workRecords) {
-        if (r.ownerId === p.ownerId && r.visibility === 'public') getActiveVersion(r).skills.forEach((s) => skills.add(s));
+        if (r.ownerId === card.ownerId && r.visibility === 'public') getActiveVersion(r).skills.forEach((x) => skills.add(x));
       }
-      for (const q of publicQualifications(state, p.ownerId)) q.skills.forEach((s) => skills.add(s));
+      for (const q of publicQualifications(state, card.ownerId)) q.skills.forEach((x) => skills.add(x));
     }
     return {
       sectors: Array.from(sectors),
@@ -266,85 +263,9 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-          {results.map((item) => {
-            const k = REFINE_COPY[lang].card;
-            const headline = lang === 'fr' ? item.headlineFr : item.headlineEn;
-            const location = formatLocation(item.city, item.country);
-            const sector = lang === 'fr' ? item.sectorFr : item.sectorEn;
-            const tags = uniqueSkills([...item.skills.slice(0, 4), ...(sector ? [sector] : [])]);
-            const facts = [
-              item.publicRecordCount > 0 ? k.records(item.publicRecordCount) : '',
-              item.uniqueMonths > 0 || item.monthsIncomplete ? experienceText(item.uniqueMonths, item.monthsIncomplete, lang).total : '',
-            ].filter(Boolean);
-            return (
-              <article key={item.passportId} data-testid="discover-card" className="flex h-full flex-col rounded-lg border border-[#D9E0E3] bg-white p-4">
-                <div className="flex items-start gap-3">
-                  {item.photo ? (
-                    <img src={item.photo} alt="" data-testid="discover-photo" className="h-12 w-12 shrink-0 rounded-full object-cover" />
-                  ) : (
-                    <span aria-hidden="true" data-testid="discover-initials" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#E4EAED] text-sm font-semibold text-[#52616B]">
-                      {item.fullName.split(' ').filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toUpperCase()}
-                    </span>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <h2 className="break-words text-base font-semibold text-[#101820]">{item.fullName}</h2>
-                    {headline && <p className="line-clamp-2 text-sm text-[#52616B]">{headline}</p>}
-                    {location && <p className="mt-0.5 text-xs text-[#52616B]">{location}</p>}
-                    {item.availability?.startsWith('open_to') && (
-                      <p className="mt-0.5 text-xs font-medium text-[#176480]" data-testid="discover-availability">{t(`availability.${item.availability}`)}</p>
-                    )}
-                  </div>
-                </div>
-
-                <div className="mt-3 flex flex-1 flex-col gap-2">
-                  {tags.length > 0 && (
-                    <ul aria-label={k.tags} data-testid="discover-tags" className="flex flex-wrap gap-1.5">
-                      {tags.map((tag) => (
-                        <li key={tag} className="rounded-full bg-[#EEF6FA] px-2.5 py-1 text-xs font-medium text-[#125066]">{tag}</li>
-                      ))}
-                    </ul>
-                  )}
-                  {(item.work || item.qualification) && (
-                    <dl className="space-y-1 text-xs text-[#3A4953]">
-                      {item.work && (
-                        <div>
-                          <dt className="inline font-semibold text-[#101820]">{k.work}: </dt>
-                          <dd className="inline">{[item.work.roleTitle, item.work.organisationName].filter(Boolean).join(' · ')}</dd>
-                        </div>
-                      )}
-                      {item.qualification && (
-                        <div>
-                          <dt className="inline font-semibold text-[#101820]">{k.study}: </dt>
-                          <dd className="inline">{[item.qualification.title, item.qualification.institutionName].filter(Boolean).join(' · ')}</dd>
-                        </div>
-                      )}
-                    </dl>
-                  )}
-                  {facts.length > 0 && <p className="text-xs tabular-nums text-[#52616B]" data-testid="discover-facts">{facts.join(' · ')}</p>}
-                  {item.matchReasons.length > 0 && (
-                    <p className="text-xs text-[#52616B]">
-                      <span className="font-medium text-[#101820]">{t('discover.whyMatched')}:</span>{' '}
-                      {item.matchReasons.map((m) => formatMatchReason(m, lang)).join(' · ')}
-                    </p>
-                  )}
-                  <div className="mt-auto pt-1">
-                    <TrustSummaryLine lang={lang} trust={item.trust} hasPublicClaims={item.hasPublicClaims} />
-                  </div>
-                </div>
-
-                <div className="mt-3 flex border-t border-[#D9E0E3] pt-3">
-                  <button
-                    type="button"
-                    onClick={() => onOpenPassport(item.passportId)}
-                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded bg-[#176480] px-4 py-2 text-xs font-medium text-white hover:bg-[#125066]"
-                  >
-                    <span>{t('discover.viewPassport')}</span>
-                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
-                </div>
-              </article>
-            );
-          })}
+          {results.map((item) => (
+            <PassportSummaryCard key={item.passportId} item={item} lang={lang} t={t} onOpen={onOpenPassport} />
+          ))}
         </div>
       )}
     </div>

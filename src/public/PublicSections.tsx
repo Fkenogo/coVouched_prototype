@@ -22,6 +22,7 @@ import {
   Users,
 } from 'lucide-react';
 import { DemoState, projectPublicPassport } from '../domain';
+import { initialsOf } from '../domain/personalWorkspace';
 import { formatMonthYear } from '../i18n/dictionary';
 import { PublicCopy } from '../i18n/publicSite';
 import { LinkButton, Section, SectionHeading, routeToHash } from './PublicUi';
@@ -118,7 +119,7 @@ export const ExamplePassportCard: React.FC<SectionProps & { state: DemoState }> 
             className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#176480] text-base font-semibold text-white"
             aria-hidden="true"
           >
-            {(pub?.fullName ?? '').split(' ').map((w) => w[0]).slice(0, 2).join('')}
+            {initialsOf(pub?.fullName ?? '')}
           </div>
           <div className="min-w-0">
             <p className="text-lg font-semibold leading-tight text-[#101820]">{pub?.fullName}</p>

@@ -73,6 +73,8 @@ import {
   respondToClaim,
   firmSharesOf,
   revokeFirmShare,
+  requestAccess,
+  cancelAccessRequest,
 } from './domain';
 import { createTranslator } from './i18n/dictionary';
 import {
@@ -1322,6 +1324,15 @@ function Prototype() {
           t={t}
           onBack={goBack}
           onSignInAsPersona={handlePersonaChange}
+          onRequestAccess={(passportId, purpose) => {
+            const res = requestAccess(state, state.activePersona, passportId, purpose);
+            if (!res.errorKey) setState(res.nextState);
+            return res.errorKey;
+          }}
+          onCancelAccess={(id) => {
+            const me = state.activePersona;
+            if (me !== 'visitor') setState((prev) => cancelAccessRequest(prev, me, id));
+          }}
           onSendEnquiry={(toId, purpose, message) => {
             if (state.activePersona === 'visitor') return;
             const fromId = state.activePersona;

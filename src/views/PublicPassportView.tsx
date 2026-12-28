@@ -9,6 +9,7 @@ import {
   RelationshipType,
   VisibilityLevel,
   projectPublicPassport,
+  projectPublicSearch,
   uniqueSkills,
 } from '../domain';
 import { formatLocation } from '../components/PublicSummary';
@@ -18,6 +19,9 @@ import { PassportRelationshipPanel } from '../components/PassportRelationshipPan
 import { AttestationBreakdown, EvidenceBadge } from '../components/EvidenceBadge';
 import { formatFullDate, formatMonthYear } from '../i18n/dictionary';
 import { CREATION_COPY } from '../i18n/passportCreation';
+import { PrivateAccess } from '../components/PrivateAccess';
+
+const NO_FILTERS = { country: 'all', sector: 'all', skill: 'all', availability: 'all', evidenceSource: 'all' } as const;
 
 interface PublicPassportViewProps {
   state: DemoState;
@@ -25,6 +29,8 @@ interface PublicPassportViewProps {
   lang: Language;
   t: (k: string) => string;
   onBack: () => void;
+  onRequestAccess?: (passportId: string, purpose: string) => string | undefined;
+  onCancelAccess?: (requestId: string) => void;
   onSignInAsPersona: (id: Exclude<PersonaId, 'visitor'>) => void;
   onSendEnquiry: (
     toPersonId: Exclude<PersonaId, 'visitor'>,
@@ -55,6 +61,8 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
   lang,
   t,
   onBack,
+  onRequestAccess,
+  onCancelAccess,
   onSignInAsPersona,
   onSendEnquiry,
   onRequestRelationship,
@@ -68,6 +76,7 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
   const [sentFeedback, setSentFeedback] = useState(false);
 
   if (!projection.authorized) {
+    const summary = projectPublicSearch(state, '', NO_FILTERS).find((x) => x.passportId === passportId);
     return (
       <div className="space-y-4">
         <button
@@ -79,15 +88,19 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
           <span>{t('nav.back')}</span>
         </button>
 
-        <div className="rounded-lg border border-[#D9E0E3] bg-white p-6">
-          <div className="flex items-start gap-3">
-            <Lock className="mt-0.5 h-5 w-5 text-[#52616B]" aria-hidden="true" />
-            <div>
-              <h1 className="text-lg font-semibold text-[#101820]">{t('passport.deniedTitle')}</h1>
-              <p className="mt-1 text-sm text-[#52616B]">{t('passport.deniedBody')}</p>
+        {summary ? (
+          <PrivateAccess state={state} item={summary} lang={lang} t={t} onRequest={onRequestAccess} onCancel={onCancelAccess} />
+        ) : (
+          <div className="rounded-lg border border-[#D9E0E3] bg-white p-6">
+            <div className="flex items-start gap-3">
+              <Lock className="mt-0.5 h-5 w-5 text-[#52616B]" aria-hidden="true" />
+              <div>
+                <h1 className="text-lg font-semibold text-[#101820]">{t('passport.deniedTitle')}</h1>
+                <p className="mt-1 text-sm text-[#52616B]">{t('passport.deniedBody')}</p>
+              </div>
             </div>
           </div>
-        </div>
+        )}
       </div>
     );
   }
