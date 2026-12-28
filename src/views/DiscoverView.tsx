@@ -290,7 +290,7 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
                     <h2 className="break-words text-base font-semibold text-[#101820]">{item.fullName}</h2>
                     {headline && <p className="line-clamp-2 text-sm text-[#52616B]">{headline}</p>}
                     {location && <p className="mt-0.5 text-xs text-[#52616B]">{location}</p>}
-                    {item.availability.startsWith('open_to') && (
+                    {item.availability?.startsWith('open_to') && (
                       <p className="mt-0.5 text-xs font-medium text-[#176480]" data-testid="discover-availability">{t(`availability.${item.availability}`)}</p>
                     )}
                   </div>

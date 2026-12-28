@@ -23,6 +23,7 @@ export * from './institutionalFixtures';
 export * from './onboarding';
 export * from './personalWorkspace';
 export * from './passportPublic';
+export * from './privacy';
 export * from './passportCreation';
 export * from './skillTaxonomyData';
 export * from './skills';

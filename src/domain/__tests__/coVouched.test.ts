@@ -51,7 +51,10 @@ test('Check A & M: Public search and passport projections strictly exclude priva
   assert.ok(ownerIds.includes('grace'));
   assert.ok(ownerIds.includes('kevin'));
   assert.ok(!ownerIds.includes('jeanne'), 'Unclaimed/inactive Jeanne must not appear in public search');
-  assert.ok(!ownerIds.includes('mariam'), 'Private passport Mariam must not appear in public search');
+  // D34: a private passport is discoverable, with the minimum summary and nothing else.
+  const mariam = results.find((r) => r.ownerId === 'mariam')!;
+  assert.equal(mariam.visibility, 'private');
+  assert.deepEqual([mariam.skills, mariam.work, mariam.qualification, mariam.publicRecordCount], [[], undefined, undefined, 0]);
 
   const graceDetail = projectPublicPassport(state, 'pp-grace', 'visitor');
   assert.equal(graceDetail.authorized, true);

@@ -159,6 +159,24 @@ export interface Passport {
   status: PassportStatus;
   visibility: VisibilityLevel;
   activatedAt?: string;
+  /** Holder's choice of optional summary-card details; absent entries follow the passport visibility. */
+  summaryFields?: Partial<Record<SummaryField, boolean>>;
+  /** Whether people may request the detailed view of a private passport. Defaults to 'request'. */
+  detailAccess?: DetailAccess;
+}
+
+export type SummaryField = 'summary' | 'skills' | 'availability' | 'recentWork' | 'records' | 'representation';
+export type DetailAccess = 'request' | 'closed';
+
+export interface AccessRequest {
+  id: string;
+  passportId: string;
+  ownerId: Exclude<PersonaId, 'visitor'>;
+  requesterId: Exclude<PersonaId, 'visitor'>;
+  purpose: string;
+  status: 'pending' | 'approved' | 'declined' | 'withdrawn' | 'cancelled';
+  createdAt: string;
+  respondedAt?: string;
 }
 
 export interface WorkRecordVersion {
@@ -662,6 +680,7 @@ export interface PassportDraft {
 }
 
 export interface DemoState {
+  accessRequests?: AccessRequest[];
   /** Recruitment agency records: representation, clients, offers and presentation consent. */
   agency?: import('./agencyTypes').AgencyState;
   orgSettings?: Record<string, OrganisationSettings>;
