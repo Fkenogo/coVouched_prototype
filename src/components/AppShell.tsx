@@ -12,6 +12,7 @@ import {
   FileSpreadsheet,
   FolderKanban,
   GraduationCap,
+  Handshake,
   Home,
   Inbox,
   KeyRound,
@@ -88,7 +89,7 @@ export type PartnerTab =
   | 'invitations'
   | 'reports';
 
-export type AcademicTab = 'verification' | 'issuance' | 'partnerships' | 'audit';
+export type AcademicTab = 'verification' | 'records' | 'graduates' | 'partnerships' | 'enquiries';
 export type ProcurementStep = 'assignment' | 'nominees' | 'matrix' | 'evidence' | 'report';
 
 export type AppRoute =
@@ -270,6 +271,9 @@ export const AppShell: React.FC<AppShellProps> = ({
     talent: Users,
     clients: Briefcase,
     verification: ShieldCheck,
+    records: GraduationCap,
+    graduates: Users,
+    partnerships: Handshake,
   };
   const toolIcons: Record<string, React.ComponentType<{ className?: string }>> = {
     requests: ClipboardCheck,
@@ -279,8 +283,6 @@ export const AppShell: React.FC<AppShellProps> = ({
     enquiries: Mail,
     onboarding: FolderKanban,
     invitations: Send,
-    verification: GraduationCap,
-    issuance: FilePlus2,
   };
   const navBadges: Record<string, number> =
     workspaceMode === 'recruitment'
@@ -783,6 +785,10 @@ export const AppShell: React.FC<AppShellProps> = ({
                       ['operator-commercial', 'David Mugisha · Commercial'],
                       ['visitor', t('app.visitorLabel')],
                       ['hr', language === 'fr' ? 'Claudine Mukamana · RH Cedar / Académique Horizon' : 'Claudine Mukamana · Cedar HR / Horizon Academic'],
+                      ['academic-admin', 'Josephine Auma · Horizon admin'],
+                      ['academic-registrar', 'Dr Peter Ssemwogerere · Horizon'],
+                      ['academic-staff', 'Irene Nansubuga · Horizon'],
+                      ['academic-dean', 'Prof. Agnes Kyomugisha · Horizon'],
                       ['aline', 'Aline Ndayizeye · Burundi'],
                       ['jeanne', 'Jeanne Habimana · Burundi'],
                       ['grace', 'Grace Mutesi · Rwanda'],

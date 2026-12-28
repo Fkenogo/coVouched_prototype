@@ -1,4 +1,5 @@
 import { authorisedCredentials } from './qualificationEvidence';
+import { hasOrgIssuingAuthority, hasOrgVerificationAuthority, withinAwardAuthority } from './orgAuthority';
 import { calculateMaxPossibleMonths } from './evidence';
 import type {
   DemoState,
@@ -2305,7 +2306,7 @@ export function getAcademicWorkspaceProjection(
       };
     });
   const issuedCredentials = state.credentials
-    .filter((c) => c.issuerOrgId === orgId)
+    .filter((c) => c.issuerOrgId === orgId && (c.visibility !== 'private' || c.authenticity === 'issuer_signed'))
     .map((c) => ({
       id: c.id,
       ownerId: c.ownerId,
@@ -2356,11 +2357,16 @@ export function reviewCredentialVerification(
   const request = inst.credentialRequests.find((r) => r.id === requestId);
   if (!request) return { nextState: state, error: 'credential_request_not_found' };
   if (
-    !hasInstitutionalPermission(state, actor, request.institutionOrgId, 'academic.review')
+    !hasInstitutionalPermission(state, actor, request.institutionOrgId, 'academic.review') ||
+    !hasInstitutionalPermission(state, actor, request.institutionOrgId, 'academic.confirm') ||
+    !hasOrgVerificationAuthority(state, request.institutionOrgId, actor)
   ) {
     return { nextState: state, error: 'academic_permission_required' };
   }
+  if (request.ownerPersonId === actor) return { nextState: state, error: 'academic_own_record' };
   if (request.status !== 'pending') return { nextState: state, error: 'unchanged' };
+  const target = state.credentials.find((c) => c.id === request.credentialId && c.ownerId === request.ownerPersonId);
+  if (!withinAwardAuthority(state, request.institutionOrgId, target?.issuerOrgId)) return { nextState: state, error: 'not_awarding_institution' };
   if (decision === 'rejected' && !note.trim()) {
     return { nextState: state, error: 'review_note_required' };
   }
@@ -2413,7 +2419,7 @@ export function issueAcademicCredential(
     note?: string;
   }
 ): EvaluationResult {
-  if (!hasInstitutionalPermission(state, actor, input.orgId, 'academic.issue')) {
+  if (!hasInstitutionalPermission(state, actor, input.orgId, 'academic.issue') || !hasOrgIssuingAuthority(state, input.orgId, actor)) {
     return { nextState: state, error: 'academic_permission_required' };
   }
   const org = state.organisations.find((o) => o.id === input.orgId);

@@ -1421,3 +1421,72 @@ Raised at `709b37d` by the repository's automated reviewer. The code is unchange
 | I17 | Evidence requests disappear from Enquiries once their requester is recused | `buyerEnquiries` |
 
 I13 to I15 can mislead an award decision; correct them before any real evaluation relies on these figures.
+
+## J. Academic alignment carry-forward (COU-WS-ACA-001, 27 December 2026)
+
+Owner: engineering, unless stated. Items G12, G13 and H1 to H9 still apply.
+
+| # | Item | Needed |
+|---|---|---|
+| J1 | Authority, identity, signatures and delivery of invitations are simulated; enforcement is browser-local | Server-side enforcement and real verification |
+| J2 | Claim references are random but do not expire and have no attempt limit; seeded demo references are fixed | Expiry and rate limits |
+| J3 | CSV import splits on commas only; quoted fields are not supported | A real parser with row-level errors |
+| J4 | Email is the only link between an institution record and a person | Identity reconciliation (with H9) |
+| J5 | Graduate data is held before any claim | Lawful basis, notice and retention (Founder and legal) |
+| J6 | Audit entries, cohort names and stored notes are not localised | With H8 |
+| J7 | The reused representatives panel carries employer wording and grants verification only, not issuance | Academic authority establishment |
+| J8 | `issueAcademicCredential` and `AcademicWorkspaceProjection` remain for earlier tests; the screens no longer use the former | Retire on consolidation |
+| J9 | Certificate review still covers only the single demo Passport draft | Shared evidence review model |
+| J10 | The earlier `reviewCredentialVerification` and `issueAcademicCredential` commands do not require `academic.confirm` or block own records; no academic screen calls them | Retire with J8 |
+| J11 | Linking a confirmation to an existing entry replaces its institution name, title and dates without keeping the earlier wording | Versioned credential history |
+| J12 | Only a missing email can be fixed on an imported draft; other errors need removal and re-import, and draft edits are not in the history | Draft editing with history |
+| J13 | A completed certificate review stays verified after the reviewer's authority or permission is removed | Re-evaluate standing on authority change |
+| J14 | A different confirming organisation is shown as "(✓ name)" in My Passport and evaluation evidence, without the words "confirmed by"; other attestations may still show only the stated institution | One localised, accessible provenance display (with D28) |
+| J15 | Correct and Revoke still show on confirmation records to a member without the confirm permission (the command refuses), and the heading "Qualifications naming this institution" also covers awards it only confirmed | Align controls and wording |
+
+## K. Academic closure carry-forward (COU-WS-ACA-001-CORR-001, 28 December 2026)
+
+| # | Item | Belongs to |
+|---|---|---|
+| K1 | Scalable graduate registers and bulk processing (with J3, J12) | Engineering |
+| K2 | Official external academic verification integrations and the four evidence classes (D32; `DECISIONS-WS-ACA-001.md` G) | Engineering |
+| K3 | Production identity and representative authority enforcement (with J1, J7) | Engineering |
+| K4 | Credential authenticity and evidence provenance (with H1, J11, J14) | Engineering |
+| K5 | Remaining French localisation and mobile refinements (with J6) | Engineering |
+| K6 | Duplicated qualification presentations in the Personal workspace; guided Passport qualifications cannot be sent for academic verification (automated review, PR #16) | Transferred to Personal alignment (accepted closure, 28 December 2026). Not fixed |
+| K7 | Shared institutional partnership records across Academic, Recruitment Agency and Operator workspaces | Operator experience review, then engineering |
+| K8 | Recusal (G12), consent withdrawal (G13) and other cross-workspace requirements | Engineering |
+| K9 | **Closed (COU-WS-ACA-001-CORR-002, 28 December 2026):** the accepted credential keeps the institution’s record type; no recorded type but `professional` is read as registration from its title. Fixed in `d1be512` and `33eb42b`, tested, independent review PASS | Closed |
+| K10 | Each programme's Continue button on the Academic overview opens the first programme (automated review, PR #16) | Engineering. Not fixed |
+| K11 | Awarding identity comes from the directory picker or a normalised name match when a qualification is entered; entries with no identity (CV import, unlisted institution) have no confirmation route, and there is no alias or merge handling | Engineering |
+| K12 | The two older seeded requests name other awarding bodies and can only be returned; other workspaces that show them still describe them as pending until then | Operator or engineering |
+| K13 | The unused `issueAcademicCredential` command lets an authorised representative issue to themselves (predates CORR-001; no screen calls it) | Engineering, retire with J8 |
+| K14 | Overview counts misdirected requests as pending until they are returned | Engineering |
+| K15 | Name matching edge cases: a legal suffix attached to a non-ASCII letter is still stripped, and accent stripping merges some letters such as Cyrillic й and и | Engineering |
+| K16 | **Material, open:** a self-declared entry has no record type, so one titled “Licence …” and confirmed by the institution through a verification request counts as independently confirmed professional registration. The type has to be captured at declaration or confirmation | Personal alignment (experience) and Engineering (validation); see section L. Not fixed |
+| K17 | Graduate CSV import turns unrecognised type values (for example “licence”, “Diplôme”) into `other` without flagging the row; after acceptance it is classed as academic, so the institution’s intended type is lost | Engineering. Not fixed |
+| K18 | Credentials with no recorded type (self-declared, imported, older institution issuance, demo seed) and records typed `professional` are still classified by title. Production needs a structured type on every credential, with no inferred backfill. A registration issued as `certificate` or `other`, or left on the form’s default `diploma`, is not counted as registration | Engineering |
+| K19 | Intermittent browser failure in `verify-recruitment-corr.mjs`, check “report prepared without any other permission”: failed once (47/48) on `9d8c061`; three reruns there, the run on `8ec209d` and the run on the K9 fix passed 48/48. Cause not established | Engineering |
+
+## L. Academic consolidation (COU-WS-ACA-001-CLOSE, 28 December 2026)
+
+The Founder accepted the Academic Institution prototype. K9 is accepted as resolved. Every other item below stays open and unfixed. Sections D to J, and all earlier engineering obligations, continue to apply.
+
+| ID | Disposition |
+|---|---|
+| K1–K5, K8, K11, K13–K15, K18, K19 | Engineering |
+| K6 | Personal workspace alignment |
+| K7 | Operator experience review, then engineering |
+| K10, K17 | Engineering |
+| K12 | Operator or engineering |
+| K16 | Material cross-workspace classification issue: Personal alignment and engineering |
+
+**K16.** Three things must stay separate on every qualification:
+
+| Dimension | Question | Today |
+|---|---|---|
+| Classification | What is it: degree, diploma, certificate, professional registration, other? | Held on issued records and guided entries; absent on self-declared, imported and older credentials, where the title decides |
+| Origin | Who put it there: the individual, an import, an institution? | Partly inferable from the record link and source text |
+| Verification status | Has anyone confirmed it, who, and how? | Held as authenticity, review and validity |
+
+Confirmation changes status only. It must not set or imply a classification, and a classification must not be inferred from origin or status. Required: an explicit Personal experience for choosing and correcting the record type, and engineering validation across every entry route (declaration, guided Passport, CSV import, institutional issuance, confirmation, legacy commands) and every consumer (evaluation, search, sharing, reports), with no inferred backfill.

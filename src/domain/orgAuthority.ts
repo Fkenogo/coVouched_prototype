@@ -44,6 +44,14 @@ export const hasOrgVerificationAuthority = (state: DemoState, orgId: string | un
 export const hasOrgIssuingAuthority = (state: DemoState, orgId: string | undefined, personId: PersonaId) =>
   hasOrgAuthority(state, orgId, personId, 'canIssueOffers');
 
+/**
+ * An academic institution is responsible only for the qualifications it awarded: in that capacity it
+ * confirms or reviews nothing else. Compares directory identities, never display names. Organisations
+ * of other types are not limited by this rule.
+ */
+export const withinAwardAuthority = (state: DemoState, orgId: string, awardingOrgId: string | undefined) =>
+  awardingOrgId === orgId || !state.organisations.some((o) => o.id === orgId && o.workspaceType === 'academic');
+
 /** Marks every confirmation this person issued for the organisation. Restoring them later leaves the mark. */
 export function withAuthorityLost(state: DemoState, orgId: string, personId: PersonaId): DemoState {
   const lost = (a: DemoState['attestations'][number]) =>

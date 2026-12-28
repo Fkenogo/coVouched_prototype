@@ -65,3 +65,15 @@ Returned for Technical Lead review. The consolidation precondition above is met 
 **Gaps for product experience discussion:** the seven decisions above, plus what an institution sees about provenance (D28) when it confirms or issues a record.
 
 **Engineering limitations that should not trigger prototype refinement:** simulated authority, identity and signature checks; browser-local enforcement; recusal and consent enforcement (G12, G13); stored-text localisation; demo-only dates and personas in issuance; no CI.
+
+## Update (COU-WS-ACA-001, 27 December 2026)
+
+Academic alignment is implemented on `feat/academic-workspace-alignment`, awaiting Technical Lead reconciliation and Founder experience acceptance. It is not merged. Decisions 1 to 7 above are answered for the prototype in `DECISIONS-WS-ACA-001.md`; production and commercial questions remain open there. The sections above describe the position before this assignment.
+
+## Update (COU-WS-ACA-001-CORR-001, 28 December 2026)
+
+The Founder has decided that an institution confirms and reviews only its own awards (D31, proposed). This closes the question under "For decision" in `HOV-01-WS-ACA-001.md`, whether an institution may confirm an award it did not make. Current position: `CLOSE-READINESS-WS-ACA-001.md`; next workspace brief: `TRANSITION-PERSONAL-001.md`.
+
+## Update (COU-WS-ACA-001-CORR-002, 28 December 2026)
+
+K9 is closed: an accepted institution record keeps its type. Current position: `CLOSE-READINESS-WS-ACA-001.md`; open items: register section K.

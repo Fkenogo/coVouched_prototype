@@ -65,7 +65,10 @@ export const PERMISSION_CATALOGUE: PermissionDefinition[] = [
   p('decision.record', 'decision', 'act', 'Record decisions', 'Consigner des décisions', EVALUATING),
   p('reassess.manage', 'decision', 'act', 'Manage reassessments', 'Gérer les réévaluations', EVALUATING),
   p('academic.review', 'records', 'act', 'Review qualification verification requests and shared certificates', 'Examiner les demandes de vérification de qualification et les certificats partagés', ['academic']),
-  p('academic.issue', 'records', 'act', 'Issue academic records', 'Délivrer des titres académiques', ['academic']),
+  p('academic.confirm', 'records', 'act', 'Confirm qualifications (needs representative authority)', 'Confirmer des qualifications (autorité de représentation requise)', ['academic']),
+  p('academic.issue', 'records', 'act', 'Issue academic records (needs representative authority)', 'Délivrer des titres académiques (autorité de représentation requise)', ['academic']),
+  p('academic.cohorts', 'records', 'act', 'Manage graduate cohorts', 'Gérer les promotions de diplômés', ['academic']),
+  p('academic.invite', 'records', 'act', 'Send graduate invitations', 'Envoyer les invitations aux diplômés', ['academic']),
   // Official verification and issuance need one of these AND established representative authority.
   p('verification.view', 'records', 'view', 'View verification requests', 'Consulter les demandes de vérification', ['organisation']),
   p('verification.respond', 'records', 'act', 'Respond to verification requests (needs representative authority)', 'Répondre aux demandes de vérification (autorité de représentation requise)', ['organisation']),

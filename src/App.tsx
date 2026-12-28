@@ -130,11 +130,12 @@ import { OperatorConsoleView } from './views/OperatorConsoleView';
 import { ProcurementWorkspaceView } from './views/ProcurementWorkspaceView';
 import { BuyerEnquiries, BuyerOverview, SubmittedRegister, type BuyerPage, type BuyerTarget } from './views/buyer/Buyer';
 import { EmployerOrganisation } from './views/employer/Employer';
+import { AcademicOverview, AcademicWorkspace, type AcademicIntent, type AcademicPage } from './views/academic/Academic';
+import { AcademicClaim, AcademicPassport, LightweightAcademicResponses } from './views/academic/Holder';
 import { BidderHub, type BidderPage } from './views/bidder/BidderHub';
 import { ClaimCv } from './views/bidder/ClaimCvView';
 import { SettingsView } from './views/SettingsView';
 import {
-  AcademicWorkspaceView,
   BidReadinessPanel,
   InstitutionalEvaluationWorkspace,
   InstitutionalPartnershipsPanel,
@@ -213,6 +214,7 @@ function Prototype() {
   // Records made in the earlier partner screens are still opened there. Tied to who opened them, so switching closes them.
   const [legacy, setLegacy] = useState<{ owner: string; tab: PartnerTab } | null>(null);
   const [academicTab, setAcademicTab] = useState<AcademicTab>('verification');
+  const [academicIntent, setAcademicIntent] = useState<AcademicIntent>(undefined);
   const [procurementStep, setProcurementStep] = useState<ProcurementStep>('assignment');
   const [buyerPage, setBuyerPage] = useState<BuyerPage>('assignment');
   const [buyerTarget, setBuyerTarget] = useState<BuyerTarget | null>(null);
@@ -712,6 +714,7 @@ function Prototype() {
   const legacyIntake = Boolean(agencyOrgId && agencyCan(state, state.activePersona, agencyOrgId, 'passports.intake'));
   const selectNav = (id: string) => {
     setLegacy(null);
+    setAcademicIntent(undefined);
     if (id.startsWith('page:')) {
       setHubPage(id.slice(5) as HubPage);
       return;
@@ -794,6 +797,7 @@ function Prototype() {
           onEnterInstitution={handleEnterInstitution}
           onAcceptInvitation={handleAcceptInvitation}
           claimForm={
+            <>
             <ClaimCv
               state={state}
               lang={state.language}
@@ -805,6 +809,8 @@ function Prototype() {
                 return undefined;
               }}
             />
+            <AcademicClaim state={state} lang={state.language} onClaimed={(next, personId) => applyPersona(personId, next)} />
+            </>
           }
         />
       </>
@@ -929,7 +935,26 @@ function Prototype() {
         />
       )}
 
-      {activeContext && hubPage === 'overview' && workspaceMode === 'procurement' ? (
+      {/* A named representative works from an organisation workspace: their scoped academic requests sit on top of it. */}
+      {workspaceMode === 'organisation' && (!hubPage || hubPage === 'overview') && (
+        <LightweightAcademicResponses state={state} lang={state.language} actor={state.activePersona} update={setState} notify={showToast} />
+      )}
+      {activeContext && hubPage === 'overview' && workspaceMode === 'academic' ? (
+        <AcademicOverview
+          key={activeWorkspaceKey}
+          state={state}
+          lang={state.language}
+          actor={state.activePersona}
+          orgId={activeContext.orgId}
+          update={setState}
+          notify={showToast}
+          onOpen={(page: AcademicPage, intent) => {
+            if (page === 'overview') return;
+            chooseNav(page);
+            setAcademicIntent(intent);
+          }}
+        />
+      ) : activeContext && hubPage === 'overview' && workspaceMode === 'procurement' ? (
         <BuyerOverview
           key={activeWorkspaceKey}
           state={state}
@@ -943,7 +968,7 @@ function Prototype() {
         />
       ) : activeContext && hubPage === 'overview' && !hubOrgId ? (
         <>
-          {(workspaceMode === 'organisation' || workspaceMode === 'academic') && (
+          {workspaceMode === 'organisation' && (
             <div className="mb-4 empty:hidden">
               <CertificateReviewQueue state={state} lang={state.language} apply={(fn) => setState(fn)} />
             </div>
@@ -972,6 +997,9 @@ function Prototype() {
           onChangeLanguage={(language) => setState((prev) => ({ ...prev, language }))}
           onChangeFont={(fontPreset) => setState((prev) => ({ ...prev, fontPreset }))}
         />
+        {activeContext.workspaceType === 'academic' && hubPage === 'organization' && (
+          <EmployerOrganisation key={`rep-${activeWorkspaceKey}-${state.activePersona}`} state={state} lang={state.language} actor={state.activePersona} orgId={activeContext.orgId} update={setState} notify={showToast} />
+        )}
         {employerOrgId && hubPage === 'organization' && (
           <>
             <EmployerOrganisation key={`${activeWorkspaceKey}-${state.activePersona}`} state={state} lang={state.language} actor={state.activePersona} orgId={employerOrgId} update={setState} notify={showToast} />
@@ -984,7 +1012,7 @@ function Prototype() {
       ) : (
       <>
       {/* Certificate reviews explicitly shared with an organisation this person may review for */}
-      {(workspaceMode === 'organisation' || workspaceMode === 'academic') && (
+      {workspaceMode === 'organisation' && (
         <div className="mb-4 empty:hidden">
           <CertificateReviewQueue state={state} lang={state.language} apply={(fn) => setState(fn)} />
         </div>
@@ -1260,15 +1288,16 @@ function Prototype() {
 
 
       {workspaceMode === 'academic' && activeContext?.workspaceType === 'academic' && (
-        <AcademicWorkspaceView
+        <AcademicWorkspace
+          key={`${state.activePersona}-${navVisit}-${academicIntent ?? ''}`}
+          page={academicTab}
+          intent={academicIntent}
           state={state}
           lang={state.language}
           actor={state.activePersona}
           orgId={activeContext.orgId}
-          activeTab={academicTab}
-          onChangeTab={setAcademicTab}
-          onUpdateState={setState}
-          onNotify={showToast}
+          update={setState}
+          notify={showToast}
         />
       )}
 
@@ -1440,6 +1469,10 @@ function Prototype() {
         />
       )}
 
+      {workspaceMode === 'personal' && !needsPassportStart && !isCreatingPassport && currentPersonalRoute === 'my-passport' && (
+        <AcademicPassport key={state.activePersona} state={state} lang={state.language} actor={state.activePersona} update={setState} notify={showToast} />
+      )}
+
       {workspaceMode === 'personal' && !needsPassportStart && !isCreatingPassport && currentPersonalRoute === 'cv-import' && (
         <CvImportView
           lang={state.language}
@@ -1496,6 +1529,9 @@ function Prototype() {
         />
       )}
 
+      {workspaceMode === 'personal' && currentPersonalRoute === 'requests' && (
+        <LightweightAcademicResponses state={state} lang={state.language} actor={state.activePersona} update={setState} notify={showToast} />
+      )}
       {workspaceMode === 'personal' && currentPersonalRoute === 'requests' && (
         <RequestsView
           state={state}

@@ -41,7 +41,7 @@ export function authorisedCredentials(
     byId.set(c.id, {
       id: c.id,
       title: c.title,
-      issuerName: c.issuerName,
+      issuerName: attributedIssuer(state, c),
       validity: c.validity,
       issuedDate: c.issuedDate,
       expiryDate: c.expiryDate,
@@ -52,6 +52,8 @@ export function authorisedCredentials(
             ? 'independently_confirmed'
             : 'document_supplied',
       inProgress: false,
+      // Of the recorded types only a professional qualification may be read as a registration from its title.
+      academic: c.kind !== undefined && c.kind !== 'professional' ? true : undefined,
       scope: scope(c.id),
     });
   }
@@ -81,4 +83,10 @@ export function authorisedCredentials(
     });
   }
   return Array.from(byId.values());
+}
+
+/** The stated institution, naming who confirmed it (✓) when that was a different organisation. */
+export function attributedIssuer(state: DemoState, c: { issuerName: string; issuerOrgId?: string; authenticity: string }): string {
+  const by = c.authenticity === 'issuer_signed' ? state.organisations.find((o) => o.id === c.issuerOrgId)?.name : undefined;
+  return by && by !== c.issuerName ? `${c.issuerName} (✓ ${by})` : c.issuerName;
 }

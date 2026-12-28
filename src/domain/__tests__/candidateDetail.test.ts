@@ -498,7 +498,7 @@ test('a first edit to any stored field of a used certificate needs acknowledgeme
   assert.equal(evidenceNotice(editCredential(s, s.credentials.find((c) => c.ownerId !== 'aline')!.id, { issuerName: 'Else' }), t.id, key), null);
 });
 
-const degree = { kind: 'degree' as const, institutionName: 'University A', title: 'Master of Public Health', field: 'Public health', startDate: '2014-09', endDate: '2016-06', status: 'completed' as const, skills: [] };
+const degree = { kind: 'degree' as const, institutionName: 'Horizon Skills Institute', title: 'Master of Public Health', field: 'Public health', startDate: '2014-09', endDate: '2016-06', status: 'completed' as const, skills: [] };
 const FILE = 'sample-degree-certificate.pdf (fictional)';
 
 /** Jeanne evaluated on an education entry with a certificate file, plus a second entry with its own file that is not shared. */

@@ -645,7 +645,7 @@ test('Academic Institution workspace verifies credentials, issues records and ma
   assert.ok(projection.permissions.includes('academic.review'));
   assert.ok(projection.permissions.includes('academic.issue'));
   assert.ok(!projection.permissions.includes('shortlist.manage'));
-  assert.equal(projection.requests.length, 2);
+  assert.equal(projection.requests.length, 3);
   assert.ok(projection.requests.some((r) => r.request.id === 'cvreq-grace-registration' && r.request.status === 'pending'));
   assert.ok(projection.partnerships.length >= 1);
   assert.ok(projection.partnerships.every((p) => p.partnership.dataAccess === 'public_discovery_only'));
@@ -660,24 +660,26 @@ test('Academic Institution workspace verifies credentials, issues records and ma
   const reviewed = reviewCredentialVerification(
     state,
     'hr',
-    'cvreq-grace-registration',
+    'cvreq-aline-certificate',
     'verified',
-    'Registry confirmed synthetic registration for the shortlist.'
+    'Registry confirmed the certificate.'
   );
   assert.equal(reviewed.error, undefined);
   state = reviewed.nextState;
-  const verifiedCredential = state.credentials.find((c) => c.id === 'cred-grace-registration')!;
+  const verifiedCredential = state.credentials.find((c) => c.id === 'cred-aline-horizon')!;
   assert.equal(verifiedCredential.authenticity, 'issuer_signed');
-  assert.equal(verifiedCredential.visibility, 'public', 'verification does not change the individual sharing control');
+  assert.equal(verifiedCredential.visibility, 'private', 'verification does not change the individual sharing control');
   const afterProjection = getAcademicWorkspaceProjection(state, 'hr', 'org-horizon');
   assert.equal(afterProjection.authorized, true);
   if (afterProjection.authorized) {
-    assert.equal(afterProjection.requests.find((r) => r.request.id === 'cvreq-grace-registration')?.request.status, 'verified');
+    assert.equal(afterProjection.requests.find((r) => r.request.id === 'cvreq-aline-certificate')?.request.status, 'verified');
   }
 
   // Reject requires a note and leaves the request pending on missing note.
-  const badReject = reviewCredentialVerification(state, 'hr', 'cvreq-kevin-degree', 'rejected', ' ');
-  assert.equal(badReject.error, 'review_note_required');
+  const badReject = reviewCredentialVerification(state, 'hr', 'cvreq-kevin-degree', 'verified');
+  assert.equal(badReject.error, 'not_awarding_institution');
+  const noNote = reviewCredentialVerification(createInitialDemoState(), 'hr', 'cvreq-aline-certificate', 'rejected', ' ');
+  assert.equal(noNote.error, 'review_note_required');
 
   const issued = issueAcademicCredential(state, 'hr', {
     orgId: 'org-horizon',

@@ -121,6 +121,10 @@ export type PersonaId =
   | 'bank-admin'
   | 'bank-verifier'
   | 'bank-evaluator'
+  | 'academic-admin'
+  | 'academic-registrar'
+  | 'academic-staff'
+  | 'academic-dean'
   | 'hr';
 
 export interface Person {
@@ -239,6 +243,8 @@ export interface VerificationInvitation {
 }
 
 export interface Credential {
+  /** Set only from an institution’s record. Absent means the type was never recorded. */
+  kind?: import('./academicTypes').AcademicKind;
   id: string;
   ownerId: Exclude<PersonaId, 'visitor'>;
   title: string;
@@ -267,6 +273,9 @@ export type InstitutionWorkspaceType =
   | 'procurement';
 
 export type InstitutionalPermission =
+  | 'academic.confirm'
+  | 'academic.cohorts'
+  | 'academic.invite'
   | 'assignments.manage'
   | 'tor.manage'
   | 'rubric.edit'
@@ -670,6 +679,7 @@ export interface DemoState {
   bidder?: import('./bidderTypes').BidderState;
   evaluation?: import('./evaluationTypes').EvaluationState;
   institutional?: import('./institutionalTypes').InstitutionalState;
+  academic?: import('./academicTypes').AcademicState;
   schemaVersion?: string;
   activePersona: PersonaId;
   language: Language;

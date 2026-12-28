@@ -1,6 +1,7 @@
 import { DemoState } from './types';
 import { createInitialEvaluationState, withSeededEvaluationWorkflows, withSeededReports } from './evaluationFixtures';
 import { withSeededInstitutionalState } from './institutionalFixtures';
+import { academicPeople, withSeededAcademic } from './academicSeed';
 import { DEMO_PEOPLE, withDemoPassports } from './demoPassports';
 import { withSeededTeamEvaluation } from './teamSeed';
 import { bankPeople, withSeededEmployer } from './employerSeed';
@@ -18,7 +19,7 @@ export function createInitialDemoState(): DemoState {
     offlineCachingEnabled: true,
     currentReferenceDate: '2026-12-19',
     people: {
-      ...bankPeople(),
+      ...bankPeople(), ...academicPeople(),
       ...DEMO_PEOPLE,
       operator: {
         id: 'operator', fullName: 'Alex Nkurunziza',
@@ -1372,5 +1373,5 @@ export function createInitialDemoState(): DemoState {
       },
     ],
   };
-  return withSeededEmployer(withSeededTeamEvaluation(withDemoPassports(withSeededReports(withSeededInstitutionalState(withSeededEvaluationWorkflows(baseState))))));
+  return withSeededAcademic(withSeededEmployer(withSeededTeamEvaluation(withDemoPassports(withSeededReports(withSeededInstitutionalState(withSeededEvaluationWorkflows(baseState)))))));
 }

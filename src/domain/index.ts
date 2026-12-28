@@ -44,3 +44,7 @@ export * from './agencyExample';
 export * from './employer';
 export * from './employerSeed';
 export * from './buyer';
+export * from './academic';
+export * from './academicTypes';
+export { HORIZON } from './academicSeed';
+export { attributedIssuer } from './qualificationEvidence';

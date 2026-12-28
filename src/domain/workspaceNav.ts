@@ -2,7 +2,7 @@ import type { WorkspaceMode } from './types';
 
 /** Shared organization workspace navigation. Grouping only: it grants no access of its own. */
 export type HubPage = 'overview' | 'organization' | 'workspace' | 'billing';
-export type NavSectionId = 'overview' | 'evaluations' | 'organization' | 'workspace' | 'billing' | 'assignments' | 'discover' | 'saved' | 'enquiries' | 'talent' | 'clients' | 'verification';
+export type NavSectionId = 'overview' | 'evaluations' | 'organization' | 'workspace' | 'billing' | 'assignments' | 'discover' | 'saved' | 'enquiries' | 'talent' | 'clients' | 'verification' | 'records' | 'graduates' | 'partnerships';
 
 /** `id` is `page:<HubPage>` for a shared page, otherwise a tab of the workspace's own view. */
 export interface NavEntry {
@@ -139,12 +139,19 @@ export function workspaceNav(input: {
     };
   }
   if (mode === 'academic') {
+    const own = (id: NavSectionId, en: string, fr: string) => section(id, en, fr, entry(id, en, fr));
     return {
-      sections: [overview(), organization(...own, partnerships, entry('audit', 'Audit history', 'Historique d’audit')), ...admin],
-      tools: [
-        entry('verification', 'Qualification verification', 'Vérification des qualifications'),
-        entry('issuance', 'Record issuance', 'Émission de dossiers'),
+      sections: [
+        overview(),
+        own('verification', 'Verification requests', 'Demandes de vérification'),
+        own('records', 'Academic records', 'Dossiers académiques'),
+        own('graduates', 'Graduate onboarding', 'Intégration des diplômés'),
+        own('partnerships', 'Partnerships', 'Partenariats'),
+        own('enquiries', 'Enquiries', 'Demandes'),
+        ...(member ? [section('organization', 'Organisation', 'Organisation', entry('page:organization', 'Organisation', 'Organisation'))] : []),
+        ...admin,
       ],
+      tools: [],
     };
   }
   if (mode === 'procurement') {

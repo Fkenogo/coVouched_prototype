@@ -1,3 +1,4 @@
+import { hasOrgVerificationAuthority, withinAwardAuthority } from './orgAuthority';
 import { getActiveVersion, resolveEffectiveEvidence } from './evidence';
 import { contributionFields } from './contribution';
 import { findOrganisationByName, normaliseOrgName } from './personalWorkspace';
@@ -298,7 +299,10 @@ export function ensureOrganisation(
   city: string
 ): { organisations: Organisation[]; orgId?: string } {
   const trimmed = name.trim();
-  if (id && state.organisations.some((o) => o.id === id)) return { organisations: state.organisations, orgId: id };
+  // A picked id counts only while it still matches the written name, so identity and wording cannot diverge.
+  // A name that normalises to nothing (punctuation or a legal suffix only) must match exactly.
+  const sameName = (other: string) => (normaliseOrgName(trimmed) ? normaliseOrgName(other) === normaliseOrgName(trimmed) : other.trim().normalize() === trimmed.normalize());
+  if (id && state.organisations.some((o) => o.id === id && sameName(o.name))) return { organisations: state.organisations, orgId: id };
   if (!trimmed) return { organisations: state.organisations };
   const existing = findOrganisationByName(state.organisations, trimmed);
   if (existing) return { organisations: state.organisations, orgId: existing.id };
@@ -564,7 +568,7 @@ export function updateQualification(
     skills: uniqueSkills(input.skills ?? before.skills ?? []),
   };
   // A review covered the earlier claim. A material change needs a fresh one.
-  const material = (['kind', 'institutionName', 'title', 'field', 'startDate', 'endDate', 'status'] as const).some(
+  const material = (['kind', 'institutionId', 'institutionName', 'title', 'field', 'startDate', 'endDate', 'status'] as const).some(
     (k) => before[k] !== after[k]
   );
   return {
@@ -841,10 +845,11 @@ function withdrawReviews(list: CertificateReview[], match: (r: CertificateReview
   return list.map((r) => (match(r) && r.status !== 'withdrawn' ? { ...r, status: 'withdrawn' as const } : r));
 }
 
-/** Organisations that currently have someone authorised to review qualifications. */
-export function certificateReviewOrganisations(state: DemoState): Organisation[] {
+/** Organisations that currently have someone authorised to review this qualification. */
+export function certificateReviewOrganisations(state: DemoState, awardingOrgId: string | undefined): Organisation[] {
   const people = Object.keys(state.people) as Exclude<PersonaId, 'visitor'>[];
   return state.organisations.filter((o) =>
+    withinAwardAuthority(state, o.id, awardingOrgId) &&
     people.some((p) => p !== CREATION_OWNER && hasInstitutionalPermission(state, p, o.id, 'academic.review'))
   );
 }
@@ -859,7 +864,8 @@ export function requestCertificateReview(
   const item = draft.evidence.find((e) => e.id === evidenceId);
   if (!item || item.linkedType !== 'qualification') return { nextState: state, error: 'not_found' };
   if (item.kind !== 'certificate') return { nextState: state, error: 'not_certificate' };
-  if (!certificateReviewOrganisations(state).some((o) => o.id === orgId)) {
+  const awardingOrgId = draft.qualifications.find((q) => q.id === item.linkedId)?.institutionId;
+  if (!certificateReviewOrganisations(state, awardingOrgId).some((o) => o.id === orgId)) {
     return { nextState: state, error: 'not_authorised' };
   }
   if (draft.certificateReviews.some((r) => r.evidenceId === evidenceId && r.orgId === orgId && r.status === 'pending')) {
@@ -899,7 +905,7 @@ export function certificatesSharedWith(state: DemoState, viewerId: PersonaId): S
     if (!hasInstitutionalPermission(state, viewerId, review.orgId, 'academic.review')) continue;
     const evidence = draft.evidence.find((e) => e.id === review.evidenceId);
     const q = draft.qualifications.find((x) => x.id === review.qualificationId);
-    if (!evidence || !q) continue;
+    if (!evidence || !q || !withinAwardAuthority(state, review.orgId, q.institutionId)) continue;
     out.push({
       review,
       ownerName: state.people[draft.ownerId].fullName,
@@ -917,6 +923,10 @@ export function certificatesSharedWith(state: DemoState, viewerId: PersonaId): S
   return out;
 }
 
+/** An academic institution confirms as issuer only through an authorised representative. */
+export const mayConfirmAsIssuer = (state: DemoState, viewerId: PersonaId, orgId: string) =>
+  !state.organisations.some((o) => o.id === orgId && o.workspaceType === 'academic') || (hasOrgVerificationAuthority(state, orgId, viewerId) && hasInstitutionalPermission(state, viewerId, orgId, 'academic.confirm'));
+
 export function recordCertificateReview(
   state: DemoState,
   viewerId: PersonaId,
@@ -927,6 +937,7 @@ export function recordCertificateReview(
   if (!shared || viewerId === 'visitor') return { nextState: state, error: 'not_authorised' };
   if (shared.review.status !== 'pending') return { nextState: state, error: 'not_pending' };
   if (!result.scope.trim()) return { nextState: state, error: 'scope_required' };
+  if (result.method === 'issuer_confirmation' && !mayConfirmAsIssuer(state, viewerId, shared.review.orgId)) return { nextState: state, error: 'not_authorised' };
   return {
     nextState: withDraft(state, (d) => ({
       ...d,
