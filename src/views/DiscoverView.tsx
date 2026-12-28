@@ -92,16 +92,17 @@ export const DiscoverView: React.FC<DiscoverViewProps> = ({
               {t('discover.heroSubtitle')}
             </p>
           </div>
-          <div className="flex shrink-0 flex-wrap gap-2">
+          {!state.passports.some((p) => p.ownerId === state.activePersona && p.status === 'active') && <div className="flex shrink-0 flex-wrap gap-2">
             <button
               type="button"
+              data-testid="discover-create"
               onClick={onStartCreatePassport}
               className="inline-flex min-h-[44px] items-center gap-2 rounded bg-[#176480] px-4 py-2 text-sm font-medium text-white hover:bg-[#125066]"
             >
               <span>{t('term.createPassport')}</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
-          </div>
+          </div>}
         </div>
 
         {/* Search + Filter toggle */}

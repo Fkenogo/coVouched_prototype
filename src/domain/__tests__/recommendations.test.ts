@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createInitialDemoState, recommendationsFor, recordPassportView, updatePersonalisationSettings, projectPublicSearch, setPhotograph } from '..';
+import { createInitialDemoState, recommendationsFor, recordPassportView, updatePersonalisationSettings, projectPublicSearch, setPhotograph, registerDemoAccount, requestAccess, resetRegistrantSlot } from '..';
 
 const reasons = (r: ReturnType<typeof recommendationsFor>) => Object.fromEntries([...r.forYou, ...r.known].map((x) => [x.item.ownerId, x.reasonEn]));
 
@@ -50,4 +50,14 @@ test('a chosen photograph shows on the summary card, private or not, and can be 
   assert.equal(card(setPhotograph(added, 'mariam', '')).photo, undefined);
   assert.equal(setPhotograph(s, 'mariam', 'data:image/svg+xml;base64,AAAA'), s);
   assert.equal(setPhotograph(s, 'mariam', 'https://example.test/x.png'), s);
+});
+
+test('reusing the registrant slot keeps no browsing history, access request or invitation', () => {
+  const made = registerDemoAccount(createInitialDemoState(), { fullName: 'First Person', email: 'first@example.org', password: 'Str0ng-pass-99' });
+  assert.equal(made.outcome, 'created');
+  let s = recordPassportView((made as { nextState: ReturnType<typeof createInitialDemoState> }).nextState, 'jeanne', 'pp-kevin');
+  s = requestAccess(s, 'jeanne', 'pp-mariam', 'x').nextState;
+  assert.equal(s.passportViews!.length, 1);
+  const next = resetRegistrantSlot(s);
+  assert.deepEqual([next.passportViews ?? [], next.accessRequests ?? []], [[], []]);
 });

@@ -40,7 +40,7 @@ interface RequestsViewProps {
   onRespondEnquiry: (enquiryId: string, status: 'accepted' | 'declined' | 'ignored') => void;
   onRespondEvidenceRequest?: (requestId: string, decision: 'responded' | 'declined', responseText: string) => void;
   /** Which consent panels to show; each keeps its own command. */
-  visible: { certificates: boolean; incoming: boolean; outgoing: boolean; enquiries: boolean; evidence: boolean };
+  visible: { certificates: boolean; incoming: boolean; outgoing: boolean; enquiries: 'received' | 'sent' | false; evidence: boolean };
   onRespondCandidateShare?: (shareId: string, decision: 'granted' | 'declined' | 'revoked', selection?: { recordIds: string[]; credentialIds: string[]; includeContribution?: boolean }) => void;
 }
 
@@ -84,8 +84,9 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
   );
   const outgoingInvites = state.invitations.filter((i) => i.invitedById === state.activePersona);
   const myRecords = state.workRecords.filter((r) => r.ownerId === state.activePersona);
-  const incomingEnquiries = state.enquiries.filter((e) => e.toPersonId === state.activePersona);
-  const outgoingEnquiries = state.enquiries.filter((e) => e.fromPersonId === state.activePersona);
+  // Only what belongs to the open tab: received and waiting, or sent and waiting. The rest is History.
+  const incomingEnquiries = state.enquiries.filter((e) => e.toPersonId === state.activePersona && visible.enquiries === 'received' && e.status === 'pending');
+  const outgoingEnquiries = state.enquiries.filter((e) => e.fromPersonId === state.activePersona && visible.enquiries === 'sent' && e.status === 'pending');
   const evalRequests = listCandidateEvaluationRequests(state, state.activePersona);
 
   return (

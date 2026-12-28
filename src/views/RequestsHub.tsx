@@ -16,6 +16,13 @@ import { formatFullDate } from '../i18n/dictionary';
 
 export type RequestTab = 'received' | 'sent' | 'history';
 
+/** Types whose own panel carries the actions on a tab, so they are not also listed as a row there. */
+const PANEL_TYPES: Record<RequestTab, RequestType[]> = {
+  received: ['work_verification', 'qualification_confirmation', 'enquiry', 'participation', 'candidate_evidence', 'representation', 'opportunity', 'presentation', 'institution_record', 'correction'],
+  sent: ['work_verification', 'enquiry', 'participation'],
+  history: [],
+};
+
 export const RequestsHub: React.FC<{
   state: DemoState;
   lang: Language;
@@ -30,9 +37,13 @@ export const RequestsHub: React.FC<{
   const me = state.activePersona;
   const all = requestItems(state, me);
   const inTab = (i: RequestItem, x: RequestTab) => (x === 'history' ? !i.pending : i.pending && i.direction === x);
-  const rows = all.filter((i) => inTab(i, tab) && (type === 'all' || i.type === type));
+  const listed = all.filter((i) => inTab(i, tab) && (type === 'all' || i.type === type));
+  const rows = listed.filter((i) => !PANEL_TYPES[tab].includes(i.type));
   const types = Array.from(new Set(all.map((i) => i.type)));
-  const shows = (...wanted: RequestType[]) => type === 'all' || wanted.includes(type);
+  // A panel appears only when this person has something of its kind. Confirmation and certificate
+  // queues also serve reviewers, whose work is not all listed here, so those are always offered.
+  const shows = (...wanted: RequestType[]) =>
+    (type === 'all' || wanted.includes(type)) && (wanted.includes('qualification_confirmation') || all.some((i) => wanted.includes(i.type)));
   const button = 'min-h-[40px] rounded border border-[#D9E0E3] bg-white px-3 text-xs font-medium text-[#101820]';
 
   return (
@@ -63,8 +74,8 @@ export const RequestsHub: React.FC<{
         </label>
       </div>
 
-      <ul className="divide-y divide-[#EEF1F3] rounded-lg border border-[#D9E0E3] bg-white" data-testid="request-list">
-        {rows.length === 0 && <li className="p-4 text-sm text-[#52616B]">{c.empty}</li>}
+      {(rows.length > 0 || listed.length === 0) && <ul className="divide-y divide-[#EEF1F3] rounded-lg border border-[#D9E0E3] bg-white" data-testid="request-list">
+        {listed.length === 0 && <li className="p-4 text-sm text-[#52616B]">{c.empty}</li>}
         {rows.map((i) => (
           <li key={`${i.type}-${i.direction}-${i.id}`} data-testid="request-row" data-type={i.type} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
             <div className="min-w-0 flex-1 basis-56">
@@ -94,7 +105,7 @@ export const RequestsHub: React.FC<{
             )}
           </li>
         ))}
-      </ul>
+      </ul>}
 
       {tab !== 'history' && children(tab, shows)}
 

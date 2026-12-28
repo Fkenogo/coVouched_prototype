@@ -1565,7 +1565,7 @@ function Prototype() {
                     certificates: tab === 'received' && shows('qualification_confirmation'),
                     incoming: tab === 'received' && shows('work_verification'),
                     outgoing: tab === 'sent' && shows('work_verification'),
-                    enquiries: shows('enquiry', 'participation'),
+                    enquiries: tab !== 'history' && shows('enquiry', 'participation') ? tab : false,
                     evidence: tab === 'received' && shows('candidate_evidence'),
                   }}
                 />
