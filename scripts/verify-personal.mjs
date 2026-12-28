@@ -223,6 +223,142 @@ await journey('PER-M French and 390px', async () => {
   }
 });
 
+// COU-WS-PER-001-CORR-001. Each journey starts from fresh demo data.
+const fresh = async () => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.evaluate(() => localStorage.clear());
+  await page.goto(`${BASE}/#/sign-in`);
+  await page.reload();
+  await page.waitForTimeout(800);
+  await page.getByRole('button', { name: /Aline/ }).first().click();
+  await page.waitForTimeout(400);
+};
+const rec = (name) => t('recommendation').filter({ hasText: name }).first();
+const PEOPLE = ['for-you-recommended', 'for-you-known'];
+
+await journey('CORR-A to C recommendations', async () => {
+  await fresh();
+  await nav('For You');
+  for (const id of PEOPLE) check(`${id} is populated`, (await t(id).getByTestId('recommendation').count()) >= 2);
+  check('shared employer reason', (await rec('Grace').innerText()).includes('Cedar Bridge Communications, in overlapping periods'));
+  check('study overlap is only a possibility', (await rec('Olivier').innerText()).includes('Possible overlap at Great Lakes University'));
+  check('quick actions and activity remain', (await t('quick-add').count()) === 1 && (await t('for-you-activity').count()) === 1);
+  check('nothing claims a viewed passport yet', !(await main()).includes('you viewed'));
+  await shot('corr-01-for-you');
+  await rec('Olivier').getByTestId('card-open').click();
+  await pause();
+  await nav('For You');
+  check('browsing changes a recommendation', (await rec('Kevin').innerText()).includes('like Work Passports you viewed'));
+  await t('for-you-discover').click();
+  await pause();
+  check('Discover is one step away', (await t('discover-card').count()) > 0);
+  await nav('Settings');
+  await t('personalisation').uncheck();
+  await nav('For You');
+  check('personalisation off removes both groups only', (await t('recommendation').count()) === 0 && (await t('for-you-off').count()) === 1 && (await t('for-you-record').count()) === 1);
+});
+
+await journey('CORR-D photograph', async () => {
+  await fresh();
+  const png = await page.screenshot({ clip: { x: 0, y: 0, width: 300, height: 300 } });
+  await nav('Profile');
+  const choose = () => t('photo-file').setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: png });
+  await t('photo-file').setInputFiles({ name: 'no.txt', mimeType: 'text/plain', buffer: Buffer.from('x') });
+  check('a non-picture is refused', (await t('photo-controls').getByRole('alert').count()) === 1);
+  await choose();
+  await t('photo-preview').waitFor();
+  await shot('corr-02-photo-preview');
+  await t('photo-use').click();
+  await pause();
+  check('photo saved with replace and remove', (await t('photo-controls').locator('img').count()) === 1 && (await t('photo-controls').innerText()).includes('Replace photo'));
+  await shot('corr-03-photo-saved');
+  await nav('For You');
+  check('photo shows on For You', (await page.locator('main img').count()) >= 1);
+  await nav('Profile');
+  await t('photo-remove').click();
+  await pause();
+  check('removing returns to initials', (await t('photo-controls').locator('img').count()) === 0);
+});
+
+await journey('CORR-E and F study dates', async () => {
+  await fresh();
+  await nav('My Passport');
+  const form = t('add-qualification');
+  await form.locator('summary').click();
+  await form.locator('input[name="qualification"]').fill('Diploma in Rural Communications (Synthetic)');
+  await form.locator('input[name="institution"]').fill('Hillview College (Synthetic)');
+  await t('declare-kind').selectOption('diploma');
+  const picker = async (part, year, month) => {
+    await form.locator(`#declare-${part}`).selectOption(year);
+    if (month) await form.locator(`#declare-${part}-month`).selectOption(month);
+  };
+  await picker('start', '2012', '09');
+  await picker('end', '2016');
+  await form.locator('input[name="awarded"]').fill('2016-07-15');
+  await shot('corr-04-qualification-form');
+  await t('declare').click();
+  await pause();
+  const added = t('qualification').filter({ hasText: 'Rural Communications' });
+  const dates = await added.getByTestId('qualification-dates').innerText();
+  check('period, optional month and separate award date are kept', /2012/.test(dates) && /2016/.test(dates) && /Awarded/.test(dates), dates);
+  await shot('corr-05-qualification-saved');
+  check('holder can edit their own entry', (await added.getByTestId('edit-qualification').count()) === 1);
+});
+
+await journey('CORR-G and H access wording, requests, connections', async () => {
+  await fresh();
+  await nav('Discover');
+  check('count speaks of Work Passports found', /\d+ Work Passports found/.test(await main()));
+  check('no create action for an existing holder', (await t('discover-create').count()) === 0);
+  await card('Mariam').getByTestId('card-open').click();
+  await pause();
+  await t('access-purpose').fill('Synthetic request');
+  await t('access-send').click();
+  await pause();
+  await nav('Discover');
+  check('card shows the pending state', (await card('Mariam').innerText()).includes('Access requested'));
+  await shot('corr-06-access-pending');
+  await persona('mariam');
+  await nav('Requests');
+  check('one actionable presentation for the access request', (await t('access-approve').count()) === 1);
+  await shot('corr-07-requests');
+  await t('access-approve').click();
+  await pause();
+  await persona('aline');
+  await nav('Discover');
+  check('granted access changes the card action', (await card('Mariam').getByTestId('card-open').innerText()).includes('Open Work Passport'));
+  await shot('corr-08-access-granted');
+  await persona('mariam');
+  await nav('Requests');
+  await t('requests-history').click();
+  await t('access-withdraw').click();
+  await pause();
+  await persona('aline');
+  await nav('Discover');
+  check('withdrawal returns the restricted card', (await card('Mariam').innerText()).includes('Private Work Passport'));
+  await nav('Requests');
+  check('representation request is not listed twice', (await t('request-row').filter({ hasText: /representation/i }).count()) === 0);
+  await nav('Connections');
+  check('accepted, pending and suggested are populated', (await t('connected-list').count()) === 1 && (await t('pending-list').count()) === 1 && (await t('suggested-list').count()) === 1);
+  await shot('corr-09-connections');
+});
+
+await journey('CORR-I French and 390px', async () => {
+  await fresh();
+  await nav('Settings');
+  await t('settings-language').selectOption('fr');
+  await pause();
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const [label, file] of [['Pour vous', 'for-you'], ['Explorer', 'discover'], ['Mon passeport', 'passport'], ['Profil', 'profile'], ['Relations', 'connections'], ['Demandes', 'requests']]) {
+    await journey(`CORR mobile ${file}`, async () => {
+      await nav(label);
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      check(`${file}: no sideways scroll`, over <= 1, `${over}px`);
+      await shot(`corr-fr-mobile-${file}`);
+    });
+  }
+});
+
 check('no console or page errors', errors.length === 0, errors.slice(0, 4).join(' | '));
 console.log(`\n${passed} passed, ${failed} failed`);
 await browser.close();

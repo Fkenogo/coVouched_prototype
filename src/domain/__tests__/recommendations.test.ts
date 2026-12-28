@@ -64,3 +64,8 @@ test('reusing the registrant slot keeps no browsing history, access request or i
   assert.deepEqual(requestItems(next, 'jeanne'), []);
   assert.deepEqual([next.passportViews ?? [], next.accessRequests ?? []], [[], []]);
 });
+
+test('opening a passport changes what is recommended, and says so', () => {
+  const s = recordPassportView(createInitialDemoState(), 'aline', 'pp-olivier');
+  assert.match(reasons(recommendationsFor(s, 'aline')).kevin, /like Work Passports you viewed/);
+});
