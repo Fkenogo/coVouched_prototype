@@ -10,3 +10,8 @@ Proposed identifiers only. None is claimed as incorporated into the authoritativ
 | D37 | Discoverability, detailed access, record visibility and engagement permission are separate controls. Approved detailed access covers one viewer and shows only records marked public. It grants no evaluation, presentation, enquiry, shortlist or assignment right. | Founder direction |
 | D38 | A private passport accepts detailed-access requests by default, or none at all. Summary selections are visible to everyone either way. | Implementation judgement |
 | D39 | A qualification's type is chosen explicitly by the holder when added; type, origin and confirmation are held and shown separately. | Assignment §8 |
+
+## Carry-forward
+
+- **Consent for existing private holders.** Production must tell people who already chose "Private" that a summary card becomes discoverable, and settle the consent basis, before listing them. Raised by automated security review; the prototype uses synthetic data only.
+- **Photograph in the minimum summary.** A holder can remove the photograph but cannot hide a supplied one. Confirm this is intended.

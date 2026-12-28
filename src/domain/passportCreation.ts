@@ -47,6 +47,7 @@ export const CREATION_COUNTRIES: Country[] = ['Uganda', 'Kenya', 'Rwanda', 'Buru
 export const QUALIFICATION_KINDS: QualificationKind[] = [
   'degree',
   'diploma',
+  'professional',
   'certificate',
   'short_course',
   'other',

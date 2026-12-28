@@ -575,7 +575,7 @@ export interface DemoRegistrant {
 
 /* ------------------------------------------------------------------ Passport creation draft */
 
-export type QualificationKind = 'degree' | 'diploma' | 'certificate' | 'short_course' | 'other';
+export type QualificationKind = 'degree' | 'diploma' | 'professional' | 'certificate' | 'short_course' | 'other';
 export type QualificationStatus = 'completed' | 'in_progress' | 'incomplete';
 export type LanguageProficiency = 'basic' | 'conversational' | 'professional' | 'fluent' | 'native';
 export type EvidenceKind = 'certificate' | 'reference_letter' | 'completion_document' | 'portfolio_link';
@@ -681,6 +681,7 @@ export interface PassportDraft {
 
 export interface DemoState {
   accessRequests?: AccessRequest[];
+  institutionInvites?: { qualificationId: string; ownerId: Exclude<PersonaId, 'visitor'>; institutionName: string; status: 'recorded_not_sent'; at: string }[];
   /** Recruitment agency records: representation, clients, offers and presentation consent. */
   agency?: import('./agencyTypes').AgencyState;
   orgSettings?: Record<string, OrganisationSettings>;

@@ -40,7 +40,7 @@ export const DICTIONARY: Record<Language, TranslationDict> = {
     'nav.orgDirectory': 'Organisation Directory',
     'nav.partnerWorkspace': 'Partner Workspace',
     'nav.claimInvite': 'Claim Partner Invitation',
-    'nav.settings': 'Settings & PWA',
+    'nav.settings': 'Settings',
     'nav.accountMenu': 'Account & Workspaces',
     'nav.signIn': 'Sign in (Demo)',
     'nav.signOut': 'Sign out',
@@ -156,7 +156,7 @@ export const DICTIONARY: Record<Language, TranslationDict> = {
     'partner.overviewSecondaryBody': 'When authorised by a candidate cohort, operators can prepare private drafts, resolve duplicates, and issue single-use invitations. Organisation verification remains separate.',
     'partner.nonVerifierBoundary': 'Trust boundary: Partner operators cannot verify work claims or publish passports on behalf of candidates. Formal claim verification stays inside Organisation workspaces.',
     'partner.discoverTitle': 'Discover eligible Work Passports',
-    'partner.discoverPrivacyNotice': 'Public Work Passports and public work records only. Unclaimed partner drafts, private passports, private credentials, and private contact details are strictly excluded.',
+    'partner.discoverPrivacyNotice': 'Every active Work Passport has a summary here. A private passport shows only its summary and needs the holder’s approval for more. Private records, credentials, contacts and unclaimed drafts are excluded.',
     'partner.saveToShortlist': 'Save to shortlist',
     'partner.savedInShortlist': 'Saved in shortlist',
     'partner.removeFromShortlist': 'Remove from shortlist',
@@ -297,8 +297,7 @@ export const DICTIONARY: Record<Language, TranslationDict> = {
     'discover.all': 'All',
     'discover.resultsCount': 'public passports shown',
     'discover.emptyTitle': 'No public Work Passports match these filters',
-    'discover.emptyBody':
-      'Private passports, unclaimed partner drafts, and private records never appear in public discovery. Try clearing one or more filters.',
+    'discover.emptyBody': 'Unpublished drafts and private records never appear in discovery, and private passports match only what their summary shows. Try clearing one or more filters.',
     'discover.whyMatched': 'Matched on',
     'discover.viewPassport': 'Open Work Passport',
     'discover.recordsUnit': 'public records',
@@ -523,7 +522,7 @@ export const DICTIONARY: Record<Language, TranslationDict> = {
     'partner.claimButton': 'Verify & claim draft',
 
     // Settings & PWA (Check P)
-    'settings.title': 'Settings, Language & PWA Controls',
+    'settings.title': 'Settings',
     'settings.offlineCaching': 'Optional offline asset caching (Service Worker)',
     'settings.offlineCachingHelp':
       'Enable to cache app shell assets for low-bandwidth review. Turn off if reviewing frequent updates.',
@@ -590,7 +589,7 @@ export const DICTIONARY: Record<Language, TranslationDict> = {
     'nav.orgDirectory': 'Annuaire des organisations',
     'nav.partnerWorkspace': 'Espace partenaire',
     'nav.claimInvite': 'Réclamer une invitation',
-    'nav.settings': 'Paramètres et PWA',
+    'nav.settings': 'Paramètres',
     'nav.accountMenu': 'Compte et espaces',
     'nav.signIn': 'Connexion (Démo)',
     'nav.signOut': 'Se déconnecter',
@@ -706,7 +705,7 @@ export const DICTIONARY: Record<Language, TranslationDict> = {
     'partner.overviewSecondaryBody': 'Avec l’autorisation d’une cohorte, l’opérateur peut préparer des brouillons privés, résoudre les doublons et envoyer des invitations à usage unique. La vérification par les organisations reste séparée.',
     'partner.nonVerifierBoundary': 'Limite de confiance : un opérateur partenaire ne peut ni vérifier d’expériences ni publier de passeport à la place d’un candidat. La vérification relève uniquement des espaces Organisation.',
     'partner.discoverTitle': 'Explorer les passeports professionnels éligibles',
-    'partner.discoverPrivacyNotice': 'Passeports et expériences publics uniquement. Les brouillons non réclamés, passeports privés, diplômes privés et coordonnées privées restent strictement exclus.',
+    'partner.discoverPrivacyNotice': 'Chaque Work Passport actif a un résumé ici. Un passeport privé ne montre que ce résumé et exige l’approbation du titulaire pour le reste. Les éléments, titres et coordonnées privés et les brouillons non revendiqués sont exclus.',
     'partner.saveToShortlist': 'Enregistrer dans la sélection',
     'partner.savedInShortlist': 'Enregistré dans la sélection',
     'partner.removeFromShortlist': 'Retirer de la sélection',
@@ -847,8 +846,7 @@ export const DICTIONARY: Record<Language, TranslationDict> = {
     'discover.all': 'Tous',
     'discover.resultsCount': 'passeports publics affichés',
     'discover.emptyTitle': 'Aucun passeport public ne correspond à ces critères',
-    'discover.emptyBody':
-      'Les passeports privés, brouillons partenaires et éléments privés n’apparaissent jamais ici. Effacez un filtre pour élargir.',
+    'discover.emptyBody': 'Les brouillons non publiés et les éléments privés n’apparaissent jamais, et un passeport privé ne correspond qu’à ce que montre son résumé. Essayez d’effacer des filtres.',
     'discover.whyMatched': 'Correspondance',
     'discover.viewPassport': 'Ouvrir le passeport',
     'discover.recordsUnit': 'expériences publiques',
@@ -1073,7 +1071,7 @@ export const DICTIONARY: Record<Language, TranslationDict> = {
     'partner.claimButton': 'Vérifier et réclamer le brouillon',
 
     // Settings & PWA
-    'settings.title': 'Paramètres, langue et PWA',
+    'settings.title': 'Paramètres',
     'settings.offlineCaching': 'Mise en cache hors ligne facultative (Service Worker)',
     'settings.offlineCachingHelp':
       'Active la mise en cache des ressources pour une consultation à faible débit. Désactivez si vous testez des mises à jour.',

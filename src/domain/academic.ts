@@ -76,7 +76,7 @@ export function qualificationStanding(state: DemoState, credential: Credential):
 
 /* ------------------------------------------------------------------ individual-initiated verification */
 
-export function declareQualification(state: DemoState, actor: PersonaId, input: { title: string; institutionName: string; awardedDate: string }): AcademicResult {
+export function declareQualification(state: DemoState, actor: PersonaId, input: { title: string; institutionName: string; awardedDate: string; kind?: AcademicKind }): AcademicResult {
   if (actor === 'visitor' || !isAccountActive(state, actor)) return fail(state, 'account_required');
   if (!input.title.trim() || !input.institutionName.trim() || !DATE.test(input.awardedDate)) return fail(state, 'academic_record_fields_required');
   const id = `cred-declared-${state.credentials.length + 1}`;
@@ -84,7 +84,7 @@ export function declareQualification(state: DemoState, actor: PersonaId, input: 
   const awarding = findOrganisationByName(state.organisations, input.institutionName);
   const credential: Credential = {
     id, ownerId: actor, title: input.title.trim(), issuerName: input.institutionName.trim(), issuerOrgId: awarding?.id, issuedDate: input.awardedDate,
-    authenticity: 'self_uploaded', validity: 'unknown', visibility: 'private',
+    authenticity: 'self_uploaded', validity: 'unknown', visibility: 'private', kind: input.kind,
   };
   return done({ ...state, credentials: [...state.credentials, credential] }, { id });
 }

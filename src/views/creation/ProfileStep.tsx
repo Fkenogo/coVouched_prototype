@@ -3,6 +3,7 @@ import { ImagePlus, Lock, Trash2 } from 'lucide-react';
 import {
   CREATION_COUNTRIES,
   CREATION_OWNER,
+  initialsOf,
   DraftProfile,
   FieldErrors,
   Language,
@@ -40,11 +41,7 @@ export const ProfileStep: React.FC<
       testId={`vis-${field}`}
     />
   );
-  const initials = (state.people[CREATION_OWNER].fullName || '?')
-    .split(' ')
-    .map((x) => x[0])
-    .slice(0, 2)
-    .join('');
+  const initials = initialsOf(state.people[CREATION_OWNER].fullName) || '?';
 
   return (
     <div className="space-y-4">
@@ -71,7 +68,7 @@ export const ProfileStep: React.FC<
                 </button>
               )}
             </div>
-            {photo && toggle('photo', r.publish.photo)}
+            {photo && <p className="text-xs text-[#52616B]" data-testid="vis-photo">{lang === 'fr' ? 'Votre photo figure toujours dans votre résumé. Retirez-la pour ne pas la montrer.' : 'A photo is always part of your summary. Remove it if you do not want it shown.'}</p>}
           </div>
           {choosing && (
             <fieldset className="rounded-xl border border-[#D9E0E3] bg-[#F8F8F8] p-3">

@@ -1,3 +1,4 @@
+import { publishedCredentials, type QualificationItem } from './qualificationList';
 import { hasDetailAccess, isDiscoverable, minimumSummary, summaryDetails, summaryShows, viewAsPublic } from './privacy';
 import { mayViewOrgRecords, recordConcernsOrg } from './orgAuthority';
 import { hasInstitutionalPermission } from './institutional';
@@ -161,6 +162,8 @@ export interface PublicPassportDetail {
   records: PublicWorkRecordView[];
   qualifications: PublicQualification[];
   languages: PublicLanguage[];
+  /** Institution credentials the holder published that are not guided-creation entries. */
+  credentials: QualificationItem[];
   endorsements: SkillEndorsement[];
   recommendations: Recommendation[];
 }
@@ -383,6 +386,7 @@ export function projectPublicPassport(
     ...experienceFields(publicRecords, state.currentReferenceDate),
     qualifications: publicQualifications(state, person.id),
     languages: publicLanguages(state, person.id),
+    credentials: publishedCredentials(state, person.id),
     records: publicRecords.map((r) => ({
       recordId: r.id,
       fields: fieldStatuses(state, r),

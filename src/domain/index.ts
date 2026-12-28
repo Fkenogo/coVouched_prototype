@@ -24,6 +24,8 @@ export * from './onboarding';
 export * from './personalWorkspace';
 export * from './passportPublic';
 export * from './privacy';
+export * from './requestItems';
+export * from './qualificationList';
 export * from './passportCreation';
 export * from './skillTaxonomyData';
 export * from './skills';

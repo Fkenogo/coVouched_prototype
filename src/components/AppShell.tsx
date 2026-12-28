@@ -14,6 +14,7 @@ import {
   GraduationCap,
   Handshake,
   Home,
+  IdCard,
   Inbox,
   KeyRound,
   Mail,
@@ -21,7 +22,6 @@ import {
   Scale,
   Send,
   Settings,
-  Share2,
   ShieldCheck,
   Sparkles,
   UserCircle2,
@@ -57,8 +57,7 @@ export type PersonalRoute =
   | 'claim-invite'
   | 'requests'
   | 'connections'
-  | 'agencies'
-  | 'share'
+  | 'profile'
   | 'settings';
 
 export type OrgTab =
@@ -233,8 +232,7 @@ export const AppShell: React.FC<AppShellProps> = ({
     discover: { label: t('nav.discover'), icon: Compass },
     requests: { label: t('nav.requests'), icon: Inbox },
     connections: { label: t('nav.relationships'), icon: Users },
-    agencies: { label: language === 'fr' ? 'Agences de recrutement' : 'Recruitment Agencies', icon: Briefcase },
-    share: { label: t('nav.share'), icon: Share2 },
+    profile: { label: language === 'fr' ? 'Profil' : 'Profile', icon: IdCard },
     settings: { label: t('nav.settings'), icon: Settings },
   };
   const navIds = personalNavIds({ hasPassport });
@@ -532,7 +530,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                       >
                         <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                         <span>{item.label}</span>
-                        {item.id === 'agencies' && agencyAlertCount > 0 && <span className="ml-auto tabular-nums text-xs font-semibold text-[#8A4B00]">{agencyAlertCount}</span>}
+                        {item.id === 'profile' && agencyAlertCount > 0 && <span className="ml-auto tabular-nums text-xs font-semibold text-[#8A4B00]">{agencyAlertCount}</span>}
                       </button>
                     );
                   })}
@@ -766,7 +764,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                         className="flex min-h-[44px] w-full items-center gap-2.5 rounded px-2.5 py-2 text-left text-sm font-medium text-[#101820] hover:bg-[#F8F8F8]"
                       >
                         <Icon className="h-4 w-4 text-[#176480]" aria-hidden="true" />
-                        <span>{item.label}{item.id === 'agencies' && agencyAlertCount > 0 ? ` (${agencyAlertCount})` : ''}</span>
+                        <span>{item.label}{item.id === 'profile' && agencyAlertCount > 0 ? ` (${agencyAlertCount})` : ''}</span>
                       </button>
                     );
                   })}

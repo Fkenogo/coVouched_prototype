@@ -34,6 +34,9 @@ export function resolvePersonalRoute(
   if ((RETIRED_PERSONAL_ROUTES as readonly string[]).includes(route)) {
     return { route: 'my-passport', notice: 'directory_moved' };
   }
+  // Kept working for older links: representation lives in Profile, sharing in Settings.
+  if (route === 'agencies') return { route: 'profile' };
+  if (route === 'share') return { route: 'settings' };
   if (route === 'claim-invite' && !ctx.viaInvitation) {
     return { route: 'for-you', notice: 'claim_moved' };
   }
@@ -59,8 +62,7 @@ export type PersonalNavId =
   | 'discover'
   | 'requests'
   | 'connections'
-  | 'agencies'
-  | 'share'
+  | 'profile'
   | 'settings';
 
 export function personalNavIds(opts: { hasPassport: boolean }): {
@@ -72,8 +74,9 @@ export function personalNavIds(opts: { hasPassport: boolean }): {
     return { primary: ['for-you', 'my-passport', 'discover'], secondary: ['settings'] };
   }
   return {
-    primary: ['for-you', 'my-passport', 'discover', 'requests'],
-    secondary: ['connections', 'agencies', 'share', 'settings'],
+    primary: ['for-you', 'my-passport', 'discover', 'requests', 'connections'],
+    // Personal administration, grouped together.
+    secondary: ['profile', 'settings'],
   };
 }
 
