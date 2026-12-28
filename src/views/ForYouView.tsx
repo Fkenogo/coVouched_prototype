@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import { NextStepsPanel } from '../components/NextStepsPanel';
-import { ArrowRight, Mail, SlidersHorizontal } from 'lucide-react';
+import { ArrowRight, Mail } from 'lucide-react';
+import { ForYouOverview, type ForYouTarget } from '../components/ForYouOverview';
 import {
-  AvailabilityStatus,
   DemoState,
   Language,
   PersonaId,
@@ -14,9 +14,8 @@ interface ForYouViewProps {
   lang: Language;
   t: (k: string) => string;
   onOpenPassport: (passportId: string) => void;
-  onNavigate: (target: 'my-passport' | 'requests' | 'discover' | 'share' | 'connections') => void;
+  onNavigate: (target: ForYouTarget) => void;
   isNewlyActivated?: boolean;
-  onTogglePersonalisation: (enabled: boolean, availability?: AvailabilityStatus) => void;
   onSendEnquiry: (
     toPersonId: Exclude<PersonaId, 'visitor'>,
     purpose: string,
@@ -31,7 +30,6 @@ export const ForYouView: React.FC<ForYouViewProps> = ({
   onOpenPassport,
   onNavigate,
   isNewlyActivated,
-  onTogglePersonalisation,
   onSendEnquiry,
 }) => {
   const [enquiryTarget, setEnquiryTarget] = useState<{
@@ -70,54 +68,14 @@ export const ForYouView: React.FC<ForYouViewProps> = ({
 
   return (
     <div className="space-y-5">
-      <section className="rounded-lg border border-[#D9E0E3] bg-white p-4 md:p-6">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h1 className="text-xl font-semibold text-[#101820]">{t('forYou.title')}</h1>
-            <p className="mt-1 text-xs text-[#52616B]">{t('forYou.subtitle')}</p>
-          </div>
+      <ForYouOverview state={state} personId={state.activePersona} lang={lang} onNavigate={onNavigate} />
 
-          <div className="flex flex-wrap items-center gap-3">
-            <label className="inline-flex min-h-[44px] items-center gap-2 text-xs font-medium text-[#101820]">
-              <input
-                type="checkbox"
-                checked={person.personalisationEnabled}
-                onChange={(e) => onTogglePersonalisation(e.target.checked)}
-                className="h-4 w-4 accent-[#176480]"
-              />
-              <span>{t('forYou.toggleLabel')}</span>
-            </label>
-
-            <label className="flex items-center gap-1.5 text-xs">
-              <SlidersHorizontal className="h-3.5 w-3.5 text-[#52616B]" aria-hidden="true" />
-              <select
-                value={person.availability}
-                onChange={(e) =>
-                  onTogglePersonalisation(
-                    person.personalisationEnabled,
-                    e.target.value as AvailabilityStatus
-                  )
-                }
-                aria-label={t('discover.filterAvailability')}
-                className="min-h-[40px] rounded border border-[#D9E0E3] bg-white px-2.5 text-xs text-[#101820]"
-              >
-                <option value="open_to_consultancy">{t('availability.open_to_consultancy')}</option>
-                <option value="open_to_collaboration">{t('availability.open_to_collaboration')}</option>
-                <option value="open_to_roles">{t('availability.open_to_roles')}</option>
-                <option value="not_currently_seeking">{t('availability.not_currently_seeking')}</option>
-              </select>
-            </label>
-          </div>
+      <details className="rounded-lg border border-[#D9E0E3] bg-white p-3" open={isNewlyActivated} data-testid="for-you-guidance">
+        <summary className="min-h-[36px] cursor-pointer text-sm font-semibold text-[#101820]">{lang === 'fr' ? 'Guide de démarrage' : 'Getting started guide'}</summary>
+        <div className="mt-2">
+          <NextStepsPanel state={state} personId={state.activePersona} lang={lang} isNewlyActivated={!!isNewlyActivated} onNavigate={onNavigate} />
         </div>
-      </section>
-
-      <NextStepsPanel
-        state={state}
-        personId={state.activePersona}
-        lang={lang}
-        isNewlyActivated={!!isNewlyActivated}
-        onNavigate={onNavigate}
-      />
+      </details>
 
       <div id="suggestions" />
 
@@ -130,6 +88,7 @@ export const ForYouView: React.FC<ForYouViewProps> = ({
         </div>
       )}
 
+      <h2 className="text-base font-semibold text-[#101820]">{t('forYou.title')}</h2>
       {!person.personalisationEnabled ? (
         <div className="rounded-lg border border-[#D9E0E3] bg-white p-6 text-sm text-[#52616B]">
           {t('forYou.disabledNotice')}

@@ -16,7 +16,7 @@ interface Props {
   notify: (m: string) => void;
 }
 
-export const AcademicPassport: React.FC<Props> = ({ state, lang, actor, update, notify }) => {
+export const AcademicPassport: React.FC<Props & { part?: 'requests' }> = ({ state, lang, actor, update, notify, part }) => {
   const [error, setError] = useState('');
   const [draft, setDraft] = useState({ title: '', institutionName: '', awardedDate: '' });
   const [chosen, setChosen] = useState<Record<string, string>>({});
@@ -35,7 +35,7 @@ export const AcademicPassport: React.FC<Props> = ({ state, lang, actor, update, 
   const requestStatus: Record<string, [string, string]> = { pending: ['Verification requested', 'Vérification demandée'], clarification_requested: ['The institution asks for clarification', 'L’établissement demande une précision'], verified: ['Confirmed', 'Confirmée'], rejected: ['Declined by the institution', 'Refusée par l’établissement'], not_awarding_institution: ['Returned: that institution did not award it', 'Renvoyée : cet établissement ne l’a pas délivrée'] };
   return (
     <section className={`${card} mt-4 space-y-3 text-sm`} data-testid="academic-passport">
-      <h2 className="text-base font-semibold">{L(lang, 'Academic qualifications and institution records', 'Qualifications et dossiers des établissements')}</h2>
+      <h2 className="text-base font-semibold">{part === 'requests' ? L(lang, 'Institution records and enquiries', 'Dossiers et questions des établissements') : L(lang, 'Qualifications and professional credentials', 'Qualifications et titres professionnels')}</h2>
       {error && <p role="alert" className="text-xs font-medium text-[#B42318]">{error}</p>}
 
       {offered.map((r) => {
@@ -60,7 +60,7 @@ export const AcademicPassport: React.FC<Props> = ({ state, lang, actor, update, 
         );
       })}
 
-      {credentials.map((c) => {
+      {part !== 'requests' && credentials.map((c) => {
         const standing = STANDING[qualificationStanding(state, c)];
         const record = getAcademicState(state).records.find((r) => r.credentialId === c.id);
         const request = [...requests].reverse().find((r) => r.credentialId === c.id && !r.issuedCredentialId);
@@ -100,7 +100,7 @@ export const AcademicPassport: React.FC<Props> = ({ state, lang, actor, update, 
         </article>
       ))}
 
-      <details data-testid="add-qualification">
+      {part !== 'requests' && <details data-testid="add-qualification">
         <summary className="cursor-pointer font-semibold">{L(lang, 'Add a qualification', 'Ajouter une qualification')}</summary>
         <form noValidate className="mt-2 grid gap-2 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); if (act(declareQualification(state, actor, draft), L(lang, 'Added as declared by you.', 'Ajoutée comme déclarée.'))) setDraft({ title: '', institutionName: '', awardedDate: '' }); }}>
           <Field label={L(lang, 'Qualification', 'Qualification')}><input className={input} name="qualification" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} /></Field>
@@ -108,7 +108,7 @@ export const AcademicPassport: React.FC<Props> = ({ state, lang, actor, update, 
           <Field label={L(lang, 'Award date', 'Date d’obtention')}><input className={input} name="awarded" type="date" value={draft.awardedDate} onChange={(e) => setDraft({ ...draft, awardedDate: e.target.value })} /></Field>
           <button type="submit" className={`${secondary} sm:w-fit sm:self-end`} data-testid="declare">{L(lang, 'Add', 'Ajouter')}</button>
         </form>
-      </details>
+      </details>}
     </section>
   );
 };

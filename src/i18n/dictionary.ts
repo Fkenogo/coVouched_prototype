@@ -481,7 +481,7 @@ export const DICTIONARY: Record<Language, TranslationDict> = {
     'forYou.title': 'For You',
     'forYou.subtitle': 'Explainable suggestions grounded strictly in public passport context.',
     'forYou.toggleLabel': 'Personalised suggestions',
-    'forYou.disabledNotice': 'Personalisation is disabled. Enable it in Settings or below to view public suggestions.',
+    'forYou.disabledNotice': 'Personalisation is off. Turn it on in Settings to see suggestions.',
     'forYou.enquire': 'Collaboration enquiry',
 
     // Sharing & Privacy (Journey H)
@@ -1029,7 +1029,7 @@ export const DICTIONARY: Record<Language, TranslationDict> = {
     'forYou.title': 'Pour vous',
     'forYou.subtitle': 'Suggestions explicables fondées uniquement sur les éléments publics.',
     'forYou.toggleLabel': 'Suggestions personnalisées',
-    'forYou.disabledNotice': 'La personnalisation est désactivée. Réactivez-la ici ou dans Paramètres.',
+    'forYou.disabledNotice': 'La personnalisation est désactivée. Réactivez-la dans Paramètres.',
     'forYou.enquire': 'Demande de collaboration',
 
     // Sharing & Privacy
