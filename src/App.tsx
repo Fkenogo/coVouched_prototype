@@ -66,7 +66,6 @@ import {
   isEmployer,
   simulateAuthorityCheck,
   isRecruitmentAgency,
-  pendingAgencyCount,
   mayEditPartnerDraft,
   agencyCan,
   respondToClaim,
@@ -866,7 +865,6 @@ function Prototype() {
         </span>
       ))}
       pendingRequestCount={pendingRequestCount}
-      agencyAlertCount={pendingAgencyCount(state, state.activePersona)}
       orgPendingCount={orgPendingCount}
       partnerAlertCount={partnerAlertCount}
       onChangePersona={handlePersonaChange}
@@ -1459,11 +1457,13 @@ function Prototype() {
           }}
           onNavigateCvImport={() => navigate('cv-import')}
           onNavigatePartnerClaim={() => navigate('claim-invite', true)}
+          onPreview={(passportId) => {
+            setSelectedPassportId(passportId);
+            navigate('public-passport');
+          }}
+          onShare={() => navigate('settings')}
+          qualifications={<AcademicPassport key={state.activePersona} state={state} lang={state.language} actor={state.activePersona} update={setState} notify={showToast} />}
         />
-      )}
-
-      {workspaceMode === 'personal' && !needsPassportStart && !isCreatingPassport && currentPersonalRoute === 'my-passport' && (
-        <AcademicPassport key={state.activePersona} state={state} lang={state.language} actor={state.activePersona} update={setState} notify={showToast} />
       )}
 
       {workspaceMode === 'personal' && !needsPassportStart && !isCreatingPassport && currentPersonalRoute === 'cv-import' && (
