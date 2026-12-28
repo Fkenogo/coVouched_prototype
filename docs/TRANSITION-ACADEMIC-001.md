@@ -72,4 +72,4 @@ Academic alignment is implemented on `feat/academic-workspace-alignment`, awaiti
 
 ## Update (COU-WS-ACA-001-CORR-001, 28 December 2026)
 
-The Founder has decided that an institution confirms and reviews only its own awards (D31, proposed). Decision 1 above in the earlier handover is closed. Current position: `CLOSE-READINESS-WS-ACA-001.md`; next workspace brief: `TRANSITION-PERSONAL-001.md`.
+The Founder has decided that an institution confirms and reviews only its own awards (D31, proposed). This closes the question under "For decision" in `HOV-01-WS-ACA-001.md`, whether an institution may confirm an award it did not make. Current position: `CLOSE-READINESS-WS-ACA-001.md`; next workspace brief: `TRANSITION-PERSONAL-001.md`.

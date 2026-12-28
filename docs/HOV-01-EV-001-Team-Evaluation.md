@@ -1456,9 +1456,10 @@ Owner: engineering, unless stated. Items G12, G13 and H1 to H9 still apply.
 | K6 | Duplicated qualification presentations in the Personal workspace; guided Passport qualifications cannot be sent for academic verification (automated review, PR #16) | Personal experience review |
 | K7 | Shared institutional partnership records across Academic, Recruitment Agency and Operator workspaces | Operator experience review, then engineering |
 | K8 | Recusal (G12), consent withdrawal (G13) and other cross-workspace requirements | Engineering |
-| K9 | **Material, open:** accepting an issued or confirmed record drops its kind, so a degree with a non-English title can count as professional-registration evidence and not as a qualification (`respondToRecord`; automated review, PR #16) | Technical Lead to assign |
+| K9 | **Material, open:** accepting an issued or confirmed record drops its kind, so a degree titled with a word the evaluation reads as registration (for example the French "Licence") counts as professional-registration evidence and not as a qualification (`respondToRecord`; automated review, PR #16) | Technical Lead to assign |
 | K10 | Each programme's Continue button on the Academic overview opens the first programme (automated review, PR #16) | Technical Lead to assign |
-| K11 | Awarding identity comes from an exact directory name when a qualification is entered; entries with no identity (CV import, unlisted institution) have no confirmation route, and there is no alias or merge handling | Engineering |
+| K11 | Awarding identity comes from the directory picker or a normalised name match when a qualification is entered; entries with no identity (CV import, unlisted institution) have no confirmation route, and there is no alias or merge handling | Engineering |
 | K12 | The two older seeded requests name other awarding bodies and can only be returned; other workspaces that show them still describe them as pending until then | Operator or engineering |
 | K13 | The unused `issueAcademicCredential` command lets an authorised representative issue to themselves (predates CORR-001; no screen calls it) | Engineering, retire with J8 |
 | K14 | Overview counts misdirected requests as pending until they are returned | Engineering |
+| K15 | Name matching edge cases: a legal suffix attached to a non-ASCII letter is still stripped, and accent stripping merges some letters such as Cyrillic й and и | Engineering |

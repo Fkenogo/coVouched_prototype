@@ -19,10 +19,10 @@
 
 ## Before acceptance, please note
 
-1. **K9, material and open:** an accepted record loses its kind, so a degree with a non-English title can count as registration evidence. Not caused by this correction and outside its scope.
+1. **K9, material and open:** an accepted record loses its kind, so a degree titled with a word the evaluation reads as registration (for example the French "Licence") can count as registration evidence. Not caused by this correction and outside its scope.
 2. **K10:** each programme's Continue button opens the first programme.
 3. French covers only part of the Academic screens; mobile was checked for overflow on two screens.
-4. Identity and authority are simulated and enforced only in the browser. The awarding institution is identified by an exact directory name when a qualification is entered.
+4. Identity and authority are simulated and enforced only in the browser. The awarding institution is identified when a qualification is entered, from the directory picker or by matching its name (ignoring case, punctuation, accents and legal suffixes).
 
 ## Deferred
 
