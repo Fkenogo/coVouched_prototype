@@ -82,3 +82,64 @@ A separate reviewer agent that did not write the code reviewed the candidate. It
 - Prerequisites from this work: server-side visibility rules, one qualification record, consent lifecycle, notification delivery.
 
 No merge and no deployment were performed. Founder acceptance and merge authorisation are separate gates.
+
+---
+
+# HOV-01 — COU-WS-PER-001-CORR-001 final Personal experience alignment
+
+**State:** candidate for Technical Lead readiness and final Founder experience acceptance. Not merged, not deployed, no hosted preview. Synthetic data only.
+
+| Item | Value |
+|---|---|
+| Starting SHA | `218cc9f6786f7bcc0b3a9dde0557764bd55388dd` |
+| Final SHA and R2 result | Recorded on pull request #17 |
+| Author | Claude Code (Claude Sonnet 5.6) |
+| Receipts | [START-01 and PRG-01](START-01-WS-PER-001-CORR-001.md) |
+| Decisions and carry-forward | [DECISIONS-WS-PER-001](DECISIONS-WS-PER-001.md), D40 to D45 |
+
+## Changes and reuse
+
+- **For You:** `domain/recommendations.ts`, `RecommendationCard`; reuses public search, the public passport projection, the avatar and the personalisation setting. Replaces the old suggestions section.
+- **Photograph:** `PhotoControls`, `setPhotograph`; the existing avatar shows it everywhere a summary appears, including the creation steps.
+- **Study dates:** one `QualificationForm` for add and edit on the existing month/year picker; `i18n/studyPeriod.ts`. New fields are optional, so no migration.
+- **Minor:** Discover wording and create action, access states on cards, one presentation per request, a pending connection fixture.
+- **Data revision** is `ws-per-001-corr`: older demo data shows the stale-data notice until reset.
+
+## Demo and reset
+
+Preview is local: `npm run build && npx vite preview --host 127.0.0.1 --port 4220`, identified by the final SHA on the pull request. Sign in as **Aline**; reset with prototype controls → Reset demo data.
+
+1. For You: two groups. Open Olivier, return, and Kevin's reason now refers to what you viewed. Turn personalisation off in Settings: both groups disappear, nothing else does.
+2. Profile: upload, preview, use, replace, remove a photograph.
+3. My Passport: add a qualification with a period and an award date; edit it.
+4. Discover: request Mariam's passport; switch to Mariam, approve; back as Aline the card opens it; withdraw as Mariam and it is restricted again.
+5. Connections: accepted, suggested and pending.
+
+## Evidence (CORR-A to J)
+
+`scripts/verify-personal.mjs`, journeys "CORR-A to C", "CORR-D", "CORR-E and F", "CORR-G and H", "CORR-I". CORR-F provenance and CORR-B permitted-state rules are also covered by `studyPeriod.test.ts` and `recommendations.test.ts`. CORR-J is covered by the seven other browser suites. Screenshots: `docs/screenshots/ws-per-001-corr/`.
+
+## Test results
+
+Type check and build pass. Domain tests 541/541. Browser checks: Personal 100, Academic 68, Bidder 91, Bidder corrections 57, Buyer 76, Employer 97, Recruitment 76, Recruitment corrections 47; all pass on the reviewed code.
+
+- One full run timed out in Personal, Bidder and Bidder corrections while other programs had the machine at a load above 100; all three passed when rerun.
+- The recruitment corrections check "report prepared without any other permission", reported as intermittent before, failed once during this work together with two claim checks. The two claim checks failed because of a change of ours (a hidden panel), since reverted. All three passed afterwards, but we have not shown that the report failure had the same cause, so the intermittency should still be treated as open.
+- The original Buyer browser suite is still missing beyond `verify-buyer.mjs`, and there is no CI. All results are local.
+- French wording has not been reviewed by a French speaker. English was checked at desktop width; French at 390px.
+
+## Findings reconciliation
+
+**Five automated review threads on `218cc9f`:** published added records now searchable; confirmation requests reach a representative without a workspace; unfinished study stays unfinished after copying; an institution-issued record reads as issued; request ids no longer collide. All fixed, with tests.
+
+**Automated commit security reviews during this work:** edits to a declared qualification now require an active account, refuse revoked entries and drop earlier validity; study fields count as evidence changes; institution standing no longer covers a holder's period; reusing the demo registrant slot clears every collection tied to that person; access ids are not reused; the creation preview shows the chosen photograph. All fixed.
+
+**Independent R2 delta review:** recorded on the pull request against its exact SHA.
+
+## Operator transition brief
+
+One addition: Operator will need to remove a photograph on a complaint without reading private content. Nothing else in this correction changes Operator responsibilities.
+
+## Personal closure readiness
+
+Ready for Founder experience acceptance once the Technical Lead confirms the R2 result. Open for engineering, not for another prototype cycle: the carry-forward list, server-side enforcement, French review. Merge needs separate authorisation. Next owner: coVouched Technical Lead.

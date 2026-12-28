@@ -25,3 +25,22 @@ Proposed identifiers only. None is claimed as incorporated into the authoritativ
 
 - **K6** (official confirmation for qualifications created through guided Passport creation): addressed in the prototype. A guided entry can be sent to the awarding institution from My Passport when that institution is registered and approved; otherwise an invitation is recorded as not sent. Production delivery and authority checks remain open.
 - **K16** (academic qualifications distinguished from professional credentials): addressed in the prototype. The type is chosen when a record is added and shown on each entry; it is never inferred from a title. Records without a recorded type are labelled as such. Model reconciliation remains open.
+
+## COU-WS-PER-001-CORR-001
+
+| ID | Decision | Source |
+|---|---|---|
+| D40 | For You leads with two groups, "Recommended for you" and "People you may know". Each card states one reason drawn only from what the viewer may already open: public content on a public passport, the summary card on a private one. | Founder feedback; rules are an implementation judgement |
+| D41 | Opening a passport is remembered on the device (the last ten) only while personalisation is on. Turning it off deletes the history. | Implementation judgement |
+| D42 | Study overlap is worded as possible, and only when both sides give a start and an end. A missing date or month is never assumed. | Assignment |
+| D43 | A chosen photograph is part of the minimum summary, with no visibility setting of its own. It is removed, not hidden. | Assignment |
+| D44 | Period of study and award date are separate. The holder may edit a self-declared entry only; an edit drops any validity or confirmation request that spoke about the earlier wording. Beside an institution's standing, the period is labelled as declared by the holder. | Assignment; wording is an implementation judgement |
+| D45 | Requests shows one presentation of each request: types answered in a panel are not also listed as rows on that tab. | Founder feedback |
+
+## Carry-forward added by CORR-001
+
+- **Visibility consent migration (restated).** Existing users who chose "Private" under the non-discoverable model must receive notice and a valid consent basis before their visibility changes. No migration was performed.
+- **Photograph storage.** The prototype re-encodes a picture to a 192px JPEG kept in browser storage. Production needs storage, delivery, size and type enforcement on the server, moderation, takedown and deletion on account closure.
+- **Recommendations.** Deterministic rules in the browser. Production needs server-side filtering by permission before anything is compared, a retention rule for browsing history, and an explanation consistent with what was compared.
+- **Connections of connections.** Only endorsements the author made public, by someone the viewer is connected with, are used. There is no permission for showing who knows whom; decide before adding it.
+- **CV import** in the Personal workspace does not extract qualifications, so there is no CV-derived qualification review to date.
