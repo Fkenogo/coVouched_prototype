@@ -120,3 +120,12 @@ test('changing the awarding institution’s identity withdraws the earlier revie
   const edited = updateQualification(renamed, id, input).nextState;
   assert.equal(edited.passportDraft!.certificateReviews.at(-1)!.status, 'withdrawn');
 });
+
+test('names that normalise to nothing never match each other', () => {
+  const s = fresh();
+  const horizon = s.organisations.find((o) => o.id === HORIZON)!;
+  const state = { ...s, organisations: [...s.organisations, { ...horizon, id: 'org-nonlatin', name: 'ዩኒቨርሲቲ' }] };
+  const picked = (institutionName: string) => addQualification(state, { kind: 'degree', institutionName, institutionId: 'org-nonlatin', title: 'BSc Testing', field: 'Testing', startDate: '2015-09', endDate: '2018-06', status: 'completed', skills: [] }).nextState.passportDraft!.qualifications.at(-1)!.institutionId;
+  assert.notEqual(picked('ኮሌጅ'), 'org-nonlatin', 'a different name confers nothing');
+  assert.equal(picked('ዩኒቨርሲቲ'), 'org-nonlatin', 'the organisation’s own name keeps the picked identity');
+});
