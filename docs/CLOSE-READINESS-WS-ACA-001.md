@@ -1,0 +1,29 @@
+# Academic Institution — closure readiness
+
+28 December 2026, COU-WS-ACA-001-CORR-001. **Ready for Technical Lead reconciliation and Founder acceptance. Not accepted, not merged, not deployed.** Experience prototype with synthetic data; not production ready.
+
+## Founder direction reflected
+
+| Direction | State |
+|---|---|
+| Institutions are responsible for their own awarded qualifications and do not confirm or review others' (D31, proposed) | Implemented and independently reviewed |
+| coVouched accommodates official external academic verification systems (D32, proposed) | Recorded for engineering; nothing built |
+| Operational implementation belongs to engineering (D33, proposed) | Recorded |
+
+## What changed in the experience
+
+- A request naming another awarding body can only be **returned to the individual**, in the workspace and in the lightweight response.
+- The individual can ask only the awarding institution. If it is not on coVouched, the screen says so.
+- A certificate can be shared for review with an academic institution only if it awarded that qualification. A person whose qualification is from elsewhere now sees no review option.
+- Only Horizon is an academic institution in the demo data, so two older seeded requests (Grace's registration, Kevin's degree) now demonstrate the return outcome. One correctly directed request (Aline's certificate) was added. Stored demo data resets.
+
+## Before acceptance, please note
+
+1. **K9, material and open:** an accepted record loses its kind, so a degree with a non-English title can count as registration evidence. Not caused by this correction and outside its scope.
+2. **K10:** each programme's Continue button opens the first programme.
+3. French covers only part of the Academic screens; mobile was checked for overflow on two screens.
+4. Identity and authority are simulated and enforced only in the browser. The awarding institution is identified by an exact directory name when a qualification is entered.
+
+## Deferred
+
+`HOV-01-EV-001-Team-Evaluation.md`, section K (with sections G, H and J). Personal review: K6. Operator review: K7, K12. To assign: K9, K10. Engineering: the rest.

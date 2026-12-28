@@ -36,3 +36,38 @@ Whether an institution may confirm an award it did not make (the prototype allow
 ## E. Outstanding commercial decisions
 
 Whether academic verification stays free (D25 covers organisation participation and verification); whether issuance, imports or onboarding are ever charged; terms with introducing agencies. No commission or settlement exists.
+
+---
+
+## CORR-001 — Founder direction of 28 December 2026
+
+Register check: D13 is the last entry in DR-001 (product `main` `b8c3c276`, not modified); D14 and D15 are proposed in product PRs #9 and #10; D16–D30 are proposed in this repository. **D31–D33 are therefore proposed identifiers.**
+
+### F. Founder decisions (assignment COU-WS-ACA-001-CORR-001 §4, §5, §10)
+
+| ID | Proposed register row | Prototype |
+|---|---|---|
+| D31 | Each academic institution is responsible for the qualifications it awarded. It does not officially confirm or review qualifications awarded by another institution in its Academic Institution capacity. | Implemented |
+| D32 | coVouched must accommodate verification through existing official academic institution systems, including where recruiters or employers initiate the check. The awarding institution or its authenticated system remains the authoritative source. | Recorded only; no integration built |
+| D33 | Detailed operational implementation of D32 belongs to engineering. | — |
+
+D31 supersedes the open production question in section D, "whether an institution may confirm an award it did not make".
+
+### G. Technical Lead architecture recommendations (not Founder decisions)
+
+Shared verification-engine requirements, for every workspace that records or shows a qualification check.
+
+**Intended support:** official institutional verification portals; credential verification references and codes; digitally verifiable academic credentials; authorised institutional API integrations; externally obtained verification evidence.
+
+**Keep four evidence classes distinct.** Only the first may show as institution-confirmed.
+
+| Class | Meaning | Prototype today |
+|---|---|---|
+| 1. Authenticated official result | The awarding institution, or its authenticated system, returns the result | "Confirmed by / Issued by the institution" (simulated) |
+| 2. Externally performed check | A recruiter, employer or other authorised party reports a check they ran elsewhere | **Not modelled** |
+| 3. Supporting document review | Someone examined a document | "Supporting document reviewed" |
+| 4. Self-declared | The individual's own statement | "Declared by the individual" |
+
+**Record for each check:** source (system or institution identity), method, outcome, reference or code, date performed, who initiated and who recorded it, and provenance of any attached evidence. A class 2 report never becomes class 1 by later editing; only a new authenticated result does.
+
+**Implementation notes:** hold the awarding institution as an identity on every qualification, not as free text; a portal link or code typed by a user is class 2 until the system itself authenticates the response; decide how results expire, are re-checked and are withdrawn when an institution revokes.

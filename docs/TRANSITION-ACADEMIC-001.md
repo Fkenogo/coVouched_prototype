@@ -69,3 +69,7 @@ Returned for Technical Lead review. The consolidation precondition above is met 
 ## Update (COU-WS-ACA-001, 27 December 2026)
 
 Academic alignment is implemented on `feat/academic-workspace-alignment`, awaiting Technical Lead reconciliation and Founder experience acceptance. It is not merged. Decisions 1 to 7 above are answered for the prototype in `DECISIONS-WS-ACA-001.md`; production and commercial questions remain open there. The sections above describe the position before this assignment.
+
+## Update (COU-WS-ACA-001-CORR-001, 28 December 2026)
+
+The Founder has decided that an institution confirms and reviews only its own awards (D31, proposed). Decision 1 above in the earlier handover is closed. Current position: `CLOSE-READINESS-WS-ACA-001.md`; next workspace brief: `TRANSITION-PERSONAL-001.md`.

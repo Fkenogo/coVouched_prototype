@@ -1443,3 +1443,22 @@ Owner: engineering, unless stated. Items G12, G13 and H1 to H9 still apply.
 | J13 | A completed certificate review stays verified after the reviewer's authority or permission is removed | Re-evaluate standing on authority change |
 | J14 | A different confirming organisation is shown as "(✓ name)" in My Passport and evaluation evidence, without the words "confirmed by"; other attestations may still show only the stated institution | One localised, accessible provenance display (with D28) |
 | J15 | Correct and Revoke still show on confirmation records to a member without the confirm permission (the command refuses), and the heading "Qualifications naming this institution" also covers awards it only confirmed | Align controls and wording |
+
+## K. Academic closure carry-forward (COU-WS-ACA-001-CORR-001, 28 December 2026)
+
+| # | Item | Belongs to |
+|---|---|---|
+| K1 | Scalable graduate registers and bulk processing (with J3, J12) | Engineering |
+| K2 | Official external academic verification integrations and the four evidence classes (D32; `DECISIONS-WS-ACA-001.md` G) | Engineering |
+| K3 | Production identity and representative authority enforcement (with J1, J7) | Engineering |
+| K4 | Credential authenticity and evidence provenance (with H1, J11, J14) | Engineering |
+| K5 | Remaining French localisation and mobile refinements (with J6) | Engineering |
+| K6 | Duplicated qualification presentations in the Personal workspace; guided Passport qualifications cannot be sent for academic verification (automated review, PR #16) | Personal experience review |
+| K7 | Shared institutional partnership records across Academic, Recruitment Agency and Operator workspaces | Operator experience review, then engineering |
+| K8 | Recusal (G12), consent withdrawal (G13) and other cross-workspace requirements | Engineering |
+| K9 | **Material, open:** accepting an issued or confirmed record drops its kind, so a degree with a non-English title can count as professional-registration evidence and not as a qualification (`respondToRecord`; automated review, PR #16) | Technical Lead to assign |
+| K10 | Each programme's Continue button on the Academic overview opens the first programme (automated review, PR #16) | Technical Lead to assign |
+| K11 | Awarding identity comes from an exact directory name when a qualification is entered; entries with no identity (CV import, unlisted institution) have no confirmation route, and there is no alias or merge handling | Engineering |
+| K12 | The two older seeded requests name other awarding bodies and can only be returned; other workspaces that show them still describe them as pending until then | Operator or engineering |
+| K13 | The unused `issueAcademicCredential` command lets an authorised representative issue to themselves (predates CORR-001; no screen calls it) | Engineering, retire with J8 |
+| K14 | Overview counts misdirected requests as pending until they are returned | Engineering |
