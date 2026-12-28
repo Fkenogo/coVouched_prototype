@@ -19,7 +19,7 @@
 
 ## Closed since
 
-**K9:** an accepted institution record keeps its type (degree, diploma, certificate, professional, other). Evidence: `HOV-01-WS-ACA-001-CORR-002.md`.
+**K9:** an accepted institution record keeps its type (degree, diploma, certificate, professional, other). Evidence: `HOV-01-WS-ACA-001-CORR-002.md`. K16 remains open.
 
 ## Before acceptance, please note
 
