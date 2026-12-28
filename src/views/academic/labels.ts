@@ -46,6 +46,7 @@ const ERRORS: Record<string, Pair> = {
   record_not_approved: ['Approve the record before issuing it.', 'Approuvez le dossier avant de l’émettre.'],
   record_not_issued: ['Issue the record before inviting.', 'Émettez le dossier avant d’inviter.'],
   review_note_required: ['Write a short note or reason.', 'Rédigez une courte note ou un motif.'],
+  qualification_not_completed: ['This can be confirmed once the study is completed.', 'La confirmation sera possible une fois les études terminées.'],
   already_requested: ['This has already been sent.', 'Cet envoi a déjà été fait.'],
   cohort_fields_required: ['Enter the programme name, qualification programme and period.', 'Saisissez le nom, la formation et la période.'],
   import_empty: ['No rows to import.', 'Aucune ligne à importer.'],

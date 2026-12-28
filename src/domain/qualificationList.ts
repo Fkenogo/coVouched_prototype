@@ -127,11 +127,13 @@ export function updateListedEntry(state: DemoState, id: string, input: DeclaredQ
   const before = state.passportDraft?.qualifications.find((q) => q.id === id);
   if (!before || !isAccountActive(state, CREATION_OWNER) || state.passportDraft?.ownerId !== CREATION_OWNER) return { nextState: state, error: 'credential_request_not_found' };
   const sameType = input.kind === before.kind || (before.kind === 'short_course' && input.kind === 'certificate');
+  // The form asks for no study period on a professional entry, so what is stored stays.
+  const asked = input.kind !== 'professional';
   const res = updateQualification(state, id, {
     kind: sameType ? before.kind : (input.kind as DraftQualification['kind']),
     institutionId: input.institutionName.trim() === before.institutionName ? before.institutionId : undefined,
-    institutionName: input.institutionName, title: input.title, field: before.field, skills: before.skills,
-    startDate: input.startDate ?? '', endDate: input.ongoing ? '' : (input.endDate ?? ''), awardDate: input.awardedDate,
+    institutionName: input.institutionName, title: input.title, field: input.field ?? before.field, skills: before.skills,
+    startDate: asked ? (input.startDate ?? '') : before.startDate, endDate: input.ongoing ? '' : asked ? (input.endDate ?? '') : before.endDate || input.awardedDate.slice(0, 7), awardDate: input.awardedDate,
     status: input.ongoing ? 'in_progress' : before.status === 'in_progress' ? 'completed' : before.status,
   });
   return res.errors ? { nextState: state, error: res.errors.endDate === 'dateOrder' || res.errors.awardDate ? 'study_dates_order' : 'academic_record_fields_required' } : { nextState: res.nextState };

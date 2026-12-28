@@ -103,7 +103,7 @@ export function recommendationsFor(state: DemoState, me: PersonaId): { forYou: F
   const empty = { forYou: [], known: [] };
   if (me === 'visitor' || !state.people[me]?.personalisationEnabled) return empty;
   const linked = new Set<string>(
-    state.relationships.filter((r) => (r.status === 'accepted' || r.status === 'pending') && (r.fromPersonId === me || r.toPersonId === me)).flatMap((r) => [r.fromPersonId, r.toPersonId])
+    state.relationships.filter((r) => (r.status !== 'suggested') && (r.fromPersonId === me || r.toPersonId === me)).flatMap((r) => [r.fromPersonId, r.toPersonId])
   );
   const all = projectPublicSearch(state, '', NONE).filter((i) => i.ownerId !== me);
   const mine = ownFacts(state, me);

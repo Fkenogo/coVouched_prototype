@@ -94,7 +94,8 @@ export function requestItems(state: DemoState, me: PersonaId): RequestItem[] {
   );
   for (const e of state.enquiries) {
     const type = participation.has(e.id) ? 'participation' : 'enquiry';
-    if (e.toPersonId === me) add(type, 'received', e.id, e.status, e.status === 'pending', e.partnerOrgName ?? e.fromName, e.purpose, e.createdAt);
+    // Once answered it leaves the panel, so History has to keep what was said.
+    if (e.toPersonId === me) add(type, 'received', e.id, e.status, e.status === 'pending', e.partnerOrgName ?? e.fromName, e.status === 'pending' ? e.purpose : `${e.purpose} — ${e.message}`, e.createdAt);
     if (e.fromPersonId === me) add(type, 'sent', e.id, e.status, e.status === 'pending', e.toName, e.purpose, e.createdAt);
   }
   const evaluation = listCandidateEvaluationRequests(state, me);

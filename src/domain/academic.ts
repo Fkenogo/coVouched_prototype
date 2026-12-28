@@ -89,6 +89,8 @@ export interface DeclaredQualificationInput {
   startDate?: string;
   endDate?: string;
   ongoing?: boolean;
+  /** Field of study, asked only where a guided entry needs one. */
+  field?: string;
 }
 
 /** The stored fields, or the reason the input is not accepted. Nothing missing is filled in. */
@@ -144,6 +146,8 @@ export function updateDeclaredQualification(state: DemoState, actor: PersonaId, 
       ...(changed
         ? {
             institutional: { ...inst, credentialRequests: inst.credentialRequests.filter((r) => r.credentialId !== id) },
+            // A question about a withdrawn request has nothing left to answer.
+            academic: state.academic && { ...state.academic, enquiries: state.academic.enquiries.map((q) => (inst.credentialRequests.some((r) => r.id === q.requestId && r.credentialId === id) ? { ...q, status: 'closed' as const } : q)) },
             institutionInvites: (state.institutionInvites ?? []).filter((x) => x.qualificationId !== id),
           }
         : {}),
@@ -157,6 +161,8 @@ export function requestQualificationVerification(state: DemoState, actor: Person
   if (actor === 'visitor' || !credential) return fail(state, 'credential_request_not_found');
   if (!state.organisations.some((o) => o.id === orgId && o.workspaceType === 'academic' && o.claimStatus === 'approved')) return fail(state, 'institution_not_found');
   if (!withinAwardAuthority(state, orgId, credential.issuerOrgId)) return fail(state, 'not_awarding_institution');
+  // Confirmation says an award was made, so it waits until the study is finished.
+  if ((credential.studyStatus ?? 'completed') !== 'completed') return fail(state, 'qualification_not_completed');
   const inst = getInstitutionalState(state);
   if (inst.credentialRequests.some((r) => r.credentialId === credentialId && r.institutionOrgId === orgId && (r.status === 'pending' || r.status === 'clarification_requested' || r.status === 'verified'))) return fail(state, 'already_requested');
   const text = note.trim() || 'Please confirm this qualification.';
@@ -185,6 +191,7 @@ export function answerVerificationRequest(state: DemoState, actor: PersonaId, re
   const ours = withinAwardAuthority(state, request.institutionOrgId, credential.issuerOrgId);
   if (returning && ours) return fail(state, 'unchanged');
   if (!returning && !ours) return fail(state, 'not_awarding_institution');
+  if (decision === 'verified' && (credential.studyStatus ?? 'completed') !== 'completed') return fail(state, 'qualification_not_completed');
   if (!returning && decision !== 'verified' && !note.trim()) return fail(state, 'review_note_required');
   let next: DemoState = {
     ...state,
@@ -312,7 +319,8 @@ export function respondToRecord(state: DemoState, actor: PersonaId, id: string, 
   const org = state.organisations.find((o) => o.id === r.orgId)!;
   let credentials = state.credentials;
   let credentialId = linkCredentialId;
-  const official = { kind: r.kind, issuerOrgId: org.id, issuerName: org.name, authenticity: 'issuer_signed' as const, validity: recordExpired(state, r) ? ('expired' as const) : ('current' as const) };
+  // An institution's record is of an award made, whatever the holder had said about still studying.
+  const official = { studyStatus: 'completed' as const, kind: r.kind, issuerOrgId: org.id, issuerName: org.name, authenticity: 'issuer_signed' as const, validity: recordExpired(state, r) ? ('expired' as const) : ('current' as const) };
   if (linkCredentialId) {
     const target = credentials.find((c) => c.id === linkCredentialId && c.ownerId === actor);
     if (target && (target.validity === 'revoked' || !withinAwardAuthority(state, r.orgId, target.issuerOrgId))) return fail(state, 'credential_not_linkable');

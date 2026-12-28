@@ -91,7 +91,7 @@ export const AcademicPassport: React.FC<Props & { part?: 'requests' }> = ({ stat
             {(q.draft ? !c || holderCanEdit(state, c) : c && holderCanEdit(state, c)) && (
               editing === q.id ? (
                 <QualificationForm id="edit-qualification" lang={lang} maxYear={maxYear} institutions={institutions.map((o) => o.name)} submitLabel={L(lang, 'Save', 'Enregistrer')}
-                  initial={{ title: q.title, institutionName: q.institutionName, awardedDate: q.date, kind: q.kind === 'short_course' ? 'certificate' : q.kind, startDate: q.startDate, endDate: q.endDate, ongoing: q.studyStatus === 'in_progress' }}
+                  withField={Boolean(q.draft)} initial={{ field: q.draft?.field, title: q.draft?.title ?? q.title, institutionName: q.institutionName, awardedDate: q.date, kind: q.kind === 'short_course' ? 'certificate' : q.kind, startDate: q.startDate, endDate: q.endDate, ongoing: q.studyStatus === 'in_progress' }}
                   onMissingType={missingType} onCancel={() => setEditing(null)}
                   onSubmit={(v) => { const ok = act(q.draft ? updateListedEntry(state, q.id, v) : updateDeclaredQualification(state, actor, q.id, v), saved()); if (ok) setEditing(null); return ok; }} />
               ) : (
@@ -100,7 +100,7 @@ export const AcademicPassport: React.FC<Props & { part?: 'requests' }> = ({ stat
             )}
             <VisibilityToggle lang={lang} subject={q.title} value={q.visibility} testId={`qualification-vis-${q.id}`} onChange={(v) => update(setQualificationVisibility(state, owner, q.id, v))} />
             {request && <p className={muted} data-testid="request-status">{state.organisations.find((o) => o.id === request.institutionOrgId)?.name}: {pick(lang, requestStatus[request.status])}{request.reviewNote ? ` — ${request.reviewNote}` : ''}</p>}
-            {!record && (!request || request.status === 'rejected' || request.status === 'not_awarding_institution') && q.standing !== 'institution_confirmed' && (
+            {!record && (q.studyStatus ?? 'completed') === 'completed' && (!request || request.status === 'rejected' || request.status === 'not_awarding_institution') && q.standing !== 'institution_confirmed' && (
               awarding ? (
                 <div className="flex flex-wrap items-end gap-2">
                   <button type="button" className={secondary} data-testid="request-verification" onClick={() => act(requestConfirmation(state, owner, q.id, awarding.id), L(lang, 'Request sent. Only this qualification is shared.', 'Demande envoyée. Seule cette qualification est partagée.'))}>{L(lang, `Ask ${awarding.name} to verify`, `Demander la vérification à ${awarding.name}`)}</button>

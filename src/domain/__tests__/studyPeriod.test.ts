@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   createInitialDemoState, declareQualification, getInstitutionalState,
   pendingRequests, projectPublicPassport, projectPublicSearch, qualificationList, requestConfirmation, setQualificationVisibility,
-  updateDeclaredQualification, type DemoState,
+  updateDeclaredQualification, updateListedEntry, addQualification, ensurePassportDraft, type DemoState,
 } from '..';
 import { authorisedCredentials } from '../qualificationEvidence';
 import { studyPeriod } from '../../i18n/studyPeriod';
@@ -85,4 +85,20 @@ test('editing a self-declared record drops the validity it had, and a suspended 
   assert.equal(edited.credentials.find((c) => c.id === made.q.id)!.validity, 'unknown');
   const revoked = { ...made.s, credentials: made.s.credentials.map((c) => (c.id === made.q.id ? { ...c, validity: 'revoked' as const } : c)) };
   assert.ok(updateDeclaredQualification(revoked, 'aline', made.q.id, base).error);
+});
+
+test('an unfinished study cannot be confirmed, and an institution record of it reads as completed', () => {
+  const made = add({ ...base, institutionName: inst(createInitialDemoState()).name, ongoing: true, awardedDate: '' });
+  assert.equal(requestConfirmation(made.s, 'aline', made.q.id, inst(made.s).id).error, 'qualification_not_completed');
+});
+
+test('a guided professional entry saves from the list editor and keeps its dates', () => {
+  let s = createInitialDemoState();
+  const added = addQualification({ ...ensurePassportDraft(s) }, { kind: 'professional', institutionName: 'Board X', title: 'Chartered Y', field: '', skills: [], startDate: '2019', endDate: '2020', status: 'completed' });
+  s = added.nextState;
+  const q = s.passportDraft!.qualifications.find((x) => x.title === 'Chartered Y')!;
+  const res = updateListedEntry(s, q.id, { title: 'Chartered Z', institutionName: 'Board X', awardedDate: '', kind: 'professional', endDate: '' });
+  assert.equal(res.error, undefined);
+  const after = res.nextState.passportDraft!.qualifications.find((x) => x.id === q.id)!;
+  assert.deepEqual([after.title, after.startDate, after.endDate], ['Chartered Z', '2019', '2020']);
 });

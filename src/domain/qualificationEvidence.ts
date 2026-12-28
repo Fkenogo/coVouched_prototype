@@ -43,7 +43,8 @@ export function authorisedCredentials(
       title: c.title,
       issuerName: attributedIssuer(state, c),
       validity: c.validity,
-      issuedDate: c.issuedDate,
+      // Both stores report the same date: the award date, else the end of study.
+      issuedDate: c.issuedDate || c.endDate || '',
       expiryDate: c.expiryDate,
       verificationSource:
         c.validity !== 'current'
@@ -69,7 +70,7 @@ export function authorisedCredentials(
       title: q.field && !q.title.toLowerCase().includes(q.field.toLowerCase()) ? `${q.title} (${q.field})` : q.title,
       issuerName: q.institutionName,
       validity: completed ? 'current' : 'unknown',
-      issuedDate: q.endDate,
+      issuedDate: q.awardDate || q.endDate,
       verificationSource: !completed
         ? 'self_declared'
         : trust === 'certificate_verified'

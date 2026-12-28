@@ -17,7 +17,9 @@ export const QualificationForm: React.FC<{
   onSubmit: (value: DeclaredQualificationInput) => boolean;
   onCancel?: () => void;
   onMissingType: () => void;
-}> = ({ id, lang, maxYear, institutions, initial, submitLabel, onSubmit, onCancel, onMissingType }) => {
+  /** Guided entries record a field of study for degrees and diplomas. */
+  withField?: boolean;
+}> = ({ id, lang, maxYear, institutions, initial, submitLabel, onSubmit, onCancel, onMissingType, withField }) => {
   const blank: DeclaredQualificationInput = { title: '', institutionName: '', awardedDate: '' };
   const [value, setValue] = useState<DeclaredQualificationInput>(initial ?? blank);
   const set = (patch: Partial<DeclaredQualificationInput>) => setValue((v) => ({ ...v, ...patch }));
@@ -34,6 +36,9 @@ export const QualificationForm: React.FC<{
       </Field>
       <Field label={L(lang, 'Qualification', 'Qualification')}><input className={input} name="qualification" value={value.title} onChange={(e) => set({ title: e.target.value })} /></Field>
       <Field label={L(lang, 'Awarding institution', 'Établissement qui délivre')}><input className={input} name="institution" list={list} value={value.institutionName} onChange={(e) => set({ institutionName: e.target.value })} /></Field>
+      {withField && (value.kind === 'degree' || value.kind === 'diploma') && (
+        <Field label={L(lang, 'Field of study', 'Domaine d’études')}><input className={input} name="field" value={value.field ?? ''} onChange={(e) => set({ field: e.target.value })} /></Field>
+      )}
       <datalist id={list}>{institutions.map((n) => <option key={n} value={n} />)}</datalist>
 
       {studied && (
