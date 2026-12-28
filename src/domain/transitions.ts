@@ -894,6 +894,8 @@ export function updatePersonalisationSettings(
 ): DemoState {
   return {
     ...state,
+    // Turning personalisation off also forgets what was opened.
+    passportViews: personalisationEnabled ? state.passportViews : (state.passportViews ?? []).filter((v) => v.viewerId !== personId),
     people: {
       ...state.people,
       [personId]: {

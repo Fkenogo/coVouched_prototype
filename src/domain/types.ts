@@ -689,6 +689,8 @@ export interface PassportDraft {
 }
 
 export interface DemoState {
+  /** Recently opened passports, kept only while personalisation is on. */
+  passportViews?: { viewerId: PersonaId; passportId: string }[];
   accessRequests?: AccessRequest[];
   institutionInvites?: { qualificationId: string; ownerId: Exclude<PersonaId, 'visitor'>; institutionName: string; status: 'recorded_not_sent'; at: string }[];
   /** Recruitment agency records: representation, clients, offers and presentation consent. */

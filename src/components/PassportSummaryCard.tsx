@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowRight, Lock } from 'lucide-react';
+import { CardAction } from './RecommendationCard';
 import { Language, PublicPassportSummary, initialsOf, uniqueSkills } from '../domain';
 import { PERSONAL_COPY } from '../i18n/personal';
 import { REFINE_COPY, experienceText } from '../i18n/passportRefine';
@@ -91,21 +91,8 @@ export const PassportSummaryCard: React.FC<{
       </div>
 
       <div className="mt-3 space-y-2 border-t border-[#D9E0E3] pt-3">
-        {isPrivate ? (
-          <>
-            <button type="button" data-testid="card-open" onClick={() => onOpen(item.passportId)} className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded border border-[#176480] bg-white px-4 py-2 text-xs font-medium text-[#176480] hover:bg-[#EEF6FA]">
-              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{copy.private}</span>
-              {item.acceptsRequests && <span aria-hidden="true">· {copy.request}</span>}
-            </button>
-            <p className="text-xs text-[#52616B]">{copy.controlled}</p>
-          </>
-        ) : (
-          <button type="button" data-testid="card-open" onClick={() => onOpen(item.passportId)} className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded bg-[#176480] px-4 py-2 text-xs font-medium text-white hover:bg-[#125066]">
-            <span>{copy.open}</span>
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-        )}
+        <CardAction item={item} lang={lang} onOpen={onOpen} />
+        {isPrivate && item.access !== 'approved' && <p className="text-xs text-[#52616B]">{copy.controlled}</p>}
         {actions}
       </div>
     </article>

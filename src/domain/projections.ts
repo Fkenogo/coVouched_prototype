@@ -1,3 +1,4 @@
+import { accessRequestsOf } from './privacy';
 import { publishedCredentials, qualificationList, type QualificationItem } from './qualificationList';
 import { hasDetailAccess, isDiscoverable, minimumSummary, summaryDetails, summaryShows, viewAsPublic } from './privacy';
 import { mayViewOrgRecords, recordConcernsOrg } from './orgAuthority';
@@ -111,6 +112,8 @@ export interface PublicPassportSummary {
   visibility: Passport['visibility'];
   /** False when a private holder accepts no access requests. */
   acceptsRequests: boolean;
+  /** The signed-in viewer's standing with a private passport. */
+  access: 'none' | 'pending' | 'approved';
   summaryEn: string;
   summaryFr: string;
   representedBy: string[];
@@ -181,6 +184,12 @@ export interface DeniedProjection {
     | 'share_not_found'
     | 'invitation_not_found';
 }
+
+/** Declined, withdrawn and cancelled requests all return the card to the restricted state. */
+const accessStateOf = (state: DemoState, passportId: string): 'none' | 'pending' | 'approved' => {
+  const mine = accessRequestsOf(state).filter((r) => r.passportId === passportId && r.requesterId === state.activePersona);
+  return mine.some((r) => r.status === 'approved') ? 'approved' : mine.some((r) => r.status === 'pending') ? 'pending' : 'none';
+};
 
 export function projectPublicSearch(
   state: DemoState,
@@ -327,6 +336,7 @@ export function projectPublicSearch(
       ...card,
       visibility: passport.visibility,
       acceptsRequests: passport.detailAccess !== 'closed',
+      access: accessStateOf(state, passport.id),
       sectorEn: person.sectorEn,
       sectorFr: person.sectorFr,
       trust: { confirmed, selfDeclared: statuses.length - confirmed },

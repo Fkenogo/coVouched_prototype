@@ -40,6 +40,7 @@ import {
   respondToVerificationInvitation,
   revokeShareGrant,
   sendCollaborationEnquiry,
+  recordPassportView,
   sendPartnerEnquiry,
   sendPartnerInvitation,
   setPassportVisibilityAndActivate,
@@ -243,6 +244,12 @@ function Prototype() {
               : currentPersonalRoute;
 
   const t = useMemo(() => createTranslator(state.language), [state.language]);
+
+  // Local browsing history for For You; the command ignores it when personalisation is off.
+  useEffect(() => {
+    if (workspaceMode !== 'personal' || currentPersonalRoute !== 'public-passport') return;
+    setState((prev) => recordPassportView(prev, prev.activePersona, selectedPassportId));
+  }, [workspaceMode, currentPersonalRoute, selectedPassportId]);
 
   useEffect(() => {
     saveDemoState(state);
@@ -1398,11 +1405,6 @@ function Prototype() {
           }}
           onNavigate={(target) => navigate(target)}
           isNewlyActivated={state.activePersona === 'jeanne' && onboardingJustActivated}
-          onSendEnquiry={(toId, purpose, message) => {
-            if (state.activePersona === 'visitor') return;
-            const fromId = state.activePersona;
-            setState((prev) => sendCollaborationEnquiry(prev, fromId, toId, purpose, message));
-          }}
         />
       )}
 

@@ -23,7 +23,8 @@ const person = (id: 'olivier' | 'esther', fullName: string, headlineEn: string, 
   bioEn: 'Fictional demo person.',
   bioFr: 'Personne fictive de démonstration.',
   availability: 'open_to_consultancy',
-  skills: [],
+  // One shared skill each, so For You has something honest to point to.
+  skills: id === 'olivier' ? ['Community Outreach', 'Stakeholder Communications'] : [],
   interests: [],
   personalisationEnabled: false,
   privateEmail: `${id}@example.com`,
@@ -117,7 +118,7 @@ export const DEMO_ATTESTATIONS: Attestation[] = [
 ];
 
 export const DEMO_CREDENTIALS: Credential[] = [
-  { id: 'cred-olivier-degree', ownerId: 'olivier', title: 'Bachelor degree in Public Health and Communications', issuerName: 'Great Lakes University (Fictional)', issuedDate: '2016-07-01', authenticity: 'issuer_signed', validity: 'current', visibility: 'public', notes: 'Fictional.' },
+  { id: 'cred-olivier-degree', ownerId: 'olivier', title: 'Bachelor degree in Public Health and Communications', issuerName: 'Great Lakes University (Fictional)', issuedDate: '2016-07-01', startDate: '2012-09', endDate: '2016-06', authenticity: 'issuer_signed', validity: 'current', visibility: 'public', notes: 'Fictional.' },
   { id: 'cred-olivier-private', ownerId: 'olivier', title: 'Private assessment letter', issuerName: 'Confidential client (Fictional)', issuedDate: '2020-01-01', authenticity: 'self_uploaded', validity: 'current', visibility: 'private', notes: 'Private. Fictional.' },
   { id: 'cred-esther-registration', ownerId: 'esther', title: 'Registered Supply-Chain Practitioner', issuerName: 'Supply-Chain Board (Fictional)', issuedDate: '2023-01-01', authenticity: 'self_uploaded', validity: 'current', visibility: 'public', notes: 'Fictional.' },
 ];

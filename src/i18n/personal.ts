@@ -3,7 +3,7 @@ import type { Language } from '../domain';
 /** Personal workspace copy added by COU-WS-PER-001. */
 const en = {
   card: {
-    open: 'Open Work Passport',
+    pending: 'Access requested', open: 'Open Work Passport',
     private: 'Private Work Passport',
     request: 'Request access',
     controlled: 'Additional information is controlled by the passport holder.',
@@ -31,7 +31,7 @@ const en = {
 
 const fr: typeof en = {
   card: {
-    open: 'Ouvrir le Work Passport',
+    pending: 'Accès demandé', open: 'Ouvrir le Work Passport',
     private: 'Work Passport privé',
     request: 'Demander l’accès',
     controlled: 'Les informations complémentaires sont contrôlées par le titulaire.',

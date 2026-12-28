@@ -51,3 +51,4 @@ export * from './academic';
 export * from './academicTypes';
 export { HORIZON } from './academicSeed';
 export { attributedIssuer } from './qualificationEvidence';
+export * from './recommendations';
