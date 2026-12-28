@@ -55,7 +55,7 @@ test('A and B: every record type is kept on acceptance, on a new credential and 
 });
 
 test('C, D and F: a French “Licence” issued as an academic award is not professional registration', () => {
-  for (const kind of ['degree', 'diploma', 'certificate'] as const) {
+  for (const kind of ['degree', 'diploma', 'certificate', 'other'] as const) {
     const { s, id } = issue(kind);
     assert.equal(evidenced(s, id).academic, true, kind);
     assert.equal(registration(s, id).suggestedStatus, 'not_evidenced', kind);

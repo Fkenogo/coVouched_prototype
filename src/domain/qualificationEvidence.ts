@@ -52,8 +52,8 @@ export function authorisedCredentials(
             ? 'independently_confirmed'
             : 'document_supplied',
       inProgress: false,
-      // An issued academic award is never read as a registration, whatever its title says. Other types keep the title reading.
-      academic: c.kind === 'degree' || c.kind === 'diploma' || c.kind === 'certificate' ? true : undefined,
+      // Of the recorded types only a professional qualification may be read as a registration from its title.
+      academic: c.kind !== undefined && c.kind !== 'professional' ? true : undefined,
       scope: scope(c.id),
     });
   }
