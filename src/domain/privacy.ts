@@ -111,7 +111,7 @@ export function requestAccess(
       accessRequests: [
         ...accessRequestsOf(state),
         {
-          id: `access-${accessRequestsOf(state).length + 1}-${requesterId}`,
+          id: `access-${accessRequestsOf(state).length + 1}-${Math.random().toString(36).slice(2, 8)}`,
           passportId,
           ownerId: passport.ownerId,
           requesterId,
@@ -136,7 +136,7 @@ function move(
   return {
     ...state,
     accessRequests: accessRequestsOf(state).map((r) =>
-      r.id === id ? { ...r, status: to, respondedAt: state.currentReferenceDate } : r
+      r.id === id && r[actorField] === actor && r.status === from ? { ...r, status: to, respondedAt: state.currentReferenceDate } : r
     ),
   };
 }

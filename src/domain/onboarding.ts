@@ -187,6 +187,22 @@ export function resetRegistrantSlot(state: DemoState): DemoState {
     passportViews: state.passportViews?.filter((v) => v.viewerId !== REGISTRANT_PERSONA && state.passports.find((p) => p.id === v.passportId)?.ownerId !== REGISTRANT_PERSONA),
     accessRequests: state.accessRequests?.filter((r) => r.requesterId !== REGISTRANT_PERSONA && r.ownerId !== REGISTRANT_PERSONA),
     institutionInvites: state.institutionInvites?.filter((i) => i.ownerId !== REGISTRANT_PERSONA),
+    academic: state.academic && {
+      ...state.academic,
+      records: state.academic.records.filter((r) => r.holderPersonId !== REGISTRANT_PERSONA),
+      enquiries: state.academic.enquiries.filter((e) => e.personId !== REGISTRANT_PERSONA),
+    },
+    institutional: state.institutional && {
+      ...state.institutional,
+      credentialRequests: state.institutional.credentialRequests.filter((r) => r.ownerPersonId !== REGISTRANT_PERSONA),
+    },
+    agency: state.agency && {
+      ...state.agency,
+      representations: state.agency.representations.filter((r) => r.personId !== REGISTRANT_PERSONA),
+      opportunities: state.agency.opportunities.filter((r) => r.personId !== REGISTRANT_PERSONA),
+      presentations: state.agency.presentations.filter((r) => r.personId !== REGISTRANT_PERSONA),
+      recommendations: state.agency.recommendations.filter((r) => r.personId !== REGISTRANT_PERSONA),
+    },
     endorsements: state.endorsements.filter((e) => e.recipientPersonId !== REGISTRANT_PERSONA && e.endorserPersonId !== REGISTRANT_PERSONA),
     recommendations: state.recommendations.filter((r) => r.recipientPersonId !== REGISTRANT_PERSONA && r.authorPersonId !== REGISTRANT_PERSONA),
     orgIssuedOffers: state.orgIssuedOffers.filter((o) => o.recipientPersonId !== REGISTRANT_PERSONA),

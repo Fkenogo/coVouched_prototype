@@ -40,10 +40,7 @@ export const RequestsHub: React.FC<{
   const listed = all.filter((i) => inTab(i, tab) && (type === 'all' || i.type === type));
   const rows = listed.filter((i) => !PANEL_TYPES[tab].includes(i.type));
   const types = Array.from(new Set(all.map((i) => i.type)));
-  // A panel appears only when this person has something of its kind. Confirmation and certificate
-  // queues also serve reviewers, whose work is not all listed here, so those are always offered.
-  const shows = (...wanted: RequestType[]) =>
-    (type === 'all' || wanted.includes(type)) && (wanted.includes('qualification_confirmation') || all.some((i) => wanted.includes(i.type)));
+  const shows = (...wanted: RequestType[]) => type === 'all' || wanted.includes(type);
   const button = 'min-h-[40px] rounded border border-[#D9E0E3] bg-white px-3 text-xs font-medium text-[#101820]';
 
   return (

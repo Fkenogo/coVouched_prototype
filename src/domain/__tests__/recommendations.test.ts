@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createInitialDemoState, recommendationsFor, recordPassportView, updatePersonalisationSettings, projectPublicSearch, setPhotograph, registerDemoAccount, requestAccess, resetRegistrantSlot } from '..';
+import { createInitialDemoState, recommendationsFor, recordPassportView, updatePersonalisationSettings, projectPublicSearch, setPhotograph, registerDemoAccount, requestAccess, resetRegistrantSlot, requestItems } from '..';
 
 const reasons = (r: ReturnType<typeof recommendationsFor>) => Object.fromEntries([...r.forYou, ...r.known].map((x) => [x.item.ownerId, x.reasonEn]));
 
@@ -58,6 +58,9 @@ test('reusing the registrant slot keeps no browsing history, access request or i
   let s = recordPassportView((made as { nextState: ReturnType<typeof createInitialDemoState> }).nextState, 'jeanne', 'pp-kevin');
   s = requestAccess(s, 'jeanne', 'pp-mariam', 'x').nextState;
   assert.equal(s.passportViews!.length, 1);
-  const next = resetRegistrantSlot(s);
+  const withAgency = { ...s, agency: { representations: [{ id: 'r', personId: 'jeanne' }], opportunities: [], presentations: [], recommendations: [], clients: [], clientReports: [], batches: [] } as never };
+  const next = resetRegistrantSlot(withAgency);
+  assert.equal(next.agency!.representations.length, 0);
+  assert.deepEqual(requestItems(next, 'jeanne'), []);
   assert.deepEqual([next.passportViews ?? [], next.accessRequests ?? []], [[], []]);
 });
