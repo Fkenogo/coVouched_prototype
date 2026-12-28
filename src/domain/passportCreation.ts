@@ -300,7 +300,7 @@ export function ensureOrganisation(
 ): { organisations: Organisation[]; orgId?: string } {
   const trimmed = name.trim();
   // A picked id counts only while it still matches the written name, so identity and wording cannot diverge.
-  // Normalisation keeps Latin letters and digits only; a name it empties must match exactly.
+  // A name that normalises to nothing (punctuation or a legal suffix only) must match exactly.
   const sameName = (other: string) => (normaliseOrgName(trimmed) ? normaliseOrgName(other) === normaliseOrgName(trimmed) : other.trim().normalize() === trimmed.normalize());
   if (id && state.organisations.some((o) => o.id === id && sameName(o.name))) return { organisations: state.organisations, orgId: id };
   if (!trimmed) return { organisations: state.organisations };

@@ -129,3 +129,13 @@ test('names that normalise to nothing never match each other', () => {
   assert.notEqual(picked('ኮሌጅ'), 'org-nonlatin', 'a different name confers nothing');
   assert.equal(picked('ዩኒቨርሲቲ'), 'org-nonlatin', 'the organisation’s own name keeps the picked identity');
 });
+
+test('names in other scripts are compared in full, not by the Latin text or digits they share', () => {
+  const s = fresh();
+  const horizon = s.organisations.find((o) => o.id === HORIZON)!;
+  const state = { ...s, organisations: [...s.organisations, { ...horizon, id: 'org-nonlatin', name: 'ዩኒቨርሲቲ 2' }] };
+  const picked = addQualification(state, { kind: 'degree', institutionName: 'ኮሌጅ 2', institutionId: 'org-nonlatin', title: 'BSc Testing', field: 'Testing', startDate: '2015-09', endDate: '2018-06', status: 'completed', skills: [] });
+  assert.notEqual(picked.nextState.passportDraft!.qualifications.at(-1)!.institutionId, 'org-nonlatin');
+  const added = declareQualification(state, 'kevin', { title: 'Certificate', institutionName: 'ኮሌጅ 2', awardedDate: '2024-05-01' });
+  assert.equal(cred(ok(added), added.data!.id!).issuerOrgId, undefined);
+});
