@@ -4,7 +4,7 @@ import { isOperatorPersona } from './operatorExtended';
 import { photoSrc } from './photoFixtures';
 import { uniqueSkills } from './skills';
 import { draftOwnedBy, providedText, publicPerson, publicPhoto } from './passportPublic';
-import { DemoState, DetailAccess, Passport, PersonaId, SummaryField } from './types';
+import { DemoState, DetailAccess, Passport, Person, PersonaId, SummaryField } from './types';
 
 /**
  * Four separate controls: a passport is discoverable through a summary card; detailed access to a
@@ -147,3 +147,26 @@ export const withdrawAccess = (state: DemoState, holder: Holder, id: string): De
   move(state, id, 'ownerId', holder, 'approved', 'withdrawn');
 export const cancelAccessRequest = (state: DemoState, requester: Holder, id: string): DemoState =>
   move(state, id, 'requesterId', requester, 'pending', 'cancelled');
+
+/** The holder's own profile details. Only changed values are written, so a translation is not overwritten. */
+export function updateProfile(
+  state: DemoState,
+  ownerId: Holder,
+  input: { headline: string; summary: string; city: string; country: Person['country']; availability: Person['availability'] },
+  lang: 'en' | 'fr'
+): DemoState {
+  const person = state.people[ownerId];
+  const next: Person = { ...person, city: input.city.trim(), country: input.country, availability: input.availability };
+  const headline = input.headline.trim();
+  const summary = input.summary.trim();
+  if (headline !== (lang === 'fr' ? person.headlineFr : person.headlineEn)) Object.assign(next, { headlineEn: headline, headlineFr: headline });
+  if (summary !== (lang === 'fr' ? person.bioFr : person.bioEn)) Object.assign(next, { bioEn: summary, bioFr: summary });
+  const draft = draftOwnedBy(state, ownerId);
+  return {
+    ...state,
+    people: { ...state.people, [ownerId]: next },
+    ...(draft
+      ? { passportDraft: { ...draft, profile: { ...draft.profile, headline: next.headlineEn, summary: next.bioEn, city: next.city, country: next.country } } }
+      : {}),
+  };
+}

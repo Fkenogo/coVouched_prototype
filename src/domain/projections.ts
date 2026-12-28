@@ -1,4 +1,4 @@
-import { publishedCredentials, type QualificationItem } from './qualificationList';
+import { publishedCredentials, qualificationList, type QualificationItem } from './qualificationList';
 import { hasDetailAccess, isDiscoverable, minimumSummary, summaryDetails, summaryShows, viewAsPublic } from './privacy';
 import { mayViewOrgRecords, recordConcernsOrg } from './orgAuthority';
 import { hasInstitutionalPermission } from './institutional';
@@ -386,7 +386,7 @@ export function projectPublicPassport(
     ...experienceFields(publicRecords, state.currentReferenceDate),
     qualifications: publicQualifications(state, person.id),
     languages: publicLanguages(state, person.id),
-    credentials: publishedCredentials(state, person.id),
+    credentials: publishedCredentials(state, person.id).map(({ credential: _c, draft: _d, ...shown }) => shown),
     records: publicRecords.map((r) => ({
       recordId: r.id,
       fields: fieldStatuses(state, r),
@@ -720,6 +720,8 @@ export interface ShareRecipientProjection {
   country: Country;
   city: string;
   expiresAt?: string;
+  /** Only the holder's own qualifications named in the grant. Certificates and files are never included. */
+  qualifications: QualificationItem[];
   records: PublicWorkRecordView[];
   recommendations: Recommendation[];
 }
@@ -767,6 +769,9 @@ export function projectShareRecipient(
     city: owner.city,
     expiresAt: grant.expiresAt,
     records: selectedRecords,
+    qualifications: qualificationList(state, grant.ownerId)
+      .filter((q) => grant.credentialIds?.includes(q.id))
+      .map(({ credential: _c, draft: _d, ...shown }) => shown),
     recommendations: grant.includeRecommendations
       ? state.recommendations.filter(
           (rec) => rec.recipientPersonId === grant.ownerId && rec.visibility === 'public'

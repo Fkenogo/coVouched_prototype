@@ -497,6 +497,8 @@ export interface ShareGrant {
   label: string;
   token: string;
   recordIds: string[];
+  /** Qualifications the holder ticked for this link. */
+  credentialIds?: string[];
   includeRecommendations: boolean;
   /** The holder chose to include contribution roles on records that are not public. */
   includesContribution?: boolean;

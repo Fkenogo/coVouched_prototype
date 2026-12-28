@@ -903,7 +903,8 @@ export function createShareGrant(
   recordIds: string[],
   includeRecommendations: boolean,
   expiresAt?: string,
-  includesContribution = false
+  includesContribution = false,
+  credentialIds: string[] = []
 ): { nextState: DemoState; grant: ShareGrant } {
   const grant: ShareGrant = {
     id: makeId('share'),
@@ -911,6 +912,7 @@ export function createShareGrant(
     label: label.trim(),
     token: `cv-share-${Math.random().toString(36).slice(2, 9)}`,
     recordIds,
+    credentialIds,
     includeRecommendations,
     includesContribution,
     expiresAt: expiresAt || undefined,

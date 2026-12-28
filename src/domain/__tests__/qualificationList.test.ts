@@ -3,6 +3,13 @@ import assert from 'node:assert/strict';
 import {
   addQualification,
   createInitialDemoState,
+  createShareGrant,
+  projectShareRecipient,
+  removeQualification,
+  setItemVisibility,
+  setPassportVisibilityAndActivate,
+  updateQualification,
+  revokeShareGrant,
   declareQualification,
   getInstitutionalState,
   inviteInstitution,
@@ -70,4 +77,57 @@ test('an unregistered institution can be noted for invitation; nothing is sent a
   assert.equal(s.institutionInvites![0].status, 'recorded_not_sent');
   assert.equal(qualificationList(s, 'aline').find((x) => x.id === q.id)!.standing, 'declared');
   assert.equal(inviteInstitution(s, 'aline', q.id), s);
+});
+
+test('a scoped share includes only the qualifications the holder ticked, and stops on withdrawal', () => {
+  let s = declareQualification(createInitialDemoState(), 'aline', { title: 'Zz Shared', institutionName: 'Somewhere', awardedDate: '2020-01-01', kind: 'certificate' }).nextState;
+  s = declareQualification(s, 'aline', { title: 'Zz Kept', institutionName: 'Somewhere', awardedDate: '2020-01-01', kind: 'certificate' }).nextState;
+  const id = qualificationList(s, 'aline').find((q) => q.title === 'Zz Shared')!.id;
+  const other = qualificationList(s, 'kevin')[0]?.id;
+  const made = createShareGrant(s, 'aline', 'Pack', [], false, undefined, false, [id, ...(other ? [other] : [])]);
+  const view = projectShareRecipient(made.nextState, made.grant.token);
+  assert.ok(view.authorized);
+  assert.deepEqual(view.qualifications.map((q) => q.title), ['Zz Shared']);
+  assert.equal(projectShareRecipient(revokeShareGrant(made.nextState, made.grant.id), made.grant.token).authorized, false);
+});
+
+function published(): { s: DemoState; id: string } {
+  const inst = institution(createInitialDemoState());
+  let s = guided(inst.name);
+  const id = qualificationList(s, 'jeanne')[0].id;
+  s = setPassportVisibilityAndActivate(s, 'jeanne', 'public', true);
+  if (!s.passports.some((p) => p.ownerId === 'jeanne')) s = { ...s, passports: [...s.passports, { id: 'pp-jeanne', ownerId: 'jeanne', status: 'active', visibility: 'public' }] };
+  s = requestConfirmation(setQualificationVisibility(s, 'jeanne', id, 'public'), 'jeanne', id, inst.id).nextState;
+  return { s, id };
+}
+const publicIds = (s: DemoState) => {
+  const view = projectPublicPassport(s, s.passports.find((p) => p.ownerId === 'jeanne')!.id, 'visitor');
+  return view.authorized ? [...view.qualifications, ...view.credentials].map((q) => q.id) : [];
+};
+
+test('hiding a qualification after a confirmation request hides every copy of it', () => {
+  const { s, id } = published();
+  assert.deepEqual(publicIds(s), [id]);
+  const hidden = setItemVisibility(s, 'qualification', id, 'private');
+  assert.deepEqual(publicIds(hidden), []);
+  assert.equal(hidden.credentials.find((c) => c.id === id)!.visibility, 'private');
+});
+
+test('removing a qualification removes its copy and withdraws the pending request', () => {
+  const { s, id } = published();
+  const gone = removeQualification(s, id);
+  assert.deepEqual(publicIds(gone), []);
+  assert.equal(qualificationList(gone, 'jeanne').length, 0);
+  assert.equal(getInstitutionalState(gone).credentialRequests.some((r) => r.credentialId === id), false);
+});
+
+test('editing a qualification withdraws a request made about the earlier wording', () => {
+  const { s, id } = published();
+  const q = s.passportDraft!.qualifications[0];
+  const edited = updateQualification(s, id, {
+    kind: q.kind, institutionName: q.institutionName, institutionId: q.institutionId, title: 'MSc Agriculture', field: q.field,
+    startDate: q.startDate, endDate: q.endDate, status: q.status,
+  }).nextState;
+  assert.equal(qualificationList(edited, 'jeanne')[0].title, 'MSc Agriculture');
+  assert.equal(getInstitutionalState(edited).credentialRequests.some((r) => r.credentialId === id), false);
 });

@@ -22,8 +22,8 @@ export const DICTIONARY: Record<Language, TranslationDict> = {
     'app.offlineBanner': 'Offline mode · Using local browser state.',
     'app.onlineLabel': 'Online',
     'app.offlineLabel': 'Offline',
-    'app.installApp': 'Install app',
-    'app.installIos': 'Install on iPhone',
+    'app.installApp': 'Install coVouched',
+    'app.installIos': 'Install coVouched',
     'app.installIosTitle': 'Install coVouched on iPhone or iPad',
     'app.installIosSteps': '1. Tap Share in Safari. 2. Choose Add to Home Screen.',
     'app.close': 'Close',
@@ -485,7 +485,7 @@ export const DICTIONARY: Record<Language, TranslationDict> = {
     'forYou.enquire': 'Collaboration enquiry',
 
     // Sharing & Privacy (Journey H)
-    'share.title': 'Sharing & Privacy Controls',
+    'share.title': 'Sharing',
     'share.selectRecords': 'Select records for scoped share',
     'share.labelInput': 'Share link label',
     'share.expiryInput': 'Optional expiry date',
@@ -498,7 +498,7 @@ export const DICTIONARY: Record<Language, TranslationDict> = {
     'share.openSimulatedLink': 'Test recipient link view',
     'share.staticSnapshotNote':
       'Static exports are dated snapshots; previously downloaded copies cannot be recalled.',
-    'share.downloadSnapshot': 'Export dated snapshot (JSON)',
+    'share.downloadSnapshot': 'Export prototype data (JSON)',
     'share.accessDeniedTitle': 'Shared link unavailable',
     'share.accessDeniedRevoked': 'This share grant was revoked by the passport owner.',
     'share.accessDeniedExpired': 'This share grant has expired.',
@@ -523,9 +523,8 @@ export const DICTIONARY: Record<Language, TranslationDict> = {
 
     // Settings & PWA (Check P)
     'settings.title': 'Settings',
-    'settings.offlineCaching': 'Optional offline asset caching (Service Worker)',
-    'settings.offlineCachingHelp':
-      'Enable to cache app shell assets for low-bandwidth review. Turn off if reviewing frequent updates.',
+    'settings.offlineCaching': 'Offline access',
+    'settings.offlineCachingHelp': 'Keep the app’s screens on this device so it opens without a connection.',
     'settings.cacheResetTitle': 'Application cache & version recovery',
     'settings.cacheResetHelp':
       'Clears Service Worker and browser Cache Storage to load fresh assets without erasing your demo workspace data.',
@@ -571,8 +570,8 @@ export const DICTIONARY: Record<Language, TranslationDict> = {
     'app.offlineBanner': 'Mode hors ligne · Utilisation du stockage local.',
     'app.onlineLabel': 'En ligne',
     'app.offlineLabel': 'Hors ligne',
-    'app.installApp': 'Installer l’app',
-    'app.installIos': 'Installer sur iPhone',
+    'app.installApp': 'Installer coVouched',
+    'app.installIos': 'Installer coVouched',
     'app.installIosTitle': 'Installer coVouched sur iPhone ou iPad',
     'app.installIosSteps': '1. Touchez Partager dans Safari. 2. Choisissez Sur l’écran d’accueil.',
     'app.close': 'Fermer',
@@ -1034,7 +1033,7 @@ export const DICTIONARY: Record<Language, TranslationDict> = {
     'forYou.enquire': 'Demande de collaboration',
 
     // Sharing & Privacy
-    'share.title': 'Partage et confidentialité',
+    'share.title': 'Partage',
     'share.selectRecords': 'Sélectionner les éléments à partager',
     'share.labelInput': 'Libellé du partage',
     'share.expiryInput': 'Date d’expiration facultative',
@@ -1047,7 +1046,7 @@ export const DICTIONARY: Record<Language, TranslationDict> = {
     'share.openSimulatedLink': 'Tester la vue du lien',
     'share.staticSnapshotNote':
       'Les exports statiques sont des instantanés datés ; les copies déjà téléchargées ne peuvent être rappelées.',
-    'share.downloadSnapshot': 'Exporter un instantané daté (JSON)',
+    'share.downloadSnapshot': 'Exporter les données du prototype (JSON)',
     'share.accessDeniedTitle': 'Lien de partage indisponible',
     'share.accessDeniedRevoked': 'Ce partage a été révoqué par le titulaire du passeport.',
     'share.accessDeniedExpired': 'Ce lien de partage a expiré.',
@@ -1072,9 +1071,8 @@ export const DICTIONARY: Record<Language, TranslationDict> = {
 
     // Settings & PWA
     'settings.title': 'Paramètres',
-    'settings.offlineCaching': 'Mise en cache hors ligne facultative (Service Worker)',
-    'settings.offlineCachingHelp':
-      'Active la mise en cache des ressources pour une consultation à faible débit. Désactivez si vous testez des mises à jour.',
+    'settings.offlineCaching': 'Accès hors ligne',
+    'settings.offlineCachingHelp': 'Gardez les écrans de l’application sur cet appareil pour l’ouvrir sans connexion.',
     'settings.cacheResetTitle': 'Cache applicatif et récupération de version',
     'settings.cacheResetHelp':
       'Vide le cache du Service Worker pour charger les derniers fichiers sans effacer vos données de démonstration.',

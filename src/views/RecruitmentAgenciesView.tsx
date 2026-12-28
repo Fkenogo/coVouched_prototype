@@ -19,7 +19,7 @@ import {
 } from '../domain';
 import { Badge, Heading, L, card, input, muted, primary, secondary, useRun } from './bidder/ui';
 
-export const RecruitmentAgencies: React.FC<{ state: DemoState; lang: Language; update: (s: DemoState) => void; notify: (m: string) => void }> = ({ state, lang, update, notify }) => {
+export const RecruitmentAgencies: React.FC<{ state: DemoState; lang: Language; update: (s: DemoState) => void; notify: (m: string) => void; part?: 'requests' | 'representing' }> = ({ state, lang, update, notify, part = 'requests' }) => {
   const me = state.activePersona;
   const { run, alert } = useRun(lang, update, notify);
   const [reference, setReference] = useState('');
@@ -34,8 +34,24 @@ export const RecruitmentAgencies: React.FC<{ state: DemoState; lang: Language; u
   const org = (id: string) => state.organisations.find((o) => o.id === id)?.name ?? id;
   return (
     <div className="space-y-3" data-testid="my-agencies">
-      <Heading title={L(lang, 'Recruitment Agencies', 'Agences de recrutement')} note={L(lang, 'You own your Work Passport. Representation is not exclusive, gives no right to edit, verify or share your records, and you can end it at any time.', 'Votre Passeport vous appartient. La représentation n’est pas exclusive, ne permet ni de modifier, ni de vérifier, ni de partager vos éléments, et vous pouvez y mettre fin à tout moment.')} />
+      <Heading title={part === 'representing' ? L(lang, 'Recruitment representation', 'Représentation en recrutement') : L(lang, 'Recruitment agencies', 'Agences de recrutement')} note={L(lang, 'You own your Work Passport. Representation is not exclusive, gives no right to edit, verify or share your records, and you can end it at any time.', 'Votre Passeport vous appartient. La représentation n’est pas exclusive, ne permet ni de modifier, ni de vérifier, ni de partager vos éléments, et vous pouvez y mettre fin à tout moment.')} />
       {alert}
+      {part === 'representing' ? (
+        <>
+      <section className={`${card} space-y-2`} data-testid="agency-active">
+        <h2 className="text-base font-semibold">{L(lang, 'Representing you', 'Vous représentent')}</h2>
+        {active.length === 0 && <p className={muted}>{L(lang, 'No agency represents you.', 'Aucune agence ne vous représente.')}</p>}
+        {active.map((r) => (
+          <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-[#D9E0E3] pt-2 text-xs" data-testid="my-agency">
+            <p><strong className="text-sm">{org(r.orgId)}</strong> <Badge tone="good">{L(lang, 'Representation active', 'Représentation active')}</Badge> <span className={muted}>{L(lang, 'Linked since', 'Depuis le')} {r.respondedAt}</span></p>
+            <button type="button" className={secondary} data-testid="end-my-representation" onClick={() => run(endRepresentation(state, me, r.id), L(lang, 'Representation ended.', 'Représentation terminée.'))}>{L(lang, 'End representation', 'Mettre fin')}</button>
+          </div>
+        ))}
+        {past.length > 0 && <ul className={muted}>{past.map((r) => <li key={r.id}>{org(r.orgId)} · {r.status === 'declined' ? L(lang, 'declined', 'refusée') : L(lang, 'ended', 'terminée')} {r.endedAt ?? r.respondedAt}</li>)}</ul>}
+      </section>
+        </>
+      ) : (
+        <>
       <section className={`${card} space-y-2`} data-testid="agency-requests">
         <h2 className="text-base font-semibold">{L(lang, 'Requests', 'Demandes')}</h2>
         {pending.length === 0 && <p className={muted}>{L(lang, 'No representation request.', 'Aucune demande de représentation.')}</p>}
@@ -49,17 +65,6 @@ export const RecruitmentAgencies: React.FC<{ state: DemoState; lang: Language; u
             </div>
           </div>
         ))}
-      </section>
-      <section className={`${card} space-y-2`} data-testid="agency-active">
-        <h2 className="text-base font-semibold">{L(lang, 'Representing you', 'Vous représentent')}</h2>
-        {active.length === 0 && <p className={muted}>{L(lang, 'No agency represents you.', 'Aucune agence ne vous représente.')}</p>}
-        {active.map((r) => (
-          <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-[#D9E0E3] pt-2 text-xs" data-testid="my-agency">
-            <p><strong className="text-sm">{org(r.orgId)}</strong> <Badge tone="good">{L(lang, 'Representation active', 'Représentation active')}</Badge> <span className={muted}>{L(lang, 'Linked since', 'Depuis le')} {r.respondedAt}</span></p>
-            <button type="button" className={secondary} data-testid="end-my-representation" onClick={() => run(endRepresentation(state, me, r.id), L(lang, 'Representation ended.', 'Représentation terminée.'))}>{L(lang, 'End representation', 'Mettre fin')}</button>
-          </div>
-        ))}
-        {past.length > 0 && <ul className={muted}>{past.map((r) => <li key={r.id}>{org(r.orgId)} · {r.status === 'declined' ? L(lang, 'declined', 'refusée') : L(lang, 'ended', 'terminée')} {r.endedAt ?? r.respondedAt}</li>)}</ul>}
       </section>
       <section className={`${card} space-y-2`} data-testid="agency-opportunities">
         <h2 className="text-base font-semibold">{L(lang, 'Opportunities from your agencies', 'Opportunités de vos agences')}</h2>
@@ -118,6 +123,8 @@ export const RecruitmentAgencies: React.FC<{ state: DemoState; lang: Language; u
           </div>
         )}
       </section>
+        </>
+      )}
     </div>
   );
 };

@@ -9,6 +9,7 @@ import { hasSkill, sameSkill, uniqueSkills } from './skills';
 import { PHOTO_FIXTURES } from './photoFixtures';
 import { recordTrust, qualificationTrust, CONFIRMED_STATUSES } from './trustStatus';
 import {
+  Credential,
   CertificateReview,
   Country,
   CreationStep,
@@ -572,17 +573,41 @@ export function updateQualification(
   const material = (['kind', 'institutionId', 'institutionName', 'title', 'field', 'startDate', 'endDate', 'status'] as const).some(
     (k) => before[k] !== after[k]
   );
+  const edited = withDraft({ ...base, organisations }, (d) => ({
+    ...d,
+    qualifications: d.qualifications.map((q) => (q.id === id ? after : q)),
+    certificateReviews: material ? withdrawReviews(d.certificateReviews, (r) => r.qualificationId === id) : d.certificateReviews,
+  }));
+  if (!material) return { nextState: edited };
+  // A copy sent to an institution described the earlier claim: restate it, unconfirmed, and drop its requests.
   return {
-    nextState: withDraft({ ...base, organisations }, (d) => ({
-      ...d,
-      qualifications: d.qualifications.map((q) => (q.id === id ? after : q)),
-      certificateReviews: material ? withdrawReviews(d.certificateReviews, (r) => r.qualificationId === id) : d.certificateReviews,
-    })),
+    nextState: withoutRequests(
+      withCopy(edited, id, (c) => ({
+        ...c, title: after.title, issuerName: after.institutionName, issuerOrgId: orgId, issuedDate: after.endDate,
+        kind: after.kind === 'short_course' ? 'certificate' : after.kind, authenticity: 'self_uploaded', validity: 'unknown',
+      })),
+      id
+    ),
   };
 }
 
+/** A qualification sent for confirmation has a credential copy under the same id; changes must reach it. */
+const withCopy = (state: DemoState, id: string, change: (c: Credential) => Credential): DemoState => ({
+  ...state,
+  credentials: state.credentials.map((c) => (c.id === id && c.ownerId === CREATION_OWNER ? change(c) : c)),
+});
+
+const withoutRequests = (state: DemoState, id: string): DemoState =>
+  state.institutional
+    ? { ...state, institutional: { ...state.institutional, credentialRequests: state.institutional.credentialRequests.filter((r) => r.credentialId !== id) } }
+    : state;
+
 export function removeQualification(state: DemoState, id: string): DemoState {
-  return withDraft(state, (d) => ({
+  const trimmed = withoutRequests(
+    { ...state, credentials: state.credentials.filter((c) => !(c.id === id && c.ownerId === CREATION_OWNER)) },
+    id
+  );
+  return withDraft(trimmed, (d) => ({
     ...d,
     qualifications: d.qualifications.filter((q) => q.id !== id),
     evidence: d.evidence.filter((e) => !(e.linkedType === 'qualification' && e.linkedId === id)),
@@ -1004,7 +1029,7 @@ export function setItemVisibility(state: DemoState, kind: ItemKind, id: string, 
   }
   const set = <T extends { id: string }>(list: T[]) => list.map((x) => (x.id === id ? { ...x, visibility: value } : x));
   if (kind === 'work_record') return { ...state, workRecords: set(state.workRecords) };
-  return withDraft(state, (d) =>
+  return withDraft(kind === 'qualification' ? withCopy(state, id, (c) => ({ ...c, visibility: value })) : state, (d) =>
     kind === 'qualification' ? { ...d, qualifications: set(d.qualifications) } : { ...d, languages: set(d.languages) }
   );
 }
@@ -1078,6 +1103,9 @@ export function publishCreatedPassport(state: DemoState): PublishResult {
       ),
       workRecords: base.workRecords.map((r) =>
         r.ownerId === draft.ownerId ? { ...r, visibility: vis(r.id) } : r
+      ),
+      credentials: base.credentials.map((c) =>
+        c.ownerId === draft.ownerId && draft.qualifications.some((q) => q.id === c.id) ? { ...c, visibility: vis(c.id) } : c
       ),
       passportDraft: {
         ...draft,
