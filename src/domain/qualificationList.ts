@@ -1,4 +1,5 @@
-import { qualificationStanding, requestQualificationVerification, type QualificationStanding } from './academic';
+import { CREATION_OWNER, updateQualification } from './passportCreation';
+import { qualificationStanding, requestQualificationVerification, type QualificationStanding, type DeclaredQualificationInput } from './academic';
 import type { AcademicKind } from './academicTypes';
 import { findOrganisationByName } from './personalWorkspace';
 import { qualificationTrust } from './trustStatus';
@@ -17,7 +18,11 @@ export interface QualificationItem {
   title: string;
   institutionName: string;
   issuerOrgId?: string;
+  /** Date of award, where known. */
   date: string;
+  startDate: string;
+  endDate: string;
+  studyStatus: DraftQualification['status'];
   kind?: AcademicKind | DraftQualification['kind'];
   category: QualificationCategory;
   standing: QualificationStanding;
@@ -44,6 +49,7 @@ export function qualificationList(state: DemoState, owner: Holder): Qualificatio
       const kind = c.kind ?? draft?.kind;
       return {
         id: c.id, title: c.title, institutionName: c.issuerName, issuerOrgId: c.issuerOrgId, date: c.issuedDate,
+        startDate: c.startDate ?? draft?.startDate ?? '', endDate: c.endDate ?? draft?.endDate ?? '', studyStatus: c.studyStatus ?? draft?.status ?? 'completed',
         kind, category: categoryOf(kind), standing: qualificationStanding(state, c), visibility: c.visibility,
         validity: c.validity !== 'revoked' && c.expiryDate && c.expiryDate < state.currentReferenceDate ? 'expired' : c.validity,
         credential: c, draft,
@@ -54,7 +60,8 @@ export function qualificationList(state: DemoState, owner: Holder): Qualificatio
     const reviewed = qualificationTrust(state, q.id).trust === 'certificate_verified';
     items.push({
       id: q.id, title: q.title, institutionName: q.institutionName,
-      issuerOrgId: q.institutionId ?? findOrganisationByName(state.organisations, q.institutionName)?.id, date: q.endDate,
+      issuerOrgId: q.institutionId ?? findOrganisationByName(state.organisations, q.institutionName)?.id, date: q.awardDate ?? '',
+      startDate: q.startDate, endDate: q.endDate, studyStatus: q.status,
       kind: q.kind, category: categoryOf(q.kind), standing: reviewed ? 'institution_confirmed' : 'declared',
       visibility: q.visibility, draft: q,
     });
@@ -91,7 +98,7 @@ export function requestConfirmation(state: DemoState, owner: Holder, id: string,
   if (item?.draft && !item.credential) {
     const credential: Credential = {
       id, ownerId: owner, title: item.title, issuerName: item.institutionName, issuerOrgId: item.issuerOrgId,
-      issuedDate: item.date, authenticity: 'self_uploaded', validity: 'unknown', visibility: item.visibility,
+      issuedDate: item.date, startDate: item.startDate, endDate: item.endDate, studyStatus: item.studyStatus, authenticity: 'self_uploaded', validity: 'unknown', visibility: item.visibility,
       kind: item.draft.kind === 'short_course' ? 'certificate' : item.draft.kind,
     };
     next = { ...state, credentials: [...state.credentials, credential] };
@@ -112,4 +119,19 @@ export function inviteInstitution(state: DemoState, owner: Holder, id: string): 
       { qualificationId: id, ownerId: owner, institutionName: item.institutionName, status: 'recorded_not_sent', at: state.currentReferenceDate },
     ],
   };
+}
+
+/** Edits a guided-creation entry from the consolidated list, keeping what that form does not ask. */
+export function updateListedEntry(state: DemoState, id: string, input: DeclaredQualificationInput): { nextState: DemoState; error?: string } {
+  const before = state.passportDraft?.qualifications.find((q) => q.id === id);
+  if (!before || state.passportDraft?.ownerId !== CREATION_OWNER) return { nextState: state, error: 'credential_request_not_found' };
+  const sameType = input.kind === before.kind || (before.kind === 'short_course' && input.kind === 'certificate');
+  const res = updateQualification(state, id, {
+    kind: sameType ? before.kind : (input.kind as DraftQualification['kind']),
+    institutionId: input.institutionName.trim() === before.institutionName ? before.institutionId : undefined,
+    institutionName: input.institutionName, title: input.title, field: before.field, skills: before.skills,
+    startDate: input.startDate ?? '', endDate: input.ongoing ? '' : (input.endDate ?? ''), awardDate: input.awardedDate,
+    status: input.ongoing ? 'in_progress' : before.status === 'in_progress' ? 'completed' : before.status,
+  });
+  return res.errors ? { nextState: state, error: res.errors.endDate === 'dateOrder' || res.errors.awardDate ? 'study_dates_order' : 'academic_record_fields_required' } : { nextState: res.nextState };
 }

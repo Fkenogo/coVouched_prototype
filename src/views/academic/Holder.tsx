@@ -4,8 +4,10 @@ import {
   academicAccess, answerVerificationRequest, claimAcademicRecord, declareQualification, enquiriesOfPerson, getAcademicState, getInstitutionalState, listEnquiries, qualificationStanding,
   raiseCorrection, recordsOfferedTo, replyEnquiry, respondToRecord, withinAwardAuthority,
   type DemoState, type Language, type PersonaId,
-  inviteInstitution, qualificationList, requestConfirmation, setQualificationVisibility, type AcademicKind,
+  holderCanEdit, updateDeclaredQualification, updateListedEntry, inviteInstitution, qualificationList, requestConfirmation, setQualificationVisibility, 
 } from '../../domain';
+import { QualificationForm } from '../../components/QualificationForm';
+import { awardedLine, studyPeriod } from '../../i18n/studyPeriod';
 import { VisibilityToggle } from '../../components/VisibilityToggle';
 import { Badge, Field, L, card, input, muted, primary, secondary } from '../bidder/ui';
 import { KIND, STANDING, TOPIC, declared, errorText, notOurAward, pick } from './labels';
@@ -20,7 +22,7 @@ interface Props {
 
 export const AcademicPassport: React.FC<Props & { part?: 'requests' }> = ({ state, lang, actor, update, notify, part }) => {
   const [error, setError] = useState('');
-  const [draft, setDraft] = useState<{ title: string; institutionName: string; awardedDate: string; kind?: AcademicKind }>({ title: '', institutionName: '', awardedDate: '' });
+  const [editing, setEditing] = useState<string | null>(null);
   const [chosen, setChosen] = useState<Record<string, string>>({});
   const [text, setText] = useState<Record<string, string>>({});
   if (actor === 'visitor') return null;
@@ -28,6 +30,9 @@ export const AcademicPassport: React.FC<Props & { part?: 'requests' }> = ({ stat
     if (res.error) { setError(errorText(lang, res.error)); return false; }
     setError(''); update(res.nextState); notify(done); return true;
   };
+  const maxYear = Number(state.currentReferenceDate.slice(0, 4));
+  const missingType = () => setError(L(lang, 'Choose the type of record.', 'Choisissez le type d’élément.'));
+  const saved = () => L(lang, 'Qualification updated.', 'Qualification mise à jour.');
   const institutions = state.organisations.filter((o) => o.workspaceType === 'academic' && o.claimStatus === 'approved');
   const owner = actor as Exclude<PersonaId, 'visitor'>;
   const credentials = state.credentials.filter((c) => c.ownerId === actor);
@@ -79,7 +84,20 @@ export const AcademicPassport: React.FC<Props & { part?: 'requests' }> = ({ stat
           <article key={q.id} className="space-y-1 border-t border-[#D9E0E3] pt-2" data-testid="qualification" data-credential={q.id} data-category={q.category}>
             <div className="flex flex-wrap items-start justify-between gap-2"><p className="break-words font-semibold">{q.title}</p><Badge tone={standing[1]}>{pick(lang, standing[0])}</Badge></div>
             <p className={muted} data-testid="qualification-type">{q.category === 'academic' ? L(lang, 'Academic qualification', 'Qualification académique') : q.category === 'professional' ? L(lang, 'Professional credential', 'Titre professionnel') : L(lang, 'Type not recorded', 'Type non renseigné')}</p>
-            <p className={muted}>{q.institutionName}{confirmer && confirmer !== q.institutionName ? ` · ${L(lang, 'confirmed by', 'confirmé par')} ${confirmer}` : ''} · {q.date}{c?.expiryDate ? ` → ${c.expiryDate}` : ''}{validity && ` · ${validity}`} · {origin}</p>
+            <p className={muted}>{q.institutionName}{confirmer && confirmer !== q.institutionName ? ` · ${L(lang, 'confirmed by', 'confirmé par')} ${confirmer}` : ''} {c?.expiryDate ? ` · ${L(lang, 'expires', 'expire le')} ${c.expiryDate}` : ''}{validity && ` · ${validity}`} · {origin}</p>
+            <p className={muted} data-testid="qualification-dates">
+              {[studyPeriod(lang, { startDate: q.startDate, endDate: q.endDate, status: q.studyStatus }), awardedLine(lang, q.date)].filter(Boolean).join(' · ') || L(lang, 'Dates not recorded', 'Dates non renseignées')}
+            </p>
+            {(q.draft ? !c || holderCanEdit(state, c) : c && holderCanEdit(state, c)) && (
+              editing === q.id ? (
+                <QualificationForm id="edit-qualification" lang={lang} maxYear={maxYear} institutions={institutions.map((o) => o.name)} submitLabel={L(lang, 'Save', 'Enregistrer')}
+                  initial={{ title: q.title, institutionName: q.institutionName, awardedDate: q.date, kind: q.kind === 'short_course' ? 'certificate' : q.kind, startDate: q.startDate, endDate: q.endDate, ongoing: q.studyStatus === 'in_progress' }}
+                  onMissingType={missingType} onCancel={() => setEditing(null)}
+                  onSubmit={(v) => { const ok = act(q.draft ? updateListedEntry(state, q.id, v) : updateDeclaredQualification(state, actor, q.id, v), saved()); if (ok) setEditing(null); return ok; }} />
+              ) : (
+                <button type="button" className={secondary} data-testid="edit-qualification" onClick={() => setEditing(q.id)}>{L(lang, 'Edit', 'Modifier')}</button>
+              )
+            )}
             <VisibilityToggle lang={lang} subject={q.title} value={q.visibility} testId={`qualification-vis-${q.id}`} onChange={(v) => update(setQualificationVisibility(state, owner, q.id, v))} />
             {request && <p className={muted} data-testid="request-status">{state.organisations.find((o) => o.id === request.institutionOrgId)?.name}: {pick(lang, requestStatus[request.status])}{request.reviewNote ? ` — ${request.reviewNote}` : ''}</p>}
             {!record && (!request || request.status === 'rejected' || request.status === 'not_awarding_institution') && q.standing !== 'institution_confirmed' && (
@@ -119,19 +137,8 @@ export const AcademicPassport: React.FC<Props & { part?: 'requests' }> = ({ stat
 
       {part !== 'requests' && <details data-testid="add-qualification">
         <summary className="cursor-pointer font-semibold">{L(lang, 'Add a qualification', 'Ajouter une qualification')}</summary>
-        <form noValidate className="mt-2 grid gap-2 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); if (!draft.kind) return setError(L(lang, 'Choose the type of record.', 'Choisissez le type d’élément.')); if (act(declareQualification(state, actor, draft), L(lang, 'Added as declared by you.', 'Ajoutée comme déclarée.'))) setDraft({ title: '', institutionName: '', awardedDate: '' }); }}>
-          <Field label={L(lang, 'Type of record', 'Type d’élément')}>
-            <select className={input} name="kind" data-testid="declare-kind" value={draft.kind ?? ''} onChange={(e) => setDraft({ ...draft, kind: (e.target.value || undefined) as AcademicKind | undefined })}>
-              <option value="">{L(lang, 'Choose…', 'Choisir…')}</option>
-              {(Object.keys(KIND) as AcademicKind[]).map((k) => <option key={k} value={k}>{pick(lang, KIND[k])}</option>)}
-            </select>
-          </Field>
-          <Field label={L(lang, 'Qualification', 'Qualification')}><input className={input} name="qualification" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} /></Field>
-          <Field label={L(lang, 'Institution', 'Établissement')}><input className={input} name="institution" list="awarding-institutions" value={draft.institutionName} onChange={(e) => setDraft({ ...draft, institutionName: e.target.value })} /></Field>
-          <datalist id="awarding-institutions">{institutions.map((o) => <option key={o.id} value={o.name} />)}</datalist>
-          <Field label={L(lang, 'Award date', 'Date d’obtention')}><input className={input} name="awarded" type="date" value={draft.awardedDate} onChange={(e) => setDraft({ ...draft, awardedDate: e.target.value })} /></Field>
-          <button type="submit" className={`${secondary} sm:w-fit sm:self-end`} data-testid="declare">{L(lang, 'Add', 'Ajouter')}</button>
-        </form>
+        <QualificationForm id="declare" lang={lang} maxYear={maxYear} institutions={institutions.map((o) => o.name)} submitLabel={L(lang, 'Add', 'Ajouter')}
+          onMissingType={missingType} onSubmit={(v) => act(declareQualification(state, actor, v), L(lang, 'Added as declared by you.', 'Ajoutée comme déclarée.'))} />
       </details>}
     </section>
   );

@@ -1,4 +1,4 @@
-import { getAcademicState, enquiriesOfPerson, recordsOfferedTo } from './academic';
+import { academicAccess, getAcademicState, enquiriesOfPerson, recordsOfferedTo } from './academic';
 import { getAgencyState, myAgencyOpportunities, myPresentations, myRepresentations } from './agency';
 import { getBidderState } from './bidder';
 import { listCandidateEvaluationRequests } from './evaluation';
@@ -61,6 +61,14 @@ export function requestItems(state: DemoState, me: PersonaId): RequestItem[] {
   for (const r of getInstitutionalState(state).credentialRequests.filter((x) => x.ownerPersonId === me)) {
     const title = state.credentials.find((c) => c.id === r.credentialId)?.title ?? '';
     add('qualification_confirmation', 'sent', r.id, r.status, r.status === 'pending' || r.status === 'clarification_requested', org(r.institutionOrgId), title, r.requestedAt);
+  }
+  // An authorised representative without a workspace answers these from Requests, so they count as theirs.
+  for (const o of state.organisations.filter((x) => x.workspaceType === 'academic')) {
+    const access = academicAccess(state, me, o.id);
+    if (access.member || !access.confirm) continue;
+    for (const r of getInstitutionalState(state).credentialRequests.filter((x) => x.institutionOrgId === o.id && x.status === 'pending' && x.ownerPersonId !== me)) {
+      add('qualification_confirmation', 'received', r.id, r.status, true, name(r.ownerPersonId), state.credentials.find((c) => c.id === r.credentialId)?.title ?? '', r.requestedAt);
+    }
   }
   for (const r of recordsOfferedTo(state, me)) add('institution_record', 'received', r.id, r.status, true, org(r.orgId), r.title, r.awardedDate);
   for (const r of getAcademicState(state).records.filter((x) => x.holderPersonId === me)) {

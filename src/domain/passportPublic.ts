@@ -27,6 +27,9 @@ export interface PublicQualification extends QualificationTrust {
   skills: string[];
   /** Set when the institution's record no longer holds. */
   validity?: 'revoked' | 'expired';
+  awardDate?: string;
+  /** Beside a confirmation, the period the holder declared, which the institution did not state. */
+  declaredPeriod?: { startDate: string; endDate: string; status: DraftQualification['status'] };
 }
 
 export interface PublicLanguage {
@@ -140,8 +143,10 @@ function standingOf(state: DemoState, ownerId: Exclude<PersonaId, 'visitor'>, id
     trust: 'organisation_confirmed',
     title: copy.title,
     institutionName: copy.issuerName,
-    endDate: copy.issuedDate.slice(0, 7),
+    endDate: '',
     startDate: '',
+    awardDate: copy.issuedDate,
+    declaredPeriod: { startDate: copy.startDate ?? '', endDate: copy.endDate ?? '', status: copy.studyStatus ?? 'completed' },
     field: '',
     skills: [],
     kind: copy.kind ?? draftOwnedBy(state, ownerId)?.qualifications.find((q) => q.id === id)?.kind,
@@ -166,6 +171,7 @@ export function publicQualifications(
       startDate: q.startDate,
       endDate: q.endDate,
       status: q.status,
+      awardDate: q.awardDate,
       skills: q.skills ?? [],
       ...standingOf(state, ownerId, q.id),
     }));

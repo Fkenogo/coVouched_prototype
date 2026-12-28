@@ -463,8 +463,17 @@ export interface QualificationInput {
   startDate: string;
   endDate: string;
   status: QualificationStatus;
+  awardDate?: string;
   skills?: string[];
 }
+
+/** Blank, or a full date that does not fall before the study began. */
+export const awardDateValid = (awardDate = '', startDate = ''): boolean =>
+  !awardDate || (/^\d{4}-\d{2}-\d{2}$/.test(awardDate) && awardDate.slice(0, startDate.length) >= startDate);
+
+/** Whether an end of study is earlier than its start. Either may be year-only. */
+export const studyEndsBeforeStart = (start: string, end: string): boolean =>
+  Boolean(start && end && isPartialDate(start) && isPartialDate(end) && endsBeforeStart(start, end));
 
 export function validateQualification(input: QualificationInput): FieldErrors {
   const e: FieldErrors = {};
@@ -478,6 +487,7 @@ export function validateQualification(input: QualificationInput): FieldErrors {
   if (!e.startDate && !e.endDate && input.startDate && input.endDate && endsBeforeStart(input.startDate, input.endDate)) {
     e.endDate = 'dateOrder';
   }
+  if (input.status !== 'in_progress' && !awardDateValid(input.awardDate, input.startDate)) e.awardDate = 'dateOrder';
   return e;
 }
 
@@ -487,6 +497,7 @@ function qualificationDates(input: QualificationInput) {
   return {
     startDate: input.startDate,
     endDate,
+    awardDate: input.status === 'in_progress' ? '' : (input.awardDate ?? ''),
     startMonthUnknown: input.startDate.length === 4,
     endMonthUnknown: endDate.length === 4,
   };
@@ -571,8 +582,8 @@ export function updateQualification(
     skills: uniqueSkills(input.skills ?? before.skills ?? []),
   };
   // A review covered the earlier claim. A material change needs a fresh one.
-  const material = (['kind', 'institutionId', 'institutionName', 'title', 'field', 'startDate', 'endDate', 'status'] as const).some(
-    (k) => before[k] !== after[k]
+  const material = (['kind', 'institutionId', 'institutionName', 'title', 'field', 'startDate', 'endDate', 'awardDate', 'status'] as const).some(
+    (k) => (before[k] ?? '') !== (after[k] ?? '')
   );
   // An institution's record is not the holder's to rewrite: the edited entry becomes a separate, unconfirmed claim.
   const nextId = material && heldByInstitution(base, id) ? `${id}-edit-${Math.random().toString(36).slice(2, 8)}` : id;
@@ -591,7 +602,7 @@ export function updateQualification(
   return {
     nextState: withoutRequests(
       withCopy(uninvited, id, (c) => ({
-        ...c, title: after.title, issuerName: after.institutionName, issuerOrgId: orgId, issuedDate: after.endDate,
+        ...c, title: after.title, issuerName: after.institutionName, issuerOrgId: orgId, issuedDate: after.awardDate ?? '', startDate: after.startDate, endDate: after.endDate, studyStatus: after.status,
         kind: after.kind === 'short_course' ? 'certificate' : after.kind, authenticity: 'self_uploaded', validity: 'unknown',
       })),
       id

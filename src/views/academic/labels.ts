@@ -1,3 +1,5 @@
+import type { QualificationStatus } from '../../domain';
+import { awardedLine, studyPeriod } from '../../i18n/studyPeriod';
 import type { AcademicKind, AcademicRecordStatus, DemoState, EnquiryTopic, Language, QualificationStanding } from '../../domain';
 import { recordExpired } from '../../domain';
 import type { Tone } from '../bidder/ui';
@@ -37,6 +39,7 @@ const ERRORS: Record<string, Pair> = {
   academic_permission_required: ['Your access does not include this.', 'Vos accès ne le comprennent pas.'],
   credential_not_linkable: ['That entry is revoked or already confirmed by someone else. Add it as a new entry instead.', 'Cette qualification est révoquée ou déjà confirmée par un autre établissement. Ajoutez-la comme nouvelle.'],
   academic_own_record: ['You cannot confirm, issue or change your own record.', 'Vous ne pouvez ni confirmer, ni émettre, ni modifier votre propre dossier.'],
+  study_dates_order: ['The dates are out of order: the end and award date cannot come before the start.', 'Les dates sont incohérentes : la fin et l’obtention ne peuvent précéder le début.'],
   academic_record_fields_required: ['Complete every required field.', 'Remplissez tous les champs obligatoires.'],
   record_incomplete: ['This record is incomplete: a name, email, qualification and award date are needed.', 'Dossier incomplet : nom, adresse, qualification et date sont nécessaires.'],
   record_duplicate: ['This looks like a record already in the register.', 'Ce dossier semble déjà figurer au registre.'],
@@ -58,8 +61,13 @@ const ERRORS: Record<string, Pair> = {
 export const errorText = (lang: Language, code: string) => pick(lang, ERRORS[code] ?? ['That action is not available.', 'Cette action n’est pas possible.']);
 
 /** What the individual's entry claims, shown to whoever is asked to confirm it. */
-export const declared = (lang: Language, c?: { issuerName: string; issuedDate: string; expiryDate?: string }) =>
-  c ? `${lang === 'fr' ? 'Établissement déclaré' : 'Stated institution'}: ${c.issuerName} · ${lang === 'fr' ? 'obtenu le' : 'awarded'} ${c.issuedDate}${c.expiryDate ? ` · ${lang === 'fr' ? 'expire le' : 'expires'} ${c.expiryDate}` : ''}` : '';
+export const declared = (lang: Language, c?: { issuerName: string; issuedDate: string; expiryDate?: string; startDate?: string; endDate?: string; studyStatus?: QualificationStatus }) =>
+  c ? [
+    `${lang === 'fr' ? 'Établissement déclaré' : 'Stated institution'}: ${c.issuerName}`,
+    studyPeriod(lang, { startDate: c.startDate, endDate: c.endDate, status: c.studyStatus }),
+    awardedLine(lang, c.issuedDate),
+    c.expiryDate ? `${lang === 'fr' ? 'expire le' : 'expires'} ${c.expiryDate}` : '',
+  ].filter(Boolean).join(' · ') : '';
 
 /** Shown where a request reached an institution that did not make the award. */
 export const notOurAward = (lang: Language, institution: string) =>

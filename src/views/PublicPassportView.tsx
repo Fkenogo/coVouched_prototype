@@ -14,6 +14,7 @@ import {
 } from '../domain';
 import { formatLocation } from '../components/PublicSummary';
 import { ReviewLine, TrustChip } from '../components/TrustChip';
+import { awardedLine, studyPeriod } from '../i18n/studyPeriod';
 import { formatPartialDate, REFINE_COPY, presentLabel, experienceText } from '../i18n/passportRefine';
 import { PassportRelationshipPanel } from '../components/PassportRelationshipPanel';
 import { AttestationBreakdown, EvidenceBadge } from '../components/EvidenceBadge';
@@ -305,12 +306,13 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
                       {q.institutionName}
                       {q.field ? ` · ${q.field}` : ''}
                     </span>
-                    {(q.startDate || q.endDate) && (
-                      <span className="block text-xs tabular-nums text-[#52616B]" data-testid="public-qualification-dates">
-                        {q.startDate ? formatPartialDate(q.startDate, lang) : '…'} –{' '}
-                        {q.endDate ? formatPartialDate(q.endDate, lang) : q.status === 'in_progress' ? r.date.ongoing : CREATION_COPY[lang].edu.statuses[q.status]}
-                      </span>
-                    )}
+                    <span className="block text-xs tabular-nums text-[#52616B]" data-testid="public-qualification-dates">
+                      {[
+                        studyPeriod(lang, q),
+                        q.declaredPeriod && studyPeriod(lang, q.declaredPeriod) ? `${studyPeriod(lang, q.declaredPeriod)} (${lang === 'fr' ? 'période déclarée par le titulaire' : 'period declared by the holder'})` : '',
+                        awardedLine(lang, q.awardDate),
+                      ].filter(Boolean).join(' · ')}
+                    </span>
                     {q.skills.length > 0 && <span className="block text-xs text-[#3A4953]">{q.skills.join(' · ')}</span>}
                     <span className="mt-1 block">
                       {q.validity ? (
@@ -327,12 +329,14 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
                 {projection.credentials.map((q) => (
                   <li key={q.id} className="text-sm text-[#101820]" data-testid="public-credential">
                     <span className="font-semibold">{q.title}</span>
-                    <span className="text-[#52616B]"> · {q.institutionName}{q.date ? ` · ${q.date}` : ''}</span>
+                    <span className="text-[#52616B]"> · {q.institutionName}{[studyPeriod(lang, { startDate: q.startDate, endDate: q.endDate, status: q.studyStatus }), awardedLine(lang, q.date)].filter(Boolean).map((d) => ` · ${d}`).join('')}</span>
                     <span className="block text-xs text-[#3A4953]">
                       {q.validity === 'revoked'
                         ? lang === 'fr' ? 'Révoquée par l’émetteur' : 'Revoked by the issuer'
                         : q.validity === 'expired'
                         ? lang === 'fr' ? 'Expirée' : 'Expired'
+                        : q.standing === 'institution_issued'
+                        ? lang === 'fr' ? 'Délivrée par l’établissement' : 'Issued by the institution'
                         : q.standing === 'institution_confirmed'
                         ? lang === 'fr' ? 'Confirmée par l’établissement' : 'Confirmed by the institution'
                         : lang === 'fr' ? 'Non confirmée par l’établissement' : 'Not confirmed by the institution'}

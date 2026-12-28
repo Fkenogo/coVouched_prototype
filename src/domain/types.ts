@@ -274,6 +274,11 @@ export interface Credential {
   validity: CredentialValidity;
   visibility: VisibilityLevel;
   notes?: string;
+  /** Period of study as the holder declared it (YYYY or YYYY-MM). `issuedDate` is the separate award date. */
+  startDate?: string;
+  endDate?: string;
+  /** Absent means the award was completed. */
+  studyStatus?: QualificationStatus;
 }
 
 export type WorkspaceMode =
@@ -614,6 +619,8 @@ export interface DraftQualification {
   endDate: string; // same format; required when completed
   startMonthUnknown: boolean;
   endMonthUnknown: boolean;
+  /** Date of award (YYYY-MM-DD), where known. Never replaces the period of study. */
+  awardDate?: string;
   skills: string[];
   status: QualificationStatus;
   /** Always self-declared until appropriately confirmed. */

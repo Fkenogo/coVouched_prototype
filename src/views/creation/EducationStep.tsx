@@ -22,7 +22,8 @@ import { MonthYearPicker } from '../../components/DatePickers';
 import { EvidenceBlock } from '../../components/EvidenceBlock';
 import { SkillCombobox } from '../../components/SkillCombobox';
 import { ReviewLine, TrustChip } from '../../components/TrustChip';
-import { formatPartialDate, REFINE_COPY } from '../../i18n/passportRefine';
+import { awardedLine, studyPeriod } from '../../i18n/studyPeriod';
+import { REFINE_COPY } from '../../i18n/passportRefine';
 import { Card, ErrorText, Field, StepProps, btnGhost, btnPrimary, btnSecondary, inputCls } from './shared';
 
 const blank = (): QualificationInput => ({
@@ -57,6 +58,7 @@ export const EducationStep: React.FC<StepProps> = ({ state, lang, c, apply }) =>
         field: q.field,
         startDate: q.startDate,
         endDate: q.endDate,
+        awardDate: q.awardDate,
         status: q.status,
         skills: q.skills ?? [],
       });
@@ -111,9 +113,7 @@ export const EducationStep: React.FC<StepProps> = ({ state, lang, c, apply }) =>
                     </p>
                     <p className="text-xs tabular-nums text-[#52616B]" data-testid="qualification-dates">
                       {e.kinds[q.kind]} · {e.statuses[q.status]}
-                      {q.startDate || q.endDate
-                        ? ` · ${q.startDate ? formatPartialDate(q.startDate, lang) : '…'} – ${q.endDate ? formatPartialDate(q.endDate, lang) : q.status === 'in_progress' ? e.present : '…'}`
-                        : ''}
+                      {[studyPeriod(lang, q), awardedLine(lang, q.awardDate)].filter(Boolean).map((d) => ` · ${d}`).join('')}
                     </p>
                     {(q.skills ?? []).length > 0 && <p className="mt-1 text-xs text-[#3A4953]">{q.skills.join(' · ')}</p>}
                   </div>
@@ -266,6 +266,12 @@ export const EducationStep: React.FC<StepProps> = ({ state, lang, c, apply }) =>
                 <ErrorText id="q-endDate-error" message={er('endDate')} />
               </div>
             </div>
+            {form.status !== 'in_progress' && (
+              <Field id="q-awardDate" label={lang === 'fr' ? 'Date d’obtention (si connue)' : 'Award date (if known)'}>
+                <input type="date" data-testid="q-awardDate" value={form.awardDate ?? ''} onChange={(ev) => set('awardDate', ev.target.value)} className={inputCls(!!er('awardDate'))} />
+                <ErrorText id="q-awardDate-error" message={er('awardDate')} />
+              </Field>
+            )}
             <SkillCombobox
               id="q-skills"
               lang={lang}

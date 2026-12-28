@@ -51,7 +51,7 @@ export function authorisedCredentials(
           : c.authenticity === 'issuer_signed'
             ? 'independently_confirmed'
             : 'document_supplied',
-      inProgress: false,
+      inProgress: (c.studyStatus ?? 'completed') !== 'completed',
       // Of the recorded types only a professional qualification may be read as a registration from its title.
       academic: c.kind !== undefined && c.kind !== 'professional' ? true : undefined,
       scope: scope(c.id),

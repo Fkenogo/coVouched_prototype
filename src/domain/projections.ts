@@ -198,7 +198,18 @@ export function projectPublicSearch(
     const card = summaryDetails(state, passport);
     const minimum = minimumSummary(state, owner);
     const allRecords = state.workRecords.filter((r) => r.ownerId === owner && r.visibility === 'public');
-    const allQualifications = publicQualifications(state, owner);
+    // Records added on an existing passport are credentials, not guided entries: both are searchable once published.
+    const allQualifications = [
+      ...publicQualifications(state, owner),
+      ...(open || summaryShows(passport, 'records') ? publishedCredentials(state, owner) : []).map((c) => ({
+        title: c.title,
+        institutionName: c.institutionName,
+        field: '',
+        skills: [] as string[],
+        trust: (c.standing.startsWith('institution_') && c.validity === 'current' ? 'organisation_confirmed' : 'self_declared') as TrustStatus,
+        validity: c.validity === 'revoked' || c.validity === 'expired' ? c.validity : undefined,
+      })),
+    ];
 
     // Matching and filtering read only what this viewer could open: everything public on a public
     // passport, and nothing beyond the summary card on a private one.
