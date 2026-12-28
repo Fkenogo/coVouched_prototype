@@ -1453,17 +1453,40 @@ Owner: engineering, unless stated. Items G12, G13 and H1 to H9 still apply.
 | K3 | Production identity and representative authority enforcement (with J1, J7) | Engineering |
 | K4 | Credential authenticity and evidence provenance (with H1, J11, J14) | Engineering |
 | K5 | Remaining French localisation and mobile refinements (with J6) | Engineering |
-| K6 | Duplicated qualification presentations in the Personal workspace; guided Passport qualifications cannot be sent for academic verification (automated review, PR #16) | Personal experience review |
+| K6 | Duplicated qualification presentations in the Personal workspace; guided Passport qualifications cannot be sent for academic verification (automated review, PR #16) | Transferred to Personal alignment (accepted closure, 28 December 2026). Not fixed |
 | K7 | Shared institutional partnership records across Academic, Recruitment Agency and Operator workspaces | Operator experience review, then engineering |
 | K8 | Recusal (G12), consent withdrawal (G13) and other cross-workspace requirements | Engineering |
 | K9 | **Closed (COU-WS-ACA-001-CORR-002, 28 December 2026):** the accepted credential keeps the institution’s record type; no recorded type but `professional` is read as registration from its title. Fixed in `d1be512` and `33eb42b`, tested, independent review PASS | Closed |
-| K10 | Each programme's Continue button on the Academic overview opens the first programme (automated review, PR #16) | Technical Lead to assign |
+| K10 | Each programme's Continue button on the Academic overview opens the first programme (automated review, PR #16) | Engineering. Not fixed |
 | K11 | Awarding identity comes from the directory picker or a normalised name match when a qualification is entered; entries with no identity (CV import, unlisted institution) have no confirmation route, and there is no alias or merge handling | Engineering |
 | K12 | The two older seeded requests name other awarding bodies and can only be returned; other workspaces that show them still describe them as pending until then | Operator or engineering |
 | K13 | The unused `issueAcademicCredential` command lets an authorised representative issue to themselves (predates CORR-001; no screen calls it) | Engineering, retire with J8 |
 | K14 | Overview counts misdirected requests as pending until they are returned | Engineering |
 | K15 | Name matching edge cases: a legal suffix attached to a non-ASCII letter is still stripped, and accent stripping merges some letters such as Cyrillic й and и | Engineering |
-| K16 | **Material, open:** a self-declared entry has no record type, so one titled “Licence …” and confirmed by the institution through a verification request counts as independently confirmed professional registration. The type has to be captured at declaration or confirmation | Technical Lead to assign |
-| K17 | Graduate CSV import turns unrecognised type values (for example “licence”, “Diplôme”) into `other` without flagging the row; after acceptance it is classed as academic, so the institution’s intended type is lost | Engineering, or Technical Lead to assign |
+| K16 | **Material, open:** a self-declared entry has no record type, so one titled “Licence …” and confirmed by the institution through a verification request counts as independently confirmed professional registration. The type has to be captured at declaration or confirmation | Personal alignment (experience) and Engineering (validation); see section L. Not fixed |
+| K17 | Graduate CSV import turns unrecognised type values (for example “licence”, “Diplôme”) into `other` without flagging the row; after acceptance it is classed as academic, so the institution’s intended type is lost | Engineering. Not fixed |
 | K18 | Credentials with no recorded type (self-declared, imported, older institution issuance, demo seed) and records typed `professional` are still classified by title. Production needs a structured type on every credential, with no inferred backfill. A registration issued as `certificate` or `other`, or left on the form’s default `diploma`, is not counted as registration | Engineering |
 | K19 | Intermittent browser failure in `verify-recruitment-corr.mjs`, check “report prepared without any other permission”: failed once (47/48) on `9d8c061`; three reruns there, the run on `8ec209d` and the run on the K9 fix passed 48/48. Cause not established | Engineering |
+
+## L. Academic consolidation (COU-WS-ACA-001-CLOSE, 28 December 2026)
+
+The Founder accepted the Academic Institution prototype. K9 is accepted as resolved. Every other item below stays open and unfixed. Sections D to J, and all earlier engineering obligations, continue to apply.
+
+| ID | Disposition |
+|---|---|
+| K1–K5, K8, K11, K13–K15, K18, K19 | Engineering |
+| K6 | Personal workspace alignment |
+| K7 | Operator experience review, then engineering |
+| K10, K17 | Engineering |
+| K12 | Operator or engineering |
+| K16 | Material cross-workspace classification issue: Personal alignment and engineering |
+
+**K16.** Three things must stay separate on every qualification:
+
+| Dimension | Question | Today |
+|---|---|---|
+| Classification | What is it: degree, diploma, certificate, professional registration, other? | Held on issued records and guided entries; absent on self-declared, imported and older credentials, where the title decides |
+| Origin | Who put it there: the individual, an import, an institution? | Partly inferable from the record link and source text |
+| Verification status | Has anyone confirmed it, who, and how? | Held as authenticity, review and validity |
+
+Confirmation changes status only. It must not set or imply a classification, and a classification must not be inferred from origin or status. Required: an explicit Personal experience for choosing and correcting the record type, and engineering validation across every entry route (declaration, guided Passport, CSV import, institutional issuance, confirmation, legacy commands) and every consumer (evaluation, search, sharing, reports), with no inferred backfill.

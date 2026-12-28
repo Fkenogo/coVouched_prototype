@@ -1,6 +1,6 @@
 # Academic Institution — closure readiness
 
-28 December 2026, updated by COU-WS-ACA-001-CORR-002. **Ready for Technical Lead reconciliation and Founder acceptance. Not accepted, not merged, not deployed.** Experience prototype with synthetic data; not production ready.
+28 December 2026, updated by COU-WS-ACA-001-CORR-002. **Superseded by `CLOSE-WS-ACA-001.md`: the Founder has since accepted the prototype. What follows is the position before acceptance.** Experience prototype with synthetic data; not production ready.
 
 ## Founder direction reflected
 
