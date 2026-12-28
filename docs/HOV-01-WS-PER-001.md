@@ -16,7 +16,7 @@
 - **Navigation:** For You, My Passport, Discover, Requests, Connections, Profile, Settings. Recruitment Agencies moved to Requests (to answer) and Profile (to manage); Share & Privacy moved into Settings.
 - **New components:** `PassportSummaryCard`, `PrivateAccess`, `PrivateSummaries`, `ForYouOverview`, `RequestsHub`, `ProfileView`; domain modules `privacy`, `requestItems`, `qualificationList`.
 - **Reused:** TrustChip, VisibilityToggle, consent panels and their commands, AcademicPassport, SharePrivacyView, connection and suggestion rules.
-- **State:** data revision is now `ws-per-001`; stored demo data from earlier builds is replaced.
+- **State:** data revision is now `ws-per-001`; demo data saved by an earlier build triggers the stale-data notice and is kept until you reset it.
 
 ## Walkthrough
 
@@ -56,11 +56,12 @@ Type check and production build pass. Domain tests 526/526 (baseline 497). Brows
 - The French wording has not been reviewed by a French speaker.
 - The Discover card still says "Request access" after access is approved; opening it works.
 - Screens before the change were not walked through in a browser.
+- Minor, from the final review, not fixed: skills on a confirmed entry are no longer listed publicly unless listed elsewhere; a confirmed entry's date reads "… – end date"; a revoked or expired entry keeps the holder's wording beside the revoked notice.
 
 ## Cross-workspace privacy impact
 
-- Private passports now appear in discovery as a minimum summary. Public search matches them only on the text their card shows.
-- Institutional matching, filtering, counts and shortlists exclude them. Recruitment and bidder discovery list them separately, unmatched, with an access request in the person's own name.
+- Private passports now appear in discovery as a minimum summary. Public search matches them only on what the holder shows: with skills shown, all of them are searchable, although the card displays the first four.
+- Institutional matching of the public pool, its filtering, counts and shortlists exclude them, except where the holder has shared evidence with that firm. Recruitment and bidder discovery list them separately, unmatched, with an access request in the person's own name.
 - Buyer has no talent discovery.
 - An approved viewer sees public records only, and gains no enquiry, evaluation, presentation or assignment right.
 - **Founder and Technical Lead should note:** people who already chose "Private" would become discoverable. Production needs a notice and consent basis first. A supplied photograph is part of the minimum summary and cannot be hidden, only removed.
