@@ -283,9 +283,9 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
         })}
       </section>
 
-      {(projection.qualifications.length > 0 || projection.languages.length > 0) && (
+      {(projection.qualifications.length > 0 || projection.credentials.length > 0 || projection.languages.length > 0) && (
         <section className="grid gap-4 md:grid-cols-2" data-testid="public-edu-lang">
-          {projection.qualifications.length > 0 && (
+          {projection.qualifications.length + projection.credentials.length > 0 && (
             <div className="rounded-lg border border-[#D9E0E3] bg-white p-4">
               <h2 className="text-base font-semibold text-[#101820]">
                 {lang === 'fr' ? 'Formation et qualifications' : 'Education and qualifications'}
@@ -310,6 +310,17 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
                       <TrustChip lang={lang} status={q.trust} />
                     </span>
                     <ReviewLine lang={lang} review={q.review} />
+                  </li>
+                ))}
+                {projection.credentials.map((q) => (
+                  <li key={q.id} className="text-sm text-[#101820]" data-testid="public-credential">
+                    <span className="font-semibold">{q.title}</span>
+                    <span className="text-[#52616B]"> · {q.institutionName}{q.date ? ` · ${q.date}` : ''}</span>
+                    <span className="block text-xs text-[#3A4953]">
+                      {q.standing === 'institution_confirmed'
+                        ? lang === 'fr' ? 'Confirmée par l’établissement' : 'Confirmed by the institution'
+                        : lang === 'fr' ? 'Non confirmée par l’établissement' : 'Not confirmed by the institution'}
+                    </span>
                   </li>
                 ))}
               </ul>

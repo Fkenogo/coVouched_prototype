@@ -23,6 +23,8 @@ import {
   type SearchFilters,
 } from '../../domain';
 import { CvIntake } from './SavedPassports';
+import { PrivateSummaries } from '../../components/PrivateSummaries';
+import { createTranslator } from '../../i18n/dictionary';
 import { Badge, own, Field, Heading, audience, L, availabilityLabel, card, input, matchLabel, muted, primary, secondary, sourceLabel, useRun, type ScreenProps } from './ui';
 
 /** The permitted view of one candidate: exactly the evidence the match was made on. */
@@ -325,6 +327,7 @@ export const Discovery: React.FC<ScreenProps & { assignmentId?: string; initialR
         ))}
       </ul>
       {assignmentId && rubric?.status !== 'approved' && <p className={muted}>{own(audience(state, orgId), L(lang, 'Approve the team requirements to shortlist people.', 'Approuvez les exigences de l’équipe pour présélectionner.'))}</p>}
+      {!fixedAssignment && <PrivateSummaries state={state} lang={lang} t={createTranslator(lang)} update={update} />}
     </div>
   );
 };

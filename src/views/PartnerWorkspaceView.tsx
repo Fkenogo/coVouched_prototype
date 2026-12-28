@@ -44,6 +44,7 @@ import {
   publicPerson,
 } from '../domain';
 import { PartnerTab } from '../components/AppShell';
+import { PrivateSummaries } from '../components/PrivateSummaries';
 import { AttestationBreakdown, EvidenceBadge } from '../components/EvidenceBadge';
 import {
   BidReadinessPanel,
@@ -241,13 +242,15 @@ export const PartnerWorkspaceView: React.FC<PartnerWorkspaceViewProps> = ({
     };
   }, [state.passports, state.people, lang]);
 
+  // Private summaries are listed separately: they are never matched, shortlisted or counted.
   const allPublicPassports = useMemo(
-    () => projectPublicSearch(state, '', DEFAULT_FILTERS),
+    () => projectPublicSearch(state, '', DEFAULT_FILTERS).filter((x) => x.visibility === 'public'),
     [state]
   );
 
+  // Private summaries are listed separately: they are never matched, shortlisted or counted.
   const filteredPublicResults = useMemo(
-    () => projectPublicSearch(state, searchQuery, filters),
+    () => projectPublicSearch(state, searchQuery, filters).filter((x) => x.visibility === 'public'),
     [state, searchQuery, filters]
   );
 
@@ -1296,6 +1299,7 @@ export const PartnerWorkspaceView: React.FC<PartnerWorkspaceViewProps> = ({
                   })}
                 </div>
               )}
+              {onUpdateState && <PrivateSummaries state={state} lang={lang} t={t} update={onUpdateState} />}
             </>
           )}
         </div>
