@@ -6,11 +6,12 @@ import {
   setSummaryField,
   summaryShows,
   updateProfile,
+  setPhotograph,
   AvailabilityStatus,
   Country,
 } from '../domain';
 import { ADMIN_COPY } from '../i18n/personalAdmin';
-import { Avatar } from '../components/PassportSummaryCard';
+import { PhotoControls } from '../components/PhotoControls';
 import { minimumSummary } from '../domain/privacy';
 import { RecruitmentAgencies } from './RecruitmentAgenciesView';
 
@@ -45,12 +46,15 @@ export const ProfileView: React.FC<{
   return (
     <div className="space-y-4" data-testid="profile-view">
       <header className="flex items-center gap-3">
-        <Avatar name={person.fullName} photo={minimumSummary(state, me).photo} testId="profile" />
         <div>
           <h1 className="text-xl font-semibold text-[#101820]">{c.title}</h1>
           <p className="text-sm text-[#52616B]">{c.intro}</p>
         </div>
       </header>
+
+      <div className={card}>
+        <PhotoControls lang={lang} name={person.fullName} photo={minimumSummary(state, me).photo} onSave={(data) => { update(setPhotograph(state, me, data)); notify(c.saved); }} />
+      </div>
 
       <form className={card} onSubmit={(e) => { e.preventDefault(); update(updateProfile(state, me, form, lang)); notify(c.saved); }}>
         <p className="text-base font-semibold text-[#101820]" data-testid="profile-name">{person.fullName}</p>

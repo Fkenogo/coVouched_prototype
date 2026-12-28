@@ -1066,7 +1066,10 @@ export function setItemVisibility(state: DemoState, kind: ItemKind, id: string, 
 
 export function setProfilePhoto(state: DemoState, photoId: string): DemoState {
   if (photoId && !PHOTO_FIXTURES.some((p) => p.id === photoId)) return state;
-  return updateDraftProfile(state, { photoId });
+  // The last picture chosen wins.
+  const person = state.people[CREATION_OWNER];
+  const cleared = person?.photoData ? { ...state, people: { ...state.people, [CREATION_OWNER]: { ...person, photoData: undefined } } } : state;
+  return updateDraftProfile(cleared, { photoId });
 }
 
 /* ------------------------------------------------------------------ Review and publish */

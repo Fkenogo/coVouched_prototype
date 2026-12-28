@@ -123,17 +123,20 @@ export function declareQualification(state: DemoState, actor: PersonaId, input: 
 
 /** True only for an entry the holder wrote and no institution has put its name to. */
 export const holderCanEdit = (state: DemoState, c: Credential): boolean =>
-  c.authenticity === 'self_uploaded' && !getAcademicState(state).records.some((r) => r.credentialId === c.id);
+  c.authenticity === 'self_uploaded' && c.validity !== 'revoked' && !getAcademicState(state).records.some((r) => r.credentialId === c.id);
 
 export function updateDeclaredQualification(state: DemoState, actor: PersonaId, id: string, input: DeclaredQualificationInput): AcademicResult {
+  if (actor === 'visitor' || !isAccountActive(state, actor)) return fail(state, 'account_required');
   const before = state.credentials.find((c) => c.id === id && c.ownerId === actor);
-  if (actor === 'visitor' || !before || !holderCanEdit(state, before)) return fail(state, 'credential_request_not_found');
+  if (!before || !holderCanEdit(state, before)) return fail(state, 'credential_request_not_found');
   const res = declaredFields(state, input);
   if (!res.fields) return fail(state, res.error);
   const after: Credential = { ...before, ...res.fields };
   // Requests and invitations described the earlier claim.
   const changed = (['title', 'issuerName', 'issuedDate', 'kind', 'startDate', 'endDate'] as const).some((k) => (before[k] ?? '') !== (after[k] ?? '')) || (before.studyStatus ?? 'completed') !== after.studyStatus;
   const inst = getInstitutionalState(state);
+  // Validity spoke about the earlier claim. A lapsed award stays lapsed.
+  if (changed && after.validity === 'current') after.validity = 'unknown';
   return done(
     {
       ...state,

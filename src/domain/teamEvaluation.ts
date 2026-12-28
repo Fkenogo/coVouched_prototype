@@ -767,7 +767,7 @@ export interface EvidenceNotice {
 /** A certificate as stored: a credential, or else an education entry from the holder's passport. */
 function certificateState(state: DemoState, personId: string, id: string): string {
   const c = state.credentials.find((x) => x.ownerId === personId && x.id === id);
-  if (c) return JSON.stringify([c.title, c.issuerName, c.issuedDate, c.expiryDate, c.validity, c.authenticity]);
+  if (c) return JSON.stringify([c.title, c.issuerName, c.issuedDate, c.expiryDate, c.validity, c.authenticity, ...(c.startDate || c.endDate || c.studyStatus ? [c.kind, c.startDate, c.endDate, c.studyStatus] : [])]);
   const q = state.passportDraft?.ownerId === personId ? state.passportDraft.qualifications.find((x) => x.id === id) : undefined;
   return q ? JSON.stringify([q.kind, q.title, q.field, q.institutionName, q.startDate, q.endDate, q.startMonthUnknown, q.endMonthUnknown, q.status]) : '';
 }

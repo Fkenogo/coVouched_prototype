@@ -41,7 +41,7 @@ export function minimumSummary(state: DemoState, ownerId: Holder) {
     headlineFr: providedText(person.headlineFr),
     city: providedText(person.city),
     country: person.country,
-    photo: draft ? photoSrc(draft.profile.photoId) : publicPhoto(state, ownerId),
+    photo: person.photoData || (draft ? photoSrc(draft.profile.photoId) : publicPhoto(state, ownerId)),
   };
 }
 
@@ -168,5 +168,16 @@ export function updateProfile(
     ...(draft
       ? { passportDraft: { ...draft, profile: { ...draft.profile, headline: next.headlineEn, summary: next.bioEn, city: next.city, country: next.country } } }
       : {}),
+  };
+}
+
+/** Sets or, with an empty string, removes the holder's photograph. */
+export function setPhotograph(state: DemoState, ownerId: Holder, dataUrl: string): DemoState {
+  if (dataUrl && !(dataUrl.length < 200_000 && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(dataUrl))) return state;
+  const draft = state.passportDraft?.ownerId === ownerId ? state.passportDraft : undefined;
+  return {
+    ...state,
+    people: { ...state.people, [ownerId]: { ...state.people[ownerId], photoData: dataUrl || undefined } },
+    ...(draft ? { passportDraft: { ...draft, profile: { ...draft.profile, photoId: '' } } } : {}),
   };
 }

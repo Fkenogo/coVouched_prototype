@@ -77,3 +77,12 @@ test('confirmation requests never reuse an id and reach a representative without
   assert.equal(new Set(ids).size, 3);
   assert.ok(ids.every(Boolean));
 });
+
+test('editing a self-declared record drops the validity it had, and a suspended or revoked one cannot be edited', () => {
+  const made = add();
+  const current = { ...made.s, credentials: made.s.credentials.map((c) => (c.id === made.q.id ? { ...c, validity: 'current' as const } : c)) };
+  const edited = updateDeclaredQualification(current, 'aline', made.q.id, { ...base, title: 'Another title' }).nextState;
+  assert.equal(edited.credentials.find((c) => c.id === made.q.id)!.validity, 'unknown');
+  const revoked = { ...made.s, credentials: made.s.credentials.map((c) => (c.id === made.q.id ? { ...c, validity: 'revoked' as const } : c)) };
+  assert.ok(updateDeclaredQualification(revoked, 'aline', made.q.id, base).error);
+});

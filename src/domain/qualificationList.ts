@@ -1,3 +1,4 @@
+import { isAccountActive } from './evaluation';
 import { CREATION_OWNER, updateQualification } from './passportCreation';
 import { qualificationStanding, requestQualificationVerification, type QualificationStanding, type DeclaredQualificationInput } from './academic';
 import type { AcademicKind } from './academicTypes';
@@ -124,7 +125,7 @@ export function inviteInstitution(state: DemoState, owner: Holder, id: string): 
 /** Edits a guided-creation entry from the consolidated list, keeping what that form does not ask. */
 export function updateListedEntry(state: DemoState, id: string, input: DeclaredQualificationInput): { nextState: DemoState; error?: string } {
   const before = state.passportDraft?.qualifications.find((q) => q.id === id);
-  if (!before || state.passportDraft?.ownerId !== CREATION_OWNER) return { nextState: state, error: 'credential_request_not_found' };
+  if (!before || !isAccountActive(state, CREATION_OWNER) || state.passportDraft?.ownerId !== CREATION_OWNER) return { nextState: state, error: 'credential_request_not_found' };
   const sameType = input.kind === before.kind || (before.kind === 'short_course' && input.kind === 'certificate');
   const res = updateQualification(state, id, {
     kind: sameType ? before.kind : (input.kind as DraftQualification['kind']),

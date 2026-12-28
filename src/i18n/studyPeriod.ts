@@ -20,5 +20,12 @@ export function studyPeriod(lang: Language, { startDate, endDate, status = 'comp
   return note.trim().replace(/^\(|\)$/g, '');
 }
 
+/** One line for a listed record. Beside an institution's standing, the period is marked as the holder's own. */
+export const studyLine = (lang: Language, q: StudyDates & { studyStatus?: QualificationStatus; date?: string; standing?: string }): string => {
+  const period = studyPeriod(lang, { startDate: q.startDate, endDate: q.endDate, status: q.studyStatus });
+  const own = period && q.standing?.startsWith('institution_') ? ` (${lang === 'fr' ? 'période déclarée par le titulaire' : 'period declared by the holder'})` : '';
+  return [period + own, awardedLine(lang, q.date)].filter(Boolean).join(' · ');
+};
+
 export const awardedLine = (lang: Language, awardDate?: string): string =>
   awardDate ? `${lang === 'fr' ? 'Obtenu le' : 'Awarded'} ${formatPartialDate(awardDate, lang)}` : '';

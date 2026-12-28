@@ -7,7 +7,7 @@ import {
   holderCanEdit, updateDeclaredQualification, updateListedEntry, inviteInstitution, qualificationList, requestConfirmation, setQualificationVisibility, 
 } from '../../domain';
 import { QualificationForm } from '../../components/QualificationForm';
-import { awardedLine, studyPeriod } from '../../i18n/studyPeriod';
+import { studyLine } from '../../i18n/studyPeriod';
 import { VisibilityToggle } from '../../components/VisibilityToggle';
 import { Badge, Field, L, card, input, muted, primary, secondary } from '../bidder/ui';
 import { KIND, STANDING, TOPIC, declared, errorText, notOurAward, pick } from './labels';
@@ -86,7 +86,7 @@ export const AcademicPassport: React.FC<Props & { part?: 'requests' }> = ({ stat
             <p className={muted} data-testid="qualification-type">{q.category === 'academic' ? L(lang, 'Academic qualification', 'Qualification académique') : q.category === 'professional' ? L(lang, 'Professional credential', 'Titre professionnel') : L(lang, 'Type not recorded', 'Type non renseigné')}</p>
             <p className={muted}>{q.institutionName}{confirmer && confirmer !== q.institutionName ? ` · ${L(lang, 'confirmed by', 'confirmé par')} ${confirmer}` : ''} {c?.expiryDate ? ` · ${L(lang, 'expires', 'expire le')} ${c.expiryDate}` : ''}{validity && ` · ${validity}`} · {origin}</p>
             <p className={muted} data-testid="qualification-dates">
-              {[studyPeriod(lang, { startDate: q.startDate, endDate: q.endDate, status: q.studyStatus }), awardedLine(lang, q.date)].filter(Boolean).join(' · ') || L(lang, 'Dates not recorded', 'Dates non renseignées')}
+              {studyLine(lang, q) || L(lang, 'Dates not recorded', 'Dates non renseignées')}
             </p>
             {(q.draft ? !c || holderCanEdit(state, c) : c && holderCanEdit(state, c)) && (
               editing === q.id ? (

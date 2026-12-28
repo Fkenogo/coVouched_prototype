@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createInitialDemoState, recommendationsFor, recordPassportView, updatePersonalisationSettings } from '..';
+import { createInitialDemoState, recommendationsFor, recordPassportView, updatePersonalisationSettings, projectPublicSearch, setPhotograph } from '..';
 
 const reasons = (r: ReturnType<typeof recommendationsFor>) => Object.fromEntries([...r.forYou, ...r.known].map((x) => [x.item.ownerId, x.reasonEn]));
 
@@ -39,4 +39,15 @@ test('turning personalisation off empties both groups and forgets views', () => 
   assert.deepEqual(recommendationsFor(s, 'aline'), { forYou: [], known: [] });
   assert.deepEqual(s.passportViews, []);
   assert.equal(recordPassportView(s, 'aline', 'pp-kevin'), s);
+});
+
+test('a chosen photograph shows on the summary card, private or not, and can be removed', () => {
+  const s = createInitialDemoState();
+  const card = (x: typeof s) => projectPublicSearch(x, '', { country: 'all', sector: 'all', skill: 'all', availability: 'all', evidenceSource: 'all' }).find((i) => i.ownerId === 'mariam')!;
+  const url = 'data:image/jpeg;base64,AAAA';
+  const added = setPhotograph(s, 'mariam', url);
+  assert.equal(card(added).photo, url);
+  assert.equal(card(setPhotograph(added, 'mariam', '')).photo, undefined);
+  assert.equal(setPhotograph(s, 'mariam', 'data:image/svg+xml;base64,AAAA'), s);
+  assert.equal(setPhotograph(s, 'mariam', 'https://example.test/x.png'), s);
 });

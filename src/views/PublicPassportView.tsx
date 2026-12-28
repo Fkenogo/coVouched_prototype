@@ -14,7 +14,7 @@ import {
 } from '../domain';
 import { formatLocation } from '../components/PublicSummary';
 import { ReviewLine, TrustChip } from '../components/TrustChip';
-import { awardedLine, studyPeriod } from '../i18n/studyPeriod';
+import { awardedLine, studyLine, studyPeriod } from '../i18n/studyPeriod';
 import { formatPartialDate, REFINE_COPY, presentLabel, experienceText } from '../i18n/passportRefine';
 import { PassportRelationshipPanel } from '../components/PassportRelationshipPanel';
 import { AttestationBreakdown, EvidenceBadge } from '../components/EvidenceBadge';
@@ -329,7 +329,7 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
                 {projection.credentials.map((q) => (
                   <li key={q.id} className="text-sm text-[#101820]" data-testid="public-credential">
                     <span className="font-semibold">{q.title}</span>
-                    <span className="text-[#52616B]"> · {q.institutionName}{[studyPeriod(lang, { startDate: q.startDate, endDate: q.endDate, status: q.studyStatus }), awardedLine(lang, q.date)].filter(Boolean).map((d) => ` · ${d}`).join('')}</span>
+                    <span className="text-[#52616B]"> · {q.institutionName}{studyLine(lang, q) && ` · ${studyLine(lang, q)}`}</span>
                     <span className="block text-xs text-[#3A4953]">
                       {q.validity === 'revoked'
                         ? lang === 'fr' ? 'Révoquée par l’émetteur' : 'Revoked by the issuer'

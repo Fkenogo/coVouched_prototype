@@ -100,7 +100,8 @@ export const publicSkills = (state: DemoState, person: Person): string[] => publ
 
 export function publicPhoto(state: DemoState, ownerId: Exclude<PersonaId, 'visitor'>): string | undefined {
   const draft = draftOwnedBy(state, ownerId);
-  return draft && draft.fields.photo === 'public' ? photoSrc(draft.profile.photoId) : undefined;
+  // A chosen photograph is part of the minimum summary; it has no visibility setting of its own.
+  return state.people[ownerId]?.photoData || (draft && draft.fields.photo === 'public' ? photoSrc(draft.profile.photoId) : undefined);
 }
 
 export function publicTelephone(state: DemoState, ownerId: Exclude<PersonaId, 'visitor'>): string | undefined {

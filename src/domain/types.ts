@@ -142,6 +142,8 @@ export interface Person {
   skills: string[];
   interests: string[];
   personalisationEnabled: boolean;
+  /** A picture the holder chose on this device, as a small data URL. Prototype storage only. */
+  photoData?: string;
   /** Private contact email - MUST NEVER appear in public projections */
   privateEmail: string;
   /** Private phone - MUST NEVER appear in public projections */

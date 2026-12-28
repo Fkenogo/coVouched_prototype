@@ -3568,7 +3568,8 @@ export function detectChangesInSnapshot(
         credential.title !== item.fields.title ||
         credential.expiryDate !== item.fields.expiryDate ||
         (['issuerName', 'issuedDate'] as const).some((k) => item.fields[k] !== undefined && credential[k] !== item.fields[k]) ||
-        credential.verificationSource !== item.verificationSource
+        credential.verificationSource !== item.verificationSource ||
+        credential.inProgress !== Boolean(item.fields.inProgress)
       ) {
         const unproven = unprovenStanding(state, item);
         changes.push({
