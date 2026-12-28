@@ -317,7 +317,11 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
                     <span className="font-semibold">{q.title}</span>
                     <span className="text-[#52616B]"> · {q.institutionName}{q.date ? ` · ${q.date}` : ''}</span>
                     <span className="block text-xs text-[#3A4953]">
-                      {q.standing === 'institution_confirmed'
+                      {q.validity === 'revoked'
+                        ? lang === 'fr' ? 'Révoquée par l’émetteur' : 'Revoked by the issuer'
+                        : q.validity === 'expired'
+                        ? lang === 'fr' ? 'Expirée' : 'Expired'
+                        : q.standing === 'institution_confirmed'
                         ? lang === 'fr' ? 'Confirmée par l’établissement' : 'Confirmed by the institution'
                         : lang === 'fr' ? 'Non confirmée par l’établissement' : 'Not confirmed by the institution'}
                     </span>

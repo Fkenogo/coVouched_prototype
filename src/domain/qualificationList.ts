@@ -21,6 +21,8 @@ export interface QualificationItem {
   kind?: AcademicKind | DraftQualification['kind'];
   category: QualificationCategory;
   standing: QualificationStanding;
+  /** Whether the record still holds. A confirmation says nothing once revoked or expired. */
+  validity?: Credential['validity'];
   visibility: VisibilityLevel;
   credential?: Credential;
   draft?: DraftQualification;
@@ -43,6 +45,7 @@ export function qualificationList(state: DemoState, owner: Holder): Qualificatio
       return {
         id: c.id, title: c.title, institutionName: c.issuerName, issuerOrgId: c.issuerOrgId, date: c.issuedDate,
         kind, category: categoryOf(kind), standing: qualificationStanding(state, c), visibility: c.visibility,
+        validity: c.validity !== 'revoked' && c.expiryDate && c.expiryDate < state.currentReferenceDate ? 'expired' : c.validity,
         credential: c, draft,
       };
     });

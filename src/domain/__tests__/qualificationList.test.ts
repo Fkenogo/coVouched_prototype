@@ -5,6 +5,7 @@ import {
   createInitialDemoState,
   createShareGrant,
   projectShareRecipient,
+  publishedCredentials,
   removeQualification,
   setItemVisibility,
   setPassportVisibilityAndActivate,
@@ -14,7 +15,6 @@ import {
   getInstitutionalState,
   inviteInstitution,
   projectPublicPassport,
-  publishedCredentials,
   qualificationList,
   registerDemoAccount,
   requestConfirmation,
@@ -130,4 +130,14 @@ test('editing a qualification withdraws a request made about the earlier wording
   }).nextState;
   assert.equal(qualificationList(edited, 'jeanne')[0].title, 'MSc Agriculture');
   assert.equal(getInstitutionalState(edited).credentialRequests.some((r) => r.credentialId === id), false);
+});
+
+test('a revoked or expired credential is never presented as currently valid', () => {
+  const base = createInitialDemoState();
+  const make = (id: string, validity: 'revoked' | 'current', expiryDate?: string) => ({
+    id, ownerId: 'aline' as const, title: id, issuerName: 'X', issuedDate: '2020-01-01', authenticity: 'issuer_signed' as const,
+    validity, expiryDate, visibility: 'public' as const,
+  });
+  const s = { ...base, credentials: [make('r', 'revoked'), make('e', 'current', '2021-01-01'), make('ok', 'current')] };
+  assert.deepEqual(publishedCredentials(s, 'aline').map((q) => q.validity), ['revoked', 'expired', 'current']);
 });
