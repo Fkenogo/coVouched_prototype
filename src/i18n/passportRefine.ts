@@ -53,7 +53,7 @@ const en = {
   },
   publish: {
     button: 'Publish Work Passport', buttonPrivate: 'Activate Work Passport privately',
-    modeLabel: 'Work Passport', modeHint: 'Public: anyone can find your passport and see the items marked Public. Private: only you can see it.',
+    modeLabel: 'Work Passport', modeHint: 'Public: your summary is in Discover and anyone can open the items marked Public. Private: your summary (name, photo, headline, location) is still in Discover, but you approve who opens more.',
     will: 'What will be visible', nothing: 'Nothing. Your passport stays private until you make it public.', never: 'Always private: account email, evidence files and certificate links.',
     intro: 'Check everything and set what others can see. Nothing is visible until you publish.',
     photo: 'Profile picture', name: 'Name',
@@ -124,7 +124,7 @@ const fr: RefineCopy = {
   },
   publish: {
     button: 'Publier le passeport professionnel', buttonPrivate: 'Activer le passeport en privé',
-    modeLabel: 'Passeport professionnel', modeHint: 'Public : tout le monde peut trouver votre passeport et voir les éléments marqués Public. Privé : vous seul pouvez le voir.',
+    modeLabel: 'Passeport professionnel', modeHint: 'Public : votre résumé figure dans Découvrir et chacun peut ouvrir les éléments marqués Public. Privé : votre résumé (nom, photo, titre, lieu) reste dans Découvrir, mais vous approuvez qui peut en voir plus.',
     will: 'Ce qui sera visible', nothing: 'Rien. Votre passeport reste privé tant que vous ne le rendez pas public.', never: 'Toujours privés : e-mail du compte, fichiers justificatifs et liens de certificat.',
     intro: 'Vérifiez tout et choisissez ce que les autres peuvent voir. Rien n’est visible avant la publication.',
     photo: 'Photo de profil', name: 'Nom',

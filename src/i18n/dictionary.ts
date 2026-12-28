@@ -373,7 +373,7 @@ export const DICTIONARY: Record<Language, TranslationDict> = {
     'myPassport.status.active': 'Active',
     'myPassport.visibilityLabel': 'Passport visibility',
     'myPassport.publicDefaultNotice':
-      'Public passports can appear in Discover. You may keep your entire passport or individual records Private before activation.',
+      'Every active passport has a summary card in Discover. You may keep your entire passport or individual records Private before activation.',
     'myPassport.previewActivate': 'Preview & activate passport',
     'myPassport.activatePublic': 'Activate as Public',
     'myPassport.activatePrivate': 'Activate as Private',
@@ -923,7 +923,7 @@ export const DICTIONARY: Record<Language, TranslationDict> = {
     'myPassport.status.active': 'Actif',
     'myPassport.visibilityLabel': 'Visibilité du passeport',
     'myPassport.publicDefaultNotice':
-      'Les passeports publics apparaissent dans Explorer. Vous pouvez choisir Privé avant l’activation et par élément.',
+      'Chaque passeport actif a une fiche résumée dans Découvrir. Vous pouvez garder tout le passeport ou certains éléments en privé avant l’activation.',
     'myPassport.previewActivate': 'Prévisualiser et activer',
     'myPassport.activatePublic': 'Activer en Public',
     'myPassport.activatePrivate': 'Activer en Privé',

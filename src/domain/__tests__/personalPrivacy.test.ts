@@ -122,3 +122,41 @@ test('declined, cancelled and closed access give no detail', () => {
   const closed = setDetailAccess(makePrivate(createInitialDemoState()), 'aline', 'closed');
   assert.ok(requestAccess(closed, 'kevin', passportId(closed), 'Project').errorKey);
 });
+
+test('private matching reads only the text the card shows, not other records, descriptions or hidden skills', () => {
+  let s = makePrivate(createInitialDemoState());
+  s = setSummaryField(s, 'aline', 'recentWork', true);
+  s = setSummaryField(s, 'aline', 'records', true);
+  const card = aline(s)!;
+  const shownText = JSON.stringify([card.work, card.qualification, card.skills, card.headlineEn, card.fullName, card.city, card.country]).toLowerCase();
+  const hidden = s.workRecords
+    .filter((r) => r.ownerId === 'aline' && r.visibility === 'public')
+    .flatMap((r) => {
+      const v = r.versions[r.versions.length - 1];
+      return [v.organisationName, v.roleTitle, v.description, ...v.skills];
+    })
+    .filter((x) => x && !shownText.includes(x.toLowerCase()) && !s.people.aline.headlineFr.toLowerCase().includes(x.toLowerCase()));
+  assert.ok(hidden.length > 0);
+  for (const term of hidden) assert.equal(search(s, term).some((r) => r.ownerId === 'aline'), false, term);
+  assert.deepEqual(card.evidenceCategories, []);
+});
+
+test('turning a card detail on and off never changes the holder’s own field choices', () => {
+  const s = createInitialDemoState();
+  const withDraft = { ...s, passportDraft: { ownerId: 'jeanne', profile: {}, fields: { summary: 'private', skills: 'private' }, qualifications: [], languages: [], hiddenItems: [] } } as unknown as DemoState;
+  const on = setSummaryField(withDraft, 'jeanne', 'summary', true);
+  assert.equal(on.passportDraft, withDraft.passportDraft);
+});
+
+test('skills the holder marked private stay off a default card until they choose to show them', () => {
+  const s = createInitialDemoState();
+  const hidden = {
+    ...s,
+    people: { ...s.people, jeanne: { ...s.people.jeanne, skills: ['Zzprivateskill'] } },
+    passports: [...s.passports.filter((p) => p.ownerId !== 'jeanne'), { id: 'pp-jeanne', ownerId: 'jeanne' as const, status: 'active' as const, visibility: 'public' as const }],
+    passportDraft: { ownerId: 'jeanne', profile: {}, fields: { summary: 'private', skills: 'private' }, qualifications: [], languages: [], hiddenItems: [] },
+  } as unknown as DemoState;
+  const card = (x: DemoState) => search(x).find((r) => r.ownerId === 'jeanne')!;
+  assert.deepEqual(card(hidden).skills, []);
+  assert.deepEqual(card(setSummaryField(hidden, 'jeanne', 'skills', true)).skills, ['Zzprivateskill']);
+});

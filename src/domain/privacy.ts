@@ -2,6 +2,7 @@ import { getAgencyState } from './agency';
 import { isPlatformAccountActive } from './operator';
 import { isOperatorPersona } from './operatorExtended';
 import { photoSrc } from './photoFixtures';
+import { uniqueSkills } from './skills';
 import { draftOwnedBy, providedText, publicPerson, publicPhoto } from './passportPublic';
 import { DemoState, DetailAccess, Passport, PersonaId, SummaryField } from './types';
 
@@ -55,11 +56,13 @@ export function activeRepresentatives(state: DemoState, ownerId: Holder): string
 export function summaryDetails(state: DemoState, passport: Passport) {
   const owner = passport.ownerId;
   const shows = (f: SummaryField) => summaryShows(passport, f);
-  const person = publicPerson(viewAsPublic(state, owner), state.people[owner]);
+  const raw = state.people[owner];
+  const person = publicPerson(viewAsPublic(state, owner), raw);
+  // Choosing to show the summary text or skills on the card releases them there, and only there.
   return {
-    summaryEn: shows('summary') ? person.bioEn : '',
-    summaryFr: shows('summary') ? person.bioFr : '',
-    skills: shows('skills') ? person.skills : [],
+    summaryEn: shows('summary') ? raw.bioEn : '',
+    summaryFr: shows('summary') ? raw.bioFr : '',
+    skills: !shows('skills') ? [] : passport.summaryFields?.skills ? uniqueSkills([...person.skills, ...raw.skills]) : person.skills,
     availability: shows('availability') ? person.availability : undefined,
     representedBy: shows('representation') ? activeRepresentatives(state, owner) : [],
   };
@@ -70,13 +73,8 @@ const patch = (state: DemoState, ownerId: Holder, change: (p: Passport) => Passp
   passports: state.passports.map((p) => (p.ownerId === ownerId ? change(p) : p)),
 });
 
-export function setSummaryField(state: DemoState, ownerId: Holder, field: SummaryField, shown: boolean): DemoState {
-  const next = patch(state, ownerId, (p) => ({ ...p, summaryFields: { ...p.summaryFields, [field]: shown } }));
-  const draft = draftOwnedBy(next, ownerId);
-  // Choosing to show text or skills on the card also releases them from the earlier per-field choice.
-  if (!draft || !shown || (field !== 'summary' && field !== 'skills')) return next;
-  return { ...next, passportDraft: { ...draft, fields: { ...draft.fields, [field]: 'public' } } };
-}
+export const setSummaryField = (state: DemoState, ownerId: Holder, field: SummaryField, shown: boolean): DemoState =>
+  patch(state, ownerId, (p) => ({ ...p, summaryFields: { ...p.summaryFields, [field]: shown } }));
 
 export const setDetailAccess = (state: DemoState, ownerId: Holder, value: DetailAccess): DemoState =>
   patch(state, ownerId, (p) => ({ ...p, detailAccess: value }));

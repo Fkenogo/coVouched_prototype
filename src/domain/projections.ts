@@ -224,12 +224,18 @@ export function projectPublicSearch(
     if (filters.availability !== 'all' && person.availability !== filters.availability) {
       continue;
     }
-    const shownSkills = person.skills ?? [];
-    const searchableSkills = uniqueSkills([
-      ...shownSkills,
-      ...publicRecords.flatMap((r) => getActiveVersion(r).skills),
-      ...qualifications.flatMap((x) => x.skills),
-    ]);
+    // The one record and one qualification a private card shows are all a viewer may match on.
+    const latest = (summaryShows(passport, 'recentWork') ? recentRecords : [])
+      .map((r) => getActiveVersion(r))
+      .sort((a, b) => Number(b.isOngoing) - Number(a.isOngoing) || b.startDate.localeCompare(a.startDate))[0];
+    const qualification = summaryShows(passport, 'records') ? qualifications[0] : undefined;
+    const searchableSkills = open
+      ? uniqueSkills([
+          ...person.skills,
+          ...publicRecords.flatMap((r) => getActiveVersion(r).skills),
+          ...qualifications.flatMap((x) => x.skills),
+        ])
+      : card.skills;
     if (filters.skill !== 'all' && !searchableSkills.some((s) => sameSkill(s, filters.skill))) {
       continue;
     }
@@ -237,7 +243,7 @@ export function projectPublicSearch(
     const recordEvidences = publicRecords.map((r) =>
       resolveEffectiveEvidence(r, state.attestations, state.organisations, state.currentReferenceDate)
     );
-    const categories = Array.from(new Set(recordEvidences.map((e) => e.primaryCategory)));
+    const categories = open ? Array.from(new Set(recordEvidences.map((e) => e.primaryCategory))) : [];
 
     if (filters.evidenceSource !== 'all' && !categories.includes(filters.evidenceSource)) {
       continue;
@@ -266,19 +272,18 @@ export function projectPublicSearch(
           break;
         }
       }
-      for (const rec of open ? publicRecords : recentRecords) {
-        const v = getActiveVersion(rec);
+      for (const v of open ? publicRecords.map((r) => getActiveVersion(r)) : latest ? [latest] : []) {
         if (v.organisationName.toLowerCase().includes(q)) {
           matchReasons.push(`org:${v.organisationName}`);
           break;
         }
-        if (v.roleTitle.toLowerCase().includes(q) || v.description.toLowerCase().includes(q)) {
+        if (v.roleTitle.toLowerCase().includes(q) || (open && v.description.toLowerCase().includes(q))) {
           matchReasons.push(`role:${v.roleTitle}`);
           break;
         }
       }
-      for (const x of qualifications) {
-        if (`${x.title} ${x.institutionName} ${x.field}`.toLowerCase().includes(q)) {
+      for (const x of open ? qualifications : qualification ? [qualification] : []) {
+        if (`${x.title} ${x.institutionName} ${open ? x.field : ''}`.toLowerCase().includes(q)) {
           matchReasons.push(`qualification:${x.title}`);
           break;
         }
@@ -298,11 +303,6 @@ export function projectPublicSearch(
       ...countedQualifications.map((x) => x.trust),
     ];
     const confirmed = statuses.filter((s) => CONFIRMED_STATUSES.includes(s)).length;
-
-    const latest = (summaryShows(passport, 'recentWork') ? recentRecords : [])
-      .map((r) => getActiveVersion(r))
-      .sort((a, b) => Number(b.isOngoing) - Number(a.isOngoing) || b.startDate.localeCompare(a.startDate))[0];
-    const qualification = countedQualifications[0];
 
     results.push({
       work: latest && { roleTitle: latest.roleTitle, organisationName: latest.organisationName },
