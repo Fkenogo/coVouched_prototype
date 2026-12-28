@@ -249,7 +249,7 @@ export function respondToRecord(state: DemoState, actor: PersonaId, id: string, 
   const org = state.organisations.find((o) => o.id === r.orgId)!;
   let credentials = state.credentials;
   let credentialId = linkCredentialId;
-  const official = { issuerOrgId: org.id, issuerName: org.name, authenticity: 'issuer_signed' as const, validity: recordExpired(state, r) ? ('expired' as const) : ('current' as const) };
+  const official = { kind: r.kind, issuerOrgId: org.id, issuerName: org.name, authenticity: 'issuer_signed' as const, validity: recordExpired(state, r) ? ('expired' as const) : ('current' as const) };
   if (linkCredentialId) {
     const target = credentials.find((c) => c.id === linkCredentialId && c.ownerId === actor);
     if (target && (target.validity === 'revoked' || !withinAwardAuthority(state, r.orgId, target.issuerOrgId))) return fail(state, 'credential_not_linkable');

@@ -296,6 +296,60 @@ await journey('K French and mobile', async () => {
   }
 });
 
+await journey('N record type kept on acceptance (CORR-002)', async () => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await persona('academic-registrar');
+  if ((await body()).includes('Vue d’ensemble')) await click(button('EN'));
+  await nav('Academic records');
+  if (!(await count('issue-form'))) await click(t('open-issue'));
+  const form = t('issue-form');
+  await fill(form, 'holderName', 'Kevin Mwangi');
+  await fill(form, 'holderEmail', 'kevin.mwangi@example.com');
+  await fill(form, 'studentRef', 'HSI-26-900');
+  await fill(form, 'title', 'Licence en logistique');
+  await form.locator('[name="kind"]').selectOption('degree');
+  await fill(form, 'awardedDate', '2026-12-01');
+  await click(t('issue-submit'));
+  await persona('kevin');
+  await go('my-passport');
+  await click(page.locator('[data-testid="offered-record"]').filter({ hasText: 'Licence en logistique' }).getByTestId('accept-record'));
+  const KEY = 'covouched_demo_state_v1';
+  const stored = () => page.evaluate((k) => JSON.parse(localStorage.getItem(k)).credentials.find((c) => c.title === 'Licence en logistique'), KEY);
+  const c = await stored();
+  check('accepted degree keeps its type', c?.kind === 'degree', JSON.stringify(c));
+  check('awarding identity, provenance and privacy kept', c?.issuerOrgId === 'org-horizon' && c?.authenticity === 'issuer_signed' && c?.visibility === 'private', JSON.stringify(c));
+  // The one step not done on screen: the prototype has no holder control yet for publishing a credential.
+  await page.evaluate(([k, id]) => { const s = JSON.parse(localStorage.getItem(k)); s.credentials.find((x) => x.id === id).visibility = 'public'; localStorage.setItem(k, JSON.stringify(s)); }, [KEY, c.id]);
+  await page.reload();
+  await page.waitForTimeout(800);
+  await persona('hr');
+  await nav('Recruitment');
+  await click(t('filter-past'));
+  await click(t('earlier-employer').locator('summary'));
+  await click(t('earlier-evaluations'));
+  // The candidate search is the evaluation’s second step.
+  await page.getByLabel('Evaluation name (required)').fill('Record type check');
+  await click(button('Create and enter requirements by hand'));
+  await click(button('Add a position'));
+  await click(button('Add a requirement'));
+  const team = t('team-evaluation');
+  await team.getByLabel('Position', { exact: true }).fill('Logistics Officer');
+  await team.getByLabel('Position', { exact: true }).blur();
+  const requirement = team.locator('input').and(team.getByLabel('Qualification'));
+  await requirement.first().fill('Licence en logistique');
+  await requirement.first().blur();
+  await pause();
+  await team.locator('select').filter({ has: page.locator('option[value="registration"]') }).first().selectOption('registration');
+  await team.locator('select').filter({ has: page.locator('option[value="true"]') }).first().selectOption('true');
+  await click(button('Approve and lock requirements'));
+  await click(button(/3\. Proposed team/));
+  await click(page.locator('li, div').filter({ hasText: 'Kevin Mwangi' }).filter({ has: page.getByRole('button', { name: 'Add to role' }) }).last().getByRole('button', { name: 'Add to role' }));
+  await click(button(/4\. Evaluation matrix/));
+  const row = (await t('matrix-table').locator('tbody tr').filter({ hasText: 'Kevin Mwangi' }).innerText()).replace(/\s+/g, ' ');
+  check('the French degree does not meet a registration requirement', row.includes('Not met (0 of 1)') && row.includes('0 item(s)'), row);
+  await shot('15-record-type');
+});
+
 check('no console or page errors', errors.length === 0, errors.slice(0, 5).join(' | '));
 console.log(`\n${passed} passed, ${failures.length} failed`);
 if (failures.length) console.log(failures.map((f) => ` - ${f}`).join('\n'));

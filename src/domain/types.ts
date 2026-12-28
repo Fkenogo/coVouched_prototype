@@ -243,6 +243,8 @@ export interface VerificationInvitation {
 }
 
 export interface Credential {
+  /** Set only from an institution’s record. Absent means the type was never recorded. */
+  kind?: import('./academicTypes').AcademicKind;
   id: string;
   ownerId: Exclude<PersonaId, 'visitor'>;
   title: string;
