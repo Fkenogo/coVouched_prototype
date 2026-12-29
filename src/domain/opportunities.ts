@@ -11,14 +11,14 @@ import type {
   QualificationLevel, Requirement, RequirementKind, WorkArrangement,
 } from './opportunityTypes';
 import { createIndependentAssignment, findBidderAssignment, firmCan, getBidderState, isOpen, listSaved, shortlistCandidate, teamPlan, type BidderResult } from './bidder';
-import { getAgencyState, offerOpportunity } from './agency';
+import { confidentialNames, getAgencyState, offerOpportunity } from './agency';
 import { findAssignment, getActiveRubric, getEvaluationState, latestAnsweredShare, recordStamp } from './evaluation';
 import { isPartnerAccessSuspended } from './operatorExtended';
 import { addManualDocumentText } from './documentIntake';
 import { approveTeamRequirements, draftTeamRequirements } from './teamEvaluation';
 import { parseTeamRequirements } from './teamTor';
 import { isEmployer, isRecruitmentAgency } from './permissions';
-import { has, norm } from './textMatch';
+import { has, norm, reveals } from './textMatch';
 import { isListedPublicly } from './passportPublic';
 import { projectPublicPassport, type PublicPassportDetail } from './projections';
 import { sendPartnerEnquiry, sendCollaborationEnquiry } from './transitions';
@@ -85,10 +85,10 @@ export const postingStanding = (state: DemoState, p: Posting): PostingStanding =
 
 const clientOf = (state: DemoState, p: Pick<Posting, 'orgId' | 'clientId'>) => getAgencyState(state).clients.find((c) => c.id === p.clientId && c.orgId === p.orgId);
 
-/** True when text would give away a confidential client, ignoring case, accents and spacing. */
-function mentionsClient(state: DemoState, orgId: string, clientId: string | undefined, texts: (string | undefined)[]): boolean {
-  const client = clientOf(state, { orgId, clientId });
-  return Boolean(client && texts.some((t) => t && (has(t, client.name) || norm(t).includes(norm(client.name)) || norm(t).replace(/\s+/g, '').includes(norm(client.name).replace(/\s+/g, '')))));
+/** True when text would give away a confidential client, under any name it goes by here. */
+function mentionsClient(state: DemoState, orgId: string, clientId: string | undefined, texts: (string | undefined)[], assignmentId?: string): boolean {
+  const names = confidentialNames(state, orgId, clientId, assignmentId);
+  return texts.some((t) => t && names.some((n) => reveals(t, n)));
 }
 
 const assignmentTitles = (state: DemoState, id: string | undefined) => {
@@ -101,7 +101,8 @@ export function assignmentFitsClient(state: DemoState, orgId: string, clientId: 
   const meta = getBidderState(state).assignments.find((a) => a.id === assignmentId && a.orgId === orgId);
   if (!meta || !isRecruitmentAgency(state, orgId)) return Boolean(meta);
   const client = clientOf(state, { orgId, clientId });
-  if (client && getOpportunityState(state).postings.some((p) => p.orgId === orgId && p.clientId === clientId && p.assignmentId === assignmentId)) return true;
+  const recorded = getOpportunityState(state).assignmentClients?.[assignmentId];
+  if (recorded) return recorded === clientId;
   return Boolean(client && (meta.clientName === client.name || (client.clientOrgId && meta.clientOrgId === client.clientOrgId)));
 }
 
@@ -109,7 +110,10 @@ const namesClient = (state: DemoState, orgId: string, input: PostingInput) =>
   Boolean(input.confidential) && mentionsClient(state, orgId, input.clientId, [
     input.title, input.description, input.city, input.duration, input.remuneration,
     ...input.requirements.flatMap((r) => [r.value, r.level]), ...assignmentTitles(state, input.assignmentId),
-  ]);
+  ], input.assignmentId);
+
+const serving = (state: DemoState, assignmentId: string, clientId: string) =>
+  ({ [assignmentId]: clientId, ...getOpportunityState(state).assignmentClients });
 
 const masking = (state: DemoState, assignmentId: string) => [...new Set([...(getOpportunityState(state).confidentialAssignments ?? []), assignmentId])];
 
@@ -160,6 +164,7 @@ export function savePosting(state: DemoState, actor: PersonaId, orgId: string, i
   const all = getOpportunityState(state).postings;
   const patch: Partial<OpportunityState> = { postings: existing ? all.map((p) => (p.id === posting.id ? posting : p)) : [...all, posting] };
   if (posting.confidential && posting.assignmentId) patch.confidentialAssignments = masking(state, posting.assignmentId);
+  if (posting.clientId && posting.assignmentId) patch.assignmentClients = serving(state, posting.assignmentId, posting.clientId);
   return ok(put(state, patch), { postingId: posting.id });
 }
 
@@ -431,7 +436,7 @@ export function withdrawApplication(state: DemoState, actor: PersonaId, id: stri
       ...evaluation,
       candidateShares: other
         ? evaluation.candidateShares.filter((s) => s.id !== own)
-        : evaluation.candidateShares.map((s) => (s.id === own ? { ...s, status: 'revoked' as const, respondedAt: state.currentReferenceDate } : s)),
+        : evaluation.candidateShares.map((s) => (s.id === own && s.status === 'granted' ? { ...s, status: 'revoked' as const, respondedAt: state.currentReferenceDate, endedByWithdrawal: true } : s)),
     },
   };
   return ok(next);
@@ -465,7 +470,7 @@ export function inviteToPosting(state: DemoState, actor: PersonaId, postingId: s
   if (!personIds.length || !message.trim()) return fail(state, 'request_fields_required');
   const allowed = invitable(state, actor, p.orgId);
   if (personIds.some((id) => !allowed.includes(id))) return fail(state, 'invitation_not_permitted');
-  if (p.confidential && mentionsClient(state, p.orgId, p.clientId, [message])) return fail(state, 'posting_names_client');
+  if (p.confidential && mentionsClient(state, p.orgId, p.clientId, [message], p.assignmentId)) return fail(state, 'posting_names_client');
   const all = getOpportunityState(state).invitations ?? [];
   let next = state;
   const added: NonNullable<OpportunityState['invitations']> = [];
@@ -486,7 +491,7 @@ export function inviteToPosting(state: DemoState, actor: PersonaId, postingId: s
 export function offerPosting(state: DemoState, actor: PersonaId, postingId: string, personIds: Id[], message: string): Result {
   const p = findPosting(state, postingId);
   if (!p || !publisherCan(state, actor, p.orgId, 'clarification.request') || postingStanding(state, p) !== 'open') return fail(state, p ? 'posting_not_available' : 'institutional_permission_required');
-  if (p.confidential && mentionsClient(state, p.orgId, p.clientId, [message])) return fail(state, 'posting_names_client');
+  if (p.confidential && mentionsClient(state, p.orgId, p.clientId, [message], p.assignmentId)) return fail(state, 'posting_names_client');
   const shown = publicPosting(state, p);
   return offerOpportunity(state, actor, p.orgId, personIds, { title: p.title, clientName: shown.hiringClient ?? '', message, assignmentId: p.assignmentId, postingId });
 }
@@ -552,16 +557,16 @@ export function activateEvaluation(
   const rubric = getActiveRubric(findAssignment(next, assignmentId)!);
   if (rubric?.status !== 'approved') return fail(state, 'approved_rubric_required');
   if (!assignmentFitsClient(next, p.orgId, p.clientId, assignmentId)) return fail(state, 'assignment_client_mismatch');
-  if (p.confidential && mentionsClient(next, p.orgId, p.clientId, assignmentTitles(next, assignmentId))) return fail(state, 'posting_names_client');
+  if (p.confidential && mentionsClient(next, p.orgId, p.clientId, assignmentTitles(next, assignmentId), assignmentId)) return fail(state, 'posting_names_client');
   // An earlier refusal or withdrawal of access is not overridden by an application.
   const refused = waiting.some((a) => {
     const answer = latestAnsweredShare(next, assignmentId!, a.personId);
     // Withdrawing an application withdraws that consent alone. Any other refusal or revocation stands.
-    return answer && answer.status !== 'granted' &&
-      !getOpportunityState(next).applications.some((x) => x.status === 'withdrawn' && answer.id === `appshare-${x.id}`);
+    return answer && answer.status !== 'granted' && !answer.endedByWithdrawal;
   });
   if (refused) return fail(state, 'applicant_declined_access');
   if (p.confidential) next = put(next, { confidentialAssignments: masking(next, assignmentId) });
+  if (p.clientId) next = put(next, { assignmentClients: serving(next, assignmentId, p.clientId) });
   const roleId = rubric.roles.find((r) => r.kind !== 'firm')!.id;
   for (const a of waiting) {
     const evaluation = getEvaluationState(next);

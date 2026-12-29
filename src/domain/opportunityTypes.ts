@@ -77,6 +77,8 @@ export interface OpportunityState {
   applications: Application[];
   /** Assignments that have served a confidential client. The name stays masked even if the link is removed. */
   confidentialAssignments?: string[];
+  /** Which agency client each fed assignment serves. Set once; a rename does not change it. */
+  assignmentClients?: Record<string, string>;
   saved: { personId: Person; postingId: string }[];
   /** Selected individuals approached through the existing enquiry channels. */
   invitations?: { postingId: string; personId: Person; message: string; at: string; byPersonId: Person }[];

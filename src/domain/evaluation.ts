@@ -1175,7 +1175,15 @@ export function latestAnsweredShare(state: DemoState, assignmentId: string, pers
  */
 export function recordStamp(state: DemoState, recordId: string): string {
   const record = state.workRecords.find((r) => r.id === recordId);
-  return JSON.stringify(record?.versions.find((v) => v.versionId === record.activeVersionId) ?? null);
+  // A digest, so that no record text is copied into consent records or shares.
+  const text = JSON.stringify(record?.versions.find((v) => v.versionId === record.activeVersionId) ?? null);
+  let a = 0x811c9dc5;
+  let b = 0x01000193;
+  for (let i = 0; i < text.length; i++) {
+    a = Math.imul(a ^ text.charCodeAt(i), 16777619);
+    b = Math.imul(b ^ text.charCodeAt(i), 2246822519);
+  }
+  return `${(a >>> 0).toString(16)}-${(b >>> 0).toString(16)}-${text.length}`;
 }
 
 function getGrantedShare(state: DemoState, assignmentId: string, personId: PersonaId, roleId?: string): CandidateShare | undefined {

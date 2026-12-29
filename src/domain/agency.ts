@@ -6,7 +6,7 @@
  * Representation grants no editing, verification or sharing authority. Nothing here writes to a
  * person's Work Passport, and nothing here makes the agency a verifier.
  */
-import { has } from './textMatch';
+import { reveals } from './textMatch';
 import type { DemoState, InstitutionalPermission, PersonaId, Language } from './types';
 import type { AgencyState, AgencyClient, ClientReport, ImportBatch, ImportItem, Representation } from './agencyTypes';
 import type { CvProfile } from './bidderTypes';
@@ -113,7 +113,7 @@ export function clientShownToCandidate(state: DemoState, assignmentId: string, n
 }
 
 /** Every name a masked client goes by here: today's record, and the name an assignment was opened under. */
-function confidentialNames(state: DemoState, orgId: string, clientId: string | undefined, assignmentId: string | undefined): string[] {
+export function confidentialNames(state: DemoState, orgId: string, clientId: string | undefined, assignmentId: string | undefined): string[] {
   const hub = state.opportunityHub;
   const linked = new Set(hub?.applications.filter((a) => assignmentId && a.assignmentId === assignmentId).map((a) => a.postingId));
   const ids = new Set([clientId, ...(hub?.postings.filter((p) => p.orgId === orgId && p.confidential && ((assignmentId && p.assignmentId === assignmentId) || linked.has(p.id))).map((p) => p.clientId) ?? [])]);
@@ -139,7 +139,7 @@ export function offerOpportunity(
   if (input.postingId && !posting) return fail(state, 'posting_not_available');
   // A confidential client is never named to a candidate, whichever way the offer is made.
   const masked = Boolean(posting?.confidential) || Boolean(input.assignmentId && !clientShownToCandidate(state, input.assignmentId, 'shown'));
-  if (masked && [input.title, input.message].some((t) => confidentialNames(state, orgId, posting?.clientId, input.assignmentId).some((n) => has(t, n)))) return fail(state, 'posting_names_client');
+  if (masked && [input.title, input.message].some((t) => confidentialNames(state, orgId, posting?.clientId, input.assignmentId).some((n) => reveals(t, n)))) return fail(state, 'posting_names_client');
   const clientName = masked ? '' : input.clientName.trim();
   const all = [...getAgencyState(state).opportunities];
   for (const personId of personIds) {

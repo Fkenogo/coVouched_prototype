@@ -7,7 +7,7 @@ import {
   recommendedPostings, requestPresentation, savePosting, saveWorkPassport, setApplicationStatus, setOpportunityRecommendations,
   withdrawApplication, offerOpportunity, resetRegistrantSlot, clientShownToCandidate, SAMPLE_OPPORTUNITY_JD, type DemoState, type PersonaId, type PostingInput,
 } from '..';
-import { has } from '../textMatch';
+import { has, reveals } from '../textMatch';
 
 const NF = 'org-northfield';
 const BANK = 'org-glbank';
@@ -311,4 +311,25 @@ test('review: name matching copes with trailing punctuation and other scripts', 
   assert.equal(has('Работа в Вода Траст', 'Вода Траст'), true);
   assert.equal(has('Anything at all', 'Вода Траст'), false);
   assert.equal(has('Anything', '()'), false);
+});
+
+test('review: a name is found in any spelling or script, without refusing ordinary words', () => {
+  assert.equal(reveals('LakeshoreHealthTrusts', 'Lakeshore Health Trust'), true);
+  assert.equal(reveals('加入北京银行工作', '北京银行'), true);
+  assert.equal(reveals('Join Acme株式会社', 'Acme'), true);
+  assert.equal(reveals('Community lead', 'UN'), false);
+  const s = createInitialDemoState();
+  const res = offerOpportunity(s, 'agency-admin', 'org-northfield', ['aline'], { title: 'LakeshoreHealthTrust lead', clientName: '', message: 'hi', postingId: 'post-northfield-grants' });
+  assert.equal(res.error, 'posting_names_client');
+});
+
+test('review: a revocation made before withdrawing is still a refusal', () => {
+  let s = ok(setApplicationStatus(fresh(), bank, 'app-olivier-engagement', 'shortlisted'));
+  s = ok(activateEvaluation(s, bank, 'post-bank-engagement', {}));
+  const { assignmentId } = findPosting(s, 'post-bank-engagement')!;
+  s = { ...s, evaluation: { ...s.evaluation!, candidateShares: s.evaluation!.candidateShares.map((x) => (x.id === 'appshare-app-olivier-engagement' ? { ...x, status: 'revoked' as const } : x)) } };
+  s = ok(withdrawApplication(s, 'olivier', 'app-olivier-engagement'));
+  const first = getOpportunityState(s).applications.find((a) => a.id === 'app-olivier-engagement')!;
+  s = { ...s, opportunityHub: { ...s.opportunityHub!, applications: [...s.opportunityHub!.applications, { ...first, id: 'app-second', status: 'shortlisted' as const, assignmentId: undefined }] } };
+  refused(activateEvaluation(s, bank, 'post-bank-engagement', { assignmentId }), 'applicant_declined_access');
 });

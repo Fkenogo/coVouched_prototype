@@ -104,11 +104,10 @@ const Applicant: React.FC<ScreenProps & { a: Application; act: (status: 'under_c
             {!records.length && !credentials.length && <p className={muted}>{L(lang, 'Summary only. No record was shared.', 'Résumé seul. Aucun élément partagé.')}</p>}
             <ul className="space-y-1">
               {records.map((r) => {
-                // The text as it was consented to.
-                const pinned = a.shared.recordVersions?.[r.id];
-                const v = pinned ? (JSON.parse(pinned) as typeof r.versions[number]) : r.versions.find((x) => x.versionId === r.activeVersionId)!;
-                const same = sharedUnchanged(state, a, r.id);
-                return <li key={r.id} className="break-words">{v.roleTitle}, {v.organisationName} ({v.startDate} – {v.isOngoing ? '…' : v.endDate}) {same ? <TrustChip lang={lang} status={recordTrust(state, r.id)} /> : <Badge tone="warn">{L(lang, 'Edited since applying: shown as shared', 'Modifié depuis : version partagée affichée')}</Badge>}</li>;
+                // Only the text consented to may be shown. After an edit, none of it is.
+                if (!sharedUnchanged(state, a, r.id)) return <li key={r.id}><Badge tone="warn">{L(lang, 'A record was edited after applying and is not shown', 'Une expérience modifiée depuis la candidature n’est pas affichée')}</Badge></li>;
+                const v = r.versions.find((x) => x.versionId === r.activeVersionId)!;
+                return <li key={r.id} className="break-words">{v.roleTitle}, {v.organisationName} ({v.startDate} – {v.isOngoing ? '…' : v.endDate}) <TrustChip lang={lang} status={recordTrust(state, r.id)} /></li>;
               })}
               {credentials.map((c) => <li key={c.id} className="break-words">{c.title}, {c.issuerName} <Badge>{c.authenticity === 'self_uploaded' ? L(lang, 'Self-uploaded', 'Téléversé par la personne') : c.authenticity === 'issuer_signed' ? L(lang, 'Issuer record', 'Dossier de l’émetteur') : L(lang, 'Copy on file', 'Copie au dossier')}</Badge></li>)}
             </ul>
