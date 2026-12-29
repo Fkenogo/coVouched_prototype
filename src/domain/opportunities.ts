@@ -12,7 +12,8 @@ import type {
 } from './opportunityTypes';
 import { createIndependentAssignment, findBidderAssignment, firmCan, getBidderState, isOpen, listSaved, shortlistCandidate, teamPlan, type BidderResult } from './bidder';
 import { getAgencyState, offerOpportunity } from './agency';
-import { findAssignment, getActiveRubric, getEvaluationState } from './evaluation';
+import { findAssignment, getActiveRubric, getEvaluationState, latestAnsweredShare } from './evaluation';
+import { isPartnerAccessSuspended } from './operatorExtended';
 import { addManualDocumentText } from './documentIntake';
 import { approveTeamRequirements, draftTeamRequirements } from './teamEvaluation';
 import { parseTeamRequirements } from './teamTor';
@@ -83,17 +84,37 @@ export const postingStanding = (state: DemoState, p: Posting): PostingStanding =
 
 const clientOf = (state: DemoState, p: Pick<Posting, 'orgId' | 'clientId'>) => getAgencyState(state).clients.find((c) => c.id === p.clientId && c.orgId === p.orgId);
 
-/** Free text that would give away a confidential client. */
-function namesClient(state: DemoState, orgId: string, input: PostingInput): boolean {
-  const client = input.confidential ? clientOf(state, { orgId, clientId: input.clientId }) : undefined;
-  if (!client) return false;
-  const text = [input.title, input.description, input.city, input.duration, input.remuneration, ...input.requirements.map((r) => r.value)].join(' ').toLowerCase();
-  return text.includes(client.name.toLowerCase());
+/** True when text would give away a confidential client, ignoring case, accents and spacing. */
+function mentionsClient(state: DemoState, orgId: string, clientId: string | undefined, texts: (string | undefined)[]): boolean {
+  const client = clientOf(state, { orgId, clientId });
+  return Boolean(client && texts.some((t) => t && has(t, client.name)));
 }
+
+const assignmentTitles = (state: DemoState, id: string | undefined) => {
+  const a = id ? findAssignment(state, id) : undefined;
+  return a ? [a.titleEn, a.titleFr] : [];
+};
+
+/** An agency's assignment serves one client. An opportunity for another may not feed it. */
+export function assignmentFitsClient(state: DemoState, orgId: string, clientId: string | undefined, assignmentId: string): boolean {
+  const meta = getBidderState(state).assignments.find((a) => a.id === assignmentId && a.orgId === orgId);
+  if (!meta || !isRecruitmentAgency(state, orgId)) return Boolean(meta);
+  const client = clientOf(state, { orgId, clientId });
+  return Boolean(client && (meta.clientName === client.name || (client.clientOrgId && meta.clientOrgId === client.clientOrgId)));
+}
+
+const namesClient = (state: DemoState, orgId: string, input: PostingInput) =>
+  Boolean(input.confidential) && mentionsClient(state, orgId, input.clientId, [
+    input.title, input.description, input.city, input.duration, input.remuneration,
+    ...input.requirements.flatMap((r) => [r.value, r.level]), ...assignmentTitles(state, input.assignmentId),
+  ]);
+
+const masking = (state: DemoState, assignmentId: string) => [...new Set([...(getOpportunityState(state).confidentialAssignments ?? []), assignmentId])];
 
 function problem(state: DemoState, orgId: string, input: PostingInput, publishing: boolean): string | null {
   if (!input.title.trim()) return 'posting_title_required';
   if (namesClient(state, orgId, input)) return 'posting_names_client';
+  if (input.clientId && input.assignmentId && !assignmentFitsClient(state, orgId, input.clientId, input.assignmentId)) return 'assignment_client_mismatch';
   if (!publishing) return null;
   if (!input.description.trim() || !input.closingDate || (!input.country && input.arrangement !== 'remote')) return 'posting_fields_required';
   if (!input.requirements.some((r) => r.value.trim())) return 'posting_requirement_required';
@@ -135,7 +156,9 @@ export function savePosting(state: DemoState, actor: PersonaId, orgId: string, i
     ? { ...existing, ...next }
     : { ...next, id: newId('post'), orgId, status: 'draft', createdAt: state.currentReferenceDate, createdByPersonId: actor };
   const all = getOpportunityState(state).postings;
-  return ok(put(state, { postings: existing ? all.map((p) => (p.id === posting.id ? posting : p)) : [...all, posting] }), { postingId: posting.id });
+  const patch: Partial<OpportunityState> = { postings: existing ? all.map((p) => (p.id === posting.id ? posting : p)) : [...all, posting] };
+  if (posting.confidential && posting.assignmentId) patch.confidentialAssignments = masking(state, posting.assignmentId);
+  return ok(put(state, patch), { postingId: posting.id });
 }
 
 function editPosting(state: DemoState, id: string, patch: Partial<Posting>): DemoState {
@@ -189,23 +212,28 @@ export function publicPosting(state: DemoState, p: Posting): PublicPosting {
 }
 
 const targetedAt = (state: DemoState, personId: PersonaId, postingId: string) =>
-  getAgencyState(state).opportunities.some((o) => o.personId === personId && o.postingId === postingId && o.status !== 'declined') ||
+  getAgencyState(state).opportunities.some((o) => o.personId === personId && o.postingId === postingId && o.orgId === findPosting(state, postingId)?.orgId && o.status !== 'declined') ||
   (getOpportunityState(state).invitations ?? []).some((i) => i.personId === personId && i.postingId === postingId);
 
+/** Published, within its deadline, and from a publisher that is not suspended. */
+const taking = (state: DemoState, p: Posting) => postingStanding(state, p) === 'open' && !isPartnerAccessSuspended(state, p.orgId);
+
 /** Open to this person: on the network, or sent to them. */
-export const openTo = (state: DemoState, p: Posting, me: PersonaId) =>
-  postingStanding(state, p) === 'open' && (p.network || targetedAt(state, me, p.id));
+export const openTo = (state: DemoState, p: Posting, me: PersonaId) => taking(state, p) && (p.network || targetedAt(state, me, p.id));
 
 export const browsePostings = (state: DemoState, me: PersonaId): PublicPosting[] =>
-  getOpportunityState(state).postings.filter((p) => p.network && postingStanding(state, p) === 'open')
+  getOpportunityState(state).postings.filter((p) => p.network && taking(state, p))
     .sort((a, b) => a.closingDate.localeCompare(b.closingDate)).map((p) => publicPosting(state, p));
 
 export const myInvitations = (state: DemoState, me: PersonaId) =>
   (getOpportunityState(state).invitations ?? []).filter((i) => i.personId === me);
 
 export function toggleSaved(state: DemoState, actor: PersonaId, postingId: string): Result {
-  if (actor === 'visitor' || !findPosting(state, postingId)) return fail(state, 'posting_not_available');
+  const p = findPosting(state, postingId);
   const all = getOpportunityState(state).saved;
+  const held = all.some((s) => s.personId === actor && s.postingId === postingId);
+  // A draft, or one sent only to others, cannot be saved. A saved one can always be removed.
+  if (actor === 'visitor' || !p || (!held && !openTo(state, p, actor))) return fail(state, 'posting_not_available');
   const kept = all.filter((s) => !(s.personId === actor && s.postingId === postingId));
   return ok(put(state, { saved: kept.length < all.length ? kept : [...all, { personId: actor, postingId }] }));
 }
@@ -366,6 +394,8 @@ export function applyToPosting(
     recordIds: own.records.filter((r) => input.recordIds.includes(r.id)).map((r) => r.id),
     credentialIds: own.credentials.filter((c) => input.credentialIds.includes(c.id)).map((c) => c.id),
     contact: input.contact,
+    // The version consented to. A later edit is not part of this application.
+    recordVersions: Object.fromEntries(own.records.filter((r) => input.recordIds.includes(r.id)).map((r) => [r.id, r.activeVersionId])),
   };
   const application: Application = {
     id: newId('app'), postingId, orgId: p.orgId, personId: actor, status: 'received', message: input.message.trim(), shared,
@@ -373,6 +403,12 @@ export function applyToPosting(
   };
   return ok(put(state, { applications: [...getOpportunityState(state).applications, application] }), { applicationId: application.id });
 }
+
+/** Whether a shared record still reads as it did when the applicant consented to share it. */
+export const sharedUnchanged = (state: DemoState, a: Application, recordId: string) => {
+  const version = a.shared.recordVersions?.[recordId];
+  return !version || state.workRecords.find((r) => r.id === recordId)?.activeVersionId === version;
+};
 
 const moved = (state: DemoState, a: Application, status: ApplicationStatus, by: Id): Application =>
   ({ ...a, status, history: [...a.history, { at: state.currentReferenceDate, status, byPersonId: by }] });
@@ -386,9 +422,17 @@ export function withdrawApplication(state: DemoState, actor: PersonaId, id: stri
   if (a.status === 'withdrawn') return fail(state, 'stage_not_allowed');
   let next = replace(state, moved(state, a, 'withdrawn', actor));
   const evaluation = getEvaluationState(next);
+  const own = `appshare-${a.id}`;
+  // Where another application of theirs still feeds the same assignment, only this one's grant goes.
+  const other = a.assignmentId && getOpportunityState(next).applications.some((x) => x.id !== a.id && x.personId === a.personId && x.assignmentId === a.assignmentId && x.status !== 'withdrawn');
   next = {
     ...next,
-    evaluation: { ...evaluation, candidateShares: evaluation.candidateShares.map((s) => (s.id === `appshare-${a.id}` ? { ...s, status: 'revoked' as const, respondedAt: state.currentReferenceDate } : s)) },
+    evaluation: {
+      ...evaluation,
+      candidateShares: other
+        ? evaluation.candidateShares.filter((s) => s.id !== own)
+        : evaluation.candidateShares.map((s) => (s.id === own ? { ...s, status: 'revoked' as const, respondedAt: state.currentReferenceDate } : s)),
+    },
   };
   return ok(next);
 }
@@ -404,7 +448,7 @@ export function listApplications(state: DemoState, actor: PersonaId, postingId: 
 export function setApplicationStatus(state: DemoState, actor: PersonaId, id: string, status: 'under_consideration' | 'shortlisted' | 'closed'): Result {
   const a = getOpportunityState(state).applications.find((x) => x.id === id);
   if (!a || actor === 'visitor' || !publisherCan(state, actor, a.orgId, 'applications.review') || (status === 'shortlisted' && !publisherCan(state, actor, a.orgId, 'shortlist.manage'))) return fail(state, 'institutional_permission_required');
-  if (a.status === 'withdrawn' || a.status === status) return fail(state, 'stage_not_allowed');
+  if (!['under_consideration', 'shortlisted', 'closed'].includes(status) || a.status === 'withdrawn' || a.status === status) return fail(state, 'stage_not_allowed');
   return ok(replace(state, moved(state, a, status, actor)));
 }
 
@@ -421,6 +465,7 @@ export function inviteToPosting(state: DemoState, actor: PersonaId, postingId: s
   if (!personIds.length || !message.trim()) return fail(state, 'request_fields_required');
   const allowed = invitable(state, actor, p.orgId);
   if (personIds.some((id) => !allowed.includes(id))) return fail(state, 'invitation_not_permitted');
+  if (p.confidential && mentionsClient(state, p.orgId, p.clientId, [message])) return fail(state, 'posting_names_client');
   const all = getOpportunityState(state).invitations ?? [];
   let next = state;
   const added: NonNullable<OpportunityState['invitations']> = [];
@@ -441,6 +486,7 @@ export function inviteToPosting(state: DemoState, actor: PersonaId, postingId: s
 export function offerPosting(state: DemoState, actor: PersonaId, postingId: string, personIds: Id[], message: string): Result {
   const p = findPosting(state, postingId);
   if (!p || !publisherCan(state, actor, p.orgId, 'clarification.request') || postingStanding(state, p) !== 'open') return fail(state, p ? 'posting_not_available' : 'institutional_permission_required');
+  if (p.confidential && mentionsClient(state, p.orgId, p.clientId, [message])) return fail(state, 'posting_names_client');
   const shown = publicPosting(state, p);
   return offerOpportunity(state, actor, p.orgId, personIds, { title: p.title, clientName: shown.hiringClient ?? '', message, assignmentId: p.assignmentId, postingId });
 }
@@ -505,6 +551,15 @@ export function activateEvaluation(
   if (!isOpen(meta)) return fail(state, 'assignment_closed');
   const rubric = getActiveRubric(findAssignment(next, assignmentId)!);
   if (rubric?.status !== 'approved') return fail(state, 'approved_rubric_required');
+  if (!assignmentFitsClient(next, p.orgId, p.clientId, assignmentId)) return fail(state, 'assignment_client_mismatch');
+  if (p.confidential && mentionsClient(next, p.orgId, p.clientId, assignmentTitles(next, assignmentId))) return fail(state, 'posting_names_client');
+  // An earlier refusal or withdrawal of access is not overridden by an application.
+  const refused = waiting.some((a) => {
+    const answer = latestAnsweredShare(next, assignmentId!, a.personId);
+    return answer && !answer.id.startsWith('appshare-') && answer.status !== 'granted';
+  });
+  if (refused) return fail(state, 'applicant_declined_access');
+  if (p.confidential) next = put(next, { confidentialAssignments: masking(next, assignmentId) });
   const roleId = rubric.roles.find((r) => r.kind !== 'firm')!.id;
   for (const a of waiting) {
     const evaluation = getEvaluationState(next);
@@ -514,7 +569,9 @@ export function activateEvaluation(
       evaluation: {
         ...evaluation,
         candidateShares: [...evaluation.candidateShares, {
-          id: `appshare-${a.id}`, assignmentId, personId: a.personId, recordIds: a.shared.recordIds, credentialIds: a.shared.credentialIds,
+          id: `appshare-${a.id}`, assignmentId, personId: a.personId, credentialIds: a.shared.credentialIds,
+          // A record edited since the application is no longer what was consented to.
+          recordIds: a.shared.recordIds.filter((id) => sharedUnchanged(next, a, id)),
           status: 'granted', requestedAt: a.consentAt, respondedAt: a.consentAt, holderSelects: true,
           purposeEn: `Application ${a.id} to opportunity ${p.id}`, purposeFr: `Candidature ${a.id} à l’opportunité ${p.id}`,
         }],

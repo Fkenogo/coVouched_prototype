@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import {
   APPLICATION_STATUSES, CHARGEABLE_SERVICES, UNIT_REFERENCE,
-  activateEvaluation, canSeeOpportunities, closePosting, findAssignment, findPosting, getAgencyState, getOpportunityState, inviteToPosting, invitable,
+  activateEvaluation, assignmentFitsClient, canSeeOpportunities, sharedUnchanged, closePosting, findAssignment, findPosting, getAgencyState, getOpportunityState, inviteToPosting, invitable,
   isRecruitmentAgency, isRepresented, listApplications, listBidderAssignments, listClients, listPostings, minimumSummary, offerPosting,
   postingStanding, potentialMatches, publicPosting, publishPosting, publisherCan, recordTrust, setApplicationStatus,
   type Application, type PersonaId, type Posting,
@@ -104,8 +104,9 @@ const Applicant: React.FC<ScreenProps & { a: Application; act: (status: 'under_c
             {!records.length && !credentials.length && <p className={muted}>{L(lang, 'Summary only. No record was shared.', 'Résumé seul. Aucun élément partagé.')}</p>}
             <ul className="space-y-1">
               {records.map((r) => {
-                const v = r.versions.find((x) => x.versionId === r.activeVersionId)!;
-                return <li key={r.id} className="break-words">{v.roleTitle}, {v.organisationName} ({v.startDate} – {v.isOngoing ? '…' : v.endDate}) <TrustChip lang={lang} status={recordTrust(state, r.id)} /></li>;
+                const v = r.versions.find((x) => x.versionId === (a.shared.recordVersions?.[r.id] ?? r.activeVersionId))!;
+                const same = sharedUnchanged(state, a, r.id);
+                return <li key={r.id} className="break-words">{v.roleTitle}, {v.organisationName} ({v.startDate} – {v.isOngoing ? '…' : v.endDate}) {same ? <TrustChip lang={lang} status={recordTrust(state, r.id)} /> : <Badge tone="warn">{L(lang, 'Edited since applying: shown as shared', 'Modifié depuis : version partagée affichée')}</Badge>}</li>;
               })}
               {credentials.map((c) => <li key={c.id} className="break-words">{c.title}, {c.issuerName} <Badge>{c.authenticity === 'self_uploaded' ? L(lang, 'Self-uploaded', 'Téléversé par la personne') : c.authenticity === 'issuer_signed' ? L(lang, 'Issuer record', 'Dossier de l’émetteur') : L(lang, 'Copy on file', 'Copie au dossier')}</Badge></li>)}
             </ul>
@@ -133,7 +134,7 @@ const Activation: React.FC<PublisherProps & { posting: Posting }> = (props) => {
   const { run, alert } = useRun(lang, update, notify);
   const [assignmentId, setAssignmentId] = useState(posting.assignmentId ?? '');
   const waiting = getOpportunityState(state).applications.filter((a) => a.postingId === posting.id && a.status === 'shortlisted' && !a.assignmentId);
-  const assignments = listBidderAssignments(state, actor, orgId).filter((a) => a.stage === 'preparing');
+  const assignments = listBidderAssignments(state, actor, orgId).filter((a) => a.stage === 'preparing' && assignmentFitsClient(state, orgId, posting.clientId, a.id));
   const may = publisherCan(state, actor, orgId, 'services.authorise');
   return (
     <section className={`${card} space-y-3`} data-testid="services">

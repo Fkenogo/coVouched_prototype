@@ -66,7 +66,7 @@ export interface Application {
   status: ApplicationStatus;
   message: string;
   /** Exactly what the applicant ticked. Nothing added later is included. */
-  shared: { recordIds: string[]; credentialIds: string[]; contact: boolean };
+  shared: { recordIds: string[]; credentialIds: string[]; contact: boolean; recordVersions?: Record<string, string> };
   consentAt: string;
   history: { at: string; status: ApplicationStatus; byPersonId: Person }[];
   assignmentId?: string;
@@ -75,6 +75,8 @@ export interface Application {
 export interface OpportunityState {
   postings: Posting[];
   applications: Application[];
+  /** Assignments that have served a confidential client. The name stays masked even if the link is removed. */
+  confidentialAssignments?: string[];
   saved: { personId: Person; postingId: string }[];
   /** Selected individuals approached through the existing enquiry channels. */
   invitations?: { postingId: string; personId: Person; message: string; at: string; byPersonId: Person }[];

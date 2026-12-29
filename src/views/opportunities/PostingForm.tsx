@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import {
   ARRANGEMENTS, OPPORTUNITY_TYPES, QUALIFICATION_LEVELS, REQUIREMENT_KINDS, SAMPLE_OPPORTUNITY_JD,
-  extractRequirements, extractTextFromBytes, isRecruitmentAgency, listBidderAssignments, listClients, findAssignment, publisherCan, savePosting,
+  extractRequirements, extractTextFromBytes, isRecruitmentAgency, listBidderAssignments, listClients, findAssignment, assignmentFitsClient, publisherCan, savePosting,
   type Country, type Posting, type PostingInput, type Requirement, type RequirementKind,
 } from '../../domain';
 import { Field, L, card, input, muted, primary, secondary, useRun, type ScreenProps } from '../bidder/ui';
@@ -20,7 +20,7 @@ export const PostingForm: React.FC<ScreenProps & { posting?: Posting; onSaved: (
   const set = (patch: Partial<PostingInput>) => setForm((f) => ({ ...f, ...patch }));
   const row = (i: number, patch: Partial<Requirement>) => set({ requirements: form.requirements.map((r, n) => (n === i ? { ...r, ...patch } : r)) });
   const clients = agency ? listClients(state, actor, orgId) : [];
-  const assignments = listBidderAssignments(state, actor, orgId).filter((a) => a.stage === 'preparing');
+  const assignments = listBidderAssignments(state, actor, orgId).filter((a) => a.stage === 'preparing' && (!agency || assignmentFitsClient(state, orgId, form.clientId, a.id)));
 
   const read = () => {
     const found = extractRequirements(jd);

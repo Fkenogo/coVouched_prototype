@@ -107,6 +107,7 @@ export function mayEditPartnerDraft(state: DemoState, actor: PersonaId, draftId:
 export function clientShownToCandidate(state: DemoState, assignmentId: string, name: string): string {
   const hub = state.opportunityHub;
   const linked = new Set(hub?.applications.filter((a) => a.assignmentId === assignmentId).map((a) => a.postingId));
+  if (hub?.confidentialAssignments?.includes(assignmentId)) return '';
   return hub?.postings.some((p) => p.confidential && (p.assignmentId === assignmentId || linked.has(p.id))) ? '' : name;
 }
 
@@ -120,6 +121,8 @@ export function offerOpportunity(
   if (actor === 'visitor' || !agencyCan(state, actor, orgId, 'clarification.request')) return fail(state, 'institutional_permission_required');
   if (!personIds.length || !input.title.trim() || !input.message.trim()) return fail(state, 'request_fields_required');
   if (personIds.some((id) => !isRepresented(state, orgId, id))) return fail(state, 'representation_required');
+  // An offer can only point to this organisation's own open opportunity.
+  if (input.postingId && !state.opportunityHub?.postings.some((p) => p.id === input.postingId && p.orgId === orgId && p.status === 'published' && p.closingDate >= state.currentReferenceDate)) return fail(state, 'posting_not_available');
   const all = [...getAgencyState(state).opportunities];
   for (const personId of personIds) {
     if (all.some((o) => o.orgId === orgId && o.personId === personId && (input.postingId ? o.postingId === input.postingId : o.title === input.title.trim()) && o.status === 'awaiting')) continue;
@@ -198,10 +201,16 @@ export function setRecommended(state: DemoState, actor: PersonaId, assignmentId:
   return ok(put(state, { recommendations: note === null ? rest : [...rest, { assignmentId, personId, note: note.trim(), byPersonId: actor, at: state.currentReferenceDate }] }));
 }
 
-/** Recommended, still shortlisted, and permission granted now. */
+/** Came only through applications that have all been withdrawn. */
+const withdrewApplication = (state: DemoState, assignmentId: string, personId: Id) => {
+  const own = state.opportunityHub?.applications.filter((a) => a.assignmentId === assignmentId && a.personId === personId) ?? [];
+  return own.length > 0 && own.every((a) => a.status === 'withdrawn');
+};
+
+/** Recommended, still shortlisted, permission granted now and no withdrawn application. */
 export const presentable = (state: DemoState, assignmentId: string): Id[] =>
   getAgencyState(state).recommendations
-    .filter((r) => r.assignmentId === assignmentId && onShortlist(state, assignmentId, r.personId) && presentationFor(state, assignmentId, r.personId)?.status === 'granted')
+    .filter((r) => r.assignmentId === assignmentId && !withdrewApplication(state, assignmentId, r.personId) && onShortlist(state, assignmentId, r.personId) && presentationFor(state, assignmentId, r.personId)?.status === 'granted')
     .map((r) => r.personId);
 
 export const listClientReports = (state: DemoState, actor: PersonaId, assignmentId: string) => {

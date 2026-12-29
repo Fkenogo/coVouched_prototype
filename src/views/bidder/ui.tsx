@@ -51,6 +51,8 @@ export const Heading: React.FC<{ title: string; note?: string; children?: React.
 );
 
 const MESSAGES: Record<string, [string, string]> = {
+  assignment_client_mismatch: ['That assignment serves a different client.', 'Cette mission concerne un autre client.'],
+  applicant_declined_access: ['An applicant has already refused or withdrawn access for that assignment. Choose another.', 'Une personne a déjà refusé ou retiré l’accès pour cette mission. Choisissez-en une autre.'],
   posting_title_required: ['Enter a title.', 'Saisissez un intitulé.'],
   posting_names_client: ['The title or description names a confidential client. Remove the name.', 'L’intitulé ou la description nomme un client confidentiel. Retirez le nom.'],
   posting_fields_required: ['Complete the title, description, country, city (unless remote) and closing date.', 'Complétez l’intitulé, la description, le pays, la ville (sauf à distance) et la date limite.'],

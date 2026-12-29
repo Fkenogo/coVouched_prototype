@@ -182,6 +182,13 @@ export function resetRegistrantSlot(state: DemoState): DemoState {
       candidateShares: state.evaluation.candidateShares.filter((s) => s.personId !== REGISTRANT_PERSONA),
       evidenceRequests: state.evaluation.evidenceRequests.filter((r) => r.targetPersonId !== REGISTRANT_PERSONA),
     },
+    opportunityHub: state.opportunityHub && {
+      ...state.opportunityHub,
+      applications: state.opportunityHub.applications.filter((a) => a.personId !== REGISTRANT_PERSONA),
+      saved: state.opportunityHub.saved.filter((s) => s.personId !== REGISTRANT_PERSONA),
+      invitations: state.opportunityHub.invitations?.filter((i) => i.personId !== REGISTRANT_PERSONA),
+      recommendationsOff: state.opportunityHub.recommendationsOff.filter((id) => id !== REGISTRANT_PERSONA),
+    },
     relationships: state.relationships.filter((r) => r.fromPersonId !== REGISTRANT_PERSONA && r.toPersonId !== REGISTRANT_PERSONA),
     // The slot is reused: nothing viewed, requested or noted under the previous person carries over.
     passportViews: state.passportViews?.filter((v) => v.viewerId !== REGISTRANT_PERSONA && state.passports.find((p) => p.id === v.passportId)?.ownerId !== REGISTRANT_PERSONA),

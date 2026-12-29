@@ -5,7 +5,7 @@ import {
   extractRequirements, findPosting, firmView, getAgencyState, getBidderState, getOpportunityState, inviteToPosting, invitable, isRepresented,
   listApplications, listClientReports, listPostings, offerPosting, openTo, potentialMatches, presentable, publicPosting, publishPosting,
   recommendedPostings, requestPresentation, savePosting, saveWorkPassport, setApplicationStatus, setOpportunityRecommendations,
-  withdrawApplication, SAMPLE_OPPORTUNITY_JD, type DemoState, type PersonaId, type PostingInput,
+  withdrawApplication, offerOpportunity, resetRegistrantSlot, clientShownToCandidate, SAMPLE_OPPORTUNITY_JD, type DemoState, type PersonaId, type PostingInput,
 } from '..';
 
 const NF = 'org-northfield';
@@ -223,4 +223,63 @@ test('a job description is read into requirements the publisher can amend', () =
   assert.deepEqual(find('skill'), [['Grant Reporting', true], ['Community Outreach', false]]);
   assert.deepEqual(find('language'), [['French', false]]);
   assert.deepEqual(find('field'), [['Communications', true]]);
+});
+
+test('review: an offer cannot point to another organisation’s opportunity', () => {
+  const s = createInitialDemoState();
+  const res = offerOpportunity(s, 'agency-admin', 'org-northfield', ['aline'], { title: 'x', clientName: '', message: 'hi', postingId: 'post-bank-engagement' });
+  assert.equal(res.error, 'posting_not_available');
+});
+
+test('review: a confidential client cannot be named through proficiency or a message', () => {
+  const s = createInitialDemoState();
+  const p = findPosting(s, 'post-northfield-grants')!;
+  const client = getAgencyState(s).clients.find((c) => c.id === p.clientId)!.name;
+  const named = { ...p, requirements: [{ id: '', kind: 'language' as const, value: 'French', level: client.toUpperCase().replace(' ', '  '), mandatory: true }] };
+  assert.equal(savePosting(s, 'agency-admin', 'org-northfield', named, p.id).error, 'posting_names_client');
+  assert.equal(offerPosting(s, 'agency-admin', p.id, ['aline'], `Work with ${client}`).error, 'posting_names_client');
+});
+
+test('review: a publisher cannot forge a withdrawal', () => {
+  const s = createInitialDemoState();
+  assert.ok(setApplicationStatus(s, 'bank-admin', 'app-olivier-engagement', 'withdrawn' as never).error);
+});
+
+test('review: resetting the registrant leaves no opportunity data behind', () => {
+  const s = createInitialDemoState();
+  const hub = s.opportunityHub!;
+  const dirty = { ...s, opportunityHub: { ...hub, applications: [...hub.applications, { ...hub.applications[0], id: 'app-x', personId: 'jeanne' as const }], saved: [{ personId: 'jeanne' as const, postingId: 'post-bank-engagement' }], recommendationsOff: ['jeanne' as const] } };
+  const clean = resetRegistrantSlot(dirty).opportunityHub!;
+  assert.equal([...clean.applications, ...clean.saved].some((x) => x.personId === 'jeanne'), false);
+  assert.deepEqual(clean.recommendationsOff, []);
+});
+
+test('review: one client’s assignment cannot take another client’s applicants, and the mask stays', () => {
+  let s = fresh();
+  s = ok(setApplicationStatus(s, agency, 'app-grace-logistics', 'shortlisted'));
+  const first = activateEvaluation(s, agency, 'post-northfield-logistics', {});
+  s = ok(first);
+  const { assignmentId } = first.data as { assignmentId: string };
+  s = ok(apply(s, 'aline', 'post-northfield-grants'));
+  s = ok(setApplicationStatus(s, agency, appOf(s, 'aline', 'post-northfield-grants').id, 'shortlisted'));
+  refused(activateEvaluation(s, agency, 'post-northfield-grants', { assignmentId }), 'assignment_client_mismatch');
+
+  const own = activateEvaluation(s, agency, 'post-northfield-grants', {});
+  s = ok(own);
+  const other = (own.data as { assignmentId: string }).assignmentId;
+  const p = findPosting(s, 'post-northfield-grants')!;
+  s = ok(savePosting(s, agency, NF, { ...p, assignmentId: undefined }, p.id));
+  assert.equal(clientShownToCandidate(s, other, 'Named Client'), '');
+});
+
+test('review: a record edited after applying is not handed to the assignment', () => {
+  let s = fresh();
+  const record = s.workRecords.find((r) => r.ownerId === 'aline')!;
+  s = ok(apply(s, 'aline', 'post-bank-engagement', [record.id]));
+  const a = appOf(s, 'aline', 'post-bank-engagement');
+  assert.equal(a.shared.recordVersions?.[record.id], record.activeVersionId);
+  s = { ...s, workRecords: s.workRecords.map((r) => (r.id === record.id ? { ...r, activeVersionId: 'later' } : r)) };
+  s = ok(setApplicationStatus(s, bank, a.id, 'shortlisted'));
+  s = ok(activateEvaluation(s, bank, 'post-bank-engagement', {}));
+  assert.deepEqual(s.evaluation!.candidateShares.find((x) => x.id === `appshare-${a.id}`)!.recordIds, []);
 });
