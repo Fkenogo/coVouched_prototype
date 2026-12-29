@@ -61,21 +61,32 @@ test('a published record added to an existing passport is searchable', () => {
   assert.ok(view.authorized && view.credentials.some((c) => c.id === made.q.id));
 });
 
-test('confirmation requests never reuse an id and reach a representative without a workspace', () => {
+test('confirmation requests never reuse an id after an earlier request is deleted, and reach a representative without a workspace', () => {
   let s = createInitialDemoState();
   const waiting = pendingRequests(s, 'academic-dean').filter((r) => r.type === 'qualification_confirmation');
   assert.equal(waiting.length, getInstitutionalState(s).credentialRequests.filter((r) => r.status === 'pending').length);
   const ids: string[] = [];
-  for (const title of ['A', 'B', 'C']) {
+  for (const title of ['A', 'B', 'C', 'D']) {
     s = declareQualification(s, 'aline', { ...base, title, institutionName: inst(s).name }).nextState;
     const id = qualificationList(s, 'aline').find((q) => q.title === title)!.id;
     const res = requestConfirmation(s, 'aline', id, inst(s).id);
     s = res.nextState;
-    ids.push(getInstitutionalState(s).credentialRequests.at(-1)!.id);
-    if (title === 'B') s = { ...s, institutional: { ...getInstitutionalState(s), credentialRequests: getInstitutionalState(s).credentialRequests.filter((r) => r.id !== ids[0]) } };
+    const requestId = getInstitutionalState(s).credentialRequests.at(-1)!.id;
+    if (title === 'A') assert.match(requestId, /^cvreq-req-4-/);
+    ids.push(requestId);
+    if (title === 'C') {
+      // Delete the earlier request: the next generated id must still not collide with any existing one.
+      s = { ...s, institutional: { ...getInstitutionalState(s), credentialRequests: getInstitutionalState(s).credentialRequests.filter((r) => r.id !== ids[0]) } };
+    }
   }
-  assert.equal(new Set(ids).size, 3);
-  assert.ok(ids.every(Boolean));
+  const lastId = ids.at(-1)!;
+  s = declareQualification(s, 'aline', { ...base, title: 'E', institutionName: inst(s).name }).nextState;
+  const fifth = requestConfirmation(s, 'aline', qualificationList(s, 'aline').find((q) => q.title === 'E')!.id, inst(s).id);
+  s = fifth.nextState;
+  const fifthId = getInstitutionalState(s).credentialRequests.at(-1)!.id;
+  assert.ok(fifthId && fifthId !== lastId);
+  assert.equal(new Set([...getInstitutionalState(s).credentialRequests.map((r) => r.id)]).size, getInstitutionalState(s).credentialRequests.length);
+  assert.equal(new Set([...ids, fifthId]).size, 5, 'the deleted id is not reissued either');
 });
 
 test('editing a self-declared record drops the validity it had, and a suspended or revoked one cannot be edited', () => {

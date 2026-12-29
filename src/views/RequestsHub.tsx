@@ -13,6 +13,7 @@ import {
 } from '../domain';
 import { REQUEST_COPY } from '../i18n/requestsHub';
 import { formatFullDate } from '../i18n/dictionary';
+import { L } from './bidder/ui';
 
 export type RequestTab = 'received' | 'sent' | 'history';
 
@@ -77,7 +78,7 @@ export const RequestsHub: React.FC<{
           <li key={`${i.type}-${i.direction}-${i.id}`} data-testid="request-row" data-type={i.type} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
             <div className="min-w-0 flex-1 basis-56">
               <p className="font-semibold text-[#101820]">{c.types[i.type]}{i.who && ` · ${i.who}`}</p>
-              {i.detail && <p className="break-words text-xs text-[#3A4953]">{i.detail}</p>}
+              {i.detail && <p className="break-words text-xs text-[#3A4953]">{i.confidentialWho ? i.detail.replace('Confidential hiring client', L(lang, 'Confidential hiring client', 'Client recruteur confidentiel')) : i.detail}</p>}
               <p className="text-xs text-[#52616B]">
                 {i.direction === 'sent' ? c.sentLabel : c.receivedLabel}{i.at && ` · ${formatFullDate(i.at, lang)}`} · {c.status[i.status] ?? i.status.replace(/_/g, ' ')}
               </p>

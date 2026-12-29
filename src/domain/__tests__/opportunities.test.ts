@@ -75,7 +75,7 @@ test('recommendations: relevant, partial, non-matching and private passports', (
   assert.ok(ids(s, 'grace').includes('post-northfield-logistics'));
   assert.ok(ids(s, 'aline').includes('post-northfield-grants'));
   // Unstated information is unknown, never "not held".
-  assert.equal(engagement('aline')!.relevance.matches.find((m) => m.requirement.value === 'French')!.status, 'unknown');
+  assert.equal(engagement('aline')!.relevance.matches.find((m) => m.requirement.value === 'French')!.status, 'not_established');
 });
 
 test('private records and a private passport are never read by matching', () => {
@@ -190,7 +190,7 @@ test('manual shortlisting is free and evaluation activation carries only consent
     refused(activateEvaluation(s, who, postingId, {}), 'nothing_to_evaluate');
     s = ok(setApplicationStatus(s, who, applicationId, 'shortlisted'));
     assert.equal(getBidderState(s).assignments.filter((a) => a.orgId === org).length, getBidderState(fresh()).assignments.filter((a) => a.orgId === org).length);
-    const res = activateEvaluation(s, who, postingId, {});
+    const res = activateEvaluation(s, who, postingId, { reviewed: true });
     s = ok(res);
     const { assignmentId } = res.data as { assignmentId: string };
     const a = getOpportunityState(s).applications.find((x) => x.id === applicationId)!;
@@ -207,7 +207,7 @@ test('manual shortlisting is free and evaluation activation carries only consent
 
 test('an agency applicant reaches a client only through the existing permission', () => {
   let s = ok(setApplicationStatus(fresh(), agency, 'app-grace-logistics', 'shortlisted'));
-  const res = activateEvaluation(s, agency, 'post-northfield-logistics', {});
+  const res = activateEvaluation(s, agency, 'post-northfield-logistics', { reviewed: true });
   s = ok(res);
   const { assignmentId } = res.data as { assignmentId: string };
   assert.deepEqual(presentable(s, assignmentId), []);
@@ -258,14 +258,14 @@ test('review: resetting the registrant leaves no opportunity data behind', () =>
 test('review: one client’s assignment cannot take another client’s applicants, and the mask stays', () => {
   let s = fresh();
   s = ok(setApplicationStatus(s, agency, 'app-grace-logistics', 'shortlisted'));
-  const first = activateEvaluation(s, agency, 'post-northfield-logistics', {});
+  const first = activateEvaluation(s, agency, 'post-northfield-logistics', { reviewed: true });
   s = ok(first);
   const { assignmentId } = first.data as { assignmentId: string };
   s = ok(apply(s, 'aline', 'post-northfield-grants'));
   s = ok(setApplicationStatus(s, agency, appOf(s, 'aline', 'post-northfield-grants').id, 'shortlisted'));
-  refused(activateEvaluation(s, agency, 'post-northfield-grants', { assignmentId }), 'assignment_client_mismatch');
+  refused(activateEvaluation(s, agency, 'post-northfield-grants', { assignmentId, reviewed: true }), 'assignment_client_mismatch');
 
-  const own = activateEvaluation(s, agency, 'post-northfield-grants', {});
+  const own = activateEvaluation(s, agency, 'post-northfield-grants', { reviewed: true });
   s = ok(own);
   const other = (own.data as { assignmentId: string }).assignmentId;
   const p = findPosting(s, 'post-northfield-grants')!;
@@ -282,7 +282,7 @@ test('review: a record edited after applying is not handed to the assignment', (
   // A minor edit keeps the version id and changes the text.
   s = { ...s, workRecords: s.workRecords.map((r) => (r.id === record.id ? { ...r, versions: r.versions.map((v) => ({ ...v, description: 'EDITED-AFTER' })) } : r)) };
   s = ok(setApplicationStatus(s, bank, a.id, 'shortlisted'));
-  s = ok(activateEvaluation(s, bank, 'post-bank-engagement', {}));
+  s = ok(activateEvaluation(s, bank, 'post-bank-engagement', { reviewed: true }));
   assert.deepEqual(s.evaluation!.candidateShares.find((x) => x.id === `appshare-${a.id}`)!.recordIds, []);
 });
 
@@ -297,13 +297,13 @@ test('review: a direct offer cannot name a confidential client', () => {
 
 test('review: revoking an application’s access is a refusal unless a later application follows the withdrawal', () => {
   let s = ok(setApplicationStatus(fresh(), bank, 'app-olivier-engagement', 'shortlisted'));
-  s = ok(activateEvaluation(s, bank, 'post-bank-engagement', {}));
+  s = ok(activateEvaluation(s, bank, 'post-bank-engagement', { reviewed: true }));
   const { assignmentId } = findPosting(s, 'post-bank-engagement')!;
   // The holder revokes the grant directly, then a second application waits for the same assignment.
   s = { ...s, evaluation: { ...s.evaluation!, candidateShares: s.evaluation!.candidateShares.map((x) => (x.id === 'appshare-app-olivier-engagement' ? { ...x, status: 'revoked' as const } : x)) } };
   const first = getOpportunityState(s).applications.find((a) => a.id === 'app-olivier-engagement')!;
   s = { ...s, opportunityHub: { ...s.opportunityHub!, applications: [...s.opportunityHub!.applications, { ...first, id: 'app-second', assignmentId: undefined }] } };
-  refused(activateEvaluation(s, bank, 'post-bank-engagement', { assignmentId }), 'applicant_declined_access');
+  refused(activateEvaluation(s, bank, 'post-bank-engagement', { assignmentId, reviewed: true }), 'applicant_declined_access');
 });
 
 test('review: name matching copes with trailing punctuation and other scripts', () => {
@@ -327,11 +327,11 @@ test('review: a name is found in any spelling or script, without refusing ordina
 
 test('review: a revocation made before withdrawing is still a refusal', () => {
   let s = ok(setApplicationStatus(fresh(), bank, 'app-olivier-engagement', 'shortlisted'));
-  s = ok(activateEvaluation(s, bank, 'post-bank-engagement', {}));
+  s = ok(activateEvaluation(s, bank, 'post-bank-engagement', { reviewed: true }));
   const { assignmentId } = findPosting(s, 'post-bank-engagement')!;
   s = { ...s, evaluation: { ...s.evaluation!, candidateShares: s.evaluation!.candidateShares.map((x) => (x.id === 'appshare-app-olivier-engagement' ? { ...x, status: 'revoked' as const } : x)) } };
   s = ok(withdrawApplication(s, 'olivier', 'app-olivier-engagement'));
   const first = getOpportunityState(s).applications.find((a) => a.id === 'app-olivier-engagement')!;
   s = { ...s, opportunityHub: { ...s.opportunityHub!, applications: [...s.opportunityHub!.applications, { ...first, id: 'app-second', status: 'shortlisted' as const, assignmentId: undefined }] } };
-  refused(activateEvaluation(s, bank, 'post-bank-engagement', { assignmentId }), 'applicant_declined_access');
+  refused(activateEvaluation(s, bank, 'post-bank-engagement', { assignmentId, reviewed: true }), 'applicant_declined_access');
 });

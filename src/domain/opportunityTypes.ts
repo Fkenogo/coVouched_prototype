@@ -9,17 +9,46 @@ type Person = Exclude<PersonaId, 'visitor'>;
 
 export type OpportunityType = 'employment' | 'consultancy' | 'project' | 'internship' | 'temporary';
 export type WorkArrangement = 'remote' | 'hybrid' | 'onsite';
-export type RequirementKind = 'qualification' | 'field' | 'certification' | 'role' | 'experience' | 'sector' | 'skill' | 'language' | 'availability';
+
+/**
+ * Candidate requirement kinds. `age` and `gender` exist only so a stored/imported restricted
+ * attribute can be identified and excluded: they are locked out of the form, publication and matching.
+ */
+export type RequirementKind =
+  | 'qualification' | 'field' | 'certification' | 'role' | 'experience' | 'sector' | 'skill' | 'language'
+  | 'project' | 'contribution_role' | 'engagement' | 'availability' | 'available_from'
+  | 'evidence' | 'verification' | 'other' | 'age' | 'gender';
+
 export type QualificationLevel = 'certificate' | 'diploma' | 'bachelor' | 'master' | 'doctorate';
+export type NeedLevel = 'not_specified' | 'mandatory' | 'desirable';
+
+/** The eight candidate-requirement groups shown in the shared structured form. */
+export type RequirementGroupId =
+  | 'experience' | 'projects' | 'education' | 'skills_languages' | 'evidence' | 'verification' | 'availability' | 'restricted_eligibility';
+
+export type VerificationKind = 'confirmed_record' | 'confirmed_qualification' | 'institution_issued_credential';
 
 export interface Requirement {
   id: string;
   kind: RequirementKind;
-  /** A name, or for `experience` the number of years, or for `qualification` a level. */
+  /** Structured value: years for experience, level for qualification, label for selections, etc. */
   value: string;
-  /** Languages only. Shown to applicants; a passport level is not compared automatically. */
+  /** Languages only: required proficiency (`LanguageProficiency`). Not inferred from a name. */
   level?: string;
+  /** Compatibility mirror: true only when `need` is mandatory (or legacy records with no need). */
   mandatory: boolean;
+  /** Mandatory / desirable / not specified. Missing on legacy rows: derived from `mandatory`. */
+  need?: NeedLevel;
+  /** Group the row belongs to. Derived from `kind` when absent. */
+  group?: RequirementGroupId;
+  /** Synthetic extraction could not determine this safely. Must be confirmed or removed before publishing. */
+  unconfirmed?: boolean;
+  /** The source phrase for an unconfirmed extraction suggestion. */
+  sourceText?: string;
+  /** Why an extraction suggestion is uncertain. */
+  reviewNote?: { en: string; fr: string };
+  /** Numeric/date comparison direction where relevant. */
+  operator?: 'at_least' | 'at_most' | 'by';
 }
 
 export interface PostingInput {
@@ -53,6 +82,10 @@ export interface Posting extends PostingInput {
   createdByPersonId: Person;
   publishedAt?: string;
   closedAt?: string;
+  /** Every save increments this. Handovers preserve the exact version they used. */
+  version?: number;
+  /** Increments only when candidate requirements change. Later edits never rewrite a handover. */
+  requirementVersion?: number;
 }
 
 export type ApplicationStatus = 'received' | 'under_consideration' | 'shortlisted' | 'closed' | 'withdrawn';
@@ -72,6 +105,32 @@ export interface Application {
   assignmentId?: string;
 }
 
+/** Immutable record of the structured requirements handed over to an evaluation assignment. */
+export interface OpportunityHandover {
+  id: string;
+  postingId: string;
+  postingTitle: string;
+  postingVersion: number;
+  requirementVersion: number;
+  /** Frozen copy of the structured requirements at handover time. */
+  requirements: Requirement[];
+  applicationIds: string[];
+  publisherOrgId: string;
+  publisherName: string;
+  /** Internal record for the agency. Never exposed through public posting projections. */
+  clientId?: string;
+  clientName?: string;
+  confidential: boolean;
+  assignmentId: string;
+  rubricId: string;
+  rubricVersion: number;
+  provenance: { applicationId: string; personId: Person; consentAt: string; shared: Application['shared'] }[];
+  createdByPersonId: Person;
+  createdAt: string;
+  approvedByPersonId: Person;
+  approvedAt: string;
+}
+
 export interface OpportunityState {
   postings: Posting[];
   applications: Application[];
@@ -84,4 +143,6 @@ export interface OpportunityState {
   invitations?: { postingId: string; personId: Person; message: string; at: string; byPersonId: Person }[];
   /** People who turned opportunity recommendations off. */
   recommendationsOff: Person[];
+  /** Evaluation handovers, with frozen requirement snapshots and provenance. */
+  handovers?: OpportunityHandover[];
 }

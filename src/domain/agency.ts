@@ -194,8 +194,32 @@ export function requestPresentation(state: DemoState, actor: PersonaId, assignme
   if (!hasOwnAccount(state, personId)) return fail(state, 'claim_required');
   const current = presentationFor(state, assignmentId, personId);
   if (current?.status === 'awaiting' || current?.status === 'granted') return fail(state, 'already_requested');
+  const context = presentationContext(state, meta, assignmentId);
   const all = getAgencyState(state).presentations;
-  return ok(put(state, { presentations: [...all, { id: newId('pres'), orgId: meta.orgId, assignmentId, personId, status: 'awaiting', requestedAt: state.currentReferenceDate }] }));
+  return ok(put(state, { presentations: [...all, {
+    id: newId('pres'), orgId: meta.orgId, assignmentId, personId, status: 'awaiting', requestedAt: state.currentReferenceDate,
+    requestedByPersonId: actor as Id, ...context, consentScope: 'present_to_recipient' as const,
+  }] }));
+}
+
+/** The recipient and opportunity the individual is asked to consent to, fixed when requested. */
+function presentationContext(state: DemoState, meta: NonNullable<ReturnType<typeof findBidderAssignment>>, assignmentId: string) {
+  const hub = state.opportunityHub;
+  const posting = hub?.postings.find((p) => p.orgId === meta.orgId && p.assignmentId === assignmentId)
+    ?? hub?.postings.find((p) => p.orgId === meta.orgId && hub.applications.some((a) => a.assignmentId === assignmentId && a.postingId === p.id));
+  const client = posting?.clientId ? getAgencyState(state).clients.find((c) => c.id === posting.clientId && c.orgId === meta.orgId) : undefined;
+  const fallbackName = client?.name ?? meta.clientName;
+  const masked = Boolean(posting?.confidential) || Boolean(hub?.confidentialAssignments?.includes(assignmentId))
+    || Boolean(fallbackName && clientShownToCandidate(state, assignmentId, fallbackName) === '');
+  const assignment = findAssignment(state, assignmentId);
+  return {
+    recipientName: masked ? '' : fallbackName,
+    recipientConfidential: masked,
+    postingId: posting?.id,
+    opportunityTitle: posting?.title ?? '',
+    assignmentTitleEn: assignment?.titleEn ?? '',
+    assignmentTitleFr: assignment?.titleFr ?? '',
+  };
 }
 
 /** The individual grants, declines or later withdraws permission to be presented. */

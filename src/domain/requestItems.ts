@@ -32,6 +32,8 @@ export interface RequestItem {
   status: string;
   /** The other party, as already shown to this person elsewhere. */
   who: string;
+  /** A confidential recipient descriptor to localise at display time rather than a client name. */
+  confidentialWho?: boolean;
   detail: string;
   at: string;
 }
@@ -49,8 +51,9 @@ export function requestItems(state: DemoState, me: PersonaId): RequestItem[] {
     pending: boolean,
     who: string,
     detail: string,
-    at: string
-  ) => items.push({ type, direction, id, status, pending, who, detail, at });
+    at: string,
+    confidentialWho = false
+  ) => items.push({ type, direction, id, status, pending, who, ...(confidentialWho ? { confidentialWho: true } : {}), detail, at });
 
   for (const i of state.invitations) {
     const open = i.status === 'pending' || i.status === 'clarification_requested';
@@ -81,8 +84,11 @@ export function requestItems(state: DemoState, me: PersonaId): RequestItem[] {
   for (const r of myRepresentations(state, me)) add('representation', 'received', r.id, r.status, r.status === 'pending', org(r.orgId), r.message, r.requestedAt);
   for (const o of myAgencyOpportunities(state, me)) add('opportunity', 'received', o.id, o.status, o.status === 'awaiting', org(o.orgId), o.title, o.sentAt);
   for (const p of myPresentations(state, me)) {
-    const client = clientShownToCandidate(state, p.assignmentId, getBidderState(state).assignments.find((a) => a.id === p.assignmentId)?.clientName ?? '');
-    add('presentation', 'received', p.id, p.status, p.status === 'awaiting', org(p.orgId), client, getAgencyState(state).presentations.find((x) => x.id === p.id)?.requestedAt ?? '');
+    const client = p.recipientName ?? clientShownToCandidate(state, p.assignmentId, getBidderState(state).assignments.find((a) => a.id === p.assignmentId)?.clientName ?? '');
+    const confidential = Boolean(p.recipientConfidential || (!client && p.recipientName === ''));
+    const recipient = confidential ? 'Confidential hiring client' : client;
+    const what = p.opportunityTitle || p.assignmentTitleEn || '';
+    add('presentation', 'received', p.id, p.status, p.status === 'awaiting', org(p.orgId), what ? `${recipient} · ${what}` : recipient, p.requestedAt ?? getAgencyState(state).presentations.find((x) => x.id === p.id)?.requestedAt ?? '', confidential);
   }
   for (const r of state.relationships) {
     if (r.status === 'suggested') continue;

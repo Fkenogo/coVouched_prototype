@@ -13,6 +13,7 @@ import {
   revokeShareGrant,
   declareQualification,
   getInstitutionalState,
+  getAcademicState,
   inviteInstitution,
   projectPublicPassport,
   qualificationList,
@@ -22,6 +23,9 @@ import {
   requestConfirmation,
   setQualificationVisibility,
   startWorkPassport,
+  issueSingleRecord,
+  inviteHolder,
+  respondToRecord,
   type DemoState,
 } from '..';
 
@@ -48,6 +52,51 @@ test('a guided-creation qualification appears once and can be sent to its awardi
   assert.equal(qualificationList(s, 'jeanne').length, 1, 'one presentation of one qualification');
   assert.equal(getInstitutionalState(s).credentialRequests.filter((r) => r.credentialId === q.id).length, 1);
   assert.equal(qualificationList(s, 'jeanne')[0].visibility, q.visibility);
+});
+
+test('an unfinished guided qualification cannot be sent for confirmation, keeps its status and creates no credential copy', () => {
+  const base = createInitialDemoState();
+  const inst = institution(base);
+  const reg = registerDemoAccount(base, { fullName: 'Test Person', email: 'unfinished@example.org', password: 'Str0ng-pass-99' });
+  assert.equal(reg.outcome, 'created');
+  let s = startWorkPassport((reg as { nextState: DemoState }).nextState);
+  s = addQualification(s, {
+    kind: 'degree', institutionName: inst.name, title: 'Master of Logistics (Synthetic)', field: 'Logistics', startDate: '2025-09', endDate: '', description: '', skills: [], status: 'in_progress',
+  } as never).nextState;
+  const [q] = qualificationList(s, 'jeanne');
+  assert.equal(q.studyStatus, 'in_progress');
+  s = setQualificationVisibility(s, 'jeanne', q.id, 'public');
+  const before = s.credentials.length;
+  const res = requestConfirmation(s, 'jeanne', q.id, inst.id);
+  assert.equal(res.error, 'qualification_not_completed');
+  assert.equal(res.nextState, s, 'nothing is written on refusal');
+  assert.equal(res.nextState.credentials.length, before, 'no credential copy is created under the same id');
+  const kept = qualificationList(res.nextState, 'jeanne')[0];
+  assert.equal(kept.studyStatus, 'in_progress');
+  assert.equal(kept.visibility, 'public');
+  assert.equal(getInstitutionalState(res.nextState).credentialRequests.some((r) => r.credentialId === q.id), false);
+});
+
+test('an institution-issued credential is publicly projected with the institution_issued standing, never as unconfirmed', () => {
+  const base = createInitialDemoState();
+  let s = issueSingleRecord(base, 'academic-registrar', {
+    orgId: institution(base).id, purpose: 'issue', title: 'Diploma in Tourism', kind: 'diploma',
+    holderName: 'Kevin Mwangi', holderEmail: 'kevin.mwangi@example.com', studentRef: 'HSI-1', awardedDate: '2026-12-01',
+  }).nextState;
+  const recordId = getAcademicState(s).records.at(-1)!.id;
+  s = inviteHolder(s, 'academic-registrar', recordId).nextState;
+  const accepted = respondToRecord(s, 'kevin', recordId, true);
+  assert.equal(accepted.error, undefined);
+  s = accepted.nextState;
+  const credentialId = (accepted.data as { id: string }).id;
+  s = setQualificationVisibility(s, 'kevin', credentialId, 'public');
+  const passport = s.passports.find((p) => p.ownerId === 'kevin')!;
+  const view = projectPublicPassport(s, passport.id, 'visitor');
+  assert.ok(view.authorized);
+  const shown = view.credentials.find((c) => c.id === credentialId);
+  assert.ok(shown, 'published issued credential appears in the public projection');
+  assert.equal(shown.standing, 'institution_issued');
+  assert.equal(shown.validity, 'current');
 });
 
 test('the type is what the holder chose, never read from the title', () => {

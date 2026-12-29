@@ -4,7 +4,7 @@ import {
   APPLICATION_STATUSES, CHARGEABLE_SERVICES, UNIT_REFERENCE,
   activateEvaluation, assignmentFitsClient, canSeeOpportunities, sharedUnchanged, closePosting, findAssignment, findPosting, getAgencyState, getOpportunityState, inviteToPosting, invitable,
   isRecruitmentAgency, isRepresented, listApplications, listBidderAssignments, listClients, listPostings, minimumSummary, offerPosting,
-  postingStanding, potentialMatches, publicPosting, publishPosting, publisherCan, recordTrust, setApplicationStatus,
+  postingStanding, potentialMatches, previewEvaluationHandover, publicPosting, publishPosting, publisherCan, recordTrust, setApplicationStatus,
   type Application, type PersonaId, type Posting,
 } from '../../domain';
 import { Badge, Field, Heading, L, card, input, muted, primary, secondary, useRun, type ScreenProps, type Tone } from '../bidder/ui';
@@ -134,9 +134,14 @@ const Activation: React.FC<PublisherProps & { posting: Posting }> = (props) => {
   const { state, lang, actor, orgId, posting, update, notify } = props;
   const { run, alert } = useRun(lang, update, notify);
   const [assignmentId, setAssignmentId] = useState(posting.assignmentId ?? '');
+  const [reviewed, setReviewed] = useState(false);
+  const [mode, setMode] = useState<'new' | 'existing'>(posting.assignmentId ? 'existing' : 'new');
   const waiting = getOpportunityState(state).applications.filter((a) => a.postingId === posting.id && a.status === 'shortlisted' && !a.assignmentId);
   const assignments = listBidderAssignments(state, actor, orgId).filter((a) => a.stage === 'preparing' && assignmentFitsClient(state, orgId, posting.clientId, a.id));
   const may = publisherCan(state, actor, orgId, 'services.authorise');
+  const chosenAssignment = mode === 'existing' ? assignmentId || undefined : undefined;
+  const preview = previewEvaluationHandover(state, actor, posting.id, { assignmentId: chosenAssignment, createNew: mode === 'new' });
+  const previous = (getOpportunityState(state).handovers ?? []).filter((h) => h.postingId === posting.id);
   return (
     <section className={`${card} space-y-3`} data-testid="services">
       <h2 className="text-base font-semibold">{L(lang, 'Evaluation and paid services', 'Évaluation et services payants')}</h2>
@@ -153,16 +158,43 @@ const Activation: React.FC<PublisherProps & { posting: Posting }> = (props) => {
       <div className="space-y-2 border-t border-[#D9E0E3] pt-2" data-testid="activate">
         <p className="text-sm font-semibold">{L(lang, `Structured evaluation: ${waiting.length} shortlisted applicant(s) waiting`, `Évaluation structurée : ${waiting.length} candidature(s) présélectionnée(s) en attente`)}</p>
         <Field label={L(lang, 'Recruitment assignment', 'Mission de recrutement')}>
-          <select name="evaluationAssignment" className={input} value={assignmentId} onChange={(e) => setAssignmentId(e.target.value)}>
-            <option value="">{L(lang, 'Create one from these requirements (approves them as its rubric)', 'En créer une à partir de ces exigences (les approuve comme grille)')}</option>
+          <select name="evaluationAssignment" className={input} value={chosenAssignment ?? ''} onChange={(e) => { setAssignmentId(e.target.value); setMode(e.target.value ? 'existing' : 'new'); setReviewed(false); }}>
+            <option value="">{L(lang, 'Create a new assignment from these requirements (reviews them as its rubric)', 'Créer une nouvelle mission à partir de ces exigences (les examine comme grille)')}</option>
             {assignments.map((a) => <option key={a.id} value={a.id}>{lang === 'fr' ? findAssignment(state, a.id)?.titleFr : findAssignment(state, a.id)?.titleEn}</option>)}
           </select>
         </Field>
+        {preview && (
+          <div className="space-y-2 rounded border border-[#D9E0E3] bg-[#F8F8F8] p-2 text-xs" data-testid="handover-preview">
+            <p className="font-semibold">{L(lang, 'Review before approval', 'Vérifier avant approbation')}</p>
+            <p data-testid="handover-versions">{L(lang, `Opportunity version ${preview.postingVersion} · requirements version ${preview.requirementVersion}`, `Version de l’opportunité ${preview.postingVersion} · version des exigences ${preview.requirementVersion}`)}</p>
+            <p data-testid="handover-publisher">{L(lang, `Publisher: ${preview.publisherName}`, `Publieur : ${preview.publisherName}`)}{preview.clientName ? ` · ${L(lang, `Hiring client: ${preview.confidential ? `${preview.clientName} (confidential to applicants)` : preview.clientName}`, `Client recruteur : ${preview.confidential ? `${preview.clientName} (confidentiel pour les candidats)` : preview.clientName}`)}` : ''}</p>
+            <p data-testid="handover-recipient">{L(lang, `The evaluation is for: ${preview.recipientLabel}. The applicants are moved with only what they consented to share.`, `L’évaluation est destinée à : ${preview.recipientLabel}. Les candidatures sont déplacées avec uniquement ce que les personnes ont accepté de partager.`)}</p>
+            <p data-testid="handover-applicants">{L(lang, `Applicants (${preview.applicationIds.length}): ${preview.personIds.map((id) => state.people[id]?.fullName ?? id).join(', ') || '—'}`, `Candidatures (${preview.applicationIds.length}) : ${preview.personIds.map((id) => state.people[id]?.fullName ?? id).join(', ') || '—'}`)}</p>
+            {preview.existingRubric && <p>{L(lang, `Existing assignment rubric: version ${preview.existingRubric.version} (unchanged by later opportunity edits).`, `Grille de mission existante : version ${preview.existingRubric.version} (inchangée par les modifications ultérieures de l’opportunité).`)}</p>}
+            {preview.requirementsChanged && <p className="text-[#B42318]" role="alert" data-testid="handover-changed">{L(lang, 'These requirements changed after an earlier handover. This assignment will not be silently rewritten: choose “Create a new assignment” to hand over the new version.', 'Ces exigences ont changé après une remise antérieure. Cette mission ne sera pas réécrite silencieusement : choisissez « Créer une nouvelle mission » pour remettre la nouvelle version.')}</p>}
+            <div data-testid="handover-requirements">
+              <p className="font-semibold">{L(lang, 'Structured requirements handed over', 'Exigences structurées remises')}</p>
+              <Requirements lang={lang} requirements={preview.requirements} />
+            </div>
+            <label className="flex items-start gap-2 font-medium">
+              <input type="checkbox" name="handoverReviewed" checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} />
+              {L(lang, 'I reviewed these structured requirements, versions, publisher, client and applicants, and approve reusing them for this evaluation.', 'J’ai vérifié ces exigences structurées, versions, publieur, client et candidatures, et j’approuve leur réutilisation pour cette évaluation.')}
+            </label>
+          </div>
+        )}
+        {previous.length > 0 && (
+          <div className="space-y-1 text-xs" data-testid="handover-records">
+            <p className="font-semibold">{L(lang, 'Approved handover records for this opportunity', 'Remises approuvées pour cette opportunité')}</p>
+            {previous.map((h) => (
+              <p key={h.id} data-testid="handover-record">{L(lang, `${h.approvedAt} · opportunity v${h.postingVersion} · requirements v${h.requirementVersion} · ${h.applicationIds.length} applicant(s) · rubric v${h.rubricVersion}`, `${h.approvedAt} · opportunité v${h.postingVersion} · exigences v${h.requirementVersion} · ${h.applicationIds.length} candidature(s) · grille v${h.rubricVersion}`)}</p>
+            ))}
+          </div>
+        )}
         {!may && <p className={muted}>{L(lang, 'Your access does not include authorising chargeable services.', 'Vos accès ne permettent pas d’autoriser des services payants.')}</p>}
         {alert}
-        <button type="button" className={primary} data-testid="activate-evaluation" disabled={!may || !waiting.length}
-          onClick={() => run(activateEvaluation(state, actor, posting.id, { assignmentId: assignmentId || undefined }), L(lang, 'Evaluation activated (simulated). No units were deducted.', 'Évaluation activée (simulation). Aucune unité débitée.'))}>
-          {L(lang, 'Activate evaluation (chargeable)', 'Activer l’évaluation (payant)')}
+        <button type="button" className={primary} data-testid="activate-evaluation" disabled={!may || !waiting.length || !reviewed}
+          onClick={() => { if (run(activateEvaluation(state, actor, posting.id, { assignmentId: chosenAssignment, createNew: mode === 'new', reviewed: true }), L(lang, 'Evaluation activated (simulated). No units were deducted.', 'Évaluation activée (simulation). Aucune unité débitée.'))) setReviewed(false); }}>
+          {L(lang, 'Approve handover and activate evaluation (chargeable)', 'Approuver la remise et activer l’évaluation (payant)')}
         </button>
       </div>
     </section>
@@ -190,7 +222,8 @@ const Detail: React.FC<PublisherProps & { posting: Posting; onEdit: () => void; 
         {agency && clientName(state, posting) && <p className="text-xs" data-testid="client-private">{L(lang, 'Client on file', 'Client au dossier')}: <strong>{clientName(state, posting)}</strong>{posting.confidential && ` · ${L(lang, 'not shown to applicants', 'non montré aux candidats')}`}</p>}
         <p className="break-words text-xs">{posting.description}</p>
         <p className={muted}>{L(lang, 'Applications close', 'Clôture des candidatures')}: {posting.closingDate || '—'} · {posting.network ? L(lang, 'On the coVouched network', 'Sur le réseau coVouched') : L(lang, 'Sent only to chosen people', 'Envoyée uniquement aux personnes choisies')}{posting.duration && ` · ${posting.duration}`}{posting.remuneration && ` · ${posting.remuneration}`}</p>
-        <Requirements lang={lang} requirements={posting.requirements} />
+        <p className={muted} data-testid="posting-versions">{L(lang, `Opportunity version ${posting.version ?? 1} · requirements version ${posting.requirementVersion ?? 1}`, `Version de l’opportunité ${posting.version ?? 1} · version des exigences ${posting.requirementVersion ?? 1}`)}</p>
+        <Requirements lang={lang} requirements={posting.requirements} all />
         {alert}
         <div className="flex flex-wrap gap-2">
           {posting.status === 'draft' && mayPublish && <button type="button" className={primary} data-testid="publish" onClick={() => run(publishPosting(state, actor, posting.id), L(lang, 'Published. Publication is free.', 'Publiée. La publication est gratuite.'))}>{L(lang, 'Publish (free)', 'Publier (gratuit)')}</button>}
@@ -204,7 +237,7 @@ const Detail: React.FC<PublisherProps & { posting: Posting; onEdit: () => void; 
         <section className={card} data-testid="potential-matches">
           <h2 className="text-base font-semibold">{L(lang, 'Potential matches', 'Correspondances possibles')}</h2>
           <p className="text-sm">{L(lang, `${matches.all} public Work Passport(s) show every mandatory requirement; ${matches.some} show some relevant information.`, `${matches.all} Passeport(s) public(s) indiquent toutes les exigences obligatoires ; ${matches.some} indiquent des informations pertinentes.`)}</p>
-          <p className={muted}>{L(lang, 'Counts only, from public information. Private passports are never read. This is not a ranking or a judgement of suitability.', 'Nombres seulement, à partir d’informations publiques. Les passeports privés ne sont jamais lus. Ce n’est ni un classement ni un jugement d’aptitude.')}</p>
+          <p className={muted}>{L(lang, 'Some information being not established or unavailable due to visibility is never counted as met. Counts only, from public information. Private passports are never read. This is not a ranking or a judgement of suitability.', 'Une information non établie ou indisponible pour raison de visibilité n’est jamais comptée comme remplie. Nombres seulement, à partir d’informations publiques. Les passeports privés ne sont jamais lus. Ce n’est ni un classement ni un jugement d’aptitude.')}</p>
         </section>
       )}
 

@@ -68,6 +68,7 @@ async function journey(name, run) {
 const fillPosting = async ({ title, description, city }) => {
   await page.locator('input[name="title"]').fill(title);
   await page.locator('textarea[name="description"]').fill(description);
+  await page.locator('select[name="country"]').selectOption('Burundi');
   await page.locator('input[name="city"]').fill(city);
   await page.locator('input[name="closingDate"]').fill(inFuture);
   await t('add-requirement').click();
@@ -88,8 +89,13 @@ await journey('A employer publication', async () => {
   await t('jd-sample').click();
   await t('jd-read').click();
   check('job description gives reviewable requirements', (await count('requirement-row')) > 2, String(await count('requirement-row')));
+  check('ambiguous line stays unconfirmed for review', (await count('unconfirmed-note')) === 1);
+  check('restricted personal attribute is reported and ignored', (await text('extraction-ignored')).includes('Age under 45'));
+  check('review summary separates mandatory and desirable', (await text('review-mandatory')).includes('Qualification') && (await count('review-desirable')) === 1);
+  await page.locator('[data-testid="requirement-row"]').filter({ has: page.locator('[data-testid="unconfirmed-note"]') }).getByTestId('remove-requirement').click();
   await page.locator('input[name="title"]').fill('Branch Outreach Coordinator');
   await page.locator('textarea[name="description"]').fill('Synthetic role reviewed after extraction.');
+  await page.locator('select[name="country"]').selectOption('Burundi');
   await page.locator('input[name="city"]').fill('Bujumbura');
   await page.locator('input[name="closingDate"]').fill(inFuture);
   await shot('A2-employer-form');
@@ -175,7 +181,7 @@ await journey('E unified recommendations', async () => {
   await shot('E2-recommended');
   await card('post-bank-engagement').getByTestId('view-opportunity').click();
   const d = await text('requirements');
-  check('mandatory and desirable with unknown left unknown', d.includes('Mandatory') && d.includes('Desirable') && /Shown/.test(d));
+  check('mandatory and desirable with unknown left unknown', d.includes('Mandatory') && d.includes('Desirable') && /Not established|Unavailable due to visibility|Not met|Met/.test(d), d);
   await shot('E3-detail');
 });
 
@@ -290,6 +296,10 @@ await journey('L handover and M chargeable activation', async () => {
   const services = await text('services');
   check('chargeable services are labelled', services.includes('pending commercial configuration') && services.includes('0.20') && services.includes('No payment'));
   await shot('M-services');
+  const preview = await text('handover-preview');
+  check('handover preview states versions, publisher and applicants', preview.includes('Opportunity version 1') && preview.includes('requirements version 1') && preview.includes('Great Lakes Bank') && preview.includes('Aline'));
+  check('activation is disabled before explicit review', await t('activate-evaluation').isDisabled());
+  await page.locator('input[name="handoverReviewed"]').check();
   await t('activate-evaluation').click();
   await pause();
   check('applicant is linked to an assignment', (await applicant('aline').getByTestId('open-assignment').count()) === 1);

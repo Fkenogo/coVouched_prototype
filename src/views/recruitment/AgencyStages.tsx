@@ -102,6 +102,10 @@ export const Recommended: React.FC<Props> = (props) => {
   const live = meta.stage === 'preparing' || meta.stage === 'submitted';
   if (!list.length) return empty(lang);
   const recommended = list.filter(({ c }) => recommendationFor(state, meta.id, c.personId));
+  const recipient = clientShownToCandidate(state, meta.id, meta.clientName) || L(lang, 'the confidential hiring client (name withheld)', 'le client recruteur confidentiel (nom non communiqué)');
+  const assignment = findAssignment(state, meta.id);
+  const opportunity = (lang === 'fr' ? assignment?.titleFr : assignment?.titleEn) || assignment?.titleEn || '';
+  const publisherName = state.organisations.find((o) => o.id === orgId)?.name ?? orgId;
   return (
     <div className="space-y-3" data-testid="recommended">
       <p className={`${card} ${muted}`}>{L(lang, 'A recommendation is not a hiring decision. Each person decides whether you may present them; that is separate from representation, and opens no private evidence.', 'Une recommandation n’est pas une décision d’embauche. Chaque personne décide si vous pouvez la présenter ; c’est distinct de la représentation et n’ouvre aucun justificatif privé.')}</p>
@@ -133,12 +137,17 @@ export const Recommended: React.FC<Props> = (props) => {
             {live && (
               <div className="flex flex-wrap items-end gap-2">
                 {account && permission?.status !== 'awaiting' && permission?.status !== 'granted' && agencyCan(state, actor, orgId, 'clarification.request', 'share.client') && (
-                  <button type="button" className={secondary} data-testid="ask-permission" onClick={() => run(requestPresentation(state, actor, meta.id, c.personId), L(lang, 'Permission requested.', 'Autorisation demandée.'))}>{L(lang, 'Ask permission to present', 'Demander l’autorisation')}</button>
+                  <button type="button" className={secondary} data-testid="ask-permission" onClick={() => run(requestPresentation(state, actor, meta.id, c.personId), L(lang, 'Permission requested.', 'Autorisation demandée.'))}>{L(lang, 'Ask permission to present to this recipient', 'Demander l’autorisation de présenter à ce destinataire')}</button>
                 )}
                 {agencyCan(state, actor, orgId, 'clarification.request') && !['awaiting', 'interested', 'confirmed'].includes(asked?.status ?? '') && (
                   <button type="button" className={secondary} data-testid="ask-interest" onClick={() => run(sendCandidateRequest(state, actor, meta.id, roleId, c.personId, { kinds: ['participation', 'availability'], message: L(lang, 'Are you interested in this role, and when could you start?', 'Ce poste vous intéresse-t-il, et quand seriez-vous disponible ?') }), L(lang, 'Request sent (simulated).', 'Demande envoyée (simulation).'))}>{L(lang, 'Ask interest and availability', 'Demander intérêt et disponibilité')}</button>
                 )}
                 {represented && <button type="button" className={secondary} onClick={() => setOffering(offering === c.personId ? '' : c.personId)}>{L(lang, 'Offer this opportunity', 'Proposer cette opportunité')}</button>}
+                {account && permission?.status !== 'awaiting' && permission?.status !== 'granted' && (
+                  <p className={`${muted} w-full text-[11px]`} data-testid="ask-permission-context">
+                    {L(lang, `The request names ${publisherName}, the recipient (${recipient}) and the opportunity (${opportunity}). It asks specifically whether they allow their name, headline and public records to be presented to that recipient for this assignment. It is separate from applying or representation and includes no private evidence.`, `La demande nomme ${publisherName}, le destinataire (${recipient}) et l’opportunité (${opportunity}). Elle demande spécifiquement s’ils autorisent la présentation de leur nom, de leur titre et de leurs éléments publics à ce destinataire pour cette mission. Elle est distincte d’une candidature ou de la représentation et n’inclut aucun justificatif privé.`)}
+                  </p>
+                )}
                 {agencyCan(state, actor, orgId, 'shortlist.manage') && (rec ? (
                   <button type="button" className={secondary} onClick={() => run(setRecommended(state, actor, meta.id, c.personId, null))}>{L(lang, 'Remove recommendation', 'Retirer la recommandation')}</button>
                 ) : (

@@ -88,12 +88,24 @@ export const RecruitmentAgencies: React.FC<{ state: DemoState; lang: Language; u
         {permissions.length === 0 && <p className={muted}>{L(lang, 'No request.', 'Aucune demande.')}</p>}
         {permissions.map((p) => {
           const meta = getBidderState(state).assignments.find((a) => a.id === p.assignmentId);
+          const assignment = findAssignment(state, p.assignmentId);
+          const shownClient = p.recipientName ?? (meta ? clientShownToCandidate(state, meta.id, meta.clientName) : '');
+          const confidential = p.recipientConfidential ?? !shownClient;
+          const recipient = confidential
+            ? L(lang, 'Confidential hiring client (name withheld)', 'Client recruteur confidentiel (nom non communiqué)')
+            : shownClient || L(lang, 'Hiring client', 'Client recruteur');
+          const opportunity = p.opportunityTitle || (lang === 'fr' ? assignment?.titleFr : assignment?.titleEn) || assignment?.titleEn || '';
           return (
-            <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-[#D9E0E3] pt-2 text-xs" data-testid="my-permission">
-              <p className="min-w-0 break-words">{org(p.orgId)} → {(meta && clientShownToCandidate(state, meta.id, meta.clientName)) || L(lang, 'Confidential client', 'Client confidentiel')} · {findAssignment(state, p.assignmentId)?.titleEn}<span className={`${muted} block`}>{L(lang, 'Your name, headline and public records only. Private evidence is never included.', 'Nom, titre et éléments publics uniquement. Jamais vos justificatifs privés.')}</span></p>
+            <div key={p.id} className="flex flex-wrap items-start justify-between gap-2 border-t border-[#D9E0E3] pt-2 text-xs" data-testid="my-permission" data-confidential={confidential ? 'true' : 'false'}>
+              <div className="min-w-0 flex-1 space-y-1">
+                <p className="break-words"><strong>{org(p.orgId)}</strong> → <span data-testid="permission-recipient">{recipient}</span>{opportunity && <> · {opportunity}</>}</p>
+                <p className={`${muted} break-words`} data-testid="permission-scope">
+                  {L(lang, `This specific permission lets ${org(p.orgId)} present your name, headline and public records to this recipient for this opportunity or assignment only. It is separate from applying and from representation and never includes private evidence.`, `Cette autorisation spécifique permet à ${org(p.orgId)} de présenter votre nom, votre titre et vos éléments publics à ce destinataire pour cette opportunité ou mission uniquement. Elle est distincte d’une candidature et de la représentation et n’inclut jamais de justificatifs privés.`)}
+                </p>
+              </div>
               {p.status === 'awaiting' ? (
                 <span className="flex gap-2">
-                  <button type="button" className={primary} data-testid="grant-presentation" onClick={() => run(respondToPresentation(state, me, p.id, 'granted'), L(lang, 'Permission given.', 'Autorisation accordée.'))}>{L(lang, 'Allow', 'Autoriser')}</button>
+                  <button type="button" className={primary} data-testid="grant-presentation" onClick={() => run(respondToPresentation(state, me, p.id, 'granted'), L(lang, 'Permission given.', 'Autorisation accordée.'))}>{L(lang, 'Allow this presentation', 'Autoriser cette présentation')}</button>
                   <button type="button" className={secondary} onClick={() => run(respondToPresentation(state, me, p.id, 'declined'), L(lang, 'Declined.', 'Refusé.'))}>{L(lang, 'Decline', 'Refuser')}</button>
                 </span>
               ) : p.status === 'granted' ? (

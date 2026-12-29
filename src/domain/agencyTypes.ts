@@ -46,7 +46,7 @@ export interface AgencyOpportunity {
   respondedAt?: string;
 }
 
-/** The individual's permission to be presented to one client for one assignment. */
+/** The individual's permission to be presented to one identified client for one assignment. */
 export interface Presentation {
   id: string;
   orgId: string;
@@ -55,6 +55,17 @@ export interface Presentation {
   status: 'awaiting' | 'granted' | 'declined' | 'withdrawn';
   requestedAt: string;
   respondedAt?: string;
+  requestedByPersonId?: Person;
+  /** Client name when it may be disclosed to the individual; empty when the client is confidential. */
+  recipientName?: string;
+  /** True when the recipient is a confidential client whose name stays withheld. */
+  recipientConfidential?: boolean;
+  postingId?: string;
+  opportunityTitle?: string;
+  assignmentTitleEn?: string;
+  assignmentTitleFr?: string;
+  /** The specific act consented to: presentation to that recipient for that assignment. */
+  consentScope?: 'present_to_recipient';
 }
 
 export interface AgencyRecommendation {

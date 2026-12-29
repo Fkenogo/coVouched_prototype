@@ -53,5 +53,6 @@ export { HORIZON } from './academicSeed';
 export { attributedIssuer } from './qualificationEvidence';
 export * from './recommendations';
 export * from './opportunityTypes';
+export * from './opportunityRequirements';
 export * from './opportunities';
 export { withSeededOpportunities } from './opportunitySeed';

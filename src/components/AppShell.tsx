@@ -669,12 +669,12 @@ export const AppShell: React.FC<AppShellProps> = ({
                   key={item.id}
                   type="button"
                   onClick={() => onNavigate(item.id)}
-                  className={`relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-medium ${
+                  className={`relative flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 px-0 text-[9.5px] font-medium leading-none tracking-[-0.04em] ${
                     active ? 'text-[#176480]' : 'text-[#52616B]'
                   }`}
                 >
                   <Icon className="h-5 w-5" aria-hidden="true" />
-                  <span className="max-w-full truncate">{item.label}</span>
+                  <span className="max-w-full whitespace-nowrap" data-testid="mobile-nav-label">{item.label}</span>
                   {item.id === 'requests' && pendingRequestCount > 0 && (
                     <span className="absolute right-3 top-1.5 tabular-nums text-[10px] font-bold text-[#8A4B00]">
                       {pendingRequestCount}
@@ -687,10 +687,10 @@ export const AppShell: React.FC<AppShellProps> = ({
               <button
                 type="button"
                 onClick={() => setAccountMenuOpen(true)}
-                className="flex min-h-[48px] flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-medium text-[#52616B]"
+                className="flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 px-0 text-[9.5px] font-medium leading-none tracking-[-0.04em] text-[#52616B]"
               >
                 <Menu className="h-5 w-5" aria-hidden="true" />
-                <span className="truncate">{t('nav.signIn')}</span>
+                <span className="max-w-full whitespace-nowrap" data-testid="mobile-nav-label">{t('nav.signIn')}</span>
               </button>
             )}
           </div>

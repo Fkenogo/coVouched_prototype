@@ -139,7 +139,7 @@ export const ForYouOverview: React.FC<{
           {recent.length === 0 && <p className="text-xs text-[#52616B]">{L(lang, 'No activity yet.', 'Aucune activité.')}</p>}
           {recent.map((i) => (
             <p key={`${i.type}-${i.direction}-${i.id}`} className="text-xs text-[#3A4953]">
-              {formatFullDate(i.at, lang)} · {c.types[i.type]}{i.who && ` · ${i.who}`} · {c.status[i.status] ?? i.status.replace(/_/g, ' ')}
+              {formatFullDate(i.at, lang)} · {c.types[i.type]}{i.who && ` · ${i.who}`} · {i.confidentialWho && i.detail ? `${i.detail.replace('Confidential hiring client', L(lang, 'Confidential hiring client', 'Client recruteur confidentiel'))} · ` : ''}{c.status[i.status] ?? i.status.replace(/_/g, ' ')}
             </p>
           ))}
         </section>

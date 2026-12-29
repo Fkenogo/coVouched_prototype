@@ -20,7 +20,7 @@ interface Props {
   initialId?: string;
 }
 
-const reasons = (lang: Language, r: Relevance) => r.matches.filter((m) => m.status !== 'unknown').slice(0, 3).map((m) => requirementText(lang, m.requirement)).join(' · ');
+const reasons = (lang: Language, r: Relevance) => r.matches.filter((m) => m.status === 'met' || m.status === 'not_met').slice(0, 3).map((m) => requirementText(lang, m.requirement)).join(' · ');
 
 export const OpportunityCard: React.FC<{ state: DemoState; lang: Language; actor: PersonaId; posting: PublicPosting; relevance?: Relevance; onView: () => void; onSave?: () => void; onApply?: () => void }> = ({ state, lang, actor, posting, relevance, onView, onSave, onApply }) => {
   const saved = getOpportunityState(state).saved.some((s) => s.personId === actor && s.postingId === posting.id);
@@ -91,7 +91,7 @@ const Apply: React.FC<Props & { posting: PublicPosting; onDone: () => void }> = 
       <h2 className="text-base font-semibold">{L(lang, 'Review what you will share', 'Vérifiez ce que vous allez partager')}</h2>
       <p className="text-xs" data-testid="apply-recipient">
         {L(lang, `${posting.publisherName} receives this application.`, `${posting.publisherName} reçoit cette candidature.`)}{' '}
-        {posting.publisherType === 'agency' && L(lang, 'The hiring client does not. The agency must ask your permission before presenting you to them. Applying does not make the agency your representative.', 'Le client recruteur ne la reçoit pas. L’agence doit obtenir votre autorisation avant de vous présenter. Postuler ne fait pas de l’agence votre représentante.')}
+        {posting.publisherType === 'agency' && L(lang, `The hiring client does not receive it${posting.confidential ? ' (this client is confidential)' : ''}. Applying never gives permission to present you to the client: the agency must ask a separate, specific permission naming the recipient and this opportunity. Applying does not make the agency your representative.`, `Le client recruteur ne la reçoit pas${posting.confidential ? ' (ce client est confidentiel)' : ''}. Postuler ne donne jamais l’autorisation de vous présenter au client : l’agence doit demander une autorisation distincte et spécifique nommant le destinataire et cette opportunité. Postuler ne fait pas de l’agence votre représentante.`)}
       </p>
       <p className="text-xs"><strong>{L(lang, 'Always included', 'Toujours inclus')}:</strong> {[who.fullName, lang === 'fr' ? who.headlineFr : who.headlineEn, who.city, who.country].filter(Boolean).join(' · ')}</p>
       <div className="space-y-1" data-testid="apply-evidence">
@@ -151,8 +151,12 @@ export const PersonalOpportunities: React.FC<Props> = (props) => {
           {publisherLine(lang, shown)}
           <p className="break-words text-xs">{shown.description}</p>
           <p className={muted}>{L(lang, 'Applications close', 'Clôture')}: {shown.closingDate}{shown.startDate && ` · ${L(lang, 'Start', 'Début')}: ${shown.startDate}`}{shown.duration && ` · ${shown.duration}`}{shown.remuneration && ` · ${shown.remuneration}`}</p>
-          <Requirements lang={lang} requirements={shown.requirements} status={relevance ? Object.fromEntries(relevance.matches.map((m) => [m.requirement.id, m.status])) : undefined} />
-          {relevance && <p className={muted}>{L(lang, '“Unknown” means your public passport does not show it, not that you do not have it. This is not a judgement of suitability.', '« Inconnu » signifie que votre passeport public ne l’indique pas, et non que vous ne l’avez pas. Ce n’est pas un jugement d’aptitude.')}</p>}
+          <Requirements lang={lang} requirements={shown.requirements} matches={relevance?.matches} />
+          {relevance && (
+            <div className={`${muted} space-y-1 text-xs`} data-testid="matching-legend">
+              <p>{L(lang, 'Met means your public Work Passport shows it. Not met means it shows something different. Not established means your public passport does not show it — not that you lack it. Unavailable due to visibility means the information is private or not part of a public Work Passport. This is not a judgement of suitability.', '« Remplie » signifie que votre Passeport public l’indique. « Non remplie » signifie qu’il indique autre chose. « Non établi » signifie que votre Passeport public ne l’indique pas — pas que vous ne l’avez pas. « Indisponible (visibilité) » signifie que l’information est privée ou absente d’un Passeport public. Ce n’est pas un jugement d’aptitude.')}</p>
+            </div>
+          )}
           {alert}
           <div className="flex flex-wrap gap-2">
             <button type="button" className={secondary} data-testid="save-opportunity" onClick={() => save(posting.id)}>{savedIds.includes(posting.id) ? L(lang, 'Saved ✓', 'Enregistrée ✓') : L(lang, 'Save', 'Enregistrer')}</button>
