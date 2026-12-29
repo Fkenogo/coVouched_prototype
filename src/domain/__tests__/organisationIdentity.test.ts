@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DEMO_STORAGE_KEY,
   applyOperatorCommand,
   createInitialDemoState,
   getAuthorizedWorkspaceContexts,
@@ -23,12 +24,13 @@ import {
   normaliseOrganisationIdentity,
   normalisePartnerAccessSuspended,
   projectPartnerWorkspace,
+  removeFromPartnerShortlist,
   sendPartnerEnquiry,
   addToPartnerShortlist,
   stageSyntheticPartnerBatch,
 } from '../index';
 import type { DemoState, Organisation } from '../types';
-import { DATA_REVISION, staleSave } from '../../services/persistence';
+import { DATA_REVISION, loadDemoState, staleSave } from '../../services/persistence';
 
 const publicPassport = (state: DemoState) =>
   state.passports.find((p) => p.status === 'active' && p.visibility === 'public')!;
@@ -211,4 +213,110 @@ test('AC-12: Legacy saved-state normalisation never infers partnerships from isP
   assert.equal(DATA_REVISION, 'cou-op-align-002-pre-001');
   assert.ok(staleSave(JSON.stringify({ schemaVersion: seed.schemaVersion, dataRevision: 'ws-per-001-opp-corr-001' })));
   assert.equal(staleSave(JSON.stringify({ schemaVersion: seed.schemaVersion, dataRevision: DATA_REVISION })), null);
+});
+
+test('CORR-001: actual loadDemoState() normalises legacy saved state, preserves unrelated accepted data, and grants Kigali no extra authority', () => {
+  const seed = createInitialDemoState();
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  const store = new Map<string, string>();
+  (globalThis as { window?: unknown }).window = {
+    localStorage: {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => { store.set(k, v); },
+      removeItem: (k: string) => { store.delete(k); },
+    },
+  };
+  try {
+    // 1. Legacy state with same schemaVersion but older dataRevision, Kigali misflagged,
+    //    Northfield missing explicit partnerRelationship, stale suspension entries, unknown legacy org,
+    //    and unrelated accepted state (language: 'fr', custom opportunity/shortlist preserved).
+    const legacySaved = {
+      ...seed,
+      language: 'fr' as const,
+      dataRevision: 'ws-per-001-opp-corr-001',
+      organisations: seed.organisations
+        .map((o) => {
+          if (o.id === 'org-kigali-advisory') {
+            return { ...o, isPartnerWorkspace: true, partnerRelationship: undefined };
+          }
+          if (o.id === 'org-northfield') {
+            return { ...o, isPartnerWorkspace: true, partnerRelationship: undefined };
+          }
+          return o;
+        })
+        .concat({
+          id: 'org-legacy-unknown',
+          name: 'Legacy Unknown Org',
+          typeEn: 'Organisation',
+          typeFr: 'Organisation',
+          country: 'Burundi',
+          city: 'Bujumbura',
+          isPartnerWorkspace: true,
+          claimStatus: 'approved',
+          representatives: [],
+        }),
+      operatorOps: {
+        ...seed.operatorOps!,
+        extended: {
+          ...getExtendedOperations(seed),
+          partnerAccessSuspended: [
+            'org-kigali-advisory',
+            'org-legacy-unknown',
+            'org-northfield',
+            'org-northfield',
+          ],
+        },
+      },
+    };
+    const raw = JSON.stringify(legacySaved);
+    store.set(DEMO_STORAGE_KEY, raw);
+
+    // staleSave reports the old dataRevision as stale without mutating storage.
+    assert.equal(staleSave(raw), raw);
+
+    const loaded = loadDemoState();
+    const kigali = loaded.organisations.find((o) => o.id === 'org-kigali-advisory')!;
+    const northfield = loaded.organisations.find((o) => o.id === 'org-northfield')!;
+    const unknown = loaded.organisations.find((o) => o.id === 'org-legacy-unknown')!;
+
+    assert.equal(getOrganisationClassification(kigali), 'bidder');
+    assert.equal(hasPartnerRelationship(kigali), false);
+    assert.equal(kigali.isPartnerWorkspace, undefined);
+    assert.equal(hasPartnerRelationship(northfield), true);
+    assert.equal(hasPartnerRelationship(unknown), false);
+    assert.equal(unknown.isPartnerWorkspace, undefined);
+    assert.deepEqual(getExtendedOperations(loaded).partnerAccessSuspended, ['org-northfield']);
+    // Unrelated accepted data preserved.
+    assert.equal(loaded.language, 'fr');
+    assert.equal(loaded.workRecords.length, seed.workRecords.length);
+
+    // Kigali gains no extra issuing, verification or employer-only permissions.
+    const kigaliRep = kigali.representatives.find((r) => r.personId === 'bidder')!;
+    assert.equal(kigaliRep.canVerifyRecords, false);
+    assert.equal(kigaliRep.canIssueOffers, false);
+    assert.equal(kigaliRep.canManageRepresentatives, false);
+    assert.equal(hasInstitutionalPermission(loaded, 'bidder', 'org-kigali-advisory', 'verification.respond'), false);
+    assert.equal(hasInstitutionalPermission(loaded, 'bidder', 'org-kigali-advisory', 'records.issue'), false);
+
+    // Direct removeFromPartnerShortlist is blocked for suspended genuine partner Northfield.
+    assert.equal(
+      removeFromPartnerShortlist(loaded, 'org-northfield', 'daniel', 'sl-any').errorKey,
+      'partner.denied'
+    );
+
+    // 2. Old schemaVersion resets to seed while preserving UI language preference.
+    store.set(DEMO_STORAGE_KEY, JSON.stringify({
+      schemaVersion: 'older-schema',
+      language: 'fr',
+      organisations: [{ id: 'org-kigali-advisory', isPartnerWorkspace: true }],
+    }));
+    const resetLoaded = loadDemoState();
+    assert.equal(resetLoaded.language, 'fr');
+    assert.equal(resetLoaded.organisations.length, seed.organisations.length);
+    assert.equal(hasPartnerRelationship(resetLoaded.organisations.find((o) => o.id === 'org-kigali-advisory')), false);
+    assert.deepEqual(getExtendedOperations(resetLoaded).partnerAccessSuspended, []);
+  } finally {
+    if (prevWindow === undefined) delete (globalThis as { window?: unknown }).window;
+    else (globalThis as { window?: unknown }).window = prevWindow;
+  }
 });

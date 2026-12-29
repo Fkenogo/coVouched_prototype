@@ -299,6 +299,7 @@ export function OperatorOrganisationsPanel({ state, lang, actor, execute }: Pane
   const canAuthority = canOperate(state, actor, 'organisations.authority');
 
   const blockers: { label: string; responsible: string }[] = [];
+  const isPartner = org ? hasPartnerRelationship(org) : false;
   if (org) {
     if (org.claimStatus !== 'approved') {
       blockers.push({
@@ -308,17 +309,32 @@ export function OperatorOrganisationsPanel({ state, lang, actor, execute }: Pane
             : org.claimStatus === 'declined'
               ? L(lang, 'Claim was declined; appeal path is open', 'La demande a été refusée ; la voie d’appel est ouverte')
               : L(lang, 'Claim has not been submitted', 'La demande n’a pas été soumise'),
-        responsible: org.claimStatus === 'under_review' ? L(lang, 'Platform operator (claim review)', 'Opérateur plateforme (examen)') : L(lang, 'Claimant', 'Demandeur'),
+        responsible:
+          org.claimStatus === 'under_review'
+            ? isPartner
+              ? L(lang, 'Read-only here (partner organisation)', 'Lecture seule ici (organisation partenaire)')
+              : L(lang, 'Platform operator (claim review)', 'Opérateur plateforme (examen)')
+            : L(lang, 'Claimant', 'Demandeur'),
       });
     }
     if (!org.claimEvidenceNote?.trim()) {
       blockers.push({ label: L(lang, 'Supporting claim information is missing', 'Les informations justificatives manquent'), responsible: L(lang, 'Claimant', 'Demandeur') });
     }
     if (org.claimStatus === 'approved' && !activeRep) {
-      blockers.push({ label: L(lang, 'No active representative authority', 'Aucune autorité de représentant active'), responsible: L(lang, 'Platform operator (delegation)', 'Opérateur plateforme (délégation)') });
+      blockers.push({
+        label: L(lang, 'No active representative authority', 'Aucune autorité de représentant active'),
+        responsible: isPartner
+          ? L(lang, 'Read-only here (partner organisation)', 'Lecture seule ici (organisation partenaire)')
+          : L(lang, 'Platform operator (delegation)', 'Opérateur plateforme (délégation)'),
+      });
     }
     if (reps.some((r) => r.authorityStatus !== 'active')) {
-      blockers.push({ label: L(lang, 'One or more representative authorities are suspended or revoked', 'Une ou plusieurs autorités de représentant sont suspendues ou révoquées'), responsible: L(lang, 'Platform operator (authority)', 'Opérateur plateforme (autorité)') });
+      blockers.push({
+        label: L(lang, 'One or more representative authorities are suspended or revoked', 'Une ou plusieurs autorités de représentant sont suspendues ou révoquées'),
+        responsible: isPartner
+          ? L(lang, 'Read-only here (partner organisation)', 'Lecture seule ici (organisation partenaire)')
+          : L(lang, 'Platform operator (authority)', 'Opérateur plateforme (autorité)'),
+      });
     }
   }
   const stage = !org
@@ -327,7 +343,9 @@ export function OperatorOrganisationsPanel({ state, lang, actor, execute }: Pane
       ? L(lang, 'Claim stage', 'Étape de demande')
       : activeRep
         ? L(lang, 'Workspace ready', 'Espace prêt')
-        : L(lang, 'Approved — delegation pending', 'Approuvée — délégation en attente');
+        : isPartner
+          ? L(lang, 'Approved — no active representative (read-only here)', 'Approuvée — aucun représentant actif (lecture seule ici)')
+          : L(lang, 'Approved — delegation pending', 'Approuvée — délégation en attente');
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.4fr)]">
