@@ -56,3 +56,4 @@ Known limits from review:
 - Rubric role titles are not checked for a confidential client's name.
 - A renamed client's previous name is not kept. A posting with no linked assignment may carry it.
 - A confidential client with an ordinary word for a name (four letters or more) refuses text that merely contains those letters, such as "Care" and "Healthcare". The publisher has to reword.
+- A 1–3 character client name attached to other text is not caught: "MTNRwanda", "2026GIZ", or a short Latin name run into another script ("GIZ株式会社"). The check guards against accidental naming only. It is not a guarantee, and production needs moderation as well.
