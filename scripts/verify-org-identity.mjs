@@ -105,6 +105,8 @@ try {
   // 4. Platform accounts — Eric Mugisha shows Kigali as Bidder organisation, No partner relationship.
   await page.getByRole('button', { name: /Platform accounts/i }).click();
   await pause(300);
+  await page.getByLabel(/Search accounts/i).fill('Eric Mugisha');
+  await pause(250);
   await page.getByRole('button', { name: /Eric Mugisha/i }).first().click();
   await pause(250);
   const ericText = await page.locator('main').innerText();
