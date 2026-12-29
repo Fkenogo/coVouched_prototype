@@ -18,9 +18,9 @@ test('buyer keeps the five destinations in order', () => {
   assert.deepEqual(sectionIds('procurement'), ['overview', 'evaluations', 'saved', 'enquiries', 'organization', 'workspace', 'billing']);
 });
 
-test('a recruitment agency has its ten destinations, with no function listed twice', () => {
+test('a recruitment agency has its eleven destinations, with no function listed twice', () => {
   const nav = workspaceNav({ mode: 'recruitment', member: true });
-  assert.deepEqual(nav.sections.map((s) => s.id), ['overview', 'talent', 'assignments', 'discover', 'saved', 'enquiries', 'clients', 'organization', 'workspace', 'billing']);
+  assert.deepEqual(nav.sections.map((s) => s.id), ['overview', 'talent', 'opportunities', 'assignments', 'discover', 'saved', 'enquiries', 'clients', 'organization', 'workspace', 'billing']);
   const all = [...nav.sections.flatMap((s) => s.entries), ...nav.tools].map((e) => e.id);
   assert.equal(new Set(all).size, all.length);
 });
@@ -50,4 +50,12 @@ test('no existing workspace function is lost', () => {
   // Issuance moved into Academic records, and audit history into each record.
   has(ids('academic'), ['verification', 'records', 'graduates', 'partnerships', 'enquiries']);
   has(ids('organisation', false), ['overview', 'requests', 'offers', 'directory', 'settings']);
+});
+
+test('employers have Opportunities beside Recruitment; bidder firms and buyers have none', () => {
+  const employer = workspaceNav({ mode: 'organisation', member: true, employer: true }).sections.map((x) => x.id);
+  assert.equal(employer.indexOf('opportunities'), employer.indexOf('assignments') - 1);
+  for (const nav of [workspaceNav({ mode: 'organisation', member: true, bidderFirm: true }), workspaceNav({ mode: 'procurement', member: true })]) {
+    assert.equal(nav.sections.some((x) => x.id === 'opportunities'), false);
+  }
 });

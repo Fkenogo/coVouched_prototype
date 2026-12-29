@@ -5,6 +5,7 @@ import { academicPeople, withSeededAcademic } from './academicSeed';
 import { DEMO_PEOPLE, withDemoPassports } from './demoPassports';
 import { withSeededTeamEvaluation } from './teamSeed';
 import { bankPeople, withSeededEmployer } from './employerSeed';
+import { withSeededOpportunities } from './opportunitySeed';
 
 export const PROTOTYPE_VERSION = 'coVouched-EX-001-v0.4.0';
 export const DEMO_STORAGE_KEY = 'covouched_demo_state_v1';
@@ -1410,5 +1411,5 @@ export function createInitialDemoState(): DemoState {
       },
     ],
   };
-  return withSeededAcademic(withSeededEmployer(withSeededTeamEvaluation(withDemoPassports(withSeededReports(withSeededInstitutionalState(withSeededEvaluationWorkflows(baseState)))))));
+  return withSeededOpportunities(withSeededAcademic(withSeededEmployer(withSeededTeamEvaluation(withDemoPassports(withSeededReports(withSeededInstitutionalState(withSeededEvaluationWorkflows(baseState))))))));
 }

@@ -129,7 +129,7 @@ export const ForYouOverview: React.FC<{
 
       <div className="grid gap-3 md:grid-cols-2">
         <section className={card} data-testid="for-you-opportunities">
-          <h2 className={h2}>{L(lang, 'Opportunities', 'Opportunités')}</h2>
+          <h2 className={h2}>{L(lang, 'Offered to you', 'Proposées à vous')}</h2>
           {offers.length === 0 && <p className="text-xs text-[#52616B]">{L(lang, 'No opportunity is waiting for you.', 'Aucune opportunité en attente.')}</p>}
           {offers.map((i) => <p key={i.id} className="text-sm text-[#101820]">{c.types[i.type]} · {i.who} · {i.detail}</p>)}
         </section>

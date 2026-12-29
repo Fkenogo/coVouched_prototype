@@ -38,6 +38,8 @@ export interface AgencyOpportunity {
   clientName: string;
   message: string;
   assignmentId?: string;
+  /** Set when this offers a published opportunity; earlier offers have none. */
+  postingId?: string;
   status: 'awaiting' | 'interested' | 'declined';
   sentAt: string;
   sentByPersonId: Person;

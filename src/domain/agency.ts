@@ -100,22 +100,32 @@ export function mayEditPartnerDraft(state: DemoState, actor: PersonaId, draftId:
 
 // ---------- Opportunities ----------
 
+/**
+ * The client name as a candidate may read it: empty where the assignment serves a confidential
+ * opportunity. The application link is checked too, so re-pointing a posting does not unmask it.
+ */
+export function clientShownToCandidate(state: DemoState, assignmentId: string, name: string): string {
+  const hub = state.opportunityHub;
+  const linked = new Set(hub?.applications.filter((a) => a.assignmentId === assignmentId).map((a) => a.postingId));
+  return hub?.postings.some((p) => p.confidential && (p.assignmentId === assignmentId || linked.has(p.id))) ? '' : name;
+}
+
 export const listAgencyOpportunities = (state: DemoState, actor: PersonaId, orgId: string) =>
   agencyCan(state, actor, orgId, 'clarification.request', 'representation.manage', 'shortlist.manage') ? getAgencyState(state).opportunities.filter((o) => o.orgId === orgId) : [];
 
 export function offerOpportunity(
   state: DemoState, actor: PersonaId, orgId: string, personIds: Id[],
-  input: { title: string; clientName: string; message: string; assignmentId?: string }
+  input: { title: string; clientName: string; message: string; assignmentId?: string; postingId?: string }
 ): BidderResult {
   if (actor === 'visitor' || !agencyCan(state, actor, orgId, 'clarification.request')) return fail(state, 'institutional_permission_required');
   if (!personIds.length || !input.title.trim() || !input.message.trim()) return fail(state, 'request_fields_required');
   if (personIds.some((id) => !isRepresented(state, orgId, id))) return fail(state, 'representation_required');
   const all = [...getAgencyState(state).opportunities];
   for (const personId of personIds) {
-    if (all.some((o) => o.orgId === orgId && o.personId === personId && o.title === input.title.trim() && o.status === 'awaiting')) continue;
+    if (all.some((o) => o.orgId === orgId && o.personId === personId && (input.postingId ? o.postingId === input.postingId : o.title === input.title.trim()) && o.status === 'awaiting')) continue;
     all.push({
       id: newId('opp'), orgId, personId, title: input.title.trim(), clientName: input.clientName.trim(), message: input.message.trim(),
-      assignmentId: input.assignmentId, status: 'awaiting', sentAt: state.currentReferenceDate, sentByPersonId: actor,
+      assignmentId: input.assignmentId, postingId: input.postingId, status: 'awaiting', sentAt: state.currentReferenceDate, sentByPersonId: actor,
     });
   }
   return ok(put(state, { opportunities: all }));

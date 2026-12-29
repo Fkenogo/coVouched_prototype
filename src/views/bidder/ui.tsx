@@ -51,6 +51,22 @@ export const Heading: React.FC<{ title: string; note?: string; children?: React.
 );
 
 const MESSAGES: Record<string, [string, string]> = {
+  posting_title_required: ['Enter a title.', 'Saisissez un intitulé.'],
+  posting_names_client: ['The title or description names a confidential client. Remove the name.', 'L’intitulé ou la description nomme un client confidentiel. Retirez le nom.'],
+  posting_fields_required: ['Complete the title, description, country, city (unless remote) and closing date.', 'Complétez l’intitulé, la description, le pays, la ville (sauf à distance) et la date limite.'],
+  posting_requirement_required: ['Add at least one requirement, each with a value.', 'Ajoutez au moins une exigence, chacune avec une valeur.'],
+  posting_closing_passed: ['The closing date has passed.', 'La date limite est dépassée.'],
+  posting_client_required: ['Choose the hiring client.', 'Choisissez le client recruteur.'],
+  posting_client_authorisation_required: ['Confirm the client has authorised this opportunity.', 'Confirmez que le client a autorisé cette opportunité.'],
+  posting_closed: ['This opportunity is closed.', 'Cette opportunité est close.'],
+  posting_not_available: ['This opportunity is not available.', 'Cette opportunité n’est pas accessible.'],
+  application_passport_required: ['Activate your Work Passport first.', 'Activez d’abord votre Passeport de travail.'],
+  application_own_organisation: ['You cannot apply to your own organisation’s opportunity.', 'Vous ne pouvez pas postuler chez votre propre organisation.'],
+  application_consent_required: ['Confirm what you agree to share.', 'Confirmez ce que vous acceptez de partager.'],
+  already_applied: ['You have already applied.', 'Vous avez déjà postulé.'],
+  application_owner_only: ['Only the applicant can do this.', 'Seule la personne candidate peut le faire.'],
+  invitation_not_permitted: ['This person cannot be invited. Only saved public Work Passports can be.', 'Cette personne ne peut pas être invitée. Seuls les passeports publics enregistrés le peuvent.'],
+  nothing_to_evaluate: ['Shortlist at least one applicant first.', 'Présélectionnez d’abord au moins une personne.'],
   assignment_fields_required: ['Enter a title and a client name.', 'Saisissez un intitulé et un nom de client.'],
   assignment_closed: ['This assignment is closed and can only be read.', 'Cette mission est close et ne peut plus qu’être consultée.'],
   assignment_already_linked: ['This buyer assignment is already in your list.', 'Cette mission d’acheteur figure déjà dans votre liste.'],

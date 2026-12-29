@@ -59,6 +59,7 @@ export function initialsOf(name: string): string {
 export type PersonalNavId =
   | 'for-you'
   | 'my-passport'
+  | 'opportunities'
   | 'discover'
   | 'requests'
   | 'connections'
@@ -74,7 +75,7 @@ export function personalNavIds(opts: { hasPassport: boolean }): {
     return { primary: ['for-you', 'my-passport', 'discover'], secondary: ['settings'] };
   }
   return {
-    primary: ['for-you', 'my-passport', 'discover', 'requests', 'connections'],
+    primary: ['for-you', 'my-passport', 'opportunities', 'discover', 'requests', 'connections'],
     // Personal administration, grouped together.
     secondary: ['profile', 'settings'],
   };

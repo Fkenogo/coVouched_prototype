@@ -1,5 +1,5 @@
 import { academicAccess, getAcademicState, enquiriesOfPerson, recordsOfferedTo } from './academic';
-import { getAgencyState, myAgencyOpportunities, myPresentations, myRepresentations } from './agency';
+import { getAgencyState, myAgencyOpportunities, myPresentations, myRepresentations, clientShownToCandidate } from './agency';
 import { getBidderState } from './bidder';
 import { listCandidateEvaluationRequests } from './evaluation';
 import { getInstitutionalState } from './institutional';
@@ -81,7 +81,7 @@ export function requestItems(state: DemoState, me: PersonaId): RequestItem[] {
   for (const r of myRepresentations(state, me)) add('representation', 'received', r.id, r.status, r.status === 'pending', org(r.orgId), r.message, r.requestedAt);
   for (const o of myAgencyOpportunities(state, me)) add('opportunity', 'received', o.id, o.status, o.status === 'awaiting', org(o.orgId), o.title, o.sentAt);
   for (const p of myPresentations(state, me)) {
-    const client = getBidderState(state).assignments.find((a) => a.id === p.assignmentId)?.clientName ?? '';
+    const client = clientShownToCandidate(state, p.assignmentId, getBidderState(state).assignments.find((a) => a.id === p.assignmentId)?.clientName ?? '');
     add('presentation', 'received', p.id, p.status, p.status === 'awaiting', org(p.orgId), client, getAgencyState(state).presentations.find((x) => x.id === p.id)?.requestedAt ?? '');
   }
   for (const r of state.relationships) {

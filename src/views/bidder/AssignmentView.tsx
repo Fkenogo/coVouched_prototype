@@ -33,6 +33,7 @@ import {
   teamCounts,
   teamMembers,
   teamPlan,
+  assignmentOrigins,
   evaluateTeamMember,
   type BidderAssignment,
   type Engagement,
@@ -500,6 +501,12 @@ export const AssignmentView: React.FC<Props> = (props) => {
 
       {['applicants', 'shortlist', 'evaluation', 'team', 'diligence', 'recommended'].includes(tab) && !canSeeAssessments(state, actor, orgId) && (
         <p role="status" data-testid="assessments-not-permitted" className={`${card} ${muted}`}>{own(audience(state, orgId), L(lang, 'Your access does not include the firm’s assessments.', 'Vos accès ne comprennent pas les évaluations du cabinet.'))}</p>
+      )}
+      {tab === 'applicants' && canSeeAssessments(state, actor, orgId) && assignmentOrigins(state, actor, meta.id).length > 0 && (
+        <section className={`${card} space-y-1`} data-testid="application-origins">
+          <h2 className="text-sm font-semibold">{L(lang, 'Came from opportunity applications', 'Issues de candidatures à des opportunités')}</h2>
+          <ul className="text-xs">{assignmentOrigins(state, actor, meta.id).map((o) => <li key={o.applicationId} className="break-words">{state.people[o.personId]?.fullName} · {o.title} · {L(lang, `consented ${o.consentAt}`, `consentement du ${o.consentAt}`)}{o.withdrawn && ` · ${L(lang, 'withdrawn', 'retirée')}`}</li>)}</ul>
+        </section>
       )}
       {tab === 'applicants' && canSeeAssessments(state, actor, orgId) && (approved ? (
         <>

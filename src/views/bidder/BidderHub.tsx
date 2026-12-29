@@ -42,9 +42,10 @@ import { Clients } from '../recruitment/Clients';
 import { SavedPassports } from './SavedPassports';
 import { WorkPassportTools } from './Tools';
 import { EmployerOverview, VerificationRequests } from '../employer/Employer';
+import { OpportunityActivity, PublisherOpportunities } from '../opportunities/PublisherOpportunities';
 import { Badge, Field, Heading, L, card, input, muted, primary, responseLabel, secondary, useRun, windowLabel, type ScreenProps } from './ui';
 
-export type BidderPage = 'overview' | 'verification' | 'talent' | 'assignments' | 'discover' | 'saved' | 'enquiries' | 'clients';
+export type BidderPage = 'overview' | 'verification' | 'talent' | 'opportunities' | 'assignments' | 'discover' | 'saved' | 'enquiries' | 'clients';
 
 type Open = { id: string; tab: AssignmentTab } | null;
 type HubProps = ScreenProps & { page: BidderPage; onPage: (p: BidderPage) => void; visit: number; onLegacy?: () => void; onEarlier?: (tab: 'evaluations' | 'reports' | 'bidprep') => void };
@@ -60,7 +61,7 @@ const unprepared = ({ state, actor, orgId }: ScreenProps) => {
   return getBidderExercisesForViewer(state, actor).filter((e) => e.bidderOrgId === orgId && !taken.has(e.id));
 };
 
-type OverviewProps = HubProps & { openAssignment: (o: Open) => void; onUploadCvs: () => void; onNewAssignment: () => void; onBulk: () => void };
+type OverviewProps = HubProps & { openAssignment: (o: Open) => void; onUploadCvs: () => void; onNewAssignment: () => void; extra?: React.ReactNode; onBulk: () => void };
 
 const Overview: React.FC<OverviewProps> = (props) => {
   const { state, lang, actor, orgId, onPage, openAssignment, update, notify } = props;
@@ -106,6 +107,7 @@ const Overview: React.FC<OverviewProps> = (props) => {
           </button>
         ))}
       </div>
+      {props.extra}
       <WorkPassportTools {...props} />
       {agency && (
         <button type="button" className={primary} data-testid="bulk-onboarding" onClick={props.onBulk}>{L(lang, 'Bulk candidate onboarding', 'Intégration de candidats en lot')}</button>
@@ -394,7 +396,7 @@ export const BidderHub: React.FC<HubProps> = (props) => {
   const [open, setOpen] = useState<Open>(null);
   const [seen, setSeen] = useState(props.visit);
   // Where an Overview tool asked to start; forgotten as soon as the navigation is used.
-  const [start, setStart] = useState<{ cv?: boolean; create?: boolean; bulk?: boolean }>({});
+  const [start, setStart] = useState<{ cv?: boolean; create?: boolean; bulk?: boolean; opportunity?: boolean }>({});
   // Choosing a destination in the navigation leaves any open assignment.
   if (seen !== props.visit) {
     setSeen(props.visit);
@@ -411,16 +413,22 @@ export const BidderHub: React.FC<HubProps> = (props) => {
   }
   const agency = isRecruitmentAgency(state, props.orgId);
   const employer = isEmployer(state, props.orgId);
+  const activity = (agency || employer) && (
+    <OpportunityActivity {...props} onOpen={() => onPage('opportunities')} onCreate={() => { setStart({ opportunity: true }); onPage('opportunities'); }} />
+  );
+  if ((agency || employer) && page === 'opportunities') {
+    return <PublisherOpportunities key={props.visit} {...props} startNew={start.opportunity} onPage={onPage} openAssignment={openAssignment} />;
+  }
   if (employer && page === 'verification') return <VerificationRequests {...props} />;
   if (employer && page === 'overview') {
     return (
       <EmployerOverview {...props} openAssignment={openAssignment}
-        tools={<WorkPassportTools {...props} openAssignment={openAssignment} onUploadCvs={() => { setStart({ cv: true }); onPage('saved'); }} onNewAssignment={() => { setStart({ create: true }); onPage('assignments'); }} />} />
+        tools={<>{activity}<WorkPassportTools {...props} openAssignment={openAssignment} onUploadCvs={() => { setStart({ cv: true }); onPage('saved'); }} onNewAssignment={() => { setStart({ create: true }); onPage('assignments'); }} /></>} />
     );
   }
   if (page === 'talent') return <TalentDatabase key={props.visit} {...props} initialPanel={start.bulk ? 'bulk' : start.cv ? 'cv' : ''} />;
   if (page === 'clients') return <Clients {...props} openAssignment={openAssignment} />;
-  if (page === 'overview') return <Overview {...props} openAssignment={openAssignment} onBulk={() => { setStart({ bulk: true }); onPage('talent'); }} onUploadCvs={() => { setStart({ cv: true }); onPage(agency ? 'talent' : 'saved'); }} onNewAssignment={() => { setStart({ create: true }); onPage('assignments'); }} />;
+  if (page === 'overview') return <Overview {...props} extra={activity} openAssignment={openAssignment} onBulk={() => { setStart({ bulk: true }); onPage('talent'); }} onUploadCvs={() => { setStart({ cv: true }); onPage(agency ? 'talent' : 'saved'); }} onNewAssignment={() => { setStart({ create: true }); onPage('assignments'); }} />;
   if (page === 'discover') return <Discovery {...props} />;
   if (page === 'saved') return <SavedPassports {...props} initialTab={start.cv ? 'cv' : 'saved'} />;
   if (page === 'enquiries') return <Enquiries {...props} openAssignment={openAssignment} />;

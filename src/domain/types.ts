@@ -334,6 +334,10 @@ export type InstitutionalPermission =
   | 'manage.representatives'
   | 'academic.review'
   | 'academic.issue'
+  | 'opportunities.manage'
+  | 'opportunities.publish'
+  | 'applications.review'
+  | 'services.authorise'
   | 'reports.view';
 
 export interface OrganisationSettings {
@@ -695,6 +699,8 @@ export interface DemoState {
   passportViews?: { viewerId: PersonaId; passportId: string }[];
   accessRequests?: AccessRequest[];
   institutionInvites?: { qualificationId: string; ownerId: Exclude<PersonaId, 'visitor'>; institutionName: string; status: 'recorded_not_sent'; at: string }[];
+  /** Published opportunities, applications and recommendation preferences. */
+  opportunityHub?: import('./opportunityTypes').OpportunityState;
   /** Recruitment agency records: representation, clients, offers and presentation consent. */
   agency?: import('./agencyTypes').AgencyState;
   orgSettings?: Record<string, OrganisationSettings>;

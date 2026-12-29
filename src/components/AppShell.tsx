@@ -13,6 +13,7 @@ import {
   FolderKanban,
   GraduationCap,
   Handshake,
+  Megaphone,
   Home,
   IdCard,
   Inbox,
@@ -53,6 +54,7 @@ export type PersonalRoute =
   | 'public-passport'
   | 'for-you'
   | 'my-passport'
+  | 'opportunities'
   | 'cv-import'
   | 'claim-invite'
   | 'requests'
@@ -62,6 +64,7 @@ export type PersonalRoute =
 
 export type OrgTab =
   | 'overview'
+  | 'opportunities'
   | 'requests'
   | 'offers'
   | 'directory'
@@ -77,6 +80,7 @@ export type OrgTab =
 
 export type PartnerTab =
   | 'overview'
+  | 'opportunities'
   | 'assignments'
   | 'discover'
   | 'saved'
@@ -227,6 +231,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   > = {
     'for-you': { label: t('nav.home'), icon: Home },
     'my-passport': { label: t('nav.passport'), icon: UserCircle2 },
+    opportunities: { label: language === 'fr' ? 'Opportunités' : 'Opportunities', icon: Briefcase },
     discover: { label: t('nav.discover'), icon: Compass },
     requests: { label: t('nav.requests'), icon: Inbox },
     connections: { label: t('nav.relationships'), icon: Users },
@@ -270,6 +275,7 @@ export const AppShell: React.FC<AppShellProps> = ({
     records: GraduationCap,
     graduates: Users,
     partnerships: Handshake,
+    opportunities: Megaphone,
   };
   const toolIcons: Record<string, React.ComponentType<{ className?: string }>> = {
     requests: ClipboardCheck,

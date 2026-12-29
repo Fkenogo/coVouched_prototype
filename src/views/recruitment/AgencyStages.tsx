@@ -1,6 +1,7 @@
 /** Due diligence, recommended candidates and client reports: the agency's last three assignment stages. */
 import React, { useState } from 'react';
 import {
+  clientShownToCandidate,
   agencyCan,
   askedToParticipate,
   createClientReport,
@@ -148,7 +149,7 @@ export const Recommended: React.FC<Props> = (props) => {
                 ))}
               </div>
             )}
-            {offering === c.personId && <OfferForm {...props} personIds={[c.personId]} title={findAssignment(state, meta.id)?.titleEn} clientName={meta.clientName} assignmentId={meta.id} onDone={() => setOffering('')} />}
+            {offering === c.personId && <OfferForm {...props} personIds={[c.personId]} title={findAssignment(state, meta.id)?.titleEn} clientName={clientShownToCandidate(state, meta.id, meta.clientName)} assignmentId={meta.id} onDone={() => setOffering('')} />}
           </section>
         );
       })}

@@ -115,6 +115,7 @@ import { MyPassportView } from './views/MyPassportView';
 import { CvImportView } from './views/CvImportView';
 import { ClaimPartnerInviteView } from './views/ClaimPartnerInviteView';
 import { ForYouView } from './views/ForYouView';
+import { PersonalOpportunities } from './views/opportunities/PersonalOpportunities';
 import { WelcomeView } from './views/WelcomeView';
 import { PassportCreationView } from './views/creation/PassportCreationView';
 import { ResumeCreationCard } from './views/creation/ResumeCreationCard';
@@ -323,6 +324,8 @@ function Prototype() {
   // A shared page covering the workspace's own view; null shows that view. Entering lands on Overview.
   const [hubPage, setHubPage] = useState<HubPage | null>('overview');
   const [navVisit, setNavVisit] = useState(0);
+  /** An opportunity to open on arrival, from For You. */
+  const [opportunityId, setOpportunityId] = useState<string>();
   const enterHub = (_mode: string) => setHubPage('overview');
 
   const activeContext: InstitutionWorkspaceContext | undefined = useMemo(() => {
@@ -332,6 +335,7 @@ function Prototype() {
   }, [activeWorkspaceKey, workspaceContexts]);
 
   const navigate = (next: AppRoute, viaInvitation = false) => {
+    if (next !== 'opportunities') setOpportunityId(undefined);
     if (isOperatorPersona(state.activePersona) && next !== 'operator-workspace') return;
     if (next === 'operator-workspace') {
       if (canOperatePlatform(state, state.activePersona)) {
@@ -679,7 +683,7 @@ function Prototype() {
   const nav = workspaceNav({ mode: workspaceMode, orgId: activeContext?.orgId, member: Boolean(activeContext), bidderFirm: Boolean(bidderOrgId), employer: Boolean(employerOrgId) });
   // Anything that is not one of the hub's own pages falls back to the Overview.
   const hubTab: string = agencyOrgId ? partnerTab : orgTab;
-  const bidderPage: BidderPage = (['talent', 'verification', 'assignments', 'discover', 'saved', 'enquiries', 'clients'] as const).find((p) => p === hubTab) ?? 'overview';
+  const bidderPage: BidderPage = (['talent', 'opportunities', 'verification', 'assignments', 'discover', 'saved', 'enquiries', 'clients'] as const).find((p) => p === hubTab) ?? 'overview';
   const activeNavId =
     (activeContext || employerOrgId) && hubPage && !(hubOrgId && hubPage === 'overview')
       ? `page:${hubPage}`
@@ -1404,7 +1408,20 @@ function Prototype() {
             navigate('public-passport');
           }}
           onNavigate={(target) => navigate(target)}
+          onOpenOpportunity={(id) => { setOpportunityId(id); navigate('opportunities'); }}
           isNewlyActivated={state.activePersona === 'jeanne' && onboardingJustActivated}
+        />
+      )}
+
+      {workspaceMode === 'personal' && !needsPassportStart && currentPersonalRoute === 'opportunities' && (
+        <PersonalOpportunities
+          key={`${state.activePersona}-${navVisit}-${opportunityId ?? ''}`}
+          state={state}
+          lang={state.language}
+          actor={state.activePersona}
+          update={setState}
+          notify={showToast}
+          initialId={opportunityId}
         />
       )}
 

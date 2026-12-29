@@ -6,6 +6,7 @@ import {
   respondToClaim,
   type CvProfile,
   endRepresentation,
+  clientShownToCandidate,
   findAssignment,
   getBidderState,
   myAgencyOpportunities,
@@ -71,7 +72,7 @@ export const RecruitmentAgencies: React.FC<{ state: DemoState; lang: Language; u
         {offers.length === 0 && <p className={muted}>{L(lang, 'No opportunity.', 'Aucune opportunité.')}</p>}
         {offers.map((o) => (
           <div key={o.id} className="space-y-1 border-t border-[#D9E0E3] pt-2 text-xs" data-testid="my-offer">
-            <p><strong className="text-sm">{o.title}</strong> · {org(o.orgId)} · {o.clientName}</p>
+            <p><strong className="text-sm">{o.title}</strong> · {org(o.orgId)} · {o.clientName || L(lang, 'Confidential client', 'Client confidentiel')}</p>
             <p className={muted}>{o.message}</p>
             {o.status === 'awaiting' ? (
               <div className="flex gap-2">
@@ -89,7 +90,7 @@ export const RecruitmentAgencies: React.FC<{ state: DemoState; lang: Language; u
           const meta = getBidderState(state).assignments.find((a) => a.id === p.assignmentId);
           return (
             <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-[#D9E0E3] pt-2 text-xs" data-testid="my-permission">
-              <p className="min-w-0 break-words">{org(p.orgId)} → {meta?.clientName} · {findAssignment(state, p.assignmentId)?.titleEn}<span className={`${muted} block`}>{L(lang, 'Your name, headline and public records only. Private evidence is never included.', 'Nom, titre et éléments publics uniquement. Jamais vos justificatifs privés.')}</span></p>
+              <p className="min-w-0 break-words">{org(p.orgId)} → {(meta && clientShownToCandidate(state, meta.id, meta.clientName)) || L(lang, 'Confidential client', 'Client confidentiel')} · {findAssignment(state, p.assignmentId)?.titleEn}<span className={`${muted} block`}>{L(lang, 'Your name, headline and public records only. Private evidence is never included.', 'Nom, titre et éléments publics uniquement. Jamais vos justificatifs privés.')}</span></p>
               {p.status === 'awaiting' ? (
                 <span className="flex gap-2">
                   <button type="button" className={primary} data-testid="grant-presentation" onClick={() => run(respondToPresentation(state, me, p.id, 'granted'), L(lang, 'Permission given.', 'Autorisation accordée.'))}>{L(lang, 'Allow', 'Autoriser')}</button>
