@@ -37,3 +37,22 @@ All items are **proposed** by the implementer. None is Founder-accepted. Numberi
 ## Required before production (not built)
 
 Publisher eligibility, client authorisation, checks against misleading opportunities, abuse prevention, moderation and complaints, rate limits, notification controls, server enforcement of sharing and permissions, consent records and retention, and a billing decision.
+
+## Added during independent review (proposed)
+
+| Id | Decision |
+|---|---|
+| D59 | Consent covers a record's text as it stood when shared. After any edit, minor ones included, that record is neither shown to the publisher nor handed to an evaluation. |
+| D60 | Withdrawing an application ends only the access that application gave. A refusal or an explicit revocation stands. |
+| D61 | Once an assignment has served a confidential client, the name stays masked. Which client it serves is fixed when first fed. |
+| D62 | The name check ignores case, accents, spacing and word boundaries, so it can refuse harmless text. Names of one to three Latin letters or digits must appear as a whole word. |
+| D63 | An offer can point only to the sending organisation's own open opportunity. |
+
+Known limits from review:
+
+- An application's evaluation share covers every position in a multi-role assignment. Scoping it by role would let the snapshot read records the applicant did not choose.
+- Withdrawing also ends a separate per-role grant for the same person and assignment. This errs toward less access.
+- Someone shortlisted by another route who then applies and withdraws may stay excluded from client presentation for that assignment. Read from the code, not reproduced.
+- Rubric role titles are not checked for a confidential client's name.
+- A renamed client's previous name is not kept. A posting with no linked assignment may carry it.
+- A confidential client with an ordinary word for a name (four letters or more) refuses text that merely contains those letters, such as "Care" and "Healthcare". The publisher has to reword.

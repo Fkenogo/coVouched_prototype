@@ -318,6 +318,8 @@ test('review: a name is found in any spelling or script, without refusing ordina
   assert.equal(reveals('加入北京银行工作', '北京银行'), true);
   assert.equal(reveals('Join Acme株式会社', 'Acme'), true);
   assert.equal(reveals('Community lead', 'UN'), false);
+  for (const t of ['GIZs lead', 'Lead GIZ2026', 'With G I Z', 'At G.I.Z. today']) assert.equal(reveals(t, 'GIZ'), true);
+  assert.equal(reveals('Work with WHO', 'W.H.O.'), true);
   const s = createInitialDemoState();
   const res = offerOpportunity(s, 'agency-admin', 'org-northfield', ['aline'], { title: 'LakeshoreHealthTrust lead', clientName: '', message: 'hi', postingId: 'post-northfield-grants' });
   assert.equal(res.error, 'posting_names_client');
