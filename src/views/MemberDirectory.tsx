@@ -11,7 +11,7 @@ import {
   isEmployer,
   PERMISSION_GROUPS,
   type PermissionGroup,
-  isPartnerAccessSuspended,
+  isPartnerOperationalAccessBlocked,
   isPlatformAccountActive,
   ORG_ADMIN,
   type DemoState,
@@ -160,7 +160,7 @@ export const MemberDirectory: React.FC<Props> = ({ state, lang, actor, members, 
         const isAdmin = m.permissions.includes(ORG_ADMIN);
         // These mirror the refusals in hasInstitutionalPermission, so the text matches what is evaluated.
         const accountActive = isPlatformAccountActive(state, m.personId);
-        const partnerSuspended = m.workspaceType === 'recruitment' && isPartnerAccessSuspended(state, m.orgId);
+        const partnerSuspended = m.workspaceType === 'recruitment' && isPartnerOperationalAccessBlocked(state, m.orgId);
         const blocked = [
           !accountActive && L(lang, 'the platform account is suspended', 'le compte plateforme est suspendu'),
           suspended && (m.authorityStatus === 'revoked' ? L(lang, 'the membership is revoked', 'l’adhésion est révoquée') : L(lang, 'the membership is suspended', 'l’adhésion est suspendue')),

@@ -7,6 +7,7 @@ import type { DemoState, PersonaId, RepresentativeNomination, Attestation, WorkR
 import type { RecruitmentOutcome } from './bidderTypes';
 import { conflictBlock, hasInstitutionalPermissionRaw, isAccountActive } from './evaluation';
 import { hasOrgIssuingAuthority, hasOrgVerificationAuthority, withAuthorityLost } from './orgAuthority';
+import { hasPartnerRelationship } from './organisationIdentity';
 import { isEmployer } from './permissions';
 import { orgVerificationItems } from './projections';
 import { findBidderAssignment, firmCan, getBidderState, teamPlan } from './bidder';
@@ -46,7 +47,7 @@ export function confirmationKind(a: Pick<Attestation, 'sourceType' | 'issuerOrgI
 export function requestOrganisationVerification(state: DemoState, actor: PersonaId, recordId: string, orgId: string): Result {
   const record: WorkRecord | undefined = state.workRecords.find((r) => r.id === recordId);
   if (!record || record.ownerId !== actor) return fail(state, 'record_not_yours');
-  if (!state.organisations.some((o) => o.id === orgId && !o.isPartnerWorkspace)) return fail(state, 'organisation_not_found');
+  if (!state.organisations.some((o) => o.id === orgId && !hasPartnerRelationship(o))) return fail(state, 'organisation_not_found');
   // An employer is asked only about work the record says was done for it.
   if (isEmployer(state, orgId) && (record.versions.find((v) => v.versionId === record.activeVersionId)?.organisationId !== orgId || !recordConcernsOrg(state, record, orgId))) return fail(state, 'record_names_another_organisation');
   if (record.sharedWithOrgIds.includes(orgId)) return fail(state, 'already_requested');

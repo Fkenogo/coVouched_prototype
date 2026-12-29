@@ -37,6 +37,7 @@ import {
   PartnerDraftItem,
   PersonaId,
   PublicSearchFilters,
+  hasPartnerRelationship,
   projectPartnerWorkspace,
   projectPublicPassport,
   projectPublicSearch,
@@ -163,7 +164,7 @@ export const PartnerWorkspaceView: React.FC<PartnerWorkspaceViewProps> = ({
   onUpdateState,
   onNotify,
 }) => {
-  const partnerOrgs = state.organisations.filter((o) => o.isPartnerWorkspace);
+  const partnerOrgs = state.organisations.filter((o) => hasPartnerRelationship(o));
   const authorizedPartner = partnerOrgs.find(
     (o) => projectPartnerWorkspace(state, o.id, state.activePersona).authorized
   );

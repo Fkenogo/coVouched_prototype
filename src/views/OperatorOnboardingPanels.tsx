@@ -6,8 +6,9 @@ import {
   canOperate,
   getExtendedOperations,
   getOperatorAnalytics,
+  hasPartnerRelationship,
   isOperatorPersona,
-  isPartnerAccessSuspended,
+  isPartnerOperationalAccessBlocked,
 } from '../domain';
 import {
   btnCls,
@@ -141,8 +142,8 @@ export function OperatorOnboardingPanel({ state, lang, actor, execute, onOpenTab
   const accounts = Object.values(state.people)
     .filter((p) => !isOperatorPersona(p.id))
     .sort((a, b) => a.fullName.localeCompare(b.fullName));
-  const orgs = state.organisations.filter((o) => !o.isPartnerWorkspace);
-  const partners = state.organisations.filter((o) => o.isPartnerWorkspace);
+  const orgs = state.organisations;
+  const partners = state.organisations.filter((o) => hasPartnerRelationship(o));
   const canReview = canOperate(state, actor, 'organisations.review');
   const canAuthority = canOperate(state, actor, 'organisations.authority');
   const canPartnerAccess = canOperate(state, actor, 'partners.access');
@@ -332,7 +333,7 @@ export function OperatorOnboardingPanel({ state, lang, actor, execute, onOpenTab
           <p className={`mt-1 ${tinyCls}`}>{L(lang, 'Aggregate progress only. Candidate drafts, contact details and passport contents remain private. Operators cannot publish passports for candidates or resolve duplicates on behalf of the partner.', 'Progression agrégée uniquement. Les brouillons, coordonnées et contenus de passeports restent privés. Les opérateurs ne peuvent pas publier de passeports pour les candidats ni résoudre les doublons à la place du partenaire.')}</p>
           <div className="mt-3 space-y-2">
             {partners.map((org) => {
-              const accessSuspended = isPartnerAccessSuspended(state, org.id);
+              const accessSuspended = isPartnerOperationalAccessBlocked(state, org.id);
               const batches = state.partnerBatches.filter((b) => b.partnerOrgId === org.id);
               const drafts = state.partnerDrafts.filter((d) => d.partnerOrgId === org.id && !d.deletedAt);
               const duplicates = drafts.filter((d) => d.duplicateStatus === 'unresolved_duplicate').length;

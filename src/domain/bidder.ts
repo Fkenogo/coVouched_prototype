@@ -20,7 +20,7 @@ import { findOrganisationByName } from './personalWorkspace';
 import { ensureOrganisation } from './passportCreation';
 import { isListedPublicly, publicPerson } from './passportPublic';
 import { isEmployer, isRecruitmentAgency, runsTalentTools } from './permissions';
-import { isPartnerAccessSuspended } from './operatorExtended';
+import { isPartnerOperationalAccessBlocked } from './organisationIdentity';
 
 type Id = Exclude<PersonaId, 'visitor'>;
 export type BidderResult = { nextState: DemoState; error?: string; data?: unknown };
@@ -34,7 +34,7 @@ const put = (state: DemoState, patch: Partial<BidderState>): DemoState => ({ ...
 /** Membership of this firm or recruitment agency that is active now. Every command and screen starts here. */
 export const isFirmMember = (state: DemoState, actor: PersonaId, orgId: string) =>
   runsTalentTools(state, orgId) &&
-  !(isRecruitmentAgency(state, orgId) && isPartnerAccessSuspended(state, orgId)) &&
+  !(isRecruitmentAgency(state, orgId) && isPartnerOperationalAccessBlocked(state, orgId)) &&
   (state.institutional?.memberships ?? []).some((m) => m.personId === actor && m.orgId === orgId && m.authorityStatus === 'active');
 
 export const firmCan = (state: DemoState, actor: PersonaId, orgId: string, ...permissions: InstitutionalPermission[]) =>

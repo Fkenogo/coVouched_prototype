@@ -20,7 +20,7 @@ import type { PublicPassportDetail } from './projections';
 import { createIndependentAssignment, findBidderAssignment, firmCan, getBidderState, isOpen, listSaved, shortlistCandidate, teamPlan, type BidderResult } from './bidder';
 import { confidentialNames, getAgencyState, offerOpportunity } from './agency';
 import { findAssignment, getActiveRubric, getEvaluationState, latestAnsweredShare, recordStamp } from './evaluation';
-import { isPartnerAccessSuspended } from './operatorExtended';
+import { isPartnerOperationalAccessBlocked } from './organisationIdentity';
 import { addManualDocumentText } from './documentIntake';
 import { approveTeamRequirements, draftTeamRequirements } from './teamEvaluation';
 import { parseTeamRequirements } from './teamTor';
@@ -241,7 +241,7 @@ const targetedAt = (state: DemoState, personId: PersonaId, postingId: string) =>
   (getOpportunityState(state).invitations ?? []).some((i) => i.personId === personId && i.postingId === postingId);
 
 /** Published, within its deadline, and from a publisher that is not suspended. */
-const taking = (state: DemoState, p: Posting) => postingStanding(state, p) === 'open' && !isPartnerAccessSuspended(state, p.orgId);
+const taking = (state: DemoState, p: Posting) => postingStanding(state, p) === 'open' && !isPartnerOperationalAccessBlocked(state, p.orgId);
 
 /** Open to this person: on the network, or sent to them. */
 export const openTo = (state: DemoState, p: Posting, me: PersonaId) => taking(state, p) && (p.network || targetedAt(state, me, p.id));

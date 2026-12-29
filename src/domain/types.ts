@@ -413,6 +413,22 @@ export interface RepresentativeNomination {
   decidedAt?: string;
 }
 
+export type OrganisationClassification =
+  | 'employer'
+  | 'academic'
+  | 'procurement'
+  | 'bidder'
+  | 'recruitment';
+
+export interface PartnerRelationship {
+  status: 'active';
+  /** Scope of operational access governed by this partner relationship. */
+  scope: 'partner_workspace';
+  establishedAt?: string;
+  noteEn?: string;
+  noteFr?: string;
+}
+
 export interface Organisation {
   /** A consulting firm that uses the bidder workspace. */
   isBidderFirm?: boolean;
@@ -422,6 +438,16 @@ export interface Organisation {
   typeFr: string;
   country: Country;
   city: string;
+  /**
+   * Explicit partner relationship record, separate from canonical organisation
+   * identity and classification. Only organisations with an established partner
+   * relationship carry this record.
+   */
+  partnerRelationship?: PartnerRelationship;
+  /**
+   * Legacy compatibility flag. Do not use as the sole authority for
+   * organisation classification or partner relationship status.
+   */
   isPartnerWorkspace?: boolean;
   workspaceType?: InstitutionWorkspaceType;
   claimStatus: OrgClaimStatus;

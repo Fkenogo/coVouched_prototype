@@ -7,7 +7,10 @@ import {
   canOperate,
   getExtendedOperations,
   getOperatorOperations,
-  isPartnerAccessSuspended,
+  getOrganisationClassification,
+  getOrganisationClassificationLabel,
+  hasPartnerRelationship,
+  isPartnerOperationalAccessBlocked,
 } from '../domain';
 import {
   btnCls,
@@ -275,7 +278,7 @@ export function OperatorOrganisationsPanel({ state, lang, actor, execute }: Pane
   const [statusFilter, setStatusFilter] = useState('all');
   const [countryFilter, setCountryFilter] = useState('all');
   const [selectedId, setSelectedId] = useState('org-cedar');
-  const orgs = state.organisations.filter((o) => !o.isPartnerWorkspace);
+  const orgs = state.organisations;
   const countries = Array.from(new Set(orgs.map((o) => o.country))).sort();
   const q = query.trim().toLowerCase();
   const filtered = orgs
@@ -365,6 +368,10 @@ export function OperatorOrganisationsPanel({ state, lang, actor, execute }: Pane
             >
               <span>
                 <strong className="block text-sm text-[#101820]">{o.name}</strong>
+                <span className="block text-xs text-[#52616B]">
+                  {getOrganisationClassificationLabel(getOrganisationClassification(o), lang)}
+                  {hasPartnerRelationship(o) ? ` · ${L(lang, 'Partner relationship', 'Relation partenaire')}` : ''}
+                </span>
                 <span className="text-xs text-[#52616B]">{o.city}, {o.country} · {L(lang, 'Representatives', 'Représentants')} {o.representatives.length}</span>
               </span>
               <StatusBadge tone={CLAIM_TONE[o.claimStatus]}>{L(lang, ...CLAIM_LABEL[o.claimStatus])}</StatusBadge>
@@ -383,7 +390,17 @@ export function OperatorOrganisationsPanel({ state, lang, actor, execute }: Pane
                 <h2 className="mt-1 text-xl font-semibold text-[#101820]">{org.name}</h2>
                 <p className="text-sm text-[#52616B]">{L(lang, org.typeEn, org.typeFr)} · {org.city}, {org.country}</p>
               </div>
-              <StatusBadge tone={CLAIM_TONE[org.claimStatus]}>{L(lang, ...CLAIM_LABEL[org.claimStatus])}</StatusBadge>
+              <div className="flex flex-wrap gap-1.5">
+                <StatusBadge tone="neutral">{getOrganisationClassificationLabel(getOrganisationClassification(org), lang)}</StatusBadge>
+                {hasPartnerRelationship(org) && (
+                  <StatusBadge tone={isPartnerOperationalAccessBlocked(state, org.id) ? 'danger' : 'ok'}>
+                    {isPartnerOperationalAccessBlocked(state, org.id)
+                      ? L(lang, 'Partner access suspended', 'Accès partenaire suspendu')
+                      : L(lang, 'Partner relationship active', 'Relation partenaire active')}
+                  </StatusBadge>
+                )}
+                <StatusBadge tone={CLAIM_TONE[org.claimStatus]}>{L(lang, ...CLAIM_LABEL[org.claimStatus])}</StatusBadge>
+              </div>
             </div>
             <div className="mt-3 grid gap-3 md:grid-cols-2">
               <div>
@@ -506,7 +523,7 @@ export function OperatorPartnersPanel({ state, lang, actor, execute }: PanelProp
   const [query, setQuery] = useState('');
   const [accessFilter, setAccessFilter] = useState('all');
   const [selectedId, setSelectedId] = useState('org-northfield');
-  const partners = state.organisations.filter((o) => o.isPartnerWorkspace);
+  const partners = state.organisations.filter((o) => hasPartnerRelationship(o));
   const ext = getExtendedOperations(state);
   const ops = getOperatorOperations(state);
   const q = query.trim().toLowerCase();
@@ -514,7 +531,7 @@ export function OperatorPartnersPanel({ state, lang, actor, execute }: PanelProp
     .filter((o) => !q || [o.name, o.typeEn, o.typeFr, o.city, o.country].join(' ').toLowerCase().includes(q))
     .filter((o) => {
       if (accessFilter === 'all') return true;
-      const suspended = isPartnerAccessSuspended(state, o.id);
+      const suspended = isPartnerOperationalAccessBlocked(state, o.id);
       return accessFilter === 'suspended' ? suspended : !suspended;
     })
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -525,9 +542,9 @@ export function OperatorPartnersPanel({ state, lang, actor, execute }: PanelProp
   const canManageAccess = canOperate(state, actor, 'partners.access');
 
   if (!org) {
-    return <section className={panelCls}><p className={mutedCls}>{L(lang, 'No partner workspaces exist.', 'Aucun espace partenaire n’existe.')}</p></section>;
+    return <section className={panelCls}><p className={mutedCls}>{L(lang, 'No partner relationships exist.', 'Aucune relation partenaire n’existe.')}</p></section>;
   }
-  const suspended = isPartnerAccessSuspended(state, org.id);
+  const suspended = isPartnerOperationalAccessBlocked(state, org.id);
   const batches = state.partnerBatches.filter((b) => b.partnerOrgId === org.id);
   const drafts = state.partnerDrafts.filter((d) => d.partnerOrgId === org.id && !d.deletedAt);
   const duplicateCount = drafts.filter((d) => d.duplicateStatus === 'unresolved_duplicate').length;
@@ -623,7 +640,7 @@ export function OperatorPartnersPanel({ state, lang, actor, execute }: PanelProp
         <p className={`mt-2 ${tinyCls}`}>{filtered.length} {L(lang, 'partners', 'partenaires')}</p>
         <div className="mt-1 divide-y divide-[#D9E0E3] border-y border-[#D9E0E3]">
           {filtered.map((p) => {
-            const isSuspended = isPartnerAccessSuspended(state, p.id);
+            const isSuspended = isPartnerOperationalAccessBlocked(state, p.id);
             return (
               <button
                 key={p.id}
@@ -654,6 +671,7 @@ export function OperatorPartnersPanel({ state, lang, actor, execute }: PanelProp
               <p className="text-sm text-[#52616B]">{L(lang, org.typeEn, org.typeFr)} · {org.city}, {org.country}</p>
             </div>
             <div className="flex flex-wrap gap-1.5">
+              <StatusBadge tone="neutral">{getOrganisationClassificationLabel(getOrganisationClassification(org), lang)}</StatusBadge>
               <StatusBadge tone={suspended ? 'danger' : 'ok'}>
                 {suspended ? L(lang, 'Workspace access suspended', 'Accès à l’espace suspendu') : L(lang, 'Workspace access active', 'Accès à l’espace actif')}
               </StatusBadge>

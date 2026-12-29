@@ -46,7 +46,8 @@ import type {
 } from './institutionalTypes';
 import { isPlatformAccountActive } from './operator';
 import { isListedPublicly, listedPerson } from './passportPublic';
-import { isOperatorPersona, isPartnerAccessSuspended } from './operatorExtended';
+import { isOperatorPersona } from './operatorExtended';
+import { isPartnerOperationalAccessBlocked } from './organisationIdentity';
 import type { EvaluationResult } from './evaluation';
 import {
   conflictBlock,
@@ -119,7 +120,7 @@ export function hasActiveInstitutionalAccess(
   return getInstitutionMemberships(state, viewerId).some((m) => {
     if (m.orgId !== orgId || m.authorityStatus !== 'active') return false;
     if (workspaceType && m.workspaceType !== workspaceType) return false;
-    if (m.workspaceType === 'recruitment' && isPartnerAccessSuspended(state, orgId)) {
+    if (m.workspaceType === 'recruitment' && isPartnerOperationalAccessBlocked(state, orgId)) {
       return false;
     }
     return true;
@@ -143,7 +144,7 @@ export function hasInstitutionalPermission(
   if (!org || org.claimStatus !== 'approved') return false;
   return getInstitutionMemberships(state, viewerId).some((m) => {
     if (m.orgId !== orgId || m.authorityStatus !== 'active') return false;
-    if (m.workspaceType === 'recruitment' && isPartnerAccessSuspended(state, orgId)) {
+    if (m.workspaceType === 'recruitment' && isPartnerOperationalAccessBlocked(state, orgId)) {
       return false;
     }
     return m.permissions.includes(permission);
@@ -168,7 +169,7 @@ export function getAuthorizedWorkspaceContexts(
     if (!org || org.claimStatus !== 'approved') continue;
     if (
       membership.workspaceType === 'recruitment' &&
-      isPartnerAccessSuspended(state, org.id)
+      isPartnerOperationalAccessBlocked(state, org.id)
     ) {
       continue;
     }

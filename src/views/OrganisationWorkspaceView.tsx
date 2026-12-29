@@ -20,6 +20,7 @@ import {
   EngagementType,
   Language,
   PersonaId,
+  hasPartnerRelationship,
   projectOrganisationWorkspace,
 } from '../domain';
 import { OrgTab } from '../components/AppShell';
@@ -73,7 +74,7 @@ export const OrganisationWorkspaceView: React.FC<OrganisationWorkspaceViewProps>
   onSubmitOrgClaim,
   lockedOrgId,
 }) => {
-  const nonPartnerOrgs = state.organisations.filter((o) => !o.isPartnerWorkspace);
+  const nonPartnerOrgs = state.organisations.filter((o) => !hasPartnerRelationship(o));
   const authorizedOrg = nonPartnerOrgs.find((o) =>
     projectOrganisationWorkspace(state, o.id, state.activePersona).authorized
   );

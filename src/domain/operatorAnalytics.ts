@@ -1,5 +1,6 @@
 import type { DemoState } from './types';
 import { getExtendedOperations, isOperatorPersona } from './operatorExtended';
+import { hasPartnerRelationship } from './organisationIdentity';
 
 export type ReportingPeriod = 'all' | '90d' | '30d';
 
@@ -98,7 +99,7 @@ export function getOperatorAnalytics(state: DemoState, period: ReportingPeriod =
     invitations.length
   );
 
-  const nonPartnerOrgs = state.organisations.filter((o) => !o.isPartnerWorkspace);
+  const nonPartnerOrgs = state.organisations.filter((o) => !hasPartnerRelationship(o));
   const submittedOrgs = nonPartnerOrgs.filter((o) => {
     const submitted = [...(o.claimHistory ?? [])]
       .reverse()

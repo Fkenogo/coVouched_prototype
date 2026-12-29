@@ -95,11 +95,11 @@ export const permissionsFor = (type: InstitutionWorkspaceType) => PERMISSION_CAT
 export const isBidderFirm = (state: DemoState, orgId: string) => Boolean(state.organisations.find((o) => o.id === orgId)?.isBidderFirm);
 
 export const isRecruitmentAgency = (state: DemoState, orgId: string) =>
-  state.organisations.some((o) => o.id === orgId && o.workspaceType === 'recruitment' && o.isPartnerWorkspace);
+  state.organisations.some((o) => o.id === orgId && o.workspaceType === 'recruitment');
 
 /** An ordinary employer organisation: not a consulting firm, agency, academic institution or buying authority. */
 export const isEmployer = (state: DemoState, orgId: string) =>
-  state.organisations.some((o) => o.id === orgId && !o.isBidderFirm && !o.isPartnerWorkspace && (o.workspaceType ?? (o.id === 'org-glpa' ? 'procurement' : 'organisation')) === 'organisation');
+  state.organisations.some((o) => o.id === orgId && !o.isBidderFirm && (o.workspaceType ?? (o.id === 'org-glpa' ? 'procurement' : 'organisation')) === 'organisation');
 
 /** Delegable only inside an employer organisation. Holding one never creates representative authority. */
 export const EMPLOYER_ONLY: InstitutionalPermission[] = ['verification.view', 'verification.respond', 'records.issue'];
