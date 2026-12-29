@@ -12,7 +12,7 @@ import type {
 } from './opportunityTypes';
 import { createIndependentAssignment, findBidderAssignment, firmCan, getBidderState, isOpen, listSaved, shortlistCandidate, teamPlan, type BidderResult } from './bidder';
 import { getAgencyState, offerOpportunity } from './agency';
-import { findAssignment, getActiveRubric, getEvaluationState, latestAnsweredShare } from './evaluation';
+import { findAssignment, getActiveRubric, getEvaluationState, latestAnsweredShare, recordStamp } from './evaluation';
 import { isPartnerAccessSuspended } from './operatorExtended';
 import { addManualDocumentText } from './documentIntake';
 import { approveTeamRequirements, draftTeamRequirements } from './teamEvaluation';
@@ -88,7 +88,7 @@ const clientOf = (state: DemoState, p: Pick<Posting, 'orgId' | 'clientId'>) => g
 /** True when text would give away a confidential client, ignoring case, accents and spacing. */
 function mentionsClient(state: DemoState, orgId: string, clientId: string | undefined, texts: (string | undefined)[]): boolean {
   const client = clientOf(state, { orgId, clientId });
-  return Boolean(client && texts.some((t) => t && has(t, client.name)));
+  return Boolean(client && texts.some((t) => t && (has(t, client.name) || norm(t).includes(norm(client.name)) || norm(t).replace(/\s+/g, '').includes(norm(client.name).replace(/\s+/g, '')))));
 }
 
 const assignmentTitles = (state: DemoState, id: string | undefined) => {
@@ -101,6 +101,7 @@ export function assignmentFitsClient(state: DemoState, orgId: string, clientId: 
   const meta = getBidderState(state).assignments.find((a) => a.id === assignmentId && a.orgId === orgId);
   if (!meta || !isRecruitmentAgency(state, orgId)) return Boolean(meta);
   const client = clientOf(state, { orgId, clientId });
+  if (client && getOpportunityState(state).postings.some((p) => p.orgId === orgId && p.clientId === clientId && p.assignmentId === assignmentId)) return true;
   return Boolean(client && (meta.clientName === client.name || (client.clientOrgId && meta.clientOrgId === client.clientOrgId)));
 }
 
@@ -394,11 +395,10 @@ export function applyToPosting(
     credentialIds: own.credentials.filter((c) => input.credentialIds.includes(c.id)).map((c) => c.id),
     contact: input.contact,
     // The version consented to. A later edit is not part of this application.
-    recordVersions: Object.fromEntries(own.records.filter((r) => input.recordIds.includes(r.id)).map((r) => [r.id, r.activeVersionId])),
+    recordVersions: Object.fromEntries(own.records.filter((r) => input.recordIds.includes(r.id)).map((r) => [r.id, recordStamp(state, r.id)])),
   };
   const application: Application = {
     id: newId('app'), postingId, orgId: p.orgId, personId: actor, status: 'received', message: input.message.trim(), shared,
-    afterWithdrawals: myApplications(state, actor).filter((a) => a.status === 'withdrawn').map((a) => a.id),
     consentAt: state.currentReferenceDate, history: [{ at: state.currentReferenceDate, status: 'received', byPersonId: actor }],
   };
   return ok(put(state, { applications: [...getOpportunityState(state).applications, application] }), { applicationId: application.id });
@@ -407,7 +407,7 @@ export function applyToPosting(
 /** Whether a shared record still reads as it did when the applicant consented to share it. */
 export const sharedUnchanged = (state: DemoState, a: Application, recordId: string) => {
   const version = a.shared.recordVersions?.[recordId];
-  return !version || state.workRecords.find((r) => r.id === recordId)?.activeVersionId === version;
+  return !version || recordStamp(state, recordId) === version;
 };
 
 const moved = (state: DemoState, a: Application, status: ApplicationStatus, by: Id): Application =>
@@ -556,8 +556,9 @@ export function activateEvaluation(
   // An earlier refusal or withdrawal of access is not overridden by an application.
   const refused = waiting.some((a) => {
     const answer = latestAnsweredShare(next, assignmentId!, a.personId);
-    // Consent given after a withdrawal replaces it. Any other refusal or revocation stands.
-    return answer && answer.status !== 'granted' && !(a.afterWithdrawals ?? []).some((id) => answer.id === `appshare-${id}`);
+    // Withdrawing an application withdraws that consent alone. Any other refusal or revocation stands.
+    return answer && answer.status !== 'granted' &&
+      !getOpportunityState(next).applications.some((x) => x.status === 'withdrawn' && answer.id === `appshare-${x.id}`);
   });
   if (refused) return fail(state, 'applicant_declined_access');
   if (p.confidential) next = put(next, { confidentialAssignments: masking(next, assignmentId) });

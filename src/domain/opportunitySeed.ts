@@ -1,5 +1,6 @@
 /** Synthetic opportunities and two applications for the walkthrough. */
 import type { DemoState } from './types';
+import { recordStamp } from './evaluation';
 import type { Application, Posting, PostingInput, Requirement, RequirementKind } from './opportunityTypes';
 
 const req = (kind: RequirementKind, value: string, mandatory = true, level?: string): Requirement => ({ id: '', kind, value, mandatory, level });
@@ -11,8 +12,8 @@ const posting = (id: string, orgId: string, status: Posting['status'], input: Pa
   publishedAt: status === 'draft' ? undefined : '2026-12-02', closedAt: status === 'closed' ? '2026-12-12' : undefined,
 });
 
-const application = (id: string, p: Posting, personId: Application['personId'], recordIds: string[], credentialIds: string[], message: string): Application => ({
-  id, postingId: p.id, orgId: p.orgId, personId, status: 'received', message, shared: { recordIds, credentialIds, contact: false },
+const application = (state: DemoState, id: string, p: Posting, personId: Application['personId'], recordIds: string[], credentialIds: string[], message: string): Application => ({
+  id, postingId: p.id, orgId: p.orgId, personId, status: 'received', message, shared: { recordIds, credentialIds, contact: false, recordVersions: Object.fromEntries(recordIds.map((r) => [r, recordStamp(state, r)])) },
   consentAt: '2026-12-10', history: [{ at: '2026-12-10', status: 'received', byPersonId: personId }],
 });
 
@@ -48,8 +49,8 @@ export function withSeededOpportunities(state: DemoState): DemoState {
     opportunityHub: {
       postings: [engagement, logistics, grants, designer, records],
       applications: [
-        application('app-olivier-engagement', engagement, 'olivier', ['wr-olivier-confirmed', 'wr-olivier-declared'], ['cred-olivier-degree'], 'I have led community programmes in Bujumbura. Synthetic message.'),
-        application('app-grace-logistics', logistics, 'grace', ['wr-grace-lakeview'], ['cred-grace-registration'], 'Available from March. Synthetic message.'),
+        application(state, 'app-olivier-engagement', engagement, 'olivier', ['wr-olivier-confirmed', 'wr-olivier-declared'], ['cred-olivier-degree'], 'I have led community programmes in Bujumbura. Synthetic message.'),
+        application(state, 'app-grace-logistics', logistics, 'grace', ['wr-grace-lakeview'], ['cred-grace-registration'], 'Available from March. Synthetic message.'),
       ],
       saved: [],
       recommendationsOff: [],

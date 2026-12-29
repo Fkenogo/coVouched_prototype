@@ -1169,6 +1169,15 @@ export function latestAnsweredShare(state: DemoState, assignmentId: string, pers
   return answered.filter((s) => !(namedGrant && s.holderSelects && s.status === 'declined')).at(-1);
 }
 
+/**
+ * What a record says now. Consent is to this text: a minor edit keeps the version id, so the id
+ * alone would not show that something changed.
+ */
+export function recordStamp(state: DemoState, recordId: string): string {
+  const record = state.workRecords.find((r) => r.id === recordId);
+  return JSON.stringify(record?.versions.find((v) => v.versionId === record.activeVersionId) ?? null);
+}
+
 function getGrantedShare(state: DemoState, assignmentId: string, personId: PersonaId, roleId?: string): CandidateShare | undefined {
   // A later decline or withdrawal ends an earlier grant; a newer unanswered request changes nothing.
   const answered = latestAnsweredShare(state, assignmentId, personId, roleId);
@@ -1176,7 +1185,7 @@ function getGrantedShare(state: DemoState, assignmentId: string, personId: Perso
   if (answered?.status !== 'granted' || (!roleId && answered.roleId)) return undefined;
   const pinned = answered.recordVersions;
   if (!pinned) return answered;
-  return { ...answered, recordIds: answered.recordIds.filter((id) => !pinned[id] || state.workRecords.find((r) => r.id === id)?.activeVersionId === pinned[id]) };
+  return { ...answered, recordIds: answered.recordIds.filter((id) => !pinned[id] || recordStamp(state, id) === pinned[id]) };
 }
 
 /**

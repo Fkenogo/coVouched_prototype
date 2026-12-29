@@ -278,8 +278,9 @@ test('review: a record edited after applying is not handed to the assignment', (
   const record = s.workRecords.find((r) => r.ownerId === 'aline')!;
   s = ok(apply(s, 'aline', 'post-bank-engagement', [record.id]));
   const a = appOf(s, 'aline', 'post-bank-engagement');
-  assert.equal(a.shared.recordVersions?.[record.id], record.activeVersionId);
-  s = { ...s, workRecords: s.workRecords.map((r) => (r.id === record.id ? { ...r, activeVersionId: 'later' } : r)) };
+  assert.ok(a.shared.recordVersions?.[record.id]);
+  // A minor edit keeps the version id and changes the text.
+  s = { ...s, workRecords: s.workRecords.map((r) => (r.id === record.id ? { ...r, versions: r.versions.map((v) => ({ ...v, description: 'EDITED-AFTER' })) } : r)) };
   s = ok(setApplicationStatus(s, bank, a.id, 'shortlisted'));
   s = ok(activateEvaluation(s, bank, 'post-bank-engagement', {}));
   assert.deepEqual(s.evaluation!.candidateShares.find((x) => x.id === `appshare-${a.id}`)!.recordIds, []);
