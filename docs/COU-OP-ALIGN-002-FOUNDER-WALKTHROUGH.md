@@ -20,7 +20,7 @@ This package turns the COU-OP-ALIGN-001 assessment into concrete choices for the
 | Field | Record |
 |---|---|
 | Reviewer identity | Programme Controller role — **not assigned/reached in this session**; no individual reviewer named |
-| Exact document revision submitted | Package `docs/cou-op-align-002` from starting head `6ad2432127e6b19c78c686677983337bd38eef5b`; content commit recorded in [HOV-01-COU-OP-ALIGN-002.md](HOV-01-COU-OP-ALIGN-002.md) and PR #19; final head on PR |
+| Exact document revision submitted | Package `docs/cou-op-align-002` from starting head `6ad2432127e6b19c78c686677983337bd38eef5b`; content commit `3b2a5bfedc3912e1bf93d16ca5e559352c585c23` (A), HOV/review metadata follow-up on PR #19; final head on PR |
 | Findings | **Pending — none received** (no approval or findings invented) |
 | Disposition | **Pending Programme Controller review** |
 
@@ -41,7 +41,7 @@ Programme position supplied for that review (Coding Agent reconciliation, not co
 | Field | Record |
 |---|---|
 | Reviewer identity | Architecture & Decision Controller role — **not assigned/reached in this session**; no individual reviewer named |
-| Exact document revision submitted | Same package revision as above (`docs/cou-op-align-002`, starting `6ad2432`, content commit/HOV/PR) |
+| Exact document revision submitted | Same package revision as above (`docs/cou-op-align-002`, starting `6ad2432`, content commit `3b2a5bf…`, HOV/PR #19) |
 | Findings | **Pending — none received** (no approval or findings invented) |
 | Disposition | **Pending Architecture & Decision Controller review** |
 
@@ -244,7 +244,7 @@ Only decisions not already settled are requested:
 
 ## 8. Controller and review status
 
-- **Programme Controller review: PENDING** — reviewer identity not assigned/reached; package revision `docs/cou-op-align-002` from `6ad2432` (content commit in HOV/PR #19); no findings/disposition received.
+- **Programme Controller review: PENDING** — reviewer identity not assigned/reached; package revision `docs/cou-op-align-002` from `6ad2432`, content commit `3b2a5bf…`, HOV/PR #19; no findings/disposition received.
 - **Architecture & Decision Controller review: PENDING** — same; no findings/disposition received.
 - **Technical Lead design review:** this package submitted; stop at Technical Lead design review gate.
 - **Founder walkthrough:** next after Technical Lead/controller review; no acceptance claimed.
