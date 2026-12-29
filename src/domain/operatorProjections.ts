@@ -37,6 +37,34 @@ import {
   type OperatorRoute,
 } from './operatorNavigation';
 
+export type ProjectedPartnerOperationalAccessStatus =
+  | PartnerOperationalAccessStatus
+  | 'restricted';
+
+function projectPartnerAccessStatus(
+  state: DemoState,
+  org: Organisation,
+  canViewPartners: boolean
+): ProjectedPartnerOperationalAccessStatus {
+  if (!hasPartnerRelationship(org)) return 'not_applicable';
+  if (!canViewPartners) return 'restricted';
+  return getPartnerOperationalAccessStatus(state, org.id);
+}
+
+export function formatPartnerAccessStatusLabel(
+  status: ProjectedPartnerOperationalAccessStatus,
+  lang: Language
+): string {
+  const map: Record<ProjectedPartnerOperationalAccessStatus, [string, string]> = {
+    not_applicable: ['Not applicable', 'Non applicable'],
+    active: ['Active', 'Actif'],
+    suspended: ['Suspended', 'Suspendu'],
+    restricted: ['Access restricted (requires partners.view)', 'Accès restreint (requiert partners.view)'],
+  };
+  const pair = map[status] ?? [status, status];
+  return lang === 'fr' ? pair[1] : pair[0];
+}
+
 export type AttentionSeverity = 'action_required' | 'warning' | 'info';
 export type AttentionCategory =
   | 'org_claim'
@@ -147,7 +175,7 @@ export interface OperatorOrganisationRowDTO {
   city: string;
   claimStatus: OrgClaimStatus;
   partnerRelationshipStatus: 'active' | 'none';
-  partnerAccessStatus: PartnerOperationalAccessStatus;
+  partnerAccessStatus: ProjectedPartnerOperationalAccessStatus;
   activeMemberCount: number;
   suspendedMemberCount: number;
   activeRepCount: number;
@@ -239,7 +267,7 @@ export interface OperatorOrganisation360Projection {
     country: string;
     city: string;
     partnerRelationshipStatus: 'active' | 'none';
-    partnerAccessStatus: PartnerOperationalAccessStatus;
+    partnerAccessStatus: ProjectedPartnerOperationalAccessStatus;
     readOnly: boolean;
     roleLabelEn: string;
     roleLabelFr: string;
@@ -275,7 +303,7 @@ export interface OperatorOrganisation360Projection {
     city: string;
     claimStatus: OrgClaimStatus;
     partnerRelationshipStatus: 'active' | 'none';
-    partnerAccessStatus: PartnerOperationalAccessStatus;
+    partnerAccessStatus: ProjectedPartnerOperationalAccessStatus;
     claimHistory: OperatorSafeClaimHistoryDTO[];
     provenanceNoteEn: string;
     provenanceNoteFr: string;
@@ -435,8 +463,9 @@ function buildAttentionItemsForState(state: DemoState, actor: PersonaId): Operat
         });
       }
 
-      // 2. Onboarding/activation blocker: approved or unclaimed non-partner org with zero active representatives.
+      // 2. Onboarding/activation blocker: non-partner org whose claim is not approved or under review.
       const repCounts = getOrgRepCounts(org);
+      const memCounts = getOrgMemberCounts(state, org.id);
       if (!isPartner && org.claimStatus !== 'approved' && org.claimStatus !== 'under_review') {
         items.push({
           id: `att-onboard-${org.id}`,
@@ -460,9 +489,52 @@ function buildAttentionItemsForState(state: DemoState, actor: PersonaId): Operat
         });
       }
 
-      // 3. Representative authority issues (suspended / revoked representatives or suspended memberships).
-      const memCounts = getOrgMemberCounts(state, org.id);
-      if (repCounts.suspended > 0 || memCounts.suspended > 0) {
+      // 2b. C01: Approved organisation with zero active authorised representatives (matches Onboarding canonical rule).
+      if (org.claimStatus === 'approved' && repCounts.active === 0) {
+        const hasSuspendedOnly = repCounts.suspended > 0 && repCounts.revoked === 0;
+        const hasRevoked = repCounts.revoked > 0;
+        const detailEn = hasSuspendedOnly
+          ? `Approved ${clsEn.toLowerCase()} has no active representative (${repCounts.suspended} suspended).`
+          : hasRevoked
+            ? `Approved ${clsEn.toLowerCase()} has no active representative (${repCounts.revoked} revoked, ${repCounts.suspended} suspended).`
+            : `Approved ${clsEn.toLowerCase()} has no delegated representative authority yet.`;
+        const detailFr = hasSuspendedOnly
+          ? `Cette organisation approuvée (${clsFr}) n’a aucun représentant actif (${repCounts.suspended} suspendu(s)).`
+          : hasRevoked
+            ? `Cette organisation approuvée (${clsFr}) n’a aucun représentant actif (${repCounts.revoked} révoqué(s), ${repCounts.suspended} suspendu(s)).`
+            : `Cette organisation approuvée (${clsFr}) n’a aucune autorité de représentant déléguée.`;
+        items.push({
+          id: `att-no-rep-${org.id}`,
+          dedupeKey: `org:${org.id}:authority_missing`,
+          severity: 'warning',
+          category: 'rep_authority',
+          titleEn: `${org.name} — no active representative authority`,
+          titleFr: `${org.name} — aucune autorité de représentant active`,
+          summaryEn: detailEn,
+          summaryFr: detailFr,
+          recordType: 'organisation',
+          recordId: org.id,
+          recordLabel: org.name,
+          destination: { area: 'directory', segment: 'organisations', orgId: org.id, orgTab: 'people' },
+          destinationLabelEn: 'Inspect people & access',
+          destinationLabelFr: 'Consulter personnes et accès',
+          permissionState: isPartner ? 'read_only' : canManageAuth ? 'allowed' : 'read_only',
+          permissionNoteEn: isPartner
+            ? 'Partner-linked authority is managed outside Organisations claim/authority actions.'
+            : canManageAuth
+              ? undefined
+              : 'Read-only: requires organisations.authority to delegate or restore.',
+          permissionNoteFr: isPartner
+            ? 'L’autorité liée à un partenaire est gérée hors des actions de demande/autorité Organisations.'
+            : canManageAuth
+              ? undefined
+              : 'Lecture seule : requiert organisations.authority pour déléguer ou rétablir.',
+          syntheticSource: 'organisations.claimStatus / organisations.representatives',
+        });
+      }
+
+      // 3. Representative authority / membership suspensions when not already captured only by authority_missing.
+      if ((repCounts.suspended > 0 && repCounts.active > 0) || memCounts.suspended > 0) {
         items.push({
           id: `att-auth-${org.id}`,
           dedupeKey: `org:${org.id}:authority_suspended`,
@@ -877,11 +949,7 @@ export function projectOrganisationDirectory(
       city: org.city,
       claimStatus: org.claimStatus,
       partnerRelationshipStatus: isPartner ? 'active' : 'none',
-      partnerAccessStatus: isPartner && canViewPartners
-        ? getPartnerOperationalAccessStatus(state, org.id)
-        : isPartner
-          ? 'active'
-          : 'not_applicable',
+      partnerAccessStatus: projectPartnerAccessStatus(state, org, canViewPartners),
       activeMemberCount: mem.active,
       suspendedMemberCount: mem.suspended,
       activeRepCount: rep.active,
@@ -901,7 +969,7 @@ export function projectOrganisationDirectory(
     if (clsFilter !== 'all' && row.classification !== clsFilter) return false;
     if (claimFilter !== 'all' && row.claimStatus !== claimFilter) return false;
     if (partnerFilter === 'partner_active' && row.partnerRelationshipStatus !== 'active') return false;
-    if (partnerFilter === 'partner_suspended' && row.partnerAccessStatus !== 'suspended') return false;
+    if (partnerFilter === 'partner_suspended' && (!canViewPartners || row.partnerAccessStatus !== 'suspended')) return false;
     if (partnerFilter === 'non_partner' && row.partnerRelationshipStatus !== 'none') return false;
     if (q) {
       const hay = `${row.name} ${row.id} ${row.city} ${row.country} ${row.classificationLabelEn} ${row.classificationLabelFr}`.toLowerCase();
@@ -1165,12 +1233,7 @@ export function projectOrganisation360(
   const isPartner = hasPartnerRelationship(org);
   const canViewPartners = canOperate(state, actor, 'partners.view');
   const canViewAudit = canOperate(state, actor, 'audit.view');
-  const partnerAccessStatus =
-    isPartner && canViewPartners
-      ? getPartnerOperationalAccessStatus(state, org.id)
-      : isPartner
-        ? 'active'
-        : 'not_applicable';
+  const partnerAccessStatus = projectPartnerAccessStatus(state, org, canViewPartners);
   const mem = getOrgMemberCounts(state, org.id);
   const rep = getOrgRepCounts(org);
   const ops = getOperatorOperations(state);
@@ -1342,8 +1405,8 @@ export function projectOrganisation360(
     },
     tabs,
     summary: {
-      statusSummaryEn: `${classificationLabelEn} · Directory claim ${org.claimStatus}${isPartner ? ` · Partner relationship active (${partnerAccessStatus})` : ' · No partner relationship'}.`,
-      statusSummaryFr: `${classificationLabelFr} · Demande d’annuaire : ${org.claimStatus}${isPartner ? ` · Relation partenaire active (${partnerAccessStatus})` : ' · Aucune relation partenaire'}.`,
+      statusSummaryEn: `${classificationLabelEn} · Directory claim ${org.claimStatus}${isPartner ? ` · Partner relationship active (${formatPartnerAccessStatusLabel(partnerAccessStatus, 'en')})` : ' · No partner relationship'}.`,
+      statusSummaryFr: `${classificationLabelFr} · Demande d’annuaire : ${org.claimStatus}${isPartner ? ` · Relation partenaire active (${formatPartnerAccessStatusLabel(partnerAccessStatus, 'fr')})` : ' · Aucune relation partenaire'}.`,
       activeMemberCount: mem.active,
       suspendedMemberCount: mem.suspended,
       activeRepCount: rep.active,

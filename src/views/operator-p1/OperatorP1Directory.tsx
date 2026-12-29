@@ -259,7 +259,9 @@ export function OperatorP1Directory({
                 >
                   <option value="all">{tr(lang, 'All organisations', 'Toutes les organisations')}</option>
                   <option value="partner_active">{tr(lang, 'With partner relationship', 'Avec relation partenaire')}</option>
-                  <option value="partner_suspended">{tr(lang, 'Partner access suspended', 'Accès partenaire suspendu')}</option>
+                  {projection.canViewPartners && (
+                    <option value="partner_suspended">{tr(lang, 'Partner access suspended', 'Accès partenaire suspendu')}</option>
+                  )}
                   <option value="non_partner">{tr(lang, 'No partner relationship', 'Sans relation partenaire')}</option>
                 </select>
               </label>

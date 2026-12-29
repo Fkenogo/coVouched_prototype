@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
 import type { Language, OrganisationClassification, OrgClaimStatus } from '../../domain/types';
-import type { AttentionSeverity } from '../../domain/operatorProjections';
-import type { PartnerOperationalAccessStatus } from '../../domain/organisationIdentity';
+import type {
+  AttentionSeverity,
+  ProjectedPartnerOperationalAccessStatus,
+} from '../../domain/operatorProjections';
 import { formatOrgClaimLabel } from '../../domain/operatorProjections';
 import { L as tr, StatusBadge } from '../OperatorShared';
 
@@ -54,7 +56,7 @@ export function PartnerRelationshipBadge({
   lang,
 }: {
   relationshipStatus: 'active' | 'none';
-  accessStatus: PartnerOperationalAccessStatus;
+  accessStatus: ProjectedPartnerOperationalAccessStatus;
   lang: Language;
 }) {
   if (relationshipStatus === 'none') {
@@ -62,6 +64,13 @@ export function PartnerRelationshipBadge({
       <span className="inline-flex items-center rounded border border-[#D9E0E3] bg-[#F8F8F8] px-2 py-0.5 text-[11px] font-medium text-[#52616B]">
         {tr(lang, 'No partner relationship', 'Aucune relation partenaire')}
       </span>
+    );
+  }
+  if (accessStatus === 'restricted') {
+    return (
+      <StatusBadge tone="neutral">
+        {tr(lang, 'Partner relationship · Access restricted', 'Relation partenaire · Accès restreint')}
+      </StatusBadge>
     );
   }
   if (accessStatus === 'suspended') {

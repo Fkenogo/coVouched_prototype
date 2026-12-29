@@ -82,6 +82,14 @@ try {
   check('Overview shows synthetic disclosure and Needs Attention',
     ovText.includes('Synthetic data only') && ovText.includes('Needs Attention')
   );
+  // C01 check: seeded approved org-glpa with 0 active representatives appears in Needs Attention.
+  check('C01: Overview surfaces approved org-glpa with no active representative authority',
+    await page.locator('[data-dedupe-key="org:org-glpa:authority_missing"]').isVisible()
+  );
+  // C01 check: orgs with valid active representative authority produce no authority warning.
+  check('C01: Overview emits no false authority warning for org-cedar',
+    (await page.locator('[data-dedupe-key="org:org-cedar:authority_missing"]').count()) === 0
+  );
 
   // Privacy check: no raw private fields leaked in rendered overview text
   const ovForbidden = ['claimEvidenceNote', 'appealNote', 'password', '@'];
