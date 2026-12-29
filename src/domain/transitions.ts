@@ -1352,7 +1352,7 @@ export function removeFromPartnerShortlist(
     return { nextState: state, errorKey: 'partner.denied' };
   }
   const person = state.people[operatorId];
-  if (!person || person.partnerOrgId !== partnerOrgId || lacksFirmAccess(state, operatorId, partnerOrgId)) {
+  if (!person || person.partnerOrgId !== partnerOrgId || lacksFirmAccess(state, operatorId, partnerOrgId) || isPartnerOperationalAccessBlocked(state, partnerOrgId)) {
     return { nextState: state, errorKey: 'partner.denied' };
   }
 

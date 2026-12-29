@@ -440,12 +440,33 @@ export function OperatorOrganisationsPanel({ state, lang, actor, execute }: Pane
             <h3 className="font-semibold text-[#101820]">{L(lang, 'Representative authority and scope', 'Autorité et portée des représentants')}</h3>
             <p className={`mt-1 ${tinyCls}`}>{L(lang, 'Representative authority is separate from directory approval. Operators cannot verify records on behalf of an organisation.', 'L’autorité des représentants est distincte de l’approbation d’annuaire. Les opérateurs ne peuvent pas vérifier des expériences au nom d’une organisation.')}</p>
             <div className="mt-2 space-y-2">
-              {reps.map((rep) => (
-                <RepresentativeRow key={`${org.id}-${rep.personId}-${rep.authorityStatus}-${rep.updatedAt}`} orgId={org.id} rep={rep} state={state} lang={lang} actor={actor} execute={execute} />
-              ))}
+              {reps.map((rep) =>
+                hasPartnerRelationship(org) ? (
+                  <div key={`${org.id}-${rep.personId}-${rep.authorityStatus}-${rep.updatedAt}`} className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#D9E0E3] p-2.5 text-sm">
+                    <div>
+                      <strong>{rep.personName}</strong>
+                      <p className="text-xs text-[#52616B]">{rep.roleTitle} · {rep.scopeNote}</p>
+                    </div>
+                    <StatusBadge tone={rep.authorityStatus === 'active' ? 'ok' : rep.authorityStatus === 'suspended' ? 'warn' : 'danger'}>
+                      {L(lang, ...REP_STATUS[rep.authorityStatus])}
+                    </StatusBadge>
+                  </div>
+                ) : (
+                  <RepresentativeRow key={`${org.id}-${rep.personId}-${rep.authorityStatus}-${rep.updatedAt}`} orgId={org.id} rep={rep} state={state} lang={lang} actor={actor} execute={execute} />
+                )
+              )}
               {!reps.length && <p className={mutedCls}>{L(lang, 'No representative authority recorded.', 'Aucune autorité de représentant enregistrée.')}</p>}
             </div>
-            {org.claimStatus === 'approved' && claimant && !claimantHasRep && !agent_is_operator(claimant) && (
+            {hasPartnerRelationship(org) && (
+              <p className={`mt-2 ${tinyCls}`}>
+                {L(
+                  lang,
+                  'Partner relationship operational access is managed from the Partners view. Representative authority changes are read-only here for partner organisations.',
+                  'L’accès opérationnel lié à la relation partenaire se gère dans la vue Partenaires. Les changements d’autorité des représentants sont en lecture seule ici pour les organisations partenaires.'
+                )}
+              </p>
+            )}
+            {!hasPartnerRelationship(org) && org.claimStatus === 'approved' && claimant && !claimantHasRep && !agent_is_operator(claimant) && (
               <div className="mt-3">
                 <GrantAuthorityForm org={org} state={state} lang={lang} actor={actor} execute={execute} />
               </div>
@@ -470,7 +491,7 @@ export function OperatorOrganisationsPanel({ state, lang, actor, execute }: Pane
             ) : (
               <Notice tone="ok">{L(lang, 'No onboarding blockers for this organisation in the synthetic dataset.', 'Aucun blocage d’intégration pour cette organisation dans les données synthétiques.')}</Notice>
             )}
-            {org.claimStatus === 'under_review' && (
+            {!hasPartnerRelationship(org) && org.claimStatus === 'under_review' && (
               <div className="mt-3">
                 <h4 className="mb-2 text-sm font-semibold text-[#101820]">{L(lang, 'Permitted claim review action', 'Action d’examen autorisée')}</h4>
                 {canReview ? (

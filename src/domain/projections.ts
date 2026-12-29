@@ -21,7 +21,7 @@ import {
 import { recordTrust, CONFIRMED_STATUSES, TrustStatus } from './trustStatus';
 import { sameSkill, uniqueSkills } from './skills';
 import { isPlatformAccountActive } from './operator';
-import { isOperatorPersona, isPartnerAccessSuspended } from './operatorExtended';
+import { isOperatorPersona } from './operatorExtended';
 import { hasPartnerOrBidderWorkspace, hasPartnerRelationship, isPartnerOperationalAccessBlocked } from './organisationIdentity';
 import { getActiveVersion, resolveEffectiveEvidence, calculateExperience } from './evidence';
 import {
