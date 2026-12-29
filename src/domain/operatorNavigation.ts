@@ -1,0 +1,366 @@
+import type { DemoState, Language, PersonaId } from './types';
+import { canOperate, type OperatorTab } from './operator';
+import type { OperatorPermission } from './operatorExtended';
+
+export type OperatorAreaId =
+  | 'overview'
+  | 'directory'
+  | 'trust'
+  | 'services'
+  | 'commercial'
+  | 'operations'
+  | 'admin'
+  | 'existing';
+
+export type DirectorySegmentId = 'organisations' | 'partners' | 'individuals';
+
+export type Organisation360TabId =
+  | 'summary'
+  | 'profile'
+  | 'people'
+  | 'activity'
+  | 'history'
+  | 'commercial';
+
+export interface OperatorAreaDef {
+  id: OperatorAreaId;
+  en: string;
+  fr: string;
+  phase1Active: boolean;
+  /** Read permission required to access an active area, if any. */
+  requiredPermission?: OperatorPermission;
+  /** True for the transitional Existing tools bridge. */
+  transitional?: boolean;
+  /** Legacy tabs belonging to this future area (used only for descriptive mapping). */
+  mappedLegacyTabs: OperatorTab[];
+  deferredNoteEn?: string;
+  deferredNoteFr?: string;
+}
+
+export const ALTERNATIVE_B_AREAS: OperatorAreaDef[] = [
+  {
+    id: 'overview',
+    en: 'Overview',
+    fr: 'Vue générale',
+    phase1Active: true,
+    requiredPermission: 'overview.view',
+    mappedLegacyTabs: ['overview'],
+  },
+  {
+    id: 'directory',
+    en: 'Directory',
+    fr: 'Annuaire',
+    phase1Active: true,
+    requiredPermission: 'organisations.view',
+    mappedLegacyTabs: ['organisations', 'partners', 'accounts'],
+  },
+  {
+    id: 'trust',
+    en: 'Trust & Safety',
+    fr: 'Confiance et sécurité',
+    phase1Active: false,
+    mappedLegacyTabs: [],
+    deferredNoteEn:
+      'Trust & Safety workflows are deferred beyond Phase 1. Existing organisation claim and representative authority controls remain available in Existing tools.',
+    deferredNoteFr:
+      'Les flux Confiance et sécurité sont reportés après la phase 1. Les contrôles existants de demande d’organisation et d’autorité des représentants restent disponibles dans Outils existants.',
+  },
+  {
+    id: 'services',
+    en: 'Services',
+    fr: 'Services',
+    phase1Active: false,
+    mappedLegacyTabs: ['evaluations'],
+    deferredNoteEn:
+      'Dedicated Services views for opportunities and evaluations are deferred beyond Phase 1. Existing authorised evaluation controls remain in Existing tools.',
+    deferredNoteFr:
+      'Les vues dédiées Services pour les opportunités et évaluations sont reportées après la phase 1. Les contrôles d’évaluation autorisés restent dans Outils existants.',
+  },
+  {
+    id: 'commercial',
+    en: 'Commercial',
+    fr: 'Commercial',
+    phase1Active: false,
+    mappedLegacyTabs: ['catalogue'],
+    deferredNoteEn:
+      'Dedicated Commercial workflows are deferred beyond Phase 1. Existing proposal-only commercial controls remain in Existing tools.',
+    deferredNoteFr:
+      'Les flux Commercial dédiés sont reportés après la phase 1. Les contrôles commerciaux existants (propositions uniquement) restent dans Outils existants.',
+  },
+  {
+    id: 'operations',
+    en: 'Operations',
+    fr: 'Opérations',
+    phase1Active: false,
+    mappedLegacyTabs: ['onboarding', 'support', 'health', 'usage'],
+    deferredNoteEn:
+      'Dedicated Operations dashboards are deferred beyond Phase 1. Existing onboarding, support, analytics and simulated health tools remain in Existing tools.',
+    deferredNoteFr:
+      'Les tableaux de bord Opérations dédiés sont reportés après la phase 1. Les outils existants d’intégration, d’assistance, d’analyse et de santé simulée restent dans Outils existants.',
+  },
+  {
+    id: 'admin',
+    en: 'Administration',
+    fr: 'Administration',
+    phase1Active: false,
+    mappedLegacyTabs: ['operators', 'configuration', 'audit'],
+    deferredNoteEn:
+      'Dedicated Administration workflows are deferred beyond Phase 1. Existing operator access, configuration and audit tools remain in Existing tools.',
+    deferredNoteFr:
+      'Les flux Administration dédiés sont reportés après la phase 1. Les outils existants d’accès opérateurs, de configuration et d’audit restent dans Outils existants.',
+  },
+  {
+    id: 'existing',
+    en: 'Existing tools',
+    fr: 'Outils existants',
+    phase1Active: true,
+    transitional: true,
+    mappedLegacyTabs: [
+      'overview',
+      'evaluations',
+      'onboarding',
+      'usage',
+      'accounts',
+      'operators',
+      'organisations',
+      'partners',
+      'support',
+      'catalogue',
+      'health',
+      'configuration',
+      'audit',
+    ],
+  },
+];
+
+export interface DirectorySegmentDef {
+  id: DirectorySegmentId;
+  en: string;
+  fr: string;
+  phase1Active: boolean;
+  requiredPermission: OperatorPermission;
+  legacyTab: OperatorTab;
+}
+
+export const DIRECTORY_SEGMENTS: DirectorySegmentDef[] = [
+  {
+    id: 'organisations',
+    en: 'Organisations',
+    fr: 'Organisations',
+    phase1Active: true,
+    requiredPermission: 'organisations.view',
+    legacyTab: 'organisations',
+  },
+  {
+    id: 'partners',
+    en: 'Partners',
+    fr: 'Partenaires',
+    phase1Active: false,
+    requiredPermission: 'partners.view',
+    legacyTab: 'partners',
+  },
+  {
+    id: 'individuals',
+    en: 'Individuals',
+    fr: 'Personnes',
+    phase1Active: false,
+    requiredPermission: 'accounts.view',
+    legacyTab: 'accounts',
+  },
+];
+
+export interface Organisation360TabDef {
+  id: Organisation360TabId;
+  en: string;
+  fr: string;
+  requiredPermission?: OperatorPermission;
+}
+
+export const ORGANISATION_360_TABS: Organisation360TabDef[] = [
+  { id: 'summary', en: 'Summary', fr: 'Résumé' },
+  { id: 'profile', en: 'Profile & registration', fr: 'Profil et enregistrement' },
+  { id: 'people', en: 'People & access', fr: 'Personnes et accès' },
+  { id: 'activity', en: 'Activity & adoption', fr: 'Activité et adoption' },
+  { id: 'history', en: 'History & notes', fr: 'Historique et notes' },
+  { id: 'commercial', en: 'Commercial', fr: 'Commercial', requiredPermission: 'commercial.view' },
+];
+
+export const LEGACY_TAB_PERMISSIONS: Record<OperatorTab, OperatorPermission> = {
+  overview: 'overview.view',
+  evaluations: 'evaluations.view',
+  onboarding: 'onboarding.view',
+  usage: 'analytics.view',
+  accounts: 'accounts.view',
+  operators: 'operators.view',
+  organisations: 'organisations.view',
+  partners: 'partners.view',
+  support: 'support.view',
+  catalogue: 'commercial.view',
+  health: 'health.view',
+  configuration: 'configuration.view',
+  audit: 'audit.view',
+};
+
+export interface OperatorRoute {
+  area: OperatorAreaId;
+  segment?: DirectorySegmentId;
+  orgId?: string;
+  orgTab?: Organisation360TabId;
+  legacyTab?: OperatorTab;
+}
+
+export type OperatorDeniedReason =
+  | 'no_permissions'
+  | 'area_denied'
+  | 'deferred_area'
+  | 'segment_deferred'
+  | 'segment_denied'
+  | 'unknown_organisation'
+  | 'restricted_tab'
+  | 'legacy_tab_denied';
+
+export interface ResolvedOperatorRoute {
+  route: OperatorRoute;
+  allowed: boolean;
+  deniedReason?: OperatorDeniedReason;
+  areaDef: OperatorAreaDef;
+}
+
+export function getAllowedLegacyTabs(state: DemoState, actor: PersonaId): OperatorTab[] {
+  return (Object.keys(LEGACY_TAB_PERMISSIONS) as OperatorTab[]).filter((tab) =>
+    canOperate(state, actor, LEGACY_TAB_PERMISSIONS[tab])
+  );
+}
+
+export function getFirstPermittedArea(state: DemoState, actor: PersonaId): OperatorAreaId | null {
+  if (canOperate(state, actor, 'overview.view')) return 'overview';
+  if (canOperate(state, actor, 'organisations.view')) return 'directory';
+  if (getAllowedLegacyTabs(state, actor).length > 0) return 'existing';
+  return null;
+}
+
+export function resolveOperatorRoute(
+  state: DemoState,
+  actor: PersonaId,
+  requested: OperatorRoute
+): ResolvedOperatorRoute {
+  const allowedLegacy = getAllowedLegacyTabs(state, actor);
+  const areaDef =
+    ALTERNATIVE_B_AREAS.find((a) => a.id === requested.area) ?? ALTERNATIVE_B_AREAS[0];
+
+  if (allowedLegacy.length === 0) {
+    return {
+      route: { area: 'overview' },
+      allowed: false,
+      deniedReason: 'no_permissions',
+      areaDef,
+    };
+  }
+
+  if (!areaDef.phase1Active) {
+    return {
+      route: { area: areaDef.id },
+      allowed: false,
+      deniedReason: 'deferred_area',
+      areaDef,
+    };
+  }
+
+  if (areaDef.id === 'existing') {
+    const legacyTab = requested.legacyTab ?? allowedLegacy[0];
+    if (!allowedLegacy.includes(legacyTab)) {
+      return {
+        route: { area: 'existing', legacyTab },
+        allowed: false,
+        deniedReason: 'legacy_tab_denied',
+        areaDef,
+      };
+    }
+    return {
+      route: { area: 'existing', legacyTab },
+      allowed: true,
+      areaDef,
+    };
+  }
+
+  if (areaDef.requiredPermission && !canOperate(state, actor, areaDef.requiredPermission)) {
+    return {
+      route: { area: areaDef.id },
+      allowed: false,
+      deniedReason: 'area_denied',
+      areaDef,
+    };
+  }
+
+  if (areaDef.id === 'directory') {
+    const segment = requested.segment ?? 'organisations';
+    const segDef = DIRECTORY_SEGMENTS.find((s) => s.id === segment) ?? DIRECTORY_SEGMENTS[0];
+    if (!canOperate(state, actor, segDef.requiredPermission)) {
+      return {
+        route: { area: 'directory', segment: segDef.id },
+        allowed: false,
+        deniedReason: 'segment_denied',
+        areaDef,
+      };
+    }
+    if (!segDef.phase1Active) {
+      return {
+        route: { area: 'directory', segment: segDef.id },
+        allowed: false,
+        deniedReason: 'segment_deferred',
+        areaDef,
+      };
+    }
+    if (requested.orgId) {
+      const org = state.organisations.find((o) => o.id === requested.orgId);
+      if (!org) {
+        return {
+          route: { area: 'directory', segment: 'organisations', orgId: requested.orgId },
+          allowed: false,
+          deniedReason: 'unknown_organisation',
+          areaDef,
+        };
+      }
+      const orgTab = requested.orgTab ?? 'summary';
+      const tabDef = ORGANISATION_360_TABS.find((t) => t.id === orgTab);
+      if (!tabDef) {
+        return {
+          route: { area: 'directory', segment: 'organisations', orgId: org.id, orgTab: 'summary' },
+          allowed: false,
+          deniedReason: 'restricted_tab',
+          areaDef,
+        };
+      }
+      if (tabDef.requiredPermission && !canOperate(state, actor, tabDef.requiredPermission)) {
+        return {
+          route: { area: 'directory', segment: 'organisations', orgId: org.id, orgTab: tabDef.id },
+          allowed: false,
+          deniedReason: 'restricted_tab',
+          areaDef,
+        };
+      }
+      return {
+        route: { area: 'directory', segment: 'organisations', orgId: org.id, orgTab: tabDef.id },
+        allowed: true,
+        areaDef,
+      };
+    }
+    return {
+      route: { area: 'directory', segment: 'organisations' },
+      allowed: true,
+      areaDef,
+    };
+  }
+
+  return {
+    route: { area: areaDef.id },
+    allowed: true,
+    areaDef,
+  };
+}
+
+export function formatAreaLabel(id: OperatorAreaId, lang: Language): string {
+  const def = ALTERNATIVE_B_AREAS.find((a) => a.id === id);
+  if (!def) return id;
+  return lang === 'fr' ? def.fr : def.en;
+}
