@@ -641,6 +641,8 @@ export interface CandidateShare {
   requestedByPersonId?: PersonaId;
   /** Sent by private invitation: the holder chooses what to share. */
   holderSelects?: boolean;
+  /** Where consent was given to a particular version of a record, a later edit is not read. */
+  recordVersions?: Record<string, string>;
 }
 
 export interface EvaluationEvidenceRequest {

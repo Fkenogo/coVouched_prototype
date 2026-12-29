@@ -18,6 +18,7 @@ import { addManualDocumentText } from './documentIntake';
 import { approveTeamRequirements, draftTeamRequirements } from './teamEvaluation';
 import { parseTeamRequirements } from './teamTor';
 import { isEmployer, isRecruitmentAgency } from './permissions';
+import { has, norm } from './textMatch';
 import { isListedPublicly } from './passportPublic';
 import { projectPublicPassport, type PublicPassportDetail } from './projections';
 import { sendPartnerEnquiry, sendCollaborationEnquiry } from './transitions';
@@ -243,8 +244,6 @@ export function toggleSaved(state: DemoState, actor: PersonaId, postingId: strin
 export type RequirementStatus = 'confirmed' | 'declared' | 'unknown';
 export interface RequirementMatch { requirement: Requirement; status: RequirementStatus; evidence?: string }
 
-const norm = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-const has = (haystack: string, needle: string) => ` ${norm(haystack).replace(/[^a-z0-9]+/g, ' ')} `.includes(` ${norm(needle).replace(/[^a-z0-9]+/g, ' ')} `);
 
 const LEVELS: [QualificationLevel, RegExp][] = [
   ['doctorate', /\b(phd|doctorate|doctorat|doctor of)\b/i], ['master', /\b(master|msc|mba)\b/i],
@@ -399,6 +398,7 @@ export function applyToPosting(
   };
   const application: Application = {
     id: newId('app'), postingId, orgId: p.orgId, personId: actor, status: 'received', message: input.message.trim(), shared,
+    afterWithdrawals: myApplications(state, actor).filter((a) => a.status === 'withdrawn').map((a) => a.id),
     consentAt: state.currentReferenceDate, history: [{ at: state.currentReferenceDate, status: 'received', byPersonId: actor }],
   };
   return ok(put(state, { applications: [...getOpportunityState(state).applications, application] }), { applicationId: application.id });
@@ -556,7 +556,8 @@ export function activateEvaluation(
   // An earlier refusal or withdrawal of access is not overridden by an application.
   const refused = waiting.some((a) => {
     const answer = latestAnsweredShare(next, assignmentId!, a.personId);
-    return answer && !answer.id.startsWith('appshare-') && answer.status !== 'granted';
+    // Consent given after a withdrawal replaces it. Any other refusal or revocation stands.
+    return answer && answer.status !== 'granted' && !(a.afterWithdrawals ?? []).some((id) => answer.id === `appshare-${id}`);
   });
   if (refused) return fail(state, 'applicant_declined_access');
   if (p.confidential) next = put(next, { confidentialAssignments: masking(next, assignmentId) });
@@ -571,7 +572,7 @@ export function activateEvaluation(
         candidateShares: [...evaluation.candidateShares, {
           id: `appshare-${a.id}`, assignmentId, personId: a.personId, credentialIds: a.shared.credentialIds,
           // A record edited since the application is no longer what was consented to.
-          recordIds: a.shared.recordIds.filter((id) => sharedUnchanged(next, a, id)),
+          recordIds: a.shared.recordIds.filter((id) => sharedUnchanged(next, a, id)), recordVersions: a.shared.recordVersions,
           status: 'granted', requestedAt: a.consentAt, respondedAt: a.consentAt, holderSelects: true,
           purposeEn: `Application ${a.id} to opportunity ${p.id}`, purposeFr: `Candidature ${a.id} à l’opportunité ${p.id}`,
         }],

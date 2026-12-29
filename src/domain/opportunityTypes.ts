@@ -70,6 +70,8 @@ export interface Application {
   consentAt: string;
   history: { at: string; status: ApplicationStatus; byPersonId: Person }[];
   assignmentId?: string;
+  /** This person's applications already withdrawn when this one was made. */
+  afterWithdrawals?: string[];
 }
 
 export interface OpportunityState {

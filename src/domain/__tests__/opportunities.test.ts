@@ -283,3 +283,23 @@ test('review: a record edited after applying is not handed to the assignment', (
   s = ok(activateEvaluation(s, bank, 'post-bank-engagement', {}));
   assert.deepEqual(s.evaluation!.candidateShares.find((x) => x.id === `appshare-${a.id}`)!.recordIds, []);
 });
+
+test('review: a direct offer cannot name a confidential client', () => {
+  const s = createInitialDemoState();
+  const client = getAgencyState(s).clients.find((c) => c.id === 'client-2')!.name;
+  const base = { title: 'Grants lead', clientName: client, message: 'hi', postingId: 'post-northfield-grants' };
+  assert.equal(offerOpportunity(s, 'agency-admin', 'org-northfield', ['aline'], { ...base, message: `For ${client}` }).error, 'posting_names_client');
+  const sent = offerOpportunity(s, 'agency-admin', 'org-northfield', ['aline'], base).nextState;
+  assert.equal(getAgencyState(sent).opportunities.at(-1)!.clientName, '');
+});
+
+test('review: revoking an application’s access is a refusal unless a later application follows the withdrawal', () => {
+  let s = ok(setApplicationStatus(fresh(), bank, 'app-olivier-engagement', 'shortlisted'));
+  s = ok(activateEvaluation(s, bank, 'post-bank-engagement', {}));
+  const { assignmentId } = findPosting(s, 'post-bank-engagement')!;
+  // The holder revokes the grant directly, then a second application waits for the same assignment.
+  s = { ...s, evaluation: { ...s.evaluation!, candidateShares: s.evaluation!.candidateShares.map((x) => (x.id === 'appshare-app-olivier-engagement' ? { ...x, status: 'revoked' as const } : x)) } };
+  const first = getOpportunityState(s).applications.find((a) => a.id === 'app-olivier-engagement')!;
+  s = { ...s, opportunityHub: { ...s.opportunityHub!, applications: [...s.opportunityHub!.applications, { ...first, id: 'app-second', assignmentId: undefined }] } };
+  refused(activateEvaluation(s, bank, 'post-bank-engagement', { assignmentId }), 'applicant_declined_access');
+});

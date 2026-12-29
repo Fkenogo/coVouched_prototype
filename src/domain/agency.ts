@@ -6,6 +6,7 @@
  * Representation grants no editing, verification or sharing authority. Nothing here writes to a
  * person's Work Passport, and nothing here makes the agency a verifier.
  */
+import { has } from './textMatch';
 import type { DemoState, InstitutionalPermission, PersonaId, Language } from './types';
 import type { AgencyState, AgencyClient, ClientReport, ImportBatch, ImportItem, Representation } from './agencyTypes';
 import type { CvProfile } from './bidderTypes';
@@ -122,12 +123,18 @@ export function offerOpportunity(
   if (!personIds.length || !input.title.trim() || !input.message.trim()) return fail(state, 'request_fields_required');
   if (personIds.some((id) => !isRepresented(state, orgId, id))) return fail(state, 'representation_required');
   // An offer can only point to this organisation's own open opportunity.
-  if (input.postingId && !state.opportunityHub?.postings.some((p) => p.id === input.postingId && p.orgId === orgId && p.status === 'published' && p.closingDate >= state.currentReferenceDate)) return fail(state, 'posting_not_available');
+  const posting = state.opportunityHub?.postings.find((p) => p.id === input.postingId && p.orgId === orgId && p.status === 'published' && p.closingDate >= state.currentReferenceDate);
+  if (input.postingId && !posting) return fail(state, 'posting_not_available');
+  // A confidential client is never named to a candidate, whichever way the offer is made.
+  const client = posting?.confidential ? getAgencyState(state).clients.find((c) => c.id === posting.clientId)?.name
+    : input.assignmentId && !clientShownToCandidate(state, input.assignmentId, 'shown') ? findBidderAssignment(state, actor, input.assignmentId)?.clientName : undefined;
+  if (client && [input.title, input.message].some((t) => has(t, client))) return fail(state, 'posting_names_client');
+  const clientName = client ? '' : input.clientName.trim();
   const all = [...getAgencyState(state).opportunities];
   for (const personId of personIds) {
     if (all.some((o) => o.orgId === orgId && o.personId === personId && (input.postingId ? o.postingId === input.postingId : o.title === input.title.trim()) && o.status === 'awaiting')) continue;
     all.push({
-      id: newId('opp'), orgId, personId, title: input.title.trim(), clientName: input.clientName.trim(), message: input.message.trim(),
+      id: newId('opp'), orgId, personId, title: input.title.trim(), clientName, message: input.message.trim(),
       assignmentId: input.assignmentId, postingId: input.postingId, status: 'awaiting', sentAt: state.currentReferenceDate, sentByPersonId: actor,
     });
   }

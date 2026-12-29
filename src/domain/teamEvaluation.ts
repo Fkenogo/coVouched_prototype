@@ -593,7 +593,7 @@ export function respondToTeamShare(
     const own = (id: string, list: { id: string; ownerId: string }[]) => list.some((x) => x.id === id && x.ownerId === actor);
     if (!recordIds.every((id) => own(id, state.workRecords)) || !credentialIds.every((id) => own(id, state.credentials))) return fail(state, 'share_not_authorized');
     const evaluation = getEvaluationState(state);
-    current = { ...state, evaluation: { ...evaluation, candidateShares: evaluation.candidateShares.map((s) => (s.id === shareId ? { ...s, recordIds, credentialIds } : s)) } };
+    current = { ...state, evaluation: { ...evaluation, candidateShares: evaluation.candidateShares.map((s) => (s.id === shareId ? { ...s, recordIds, credentialIds, recordVersions: undefined } : s)) } };
   }
   if (decision === 'granted') {
     const evaluation = getEvaluationState(current);

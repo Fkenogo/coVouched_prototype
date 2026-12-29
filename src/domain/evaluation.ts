@@ -1173,7 +1173,10 @@ function getGrantedShare(state: DemoState, assignmentId: string, personId: Perso
   // A later decline or withdrawal ends an earlier grant; a newer unanswered request changes nothing.
   const answered = latestAnsweredShare(state, assignmentId, personId, roleId);
   // Without a position, a grant made for one position releases nothing.
-  return answered?.status === 'granted' && (roleId || !answered.roleId) ? answered : undefined;
+  if (answered?.status !== 'granted' || (!roleId && answered.roleId)) return undefined;
+  const pinned = answered.recordVersions;
+  if (!pinned) return answered;
+  return { ...answered, recordIds: answered.recordIds.filter((id) => !pinned[id] || state.workRecords.find((r) => r.id === id)?.activeVersionId === pinned[id]) };
 }
 
 /**
