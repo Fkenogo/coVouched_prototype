@@ -7,6 +7,7 @@ import {
   recommendedPostings, requestPresentation, savePosting, saveWorkPassport, setApplicationStatus, setOpportunityRecommendations,
   withdrawApplication, offerOpportunity, resetRegistrantSlot, clientShownToCandidate, SAMPLE_OPPORTUNITY_JD, type DemoState, type PersonaId, type PostingInput,
 } from '..';
+import { has } from '../textMatch';
 
 const NF = 'org-northfield';
 const BANK = 'org-glbank';
@@ -302,4 +303,11 @@ test('review: revoking an application’s access is a refusal unless a later app
   const first = getOpportunityState(s).applications.find((a) => a.id === 'app-olivier-engagement')!;
   s = { ...s, opportunityHub: { ...s.opportunityHub!, applications: [...s.opportunityHub!.applications, { ...first, id: 'app-second', assignmentId: undefined }] } };
   refused(activateEvaluation(s, bank, 'post-bank-engagement', { assignmentId }), 'applicant_declined_access');
+});
+
+test('review: name matching copes with trailing punctuation and other scripts', () => {
+  assert.equal(has('Work with Acme Ltd today', 'Acme Ltd.'), true);
+  assert.equal(has('Работа в Вода Траст', 'Вода Траст'), true);
+  assert.equal(has('Anything at all', 'Вода Траст'), false);
+  assert.equal(has('Anything', '()'), false);
 });

@@ -112,6 +112,18 @@ export function clientShownToCandidate(state: DemoState, assignmentId: string, n
   return hub?.postings.some((p) => p.confidential && (p.assignmentId === assignmentId || linked.has(p.id))) ? '' : name;
 }
 
+/** Every name a masked client goes by here: today's record, and the name an assignment was opened under. */
+function confidentialNames(state: DemoState, orgId: string, clientId: string | undefined, assignmentId: string | undefined): string[] {
+  const hub = state.opportunityHub;
+  const linked = new Set(hub?.applications.filter((a) => assignmentId && a.assignmentId === assignmentId).map((a) => a.postingId));
+  const ids = new Set([clientId, ...(hub?.postings.filter((p) => p.orgId === orgId && p.confidential && ((assignmentId && p.assignmentId === assignmentId) || linked.has(p.id))).map((p) => p.clientId) ?? [])]);
+  const meta = getBidderState(state).assignments.find((a) => a.id === assignmentId && a.orgId === orgId);
+  return [
+    ...(meta ? [meta.clientName] : []),
+    ...getAgencyState(state).clients.filter((c) => c.orgId === orgId && (ids.has(c.id) || (meta?.clientOrgId && c.clientOrgId === meta.clientOrgId))).map((c) => c.name),
+  ];
+}
+
 export const listAgencyOpportunities = (state: DemoState, actor: PersonaId, orgId: string) =>
   agencyCan(state, actor, orgId, 'clarification.request', 'representation.manage', 'shortlist.manage') ? getAgencyState(state).opportunities.filter((o) => o.orgId === orgId) : [];
 
@@ -126,10 +138,9 @@ export function offerOpportunity(
   const posting = state.opportunityHub?.postings.find((p) => p.id === input.postingId && p.orgId === orgId && p.status === 'published' && p.closingDate >= state.currentReferenceDate);
   if (input.postingId && !posting) return fail(state, 'posting_not_available');
   // A confidential client is never named to a candidate, whichever way the offer is made.
-  const client = posting?.confidential ? getAgencyState(state).clients.find((c) => c.id === posting.clientId)?.name
-    : input.assignmentId && !clientShownToCandidate(state, input.assignmentId, 'shown') ? findBidderAssignment(state, actor, input.assignmentId)?.clientName : undefined;
-  if (client && [input.title, input.message].some((t) => has(t, client))) return fail(state, 'posting_names_client');
-  const clientName = client ? '' : input.clientName.trim();
+  const masked = Boolean(posting?.confidential) || Boolean(input.assignmentId && !clientShownToCandidate(state, input.assignmentId, 'shown'));
+  if (masked && [input.title, input.message].some((t) => confidentialNames(state, orgId, posting?.clientId, input.assignmentId).some((n) => has(t, n)))) return fail(state, 'posting_names_client');
+  const clientName = masked ? '' : input.clientName.trim();
   const all = [...getAgencyState(state).opportunities];
   for (const personId of personIds) {
     if (all.some((o) => o.orgId === orgId && o.personId === personId && (input.postingId ? o.postingId === input.postingId : o.title === input.title.trim()) && o.status === 'awaiting')) continue;
