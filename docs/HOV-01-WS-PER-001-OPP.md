@@ -1,6 +1,6 @@
-# HOV-01: COU-WS-PER-001 Integrated Opportunity Experience
+# HOV-01: COU-WS-PER-001-OPP-CORR-001 Integrated Opportunity Experience
 
-Experience prototype with synthetic data. Not production. Next owner: Technical Lead, then Founder acceptance, then a separate consolidation authorisation.
+Experience prototype with synthetic data. Not production. Next owner: Technical Lead, then Founder experience review, then a separate consolidation/merge authorisation.
 
 ## Status
 
@@ -8,153 +8,164 @@ Experience prototype with synthetic data. Not production. Next owner: Technical 
 |---|---|
 | Implemented | Yes |
 | Tested | Yes, see "Test evidence" |
-| Independently reviewed (R2) | Yes, bound to `33e15132b11dc6b470dfb5619dc73de42d01b709`; nothing blocking |
+| Independently reviewed (R2) | Yes, bound to `09ddcbbc0cbb421d4c359a87df96a48ade85ac07`; no blocking findings; follow-up re-check of fixes clean |
 | Founder accepted | **No** |
 | Merged | **No** |
 | Deployed | **No** |
 
 ## Receipts and SHAs
 
-START-01 and PRG-01: [START-01-WS-PER-001-OPP.md](START-01-WS-PER-001-OPP.md). Verdict: proceed with limitations.
+START-01 and PRG-01 receipts: [START-01-WS-PER-001-OPP.md](START-01-WS-PER-001-OPP.md). Verdict: proceed with the recorded limitations (no repository `AGENTS.md`; MILEDGE-ECCL-005 adoption-candidate guidance only; no approved rate document; no invented decisions).
 
 | Item | SHA |
 |---|---|
 | `main` | `e17df54a6c4813168260e2021875ef6c4b49d908` (unchanged) |
-| Starting head of PR #17 | `fb863cff29a5ff4590b18a2ccbcc64fc1b8aaf58` |
-| Previously reviewed source | `9d175a9bc21899307508e27c4010e84e2550a8f6` |
-| Final source | `33e15132b11dc6b470dfb5619dc73de42d01b709` |
+| Starting head of PR #17 | `dcd23f5b6a0cea5f5ec61a7b27ff9fdfaa458e57` |
+| Previously reviewed source | `33e15132b11dc6b470dfb5619dc73de42d01b709` |
+| Final source for this correction | `09ddcbbc0cbb421d4c359a87df96a48ade85ac07` |
 
-Later commits add this handover and screenshots only.
+Later commits, if any, add this handover, PR documentation and refreshed screenshots only.
 
-## Reuse inventory
+## Field-alignment inventory
+
+The structured form and synthetic matching are aligned to what the public Work Passport actually stores. An unsupported attribute is never treated as matched.
+
+| Requirement input | Stored / inferred / unsupported | Truthful matching behaviour |
+|---|---|---|
+| Minimum years of experience | Stored record dates projected to unique months; year-only dates are a lower bound | Meets from public months; a shortfall stays not established because private or undated records may exist |
+| Role, sector, contribution role, engagement type | Stored in public record versions / public profile | Matches shown public value; absent public data is not established |
+| Project or assignment experience | Found by text over public records; no dedicated project entity is stored | Matches a public record mention; otherwise not established |
+| Qualification level | **Inferred** from the public award title; the Passport stores no level field | Explicit reason says inferred from the title; achievements below the level are reported as not established, not certainty |
+| Field of study / professional certification | Public qualification/credential title, field or category | Matches shown public wording; absent data is not established |
+| Skill | Stored public skills projection | Matches shown public skill; absent data is not established |
+| Language and required proficiency | Stored language name and proficiency only | No inference; missing name or missing required-level proficiency is not established; lower stored proficiency is not met |
+| Supporting evidence / documents | **Unsupported for public matching**: private documents are excluded from the public projection | Always unavailable due to visibility in public matching; never claimed as met |
+| Verification requirement | Record-level public evidence only: confirmed record, confirmed qualification, or valid institution-issued credential | No blanket trust score; absent public evidence is not established |
+| Availability, engagement preferences and available-from date | Availability and per-record engagement type are stored where public; **available-from date is not stored** | Availability mismatch is not met with a reason; available-from is always not established |
+| Restricted personal eligibility (age/gender) | **Unsupported and disallowed** | Group locked; extraction ignores and reports; validation refuses persistence and matching |
+| Other / ambiguous free text | **Unsupported** until the publisher confirms a structured field and need level | Kept unconfirmed, never matched; publication blocked until confirmed or removed |
+
+## Reuse, extension and new components
 
 | | What |
 |---|---|
-| Reused | Work Passport and its public projection, enquiry channel for employer invitations, agency representation and targeted offers, agency client records, recruitment assignments, evaluation sharing and presentation permission, rubric approval, organisation permissions, client reports |
-| Extended | Agency offers (`postingId`), candidate shares (consented version, ended-by-withdrawal), permissions (`opportunities.manage`, `opportunities.publish`, `applications.review`, `services.authorise`), For You, overviews, navigation |
-| New | `Posting`, `Application`, saved items, invitations (`src/domain/opportunities.ts`, `opportunityTypes.ts`, `opportunitySeed.ts`), views under `src/views/opportunities/` |
+| Reused | Public Work Passport projection and published-credential projection; enquiry and invitation channel; agency representation, client records and targeted offers; recruitment assignments, team requirements and rubric approval; candidate shares, presentation permissions and client reports; institutional permissions and audit; shared UI primitives (`Field`, `Badge`, `useRun`, `MESSAGES`); Personal/Employer/Agency/Workspace navigation |
+| Extended | `Requirement` / `Posting` / `OpportunityState` with structured groups, need levels, unconfirmed suggestions, versions and frozen handovers; `opportunities.ts` validation, matching, extraction, recommendation and activation; `opportunitySeed.ts` with realistic multi-group `post-bank-mel`; `agencyTypes.ts` / `agency.ts` with recipient/opportunity consent context; `requestItems.ts`; `PostingForm.tsx` shared 4-section structured editor; `shared.tsx` grouped Requirements and 4 match statuses; `PersonalOpportunities.tsx`; `PublisherOpportunities.tsx` handover preview/review/version UI; `RecruitmentAgenciesView.tsx` and `AgencyStages.tsx` D49 context; `AppShell.tsx` mobile nav fit; `bidder/ui.tsx` messages; `persistence.ts` data revision `ws-per-001-opp-corr-001` |
+| New | `src/domain/opportunityRequirements.ts` (groups, vocabularies, matching rules and readable EN/FR explanations); `src/domain/__tests__/opportunitiesStructured.test.ts`; `scripts/verify-opportunities-structured.mjs` |
 
 ## What was built
 
-- **Employer:** Opportunities navigation, quick action and activity summary; draft, publish, close; matches, invitations, applications, shortlist; handover to evaluation.
-- **Agency:** Opportunities after Talent database; client association, filter by client, disclosed or confidential clients; offers to represented talent; handover into a recruitment assignment.
-- **Personal:** "Opportunities for you" on For You; Recommended, Browse, Saved, My applications, Targeted invitations; review, consent, apply, withdraw; recommendation setting.
+- **Shared structured requirement model (Employer and Recruitment Agency):** one four-section form — 1 Opportunity details, 2 Candidate requirements, 3 Requirements review, 4 Distribution/publication. Ordinary groups: professional experience, projects/assignments, education/qualifications, skills/languages, supporting evidence/documents, verification requirements, availability/engagement preferences; restricted personal eligibility is locked and inactive. Empty groups have empty states; groups are collapsible.
+- **Need levels and inputs:** every ordinary requirement has Not specified / Mandatory / Desirable; Not specified never affects display/matching/review/handover. Inputs are structured: searchable selection (skills/roles/sectors/fields/projects with datalists), multi-select skills, numeric years, dates, language proficiency, qualification levels, repeatable rows, evidence and verification selectors. Other/ambiguous free text is marked for review only and blocked from publication until confirmed or removed.
+- **Synthetic JD extraction:** upload/paste populates structured groups (no real AI, nothing sent anywhere). Restricted age/gender lines are ignored and listed separately. Ambiguous lines become unconfirmed suggestions with Not specified need. The review step summarises details, mandatory, desirable, verification, evidence and distribution/recipient, with amend links. Draft can save; publish requires every suggestion confirmed or removed.
+- **Review/publication lifecycle:** draft, save, publish, edit and close are preserved; publication and structured creation stay free. Agency distribution shows the hiring client or confidential descriptor; the structured disclosure controls are primary and the name check is explicitly proportionate, not a guarantee.
+- **Personal opportunities:** recommendations and detail use the same structured groups and four matching statuses — met, not met, not established, unavailable due to visibility — with plain-language explanations, no score, no ranking, no automatic hiring. Only eligible public Work Passports are matched; private passports can browse and apply but never produce automatic matches. Not specified rows are absent from the public view.
+- **Applications and shortlisting:** explicit consent to share chosen items with Public/Private labels; application is received by the publisher, never the client; manual shortlisting stays free and aggregate potential matches contain counts only.
+- **Evaluation handover:** preview is side-effect-free and shows posting/requirement versions, publisher, client/recipient context, applicants and grouped structured requirements. Activation is disabled until explicit review approval, then freezes an immutable handover (requirements copy, versions, publisher, client context, applicant provenance, consent and rubric version). Later edits bump versions; an older assignment is refused after requirement changes and a new assignment handover is the explicit route (both domain and UI now pass `createNew`).
+- **D49 sharing consent:** a confidential client's name stays masked from applicants and in permission requests; applying never grants presentation consent; the specific permission names the recipient (or confidential descriptor), publisher, opportunity/assignment and scope; granting/withdrawing controls client report content. A disclosed client's recipient is named specifically.
+- **Mobile:** Personal bottom navigation labels are single-line and measured to fit without truncation at 390 px EN/FR (also 360 px); accessible names are unchanged.
+- **French:** new groups, review labels, need levels, extraction warnings, matching statuses/explanations, permission scope and handover labels have EN/FR translations and are exercised by the focused browser journeys.
+
+## Unsupported attributes and dependencies
+
+- Unsupported by the current Work Passport public projection: supporting evidence/documents, available-from dates, restricted age/gender (also disallowed), and arbitrary free-text criteria until structured. Qualification level is inferred from award titles; language proficiency is only compared where stored; projects are text-matched over records; no dedicated project entity exists.
+- Dependencies: synthetic extraction runs locally in the browser; no document upload leaves the browser and no model is called. Commercial services remain labelled with reference values only; no payment, rate card or unit deduction exists.
+- Existing earlier-review limits remain recorded in [DECISIONS-WS-PER-001-OPP.md](DECISIONS-WS-PER-001-OPP.md), including whole-name-only client-text detection and assignment-share scope limits.
+
+## Walkthroughs
+
+Start from a reset demo; switch persona with the demo tools. Synthetic data only.
+
+**Employer (Patrick, `bank-admin`)**
+1. Overview → Opportunities → Create. Use the shared structured form or "Use a synthetic sample" + "Read requirements"; review, remove/confirm the ambiguous suggestion, amend need levels, inspect the review summary and amend links.
+2. Save a draft (free), publish (free), open the detail; see grouped requirements including Not specified marked unused; edit adds a version.
+3. Shortlist an applicant (free), inspect the evaluation handover preview, tick explicit approval, activate the simulated chargeable service; open the assignment and see provenance.
+4. Edit requirements after handover: the old handover stays frozen; the existing assignment is refused and a new assignment handover is required.
+
+**Recruitment Agency (Sarah, `agency-admin`; Daniel, limited member)**
+1. Opportunities (after Talent database) → New opportunity. Same 4-section structured form; add a client, choose confidential, see the masked recipient summary and disclosure-control copy.
+2. Publish for a confidential client; applicant cannot see the client name or own application as presentation consent.
+3. Open the confidential posting's applicant, shortlist, preview/approve handover, open the assignment → Recommended candidates; request specific presentation permission naming the confidential descriptor and opportunity.
+4. Client report cannot include the candidate before consent; after consent it can be shared; after withdrawal contents are withheld. A disclosed client permission names the recipient.
+5. Daniel can view but cannot publish/close/authorise the chargeable service.
+
+**Personal (Aline, Kevin, Mariam)**
+1. For You and Opportunities → Recommended shows structured reasons; open `post-bank-mel` or a newly published multi-group opportunity to see grouped statuses (met, not met, not established, unavailable due to visibility) and explanations, with no Not specified row and no scores/rankings.
+2. Kevin sees a differing availability as not met with a reason; Mariam's private passport gets no automatic recommendation but can browse.
+3. Apply: review recipient, Public/Private evidence, tick explicit consent; apply; withdraw; opt out of recommendations while keeping applications/invitations.
+4. Requests shows the specific presentation permission context; grant/withdraw it.
+
+Screenshots: [screenshots/ws-per-001-opp/](screenshots/ws-per-001-opp/). The focused set is `A*-structured*`, `B-agency-structured-detail`, `C-extracted-published`, `D-french-structured-review`, `E1-realistic-review`…`E5-private-excluded`, `F1-applied`, `F2-shortlist-free`, `G1-handover-review`, `G2-handover-assignment`, `H1-first-handover`…`H3-new-assignment`, `I1-confidential-apply`…`I4-client-report-shared`, `J-disclosed-permission`, `K-institution-issued`, `L-390/360-en/fr-nav`, `N-french-handover`, `O-withdrawn-opt-out`; the existing A–S journey screenshots were also refreshed.
 
 ## Test evidence (on the final source)
 
 | Check | Result |
 |---|---|
-| Typecheck | clean |
-| Domain tests | 573 passed, 0 failed |
-| Build | succeeded |
-| Browser suites | opportunities 64, personal 100, academic 68, bidder 91, bidder corrections 57, buyer 76, employer 97, recruitment 76, recruitment corrections 47; all passed, none failed |
+| Typecheck | clean (`npx tsc --noEmit`) |
+| Domain tests | **583 passed, 0 failed** |
+| Build | succeeded (`npm run build`; PWA generated) |
+| Focused structured opportunity journeys A–O | **185 passed, 0 failed**, no console/page errors |
+| Existing opportunity journey suite | **69 passed, 0 failed** |
+| Personal regression | **100 passed, 0 failed** |
+| Employer regression | **97 passed, 0 failed** |
+| Recruitment regression | **76 passed, 0 failed** |
+| Recruitment corrections regression | **47 passed, 0 failed** |
+| Bidder regression | **91 passed, 0 failed** |
+| Bidder corrections regression | **57 passed, 0 failed** |
+| Buyer regression | **76 passed, 0 failed** |
+| Academic/institutional regression | **68 passed, 0 failed** |
 
-Failures, reruns and limits met on the way:
+Browser runs use the installed Chrome against the rebuilt preview, with fresh browser profiles per focused journey. No CI exists in this repository and none was configured. The earlier intermittent recruitment-corrections check ("report prepared without any other permission") remains a known test-reliability limit if observed.
 
-- The first opportunity browser run had 55 passes and 6 failures. Causes: wrong test assumptions, one duplicate test id and one French label. All were fixed.
-- Adding a role to the application share failed a domain test by widening the evidence read. It was removed.
-- One earlier check in the recruitment corrections suite ("report prepared without any other permission") has been intermittent. Load timeouts occurred once.
-- There is no CI in this repository. None was configured.
+## Independent review (R2)
 
-## Independent review
+R2 was performed by a separate non-implementer agent, read-only, against the exact final source `09ddcbbc0cbb421d4c359a87df96a48ade85ac07`. It did not run the browser suites, inspect screenshots or check French; those remain implementer evidence.
 
-R2 was done by an agent that did not write the code. It was read-only. It did not run the browser suites, inspect screenshots or check French.
+First pass: **no blocking findings** across shared structured form/groups/need levels, synthetic extraction gate, matching privacy/statuses/explanations, handover freeze and version guard, D49 specific consent, commercial boundaries, mobile nav and thread regressions. It raised six non-blocking items, all addressed in the final source: (1) legacy restricted eligibility rows are listed in the review alert with a `remove-restricted` control; (2) the restricted-line extraction regex was narrowed so legitimate "Gender equality reporting" / "Experience with female entrepreneurs" lines are not ignored, with tests; (3) an unknown legacy qualification level returns not established with an explanation instead of matching any award, with a test; (4) legacy language proficiency display is normalised before EN/FR lookup; (5) the confidential presentation descriptor is localised in Requests and For You through a `confidentialWho` flag, with a test that no client name appears; (6) the handover approval checkbox resets after a successful activation.
 
-The first pass found three blocking problems: offers could open another organisation's private opportunity, confidential client names leaked, and one client's applicants could reach another client's assignment. Further passes and automated commit security reviews found more on consent, revocation and name matching. All blocking items are closed at the final source.
-
-Open, non-blocking (also in [DECISIONS](DECISIONS-WS-PER-001-OPP.md)):
-
-- A 1–3 character client name attached to other text (another word, leading digits, another script) is not caught. Raised by R2 and by the automated security review; accepted as a limit of a safety-net check, pending Technical Lead review.
-- Longer ordinary-word client names over-refuse text.
-- A renamed client's old name is accepted where no assignment is linked.
-- Withdrawing also ends a separate per-role grant.
-- An application share covers every position in the assignment.
+A read-only follow-up R2 re-check of those six changes plus the `ws-per-001-opp-corr-001` persistence bump recorded **no blocking findings or concerns**. R2 limits: it did not run the browser suites, inspect screenshots or validate French; those remain the implementer evidence below.
 
 ## PR #17 review threads
 
-The assignment names four unresolved threads. GitHub shows **five**, one of them outdated. All five are reconciled. All were raised on `218cc9f`. Thread state on GitHub was not changed.
+All five named threads were still open on GitHub when this correction started. Dispositions after final verification: all five were replied to individually with current-source evidence, covered by targeted tests/browser evidence, and resolved on GitHub (final source `09ddcbb`).
 
-| Thread | Subject | Disposition |
+| Thread | File / subject | Disposition |
 |---|---|---|
-| `PRRT_kwDOWZsMKc7JkGKi` (outdated) | Published credential records in projections | Fixed: `publishedCredentials` is used |
-| `PRRT_kwDOWZsMKc7JkGKl` | Incoming confirmations for lightweight representatives | Fixed: representatives are included |
-| `PRRT_kwDOWZsMKc7JkGKo` | Completion status in qualification list | Fixed: study status is carried and used |
-| `PRRT_kwDOWZsMKc7JkGKq` | `institution_issued` in the public passport view | Fixed |
-| `PRRT_kwDOWZsMKc7JkGKv` (P1) | Request id collisions | Fixed with a random suffix; issuance ids hardened the same way |
+| `PRRT_kwDOWZsMKc7JkGKi` (outdated) | `src/domain/projections.ts`: published credentials in discovery | Fixed; reply posted and thread resolved on GitHub |
+| `PRRT_kwDOWZsMKc7JkGKl` | `src/domain/requestItems.ts`: pending confirmations for lightweight representatives | Fixed; reply posted and thread resolved on GitHub |
+| `PRRT_kwDOWZsMKc7JkGKo` | `src/domain/qualificationList.ts`: unfinished guided qualification copy/status | Fixed; reply posted and thread resolved on GitHub |
+| `PRRT_kwDOWZsMKc7JkGKq` | `src/views/PublicPassportView.tsx`: institution-issued standing | Fixed; reply posted and thread resolved on GitHub |
+| `PRRT_kwDOWZsMKc7JkGKv` (P1) | `src/domain/passportCreation.ts`: request id collisions | Fixed; reply posted and thread resolved on GitHub |
 
-Three minor defects recorded earlier and still open:
+## Preview and build identity
 
-1. A skill on a confirmed entry is no longer listed publicly unless listed elsewhere.
-2. A confirmed entry date can read "… – end date".
-3. A revoked or expired entry keeps the holder's wording beside the revoked notice.
-
-Also still open from the earlier review: the clarification enquiry stays open to replies after edit or removal; the certificate-review route and an unused verification command do not check study completion; an ongoing professional entry can only be finished in the guided education step.
-
-## Walkthroughs
-
-Start from a reset demo. Switch persona with the demo tools.
-
-**Employer (Patrick, `bank-admin`)**
-1. Overview shows opportunity activity. Open Opportunities.
-2. Create one (manually or from the synthetic job description), review, publish.
-3. Open "Community Engagement Officer", review the application, shortlist, start evaluation.
-
-**Agency (Sarah Namukasa, `agency-admin`)**
-1. Open Opportunities, after Talent database. Filter by client.
-2. Compare the disclosed client (Cedar Bridge) with the confidential one (Lakeshore).
-3. Offer an opportunity to represented talent. Shortlist an applicant and hand over to an assignment.
-4. The client sees nothing until the applicant grants presentation permission.
-
-**Personal (Aline, then Olivier, Mariam)**
-1. For You shows "Opportunities for you" with reasons.
-2. Open Opportunities: Recommended, Browse, Saved, My applications, Targeted invitations.
-3. Open one, choose what to share, consent, apply. Withdraw from My applications.
-4. Mariam's private passport produces no matches. Browsing and applying still work.
-
-## Synthetic fixtures
-
-| Kind | Identities |
-|---|---|
-| Public individuals | aline, grace, kevin, olivier and esther (both with personalisation off) |
-| Private individuals | mariam (personalisation off), amina |
-| Publishers | `bank-admin`, `bank-evaluator` (no opportunity rights), `agency-admin`, `daniel` (no publish or chargeable authorisation) |
-| Clients | Cedar Bridge (`client-1`), Lakeshore Health Trust (`client-2`) |
-| Opportunities | `post-bank-engagement`, `post-northfield-logistics` (disclosed), `post-northfield-grants` (confidential), `post-bank-designer` (draft), `post-bank-records` (closed) |
-| Applications | `app-olivier-engagement`, `app-grace-logistics` |
-
-Reference date in the data: 2026-12-19.
-
-## Preview
-
-`http://127.0.0.1:4240`, a local build of the final source with data revision `ws-per-001-opp-r2`. It runs only while this machine and session keep it running. To start it again:
+`http://127.0.0.1:4240` serves a local production build of the final source with data revision `ws-per-001-opp-corr-001` (build asset `dist/assets/index-CEGeZkst.js`). It runs only while this machine and session keep it running. Restart with:
 
 ```bash
 npm run build && npx vite preview --host 127.0.0.1 --port 4240 --strictPort
 ```
 
-Screenshots: [screenshots/ws-per-001-opp/](screenshots/ws-per-001-opp/).
-
 ## Commercial and privacy decisions
 
-Proposed D46–D63: [DECISIONS-WS-PER-001-OPP.md](DECISIONS-WS-PER-001-OPP.md). None is Founder-accepted. **D49 needs a Founder decision:** consent to be presented to an unnamed client is weaker.
-
-Free: creation, publication, matching, recommendations, invitations, applications, review, manual shortlisting. Evaluation activation is labelled chargeable. No units are deducted and no payment exists. No rate document was found, so chargeable services show "pending commercial configuration".
+Proposed D46–D70: [DECISIONS-WS-PER-001-OPP.md](DECISIONS-WS-PER-001-OPP.md). The D49 sharing-consent boundary is authorised by the correction instruction; the remaining decisions are not Founder-accepted. Creation, publication, automatic matching counts, recommendations, invitations, applications, review, manual shortlisting and ordinary verification remain free; structured creation is not unit-gated. Evaluation activation is labelled chargeable with no deduction/payment and no rate document found; reference values are shown only.
 
 ## Engineering carry-forward
 
 | Item | Next owner |
 |---|---|
+| Founder experience review of structured requirements, extraction review, Personal statuses and handover | Founder, then Technical Lead |
+| French-language review of new labels and reasons | Named French-language reviewer |
+| Remaining small-screen label fit at 320–360 px (390 px requirement met) | Founder experience review, then Coding Agent |
 | Private profile consent and discoverability | Technical Lead, then Founder |
 | Deletion of personalisation and viewing history | Technical Lead |
 | Photograph storage and lifecycle | Engineering, production design |
 | Academic enrolment confirmation as distinct from awarded qualifications | Technical Lead |
 | Test reliability (intermittent recruitment-corrections check, no CI) | Engineering |
-| French language review | French-language reviewer, to be named |
-| Server enforcement of identity and permissions | Engineering, production design |
-| Mobile: demo-tools menu makes pages scroll sideways (existing); Personal bottom bar now has six items and truncates "Opportunities" | Founder experience review, then Coding Agent |
+| Server enforcement of identity, permissions, sharing and consent records | Engineering, production design |
+| Earlier review limits in DECISIONS (assignment share scope, name-check limits, renamed client old name) | Technical Lead |
 | Production requirements listed in DECISIONS | Technical Lead |
-| Operator needs: [OPERATOR-BRIEF](OPERATOR-BRIEF-WS-PER-001-OPP.md) | Operator Console assignment owner |
+| Operator integration: [OPERATOR-BRIEF-WS-PER-001-OPP.md](OPERATOR-BRIEF-WS-PER-001-OPP.md) | Operator Console assignment owner |
 
 ## Confirmation
 
-No merge, no deployment, no production service, no real matching, notification, billing or payment. No change to another assignment's branch or to the main coVouched product repository.
+No merge, no deployment, no production service, no production migrations or matching infrastructure, no real document processing/AI, no new evaluation engine, no billing/payment, and no change to another assignment's branch or to the main coVouched product repository. Work remains in `.claude/worktrees/per-001` on `feat/personal-workspace-alignment`; the root checkout was not touched. Ready for Founder experience review; not merged or deployed.
