@@ -1,16 +1,16 @@
 # HOV-01: COU-WS-PER-001-OPP-CORR-001 Integrated Opportunity Experience
 
-Experience prototype with synthetic data. Not production. Next owner: Technical Lead, then Founder experience review, then a separate consolidation/merge authorisation.
+Experience prototype with synthetic data. Not production. **Founder accepted the structured opportunity experience on 29 December 2026 for prototype closure and to proceed with Operator Console alignment; PR #17 remains open and unmerged.** Next owner: Technical Lead (COU-OP-ALIGN-001 assessment), then separate merge authorisation if sought. See [CLOSE-WS-PER-001-OPP.md](CLOSE-WS-PER-001-OPP.md).
 
 ## Status
 
 | Stage | State |
 |---|---|
 | Implemented | Yes |
-| Tested | Yes, see "Test evidence" |
+| Tested | Yes, see "Test evidence" (historical results on accepted candidate; not re-executed for closure) |
 | Independently reviewed (R2) | Yes, bound to `09ddcbbc0cbb421d4c359a87df96a48ade85ac07`; no blocking findings; follow-up re-check of fixes clean |
-| Founder accepted | **No** |
-| Merged | **No** |
+| Founder accepted | **Yes — scoped to the structured opportunity experience on `09ddcbb`, 29 December 2026; not blanket approval of all proposed decisions, whole prototype or production readiness** |
+| Merged | **No** (PR #17 open; separate merge authorisation required) |
 | Deployed | **No** |
 
 ## Receipts and SHAs
@@ -24,7 +24,11 @@ START-01 and PRG-01 receipts: [START-01-WS-PER-001-OPP.md](START-01-WS-PER-001-O
 | Previously reviewed source | `33e15132b11dc6b470dfb5619dc73de42d01b709` |
 | Final source for this correction | `09ddcbbc0cbb421d4c359a87df96a48ade85ac07` |
 
-Later commits, if any, add this handover, PR documentation and refreshed screenshots only.
+Later commits add only documentation, this closure record and screenshots.
+
+## Founder acceptance and closure
+
+Founder, 29 December 2026: “I have previewed the implementation and can confirm that the opportunity form has been improved and can close and proceed.” Recorded against accepted functional candidate `09ddcbbc0cbb421d4c359a87df96a48ade85ac07` and evidence head `f9abc01d80022975994b82aa8a472e9ba8ac9dc7` in [CLOSE-WS-PER-001-OPP.md](CLOSE-WS-PER-001-OPP.md). The acceptance is scoped to the structured opportunity experience; it does not accept all proposed decisions, the whole prototype, merge or production readiness. D46–D70 are reconciled individually in [DECISIONS-WS-PER-001-OPP.md](DECISIONS-WS-PER-001-OPP.md); D59–D63, omitted from the register by the earlier docs-only rewrite, were restored from `dcd23f5` without functional change.
 
 ## Field-alignment inventory
 
@@ -147,15 +151,15 @@ npm run build && npx vite preview --host 127.0.0.1 --port 4240 --strictPort
 
 ## Commercial and privacy decisions
 
-Proposed D46–D70: [DECISIONS-WS-PER-001-OPP.md](DECISIONS-WS-PER-001-OPP.md). The D49 sharing-consent boundary is authorised by the correction instruction; the remaining decisions are not Founder-accepted. Creation, publication, automatic matching counts, recommendations, invitations, applications, review, manual shortlisting and ordinary verification remain free; structured creation is not unit-gated. Evaluation activation is labelled chargeable with no deduction/payment and no rate document found; reference values are shown only.
+Decisions D46–D70: [DECISIONS-WS-PER-001-OPP.md](DECISIONS-WS-PER-001-OPP.md). The D49 sharing-consent boundary is authorised by the correction instruction; the Founder accepted the structured opportunity experience as prototype scope on 29 December 2026, while the remaining decisions, commercial authority and production privacy enforcement are reconciled individually in the register. Creation, publication, automatic matching counts, recommendations, invitations, applications, review, manual shortlisting and ordinary verification remain free; structured creation is not unit-gated. Evaluation activation is labelled chargeable with no deduction/payment and no rate document found; reference values are shown only.
 
 ## Engineering carry-forward
 
 | Item | Next owner |
 |---|---|
-| Founder experience review of structured requirements, extraction review, Personal statuses and handover | Founder, then Technical Lead |
-| French-language review of new labels and reasons | Named French-language reviewer |
-| Remaining small-screen label fit at 320–360 px (390 px requirement met) | Founder experience review, then Coding Agent |
+| Founder acceptance of structured requirements, extraction review, Personal statuses and handover | Closed 29 December 2026 on `09ddcbb` (scoped experience acceptance); D46–D70 reconciliation in [CLOSE-WS-PER-001-OPP.md](CLOSE-WS-PER-001-OPP.md) |
+| French-language review of new labels and reasons | Named French-language reviewer (still outstanding) |
+| Remaining small-screen label fit at 320–360 px (390 px requirement met) | Technical Lead follow-up, then Coding Agent |
 | Private profile consent and discoverability | Technical Lead, then Founder |
 | Deletion of personalisation and viewing history | Technical Lead |
 | Photograph storage and lifecycle | Engineering, production design |
@@ -168,4 +172,4 @@ Proposed D46–D70: [DECISIONS-WS-PER-001-OPP.md](DECISIONS-WS-PER-001-OPP.md). 
 
 ## Confirmation
 
-No merge, no deployment, no production service, no production migrations or matching infrastructure, no real document processing/AI, no new evaluation engine, no billing/payment, and no change to another assignment's branch or to the main coVouched product repository. Work remains in `.claude/worktrees/per-001` on `feat/personal-workspace-alignment`; the root checkout was not touched. Ready for Founder experience review; not merged or deployed.
+No merge, no deployment, no production service, no production migrations or matching infrastructure, no real document processing/AI, no new evaluation engine, no billing/payment, and no change to another assignment's branch or to the main coVouched product repository. The accepted acceptance/closure work is documentation-only in `.claude/worktrees/per-001` on `feat/personal-workspace-alignment`; the root checkout was not touched. The structured opportunity experience is closed for prototype refinement and accepted on `09ddcbb`; PR #17 remains open, unmerged and undeployed. The follow-on COU-OP-ALIGN-001 assessment is documentation-only and does not authorise Operator Console implementation.

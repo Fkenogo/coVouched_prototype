@@ -1,36 +1,50 @@
 # Decisions: Integrated Opportunity Experience
 
-D46–D63 were proposed by the implementer in the earlier COU-WS-PER-001 pass. Except for the D49 sharing-consent boundary expressly authorised by the COU-WS-PER-001-OPP-CORR-001 instruction, none is Founder-accepted. Numbering continues from `DECISIONS-WS-PER-001.md`. D64–D70 were added or clarified by this correction pass and remain **proposed**.
+D46–D70 were proposed by the implementer in the COU-WS-PER-001 and COU-WS-PER-001-OPP-CORR-001 passes. On 29 December 2026 the Founder accepted the structured opportunity experience and closed it for prototype refinement against accepted functional candidate `09ddcbbc0cbb421d4c359a87df96a48ade85ac07`; see [CLOSE-WS-PER-001-OPP.md](CLOSE-WS-PER-001-OPP.md). That acceptance is scoped to the accepted prototype experience; it is not blanket acceptance of every proposed decision, the whole prototype, merge or production readiness. The D49 sharing-consent boundary was previously authorised by the COU-WS-PER-001-OPP-CORR-001 instruction and is preserved. Numbering continues from `DECISIONS-WS-PER-001.md`.
+
+**Register continuity:** D59–D63 were defined in the earlier `dcd23f5b6a0cea5f5ec61a7b27ff9fdfaa458e57` register and accidentally omitted by the docs-only rewrite in `f9abc01d80022975994b82aa8a472e9ba8ac9dc7`. They are restored here from `dcd23f5`. No missing decision has been invented; D46–D70 are now present without gaps.
 
 ## Product and privacy
 
-| Id | Decision |
-|---|---|
-| D46 | One `Posting` is the opportunity, for employers and agencies. Publication, offers, invitations and applications all point to it. |
-| D47 | Information a public Work Passport does not show is "not established", never "not met". Private evidence is "unavailable due to visibility", never met or failed. |
-| D48 | Matching reads only the public projection of an eligible public Work Passport. Private passports and private records are never read by it. |
-| D49 | **Sharing-consent boundary authorised by the COU-WS-PER-001-OPP-CORR-001 instruction; the rest of this decision remains proposed.** A confidential client's name is withheld everywhere the individual looks. Applying never grants permission to present a candidate to a client: the agency must request a separate, specific permission naming the recipient (or the confidential-client descriptor), the publisher and the opportunity/assignment; the person grants or withdraws it. Structured disclosure controls are the primary safeguard; the client-name text check is proportionate, not a guarantee. |
-| D50 | Closing an opportunity closes undecided applications. Shortlisted applications stay with the publisher. |
-| D51 | A withdrawn application can be made again. An application the publisher closed cannot. |
-| D52 | Withdrawal removes what was shared from the publisher's view and revokes the evaluation share. |
-| D53 | A separate "Recommend opportunities to me" setting sits beside personalisation. Turning either off keeps applications and invitations. |
-| D54 | Agency publication needs an existing client record and a synthetic authorisation tick. A draft may be saved without them. |
-| D55 | Employers have no client fields and publish only for their own organisation. |
-| D64 | Employer and agency use one shared four-section structured form: opportunity details, grouped candidate requirements, requirements review, and distribution/publication. Ordinary requirements use one vocabulary of structured inputs with an explicit need level. |
-| D65 | Every ordinary requirement has Not specified / Mandatory / Desirable. Not specified never enters public display, matching, mandatory checks or handover. Unsupported attributes are never treated as matched. |
-| D66 | Synthetic job-description extraction fills structured groups but leaves ambiguous lines unconfirmed with need Not specified. A draft may keep them; publication requires each unconfirmed suggestion to be confirmed or removed. Age, gender and similar restricted lines are ignored and reported, never saved or matched. |
-| D67 | Restricted personal eligibility (age, gender and similar) is locked in the form and refused by domain validation. No ordinary filtering or matching by those attributes exists. |
-| D68 | Posting and requirement versions are preserved. An evaluation handover is previewed and explicitly approved, then freezes the structured requirements, versions, publisher, client context, applicants, provenance and consent beside the assignment. |
-| D69 | Later opportunity edits never silently rewrite an assignment rubric. Reusing an older assignment is refused after requirements change; a new assignment handover is the explicit path. |
-| D70 | Personal mobile bottom navigation keeps one line without truncation at 390 px in English and French; accessible names are unchanged. |
+| Id | Decision | Status after Founder closure |
+|---|---|---|
+| D46 | One `Posting` is the opportunity, for employers and agencies. Publication, offers, invitations and applications all point to it. | Accepted prototype scope |
+| D47 | Information a public Work Passport does not show is "not established", never "not met". Private evidence is "unavailable due to visibility", never met or failed. | Accepted prototype scope |
+| D48 | Matching reads only the public projection of an eligible public Work Passport. Private passports and private records are never read by it. | Accepted prototype scope; server enforcement is production carry-forward |
+| D49 | **Sharing-consent boundary authorised by the COU-WS-PER-001-OPP-CORR-001 instruction; the rest of this decision remains proposed.** A confidential client's name is withheld everywhere the individual looks. Applying never grants permission to present a candidate to a client: the agency must request a separate, specific permission naming the recipient (or the confidential-client descriptor), the publisher and the opportunity/assignment; the person grants or withdraws it. Structured disclosure controls are the primary safeguard; the client-name text check is proportionate, not a guarantee. | Authorised separately by CORR-001; preserved in accepted experience. Production enforcement/retention remains separate |
+| D50 | Closing an opportunity closes undecided applications. Shortlisted applications stay with the publisher. | Accepted prototype scope |
+| D51 | A withdrawn application can be made again. An application the publisher closed cannot. | Accepted prototype scope |
+| D52 | Withdrawal removes what was shared from the publisher's view and revokes the evaluation share. | Accepted prototype scope; server enforcement is production carry-forward |
+| D53 | A separate "Recommend opportunities to me" setting sits beside personalisation. Turning either off keeps applications and invitations. | Accepted prototype scope |
+| D54 | Agency publication needs an existing client record and a synthetic authorisation tick. A draft may be saved without them. | Accepted prototype scope |
+| D55 | Employers have no client fields and publish only for their own organisation. | Accepted prototype scope |
+| D59 | Consent covers a record's text as it stood when shared. After any edit, minor ones included, that record is neither shown to the publisher nor handed to an evaluation. | Accepted prototype scope; production consent-record enforcement/retention separate |
+| D60 | Withdrawing an application ends only the access that application gave. A refusal or an explicit revocation stands. | Accepted prototype scope |
+| D61 | Once an assignment has served a confidential client, the name stays masked. Which client it serves is fixed when first fed. | Accepted prototype scope |
+| D62 | The name check ignores case, accents, spacing and word boundaries, so it can refuse harmless text. Names of one to three Latin letters or digits must appear as a whole word. | Accepted prototype scope as a proportionate safeguard, not a guarantee; production moderation/name-check policy separate |
+| D63 | An offer can point only to the sending organisation's own open opportunity. | Accepted prototype scope |
+| D64 | Employer and agency use one shared four-section structured form: opportunity details, grouped candidate requirements, requirements review, and distribution/publication. Ordinary requirements use one vocabulary of structured inputs with an explicit need level. | Accepted prototype scope |
+| D65 | Every ordinary requirement has Not specified / Mandatory / Desirable. Not specified never enters public display, matching, mandatory checks or handover. Unsupported attributes are never treated as matched. | Accepted prototype scope |
+| D66 | Synthetic job-description extraction fills structured groups but leaves ambiguous lines unconfirmed with need Not specified. A draft may keep them; publication requires each unconfirmed suggestion to be confirmed or removed. Age, gender and similar restricted lines are ignored and reported, never saved or matched. | Accepted prototype scope |
+| D67 | Restricted personal eligibility (age, gender and similar) is locked in the form and refused by domain validation. No ordinary filtering or matching by those attributes exists. | Accepted prototype scope |
+| D68 | Posting and requirement versions are preserved. An evaluation handover is previewed and explicitly approved, then freezes the structured requirements, versions, publisher, client context, applicants, provenance and consent beside the assignment. | Accepted prototype scope; production rubric confidentiality/enforcement separate |
+| D69 | Later opportunity edits never silently rewrite an assignment rubric. Reusing an older assignment is refused after requirements change; a new assignment handover is the explicit path. | Accepted prototype scope |
+| D70 | Personal mobile bottom navigation keeps one line without truncation at 390 px in English and French; accessible names are unchanged. | Accepted prototype scope; 320–360 px follow-up remains open |
 
 ## Commercial
 
-| Id | Decision |
-|---|---|
-| D56 | Creation, publication, matching counts, recommendations, invitations, applications, review, manual shortlisting and ordinary verification are free. Structured creation is not unit-gated. |
-| D57 | Evaluation activation is a separate, labelled, chargeable entry point needing `services.authorise`. No unit is deducted and no payment exists. |
-| D58 | Services without a documented rate show "pending commercial configuration". |
+| Id | Decision | Status after Founder closure |
+|---|---|---|
+| D56 | Creation, publication, matching counts, recommendations, invitations, applications, review, manual shortlisting and ordinary verification are free. Structured creation is not unit-gated. | Accepted prototype behaviour; production commercial policy requires separate commercial authority |
+| D57 | Evaluation activation is a separate, labelled, chargeable entry point needing `services.authorise`. No unit is deducted and no payment exists. | Separate commercial authority required for rates/billing/payment; prototype behaviour preserved |
+| D58 | Services without a documented rate show "pending commercial configuration". | Separate commercial authority required; prototype behaviour preserved |
+
+## Discontinuous or separate authority references
+
+- **Restored omission:** D59–D63 (see register continuity above).
+- **Authorised separately:** D49 sharing-consent boundary (CORR-001 instruction); production privacy/consent enforcement is still separate.
+- **Commercial authority:** D56–D58 prototype behaviour is not a rate card, billing or payment approval. No approved per-service rate document was found; DR-001 D07 leaves prices open.
+- **Production architecture/privacy:** server-side authorisation, consent records/retention, audit, moderation and identity are not approved by the opportunity closure.
 
 ## Field-alignment inventory (Work Passport versus opportunity requirement)
 
@@ -78,10 +92,10 @@ Publisher eligibility, client authorisation, checks against misleading opportuni
 - A 1–3 character client name attached to other text is not caught: "MTNRwanda", "2026GIZ", or a short Latin name run into another script ("GIZ株式会社"). The check guards against accidental naming only. It is not a guarantee, and production needs moderation as well.
 - A full client-name phrase is required by the name check; a partial distinctive word alone is not treated as naming the client. The structured confidential-client controls (masked recipient descriptor, no client fields in applicant views, specific presentation consent) are the primary safeguard.
 
-## Carry-forward for Founder experience review
+## Carry-forward after prototype closure
 
-- Founder acceptance of the structured opportunity model and of D46–D70 (except the authorised D49 boundary).
-- Founder experience review of the shared Employer/Agency structured form, extraction review gate, Personal matching statuses and evaluation handover.
-- French-language review by a named reviewer, including the new structured group/review/status/permission labels.
-- Confirm whether the remaining small-screen labels should be allowed to wrap or further shortened at 320–360 px; the 390 px requirement is met.
+- Named French-language review by a named reviewer, including the new structured group/review/status/permission labels.
+- Confirm whether remaining small-screen labels should wrap or be shortened at 320–360 px; the 390 px requirement is met.
 - Production decisions listed above and operator integration items in [OPERATOR-BRIEF-WS-PER-001-OPP.md](OPERATOR-BRIEF-WS-PER-001-OPP.md).
+- Separate merge authorisation and the PR #17 conditions in [CLOSE-WS-PER-001-OPP.md](CLOSE-WS-PER-001-OPP.md).
+- Operator Console alignment: COU-OP-ALIGN-001 assessment (documentation only; no functional implementation authorised).

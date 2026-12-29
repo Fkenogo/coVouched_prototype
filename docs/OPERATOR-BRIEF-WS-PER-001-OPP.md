@@ -1,6 +1,6 @@
 # Operator Console integration brief: opportunities
 
-For the Technical Lead to route. Nothing here is built, and no Operator branch was edited.
+**Status:** Input to the COU-OP-ALIGN-001 Operator Console alignment assessment. The structured opportunity experience was Founder-accepted and closed for prototype refinement on 29 December 2026 (`09ddcbbc0cbb421d4c359a87df96a48ade85ac07`; see [CLOSE-WS-PER-001-OPP.md](CLOSE-WS-PER-001-OPP.md)). Nothing here is built, and no Operator branch was edited. This brief is one input, not the complete Operator Console specification.
 
 | Area | What the Operator would need |
 |---|---|

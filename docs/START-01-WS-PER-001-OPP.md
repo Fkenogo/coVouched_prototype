@@ -28,3 +28,7 @@ Unavailable or limited:
 - No decision reference or approval was invented.
 
 **Verdict: proceed, with the limitations above.**
+
+## Closure update (29 December 2026)
+
+The Founder accepted the structured opportunity experience and closed it for prototype refinement on accepted functional candidate `09ddcbbc0cbb421d4c359a87df96a48ade85ac07` (documentation/evidence head `f9abc01d80022975994b82aa8a472e9ba8ac9dc7`; diff between them is `docs/` and screenshots only). Recorded in [CLOSE-WS-PER-001-OPP.md](CLOSE-WS-PER-001-OPP.md). Acceptance is scoped to the opportunity experience; it is not acceptance of all D46–D70 decisions, the whole prototype, PR #17 merge, or production readiness. D59–D63, omitted from the D46–D70 register by the earlier docs-only rewrite, are restored in [DECISIONS-WS-PER-001-OPP.md](DECISIONS-WS-PER-001-OPP.md) without functional change. Historical evidence remains as recorded in [HOV-01-WS-PER-001-OPP.md](HOV-01-WS-PER-001-OPP.md) and was not re-executed for closure.
