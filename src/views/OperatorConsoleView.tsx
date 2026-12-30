@@ -622,11 +622,14 @@ export function OperatorConsoleView({
       }
       return (
         <OperatorP1Directory
+          state={state}
+          actor={actor}
           projection={directoryProjection}
           partnerProjection={partnerDirectoryProjection}
           segment={(route.segment ?? 'organisations') as DirectorySegmentId}
           filters={dirFilters}
           partnerFilters={partnerFilters}
+          selectedIndividualRef={route.individualAccountRef}
           lang={lang}
           onChangeSegment={(segment) => navigate({ area: 'directory', segment })}
           onChangeFilters={setDirFilters}
@@ -637,6 +640,13 @@ export function OperatorConsoleView({
           onSelectPartner={(partnerOrgId) =>
             navigate({ area: 'directory', segment: 'partners', partnerOrgId, partnerTab: 'summary' })
           }
+          onSelectIndividual={(individualAccountRef) =>
+            navigate({ area: 'directory', segment: 'individuals', individualAccountRef })
+          }
+          onClearIndividual={() =>
+            navigate({ area: 'directory', segment: 'individuals' })
+          }
+          onCommand={execute}
           onNavigate={navigate}
         />
       );

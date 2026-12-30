@@ -338,6 +338,8 @@ Operational access status changes (actor/reason/time/scope), partner onboarding 
 
 ## 5. Individual Account 360 — Limited Operator Support and Account Administration
 
+> **SUPERSEDED (30 December 2026):** This detailed multi-tab **Individual Account 360** concept is superseded by **`COU-OP-ALIGN-002-P3-REV-001`** ([decisions record](COU-OP-ALIGN-002-P3-REV-001-DECISIONS.md), decisions `D01`–`D06`). The Individuals Directory is now a search-first lookup facility with headline population indicators and a **compact Account Summary** (no Work Passport contents or multi-tab profile). Historical concept text below is preserved unchanged for audit traceability.
+
 **Synthetic example:** Aline Ndayizeye (`aline`), public Work Passport active/public; public headline “Project Communications Specialist”; Burundi, Bujumbura; public work records: 3; public credentials: 1 (institution-confirmed degree); public skills: 4; public availability: open to consultancy; default synthetic fixture has no open applications counted for this account. Operator sees only this public/aggregate summary, never private Passport contents. Account status active in synthetic fixture (suspension/restoration state can be simulated).
 
 ### Static concept wireframe

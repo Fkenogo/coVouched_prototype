@@ -2,6 +2,7 @@ import type { DemoState, Language, PersonaId } from './types';
 import { canOperate, type OperatorTab } from './operator';
 import type { OperatorPermission } from './operatorExtended';
 import { hasPartnerRelationship } from './organisationIdentity';
+import { isOperatorPersona } from './operatorExtended';
 
 export type OperatorAreaId =
   | 'overview'
@@ -173,7 +174,7 @@ export const DIRECTORY_SEGMENTS: DirectorySegmentDef[] = [
     id: 'individuals',
     en: 'Individuals',
     fr: 'Personnes',
-    phase1Active: false,
+    phase1Active: true,
     requiredPermission: 'accounts.view',
     legacyTab: 'accounts',
   },
@@ -235,6 +236,7 @@ export interface OperatorRoute {
   orgTab?: Organisation360TabId;
   partnerOrgId?: string;
   partnerTab?: Partner360TabId;
+  individualAccountRef?: string;
   legacyTab?: OperatorTab;
 }
 
@@ -247,6 +249,7 @@ export type OperatorDeniedReason =
   | 'unknown_organisation'
   | 'unknown_partner'
   | 'not_a_partner'
+  | 'unknown_individual'
   | 'restricted_tab'
   | 'legacy_tab_denied';
 
@@ -269,6 +272,9 @@ export function getFirstPermittedDirectorySegment(
 ): DirectorySegmentId | null {
   if (canOperate(state, actor, 'organisations.view')) return 'organisations';
   if (canOperate(state, actor, 'partners.view')) return 'partners';
+  if (canOperate(state, actor, 'accounts.view') || canOperate(state, actor, 'analytics.view')) {
+    return 'individuals';
+  }
   return null;
 }
 
@@ -335,6 +341,54 @@ export function resolveOperatorRoute(
   if (areaDef.id === 'directory') {
     const segment = requested.segment ?? getFirstPermittedDirectorySegment(state, actor) ?? 'organisations';
     const segDef = DIRECTORY_SEGMENTS.find((s) => s.id === segment) ?? DIRECTORY_SEGMENTS[0];
+    if (segDef.id === 'individuals') {
+      const canViewAccounts = canOperate(state, actor, 'accounts.view');
+      const canViewPopulation = canOperate(state, actor, 'analytics.view');
+      if (!canViewAccounts && !canViewPopulation) {
+        return {
+          route: { area: 'directory', segment: 'individuals' },
+          allowed: false,
+          deniedReason: 'segment_denied',
+          areaDef,
+        };
+      }
+      if (requested.individualAccountRef) {
+        if (!canViewAccounts) {
+          return {
+            route: {
+              area: 'directory',
+              segment: 'individuals',
+              individualAccountRef: requested.individualAccountRef,
+            },
+            allowed: false,
+            deniedReason: 'segment_denied',
+            areaDef,
+          };
+        }
+        const ref = requested.individualAccountRef;
+        if (
+          isOperatorPersona(ref as PersonaId) ||
+          !(ref in state.people)
+        ) {
+          return {
+            route: { area: 'directory', segment: 'individuals', individualAccountRef: ref },
+            allowed: false,
+            deniedReason: 'unknown_individual',
+            areaDef,
+          };
+        }
+        return {
+          route: { area: 'directory', segment: 'individuals', individualAccountRef: ref },
+          allowed: true,
+          areaDef,
+        };
+      }
+      return {
+        route: { area: 'directory', segment: 'individuals' },
+        allowed: true,
+        areaDef,
+      };
+    }
     if (!canOperate(state, actor, segDef.requiredPermission)) {
       return {
         route: { area: 'directory', segment: segDef.id },

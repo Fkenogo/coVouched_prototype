@@ -1,4 +1,6 @@
-import type { Language, OrganisationClassification, OrgClaimStatus } from '../../domain/types';
+import type { DemoState, Language, OrganisationClassification, OrgClaimStatus, PersonaId } from '../../domain/types';
+import type { OperatorCommand } from '../../domain/operator';
+import { canOperate } from '../../domain/operator';
 import type { DirectorySegmentId, OperatorRoute } from '../../domain/operatorNavigation';
 import {
   formatOrgClaimLabel,
@@ -10,6 +12,7 @@ import {
 import { getOrganisationClassificationLabel } from '../../domain/organisationIdentity';
 import { L as tr, StatusBadge } from '../OperatorShared';
 import { OperatorP1PartnerDirectory } from './OperatorP1PartnerDirectory';
+import { OperatorP1Individuals } from './OperatorP1Individuals';
 import {
   ClaimStatusBadge,
   ClassificationBadge,
@@ -36,40 +39,55 @@ const CLAIM_STATUSES: OrgClaimStatus[] = [
 ];
 
 export function OperatorP1Directory({
+  state,
+  actor,
   projection,
   partnerProjection,
   segment,
   filters,
   partnerFilters,
+  selectedIndividualRef,
   lang,
   onChangeSegment,
   onChangeFilters,
   onChangePartnerFilters,
   onSelectOrganisation,
   onSelectPartner,
+  onSelectIndividual,
+  onClearIndividual,
+  onCommand,
   onNavigate,
 }: {
+  state: DemoState;
+  actor: PersonaId;
   projection: OperatorOrganisationDirectoryProjection;
   partnerProjection: OperatorPartnerDirectoryProjection;
   segment: DirectorySegmentId;
   filters: OperatorOrganisationDirectoryFilters;
   partnerFilters: OperatorPartnerDirectoryFilters;
+  selectedIndividualRef?: string;
   lang: Language;
   onChangeSegment: (segment: DirectorySegmentId) => void;
   onChangeFilters: (next: OperatorOrganisationDirectoryFilters) => void;
   onChangePartnerFilters: (next: OperatorPartnerDirectoryFilters) => void;
   onSelectOrganisation: (orgId: string) => void;
   onSelectPartner: (partnerOrgId: string) => void;
+  onSelectIndividual: (accountRef: string) => void;
+  onClearIndividual: () => void;
+  onCommand: (command: OperatorCommand) => boolean;
   onNavigate: (route: OperatorRoute) => void;
 }) {
-  if (!projection.permitted && !partnerProjection.permitted) {
+  const canViewIndividualsSegment =
+    canOperate(state, actor, 'accounts.view') || canOperate(state, actor, 'analytics.view');
+
+  if (!projection.permitted && !partnerProjection.permitted && !canViewIndividualsSegment) {
     return (
       <P1DeniedState
         lang={lang}
         message={tr(
           lang,
-          'Directory requires organisations.view or partners.view permission.',
-          'L’annuaire requiert l’autorisation organisations.view ou partners.view.'
+          'Directory requires organisations.view, partners.view, accounts.view, or analytics.view permission.',
+          'L’annuaire requiert organisations.view, partners.view, accounts.view ou analytics.view.'
         )}
       />
     );
@@ -155,10 +173,13 @@ export function OperatorP1Directory({
             className={`min-h-[40px] shrink-0 whitespace-nowrap rounded px-3.5 py-2 text-xs font-medium ${
               segment === 'individuals'
                 ? 'bg-[#176480] text-white'
-                : 'border border-[#D9E0E3] bg-[#F8F8F8] text-[#52616B] hover:bg-[#EEF2F5]'
+                : canViewIndividualsSegment
+                  ? 'border border-[#D9E0E3] bg-white text-[#101820] hover:bg-[#F8F8F8]'
+                  : 'border border-[#D9E0E3] bg-[#F8F8F8] text-[#7B8790] hover:bg-[#EEF2F5]'
             }`}
           >
-            {tr(lang, 'Individuals (Phase 2+)', 'Personnes (Phase 2+)')}
+            {tr(lang, 'Individuals', 'Personnes')}
+            {!canViewIndividualsSegment ? ` (${tr(lang, 'Restricted', 'Restreint')})` : ''}
           </button>
         </div>
 
@@ -174,31 +195,16 @@ export function OperatorP1Directory({
         )}
 
         {segment === 'individuals' && (
-          <div className="mt-4 rounded border border-[#D9E0E3] bg-[#F8FBFC] p-5">
-            <h3 className="text-sm font-semibold text-[#101820]">
-              {tr(lang, 'Full Individual Account 360 is deferred', 'La vue Compte individuel 360 complète est reportée')}
-            </h3>
-            <p className="mt-1 text-xs text-[#52616B]">
-              {tr(
-                lang,
-                'Existing authorised platform account tools remain available in Existing tools → Platform accounts.',
-                'Les outils autorisés de gestion des comptes plateforme restent disponibles dans Outils existants → Comptes plateforme.'
-              )}
-            </p>
-            {projection.canViewAccounts ? (
-              <button
-                type="button"
-                onClick={() => onNavigate({ area: 'existing', legacyTab: 'accounts' })}
-                className="mt-3 min-h-[40px] rounded border border-[#176480] bg-white px-3 py-1.5 text-xs font-medium text-[#176480] hover:bg-[#EEF6FA]"
-              >
-                {tr(lang, 'Open Existing tools → Platform accounts', 'Ouvrir Outils existants → Comptes plateforme')}
-              </button>
-            ) : (
-              <p className="mt-2 text-xs text-[#8A4B00]">
-                {tr(lang, 'Requires accounts.view permission.', 'Requiert l’autorisation accounts.view.')}
-              </p>
-            )}
-          </div>
+          <OperatorP1Individuals
+            state={state}
+            actor={actor}
+            lang={lang}
+            selectedAccountRef={selectedIndividualRef}
+            onSelectAccount={onSelectIndividual}
+            onClearAccount={onClearIndividual}
+            onCommand={onCommand}
+            onNavigate={onNavigate}
+          />
         )}
 
         {segment === 'organisations' && !projection.permitted && (
