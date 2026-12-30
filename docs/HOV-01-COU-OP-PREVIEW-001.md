@@ -58,7 +58,10 @@
 
 - `dist/assets/index-D8DOQjfK.js`: `5576c660caea26d61778530fc4869e71a66a372414e967159fdc8068aa2cf750` (**byte-for-byte identical** to the JS bundle hash recorded in `HOV-01-COU-OP-ALIGN-002-P1-CORR-001.md`)
 - `dist/assets/index-C_3Cnxr7.css`: `d12f0255a192f02cdbe8a954163c72bf20f1f2fbca2845e145aeca5cd6c6be0a`
-- `dist/index.html`: `137caa612f0ebd8c9ac1e81e996c5e942e2fa1104a81ae658abde7949d963a82` (differs from prior local `dist/index.html` solely in referencing the Vite chunk filename `index-D8DOQjfK.js` vs `index-DCJs3xMm.js`; compiled JS content hash is identical).
+- **Fresh clean reproducible build verified (dry-run, `COU-OP-PREVIEW-001-CLOSE-001`):** `bun@1.5.0 install --frozen-lockfile` (464 packages, zero symlinks) against `1998bbc` produced **byte-for-byte identical** `dist/index.html` (`c2ecd49ce31afca7a4ab7e5fa267d6bff96adc705158d2a8176a616012418ac0`), `dist/assets/index-DCJs3xMm.js` (`5576c660caea26d61778530fc4869e71a66a372414e967159fdc8068aa2cf750`), and `dist/assets/index-C_3Cnxr7.css` (`d12f0255a192f02cdbe8a954163c72bf20f1f2fbca2845e145aeca5cd6c6be0a`).
+- **Live deployment (`3654c205-621e-4d43-a403-3366322f40f2`)** was preserved untouched (not redeployed or rolled back during close-out).
+- **Hardened publication script & tests:** `scripts/publish-preview.sh` now pins `wrangler@4.177.0`, requires explicit 40-char immutable commit SHAs, blocks stale/older `main` and unmerged branches, enforces the pre-integration guard for `1998bbc`, requires `--authority-ref` for exceptional publish/rollback, validates Cloudflare account & project IDs, performs clean lockfile-controlled installs (no arbitrary symlink reuse), runs a `dist/` secret/header scan pre-upload, and runs hosted smoke checks post-deploy. Verified offline by `scripts/test-publish-preview.sh` (**23 / 23 PASS**).
+- **Module-review handover template:** [MODULE-REVIEW-HANDOVER-TEMPLATE.md](MODULE-REVIEW-HANDOVER-TEMPLATE.md).
 - Edge hosting files included in deployment (non-application metadata): `_headers` (`X-Robots-Tag: noindex, nofollow, noarchive`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`) and `robots.txt` (`User-agent: * / Disallow: /`).
 
 ### HTTP & Deep-Link Checks
@@ -140,14 +143,29 @@ The `covouched-prototype-preview` project intentionally uses **Direct Upload** (
 To publish an **authorised, merged** `origin/main` revision after PR integration:
 
 ```bash
-# Dry run first (verifies ancestry, typecheck, build, and 596 domain tests):
-scripts/publish-preview.sh <authorised-main-sha> --dry-run
+# Dry run first (verifies exact origin/main HEAD, protected candidate ancestry,
+# clean lockfile-controlled install, typecheck, build, 596 domain tests, and dist/ scan):
+scripts/publish-preview.sh <40-char-authorised-main-sha> --dry-run
 
-# Publish to the stable Founder preview URL:
-scripts/publish-preview.sh <authorised-main-sha>
+# Publish to the stable Founder preview URL (uses pinned wrangler@4.177.0):
+scripts/publish-preview.sh <40-char-authorised-main-sha>
+
+# Exceptional pre-integration candidate or rollback publish (requires recorded authority):
+scripts/publish-preview.sh <40-char-commit-sha> \
+  --allow-exceptional-revision --authority-ref="<decision-ref>"
+
+# Print validated rollback plan for a previous deployment ID:
+scripts/publish-preview.sh --rollback-plan <deployment-id> --authority-ref="<decision-ref>"
 ```
 
-The script refuses to deploy any commit that is not an ancestor of `origin/main` unless `--allow-reviewed-candidate` is explicitly passed under Founder/Technical Lead authority.
+The script refuses to deploy any commit that is not the exact current `origin/main` HEAD or that lacks the currently protected reviewed candidate (`1998bbc`) unless `--allow-exceptional-revision` **and** a non-empty `--authority-ref` are explicitly supplied.
+
+When `bun` is not installed directly on PATH, invoke with a pinned shim:
+```bash
+BUN_BIN=/path/to/bun-1.5.0 scripts/publish-preview.sh <40-char-commit-sha> --dry-run
+```
+
+If post-deploy hosted smoke checks fail, the script exits non-zero and prints the rollback plan command referencing the previous deployment ID.
 
 ---
 
@@ -157,7 +175,7 @@ The script refuses to deploy any commit that is not an ancestor of `origin/main`
    - Dashboard: Cloudflare Pages → `covouched-prototype-preview` → Deployments → select a previous successful deployment → **Rollback to this deployment**.
    - API: `POST /accounts/eab63490062c69841585cbf6ee376d84/pages/projects/covouched-prototype-preview/deployments/<deployment_id>/rollback`.
 2. **Initial baseline deployment ID:** `3654c205-621e-4d43-a403-3366322f40f2` (`https://3654c205.covouched-prototype-preview.pages.dev`).
-3. **Source-based republish:** `scripts/publish-preview.sh <previous-authorised-sha> --allow-reviewed-candidate`.
+3. **Source-based republish:** `scripts/publish-preview.sh <40-char-previous-authorised-sha> --allow-exceptional-revision --authority-ref="<decision-ref>"`.
 
 ---
 
