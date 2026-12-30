@@ -21,13 +21,17 @@ import {
   type OperatorAreaId,
   type OperatorRoute,
   type Organisation360TabId,
+  type Partner360TabId,
 } from '../domain/operatorNavigation';
 import {
   projectOperatorOverview,
   projectOperatorShell,
   projectOrganisation360,
   projectOrganisationDirectory,
+  projectPartner360,
+  projectPartnerDirectory,
   type OperatorOrganisationDirectoryFilters,
+  type OperatorPartnerDirectoryFilters,
 } from '../domain/operatorProjections';
 import { btnCls, btnSecondaryCls, inputCls, mutedCls, panelCls, tinyCls, L as tr, Notice, StatusBadge } from './OperatorShared';
 import { OperatorAccountsPanel, OperatorOperatorsPanel } from './OperatorAccessPanels';
@@ -39,6 +43,7 @@ import { OperatorP1Shell } from './operator-p1/OperatorP1Shell';
 import { OperatorP1Overview } from './operator-p1/OperatorP1Overview';
 import { OperatorP1Directory } from './operator-p1/OperatorP1Directory';
 import { OperatorP1Organisation360 } from './operator-p1/OperatorP1Organisation360';
+import { OperatorP1Partner360 } from './operator-p1/OperatorP1Partner360';
 import { P1DeferredAreaNotice, P1DeniedState } from './operator-p1/OperatorP1States';
 
 type TabDef = { id: OperatorTab; en: string; fr: string; permission: OperatorPermission };
@@ -122,6 +127,7 @@ export function OperatorConsoleView({
     area: getFirstPermittedArea(state, actor) ?? 'overview',
     segment: 'organisations',
     orgTab: 'summary',
+    partnerTab: 'summary',
     legacyTab: 'overview',
   }));
   const [dirFilters, setDirFilters] = useState<OperatorOrganisationDirectoryFilters>({
@@ -129,6 +135,11 @@ export function OperatorConsoleView({
     classification: 'all',
     claimStatus: 'all',
     partnerFilter: 'all',
+  });
+  const [partnerFilters, setPartnerFilters] = useState<OperatorPartnerDirectoryFilters>({
+    query: '',
+    classification: 'all',
+    accessStatus: 'all',
   });
   const [tab, setTab] = useState<OperatorTab>('overview');
   const [message, setMessage] = useState<{ text: string; tone: 'info' | 'warn' } | null>(null);
@@ -144,9 +155,17 @@ export function OperatorConsoleView({
     () => projectOrganisationDirectory(state, actor, dirFilters),
     [state, actor, dirFilters]
   );
+  const partnerDirectoryProjection = useMemo(
+    () => projectPartnerDirectory(state, actor, partnerFilters),
+    [state, actor, partnerFilters]
+  );
   const org360Projection = useMemo(
     () => (route.orgId ? projectOrganisation360(state, actor, route.orgId) : null),
     [state, actor, route.orgId]
+  );
+  const partner360Projection = useMemo(
+    () => (route.partnerOrgId ? projectPartner360(state, actor, route.partnerOrgId) : null),
+    [state, actor, route.partnerOrgId]
   );
 
   const navigate = (next: OperatorRoute) => {
@@ -154,6 +173,7 @@ export function OperatorConsoleView({
       ...next,
       segment: next.segment ?? (next.area === 'directory' ? prev.segment ?? 'organisations' : undefined),
       orgTab: next.orgId ? (next.orgTab ?? 'summary') : undefined,
+      partnerTab: next.partnerOrgId ? (next.partnerTab ?? 'summary') : undefined,
       legacyTab: next.area === 'existing' ? (next.legacyTab ?? activeTab) : undefined,
     }));
     if (next.area === 'existing' && next.legacyTab && allowedTabs.some((t) => t.id === next.legacyTab)) {
@@ -558,6 +578,23 @@ export function OperatorConsoleView({
     }
 
     if (route.area === 'directory') {
+      if (route.partnerOrgId && partner360Projection) {
+        return (
+          <OperatorP1Partner360
+            projection={partner360Projection}
+            activeTab={route.partnerTab ?? 'summary'}
+            lang={lang}
+            onChangeTab={(nextTab: Partner360TabId) =>
+              navigate({ ...route, partnerTab: nextTab })
+            }
+            onBack={() =>
+              navigate({ area: 'directory', segment: 'partners' })
+            }
+            onNavigate={navigate}
+            onCommand={execute}
+          />
+        );
+      }
       if (route.orgId && org360Projection) {
         return (
           <OperatorP1Organisation360
@@ -577,13 +614,19 @@ export function OperatorConsoleView({
       return (
         <OperatorP1Directory
           projection={directoryProjection}
+          partnerProjection={partnerDirectoryProjection}
           segment={(route.segment ?? 'organisations') as DirectorySegmentId}
           filters={dirFilters}
+          partnerFilters={partnerFilters}
           lang={lang}
           onChangeSegment={(segment) => navigate({ area: 'directory', segment })}
           onChangeFilters={setDirFilters}
+          onChangePartnerFilters={setPartnerFilters}
           onSelectOrganisation={(orgId) =>
             navigate({ area: 'directory', segment: 'organisations', orgId, orgTab: 'summary' })
+          }
+          onSelectPartner={(partnerOrgId) =>
+            navigate({ area: 'directory', segment: 'partners', partnerOrgId, partnerTab: 'summary' })
           }
           onNavigate={navigate}
         />

@@ -4,9 +4,12 @@ import {
   formatOrgClaimLabel,
   type OperatorOrganisationDirectoryFilters,
   type OperatorOrganisationDirectoryProjection,
+  type OperatorPartnerDirectoryFilters,
+  type OperatorPartnerDirectoryProjection,
 } from '../../domain/operatorProjections';
 import { getOrganisationClassificationLabel } from '../../domain/organisationIdentity';
 import { L as tr, StatusBadge } from '../OperatorShared';
+import { OperatorP1PartnerDirectory } from './OperatorP1PartnerDirectory';
 import {
   ClaimStatusBadge,
   ClassificationBadge,
@@ -34,24 +37,32 @@ const CLAIM_STATUSES: OrgClaimStatus[] = [
 
 export function OperatorP1Directory({
   projection,
+  partnerProjection,
   segment,
   filters,
+  partnerFilters,
   lang,
   onChangeSegment,
   onChangeFilters,
+  onChangePartnerFilters,
   onSelectOrganisation,
+  onSelectPartner,
   onNavigate,
 }: {
   projection: OperatorOrganisationDirectoryProjection;
+  partnerProjection: OperatorPartnerDirectoryProjection;
   segment: DirectorySegmentId;
   filters: OperatorOrganisationDirectoryFilters;
+  partnerFilters: OperatorPartnerDirectoryFilters;
   lang: Language;
   onChangeSegment: (segment: DirectorySegmentId) => void;
   onChangeFilters: (next: OperatorOrganisationDirectoryFilters) => void;
+  onChangePartnerFilters: (next: OperatorPartnerDirectoryFilters) => void;
   onSelectOrganisation: (orgId: string) => void;
+  onSelectPartner: (partnerOrgId: string) => void;
   onNavigate: (route: OperatorRoute) => void;
 }) {
-  if (!projection.permitted) {
+  if (segment === 'organisations' && !projection.permitted) {
     return (
       <P1DeniedState
         lang={lang}
@@ -59,6 +70,18 @@ export function OperatorP1Directory({
           lang,
           'Organisation Directory requires the organisations.view permission.',
           'L’annuaire des organisations requiert l’autorisation organisations.view.'
+        )}
+      />
+    );
+  }
+  if (segment === 'partners' && !partnerProjection.permitted) {
+    return (
+      <P1DeniedState
+        lang={lang}
+        message={tr(
+          lang,
+          'Partners Directory requires the partners.view permission.',
+          'L’annuaire des partenaires requiert l’autorisation partners.view.'
         )}
       />
     );
@@ -116,10 +139,11 @@ export function OperatorP1Directory({
             className={`min-h-[40px] shrink-0 whitespace-nowrap rounded px-3.5 py-2 text-xs font-medium ${
               segment === 'partners'
                 ? 'bg-[#176480] text-white'
-                : 'border border-[#D9E0E3] bg-[#F8F8F8] text-[#52616B] hover:bg-[#EEF2F5]'
+                : 'border border-[#D9E0E3] bg-white text-[#101820] hover:bg-[#F8F8F8]'
             }`}
           >
-            {tr(lang, 'Partners (Phase 2+)', 'Partenaires (Phase 2+)')}
+            {tr(lang, 'Partners', 'Partenaires')}
+            {partnerProjection.permitted ? ` (${partnerProjection.totalUnfiltered})` : ''}
           </button>
           <button
             type="button"
@@ -137,31 +161,14 @@ export function OperatorP1Directory({
         </div>
 
         {segment === 'partners' && (
-          <div className="mt-4 rounded border border-[#D9E0E3] bg-[#F8FBFC] p-5">
-            <h3 className="text-sm font-semibold text-[#101820]">
-              {tr(lang, 'Full Partner 360 is deferred', 'La vue Partenaire 360 complète est reportée')}
-            </h3>
-            <p className="mt-1 text-xs text-[#52616B]">
-              {tr(
-                lang,
-                'Organisations with a genuine partner relationship are visible in the Organisations segment above. Authorised partner operational access controls remain in Existing tools → Partners.',
-                'Les organisations disposant d’une véritable relation partenaire sont visibles dans le segment Organisations. Les contrôles d’accès opérationnel restent dans Outils existants → Partenaires.'
-              )}
-            </p>
-            {projection.canViewPartners ? (
-              <button
-                type="button"
-                onClick={() => onNavigate({ area: 'existing', legacyTab: 'partners' })}
-                className="mt-3 min-h-[40px] rounded border border-[#176480] bg-white px-3 py-1.5 text-xs font-medium text-[#176480] hover:bg-[#EEF6FA]"
-              >
-                {tr(lang, 'Open Existing tools → Partners', 'Ouvrir Outils existants → Partenaires')}
-              </button>
-            ) : (
-              <p className="mt-2 text-xs text-[#8A4B00]">
-                {tr(lang, 'Requires partners.view permission.', 'Requiert l’autorisation partners.view.')}
-              </p>
-            )}
-          </div>
+          <OperatorP1PartnerDirectory
+            projection={partnerProjection}
+            filters={partnerFilters}
+            lang={lang}
+            onChangeFilters={onChangePartnerFilters}
+            onSelectPartner={onSelectPartner}
+            onSelectOrganisation={onSelectOrganisation}
+          />
         )}
 
         {segment === 'individuals' && (
