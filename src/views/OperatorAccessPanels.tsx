@@ -9,9 +9,12 @@ import {
   canOperate,
   getExtendedOperations,
   getOperatorOperations,
+  getOrganisationClassification,
+  getOrganisationClassificationLabel,
+  hasPartnerRelationship,
   isLastAdministrator,
   isOperatorPersona,
-  isPartnerAccessSuspended,
+  isPartnerOperationalAccessBlocked,
   isPlatformAccountActive,
   operatorPermissions,
   Passport,
@@ -353,17 +356,30 @@ export function OperatorAccountsPanel({ state, lang, actor, execute }: PanelProp
                     </p>
                   </div>
                 ))}
-                {partnerOrg && (
+                {partnerOrg && hasPartnerRelationship(partnerOrg) && (
                   <div className="rounded border border-[#D9E0E3] p-2.5 text-sm">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <strong>{partnerOrg.name}</strong>
-                      <StatusBadge tone={isPartnerAccessSuspended(state, partnerOrg.id) ? 'danger' : 'ok'}>
-                        {isPartnerAccessSuspended(state, partnerOrg.id)
+                      <StatusBadge tone={isPartnerOperationalAccessBlocked(state, partnerOrg.id) ? 'danger' : 'ok'}>
+                        {isPartnerOperationalAccessBlocked(state, partnerOrg.id)
                           ? L(lang, 'Operational access suspended', 'Accès opérationnel suspendu')
                           : L(lang, 'Operational access active', 'Accès opérationnel actif')}
                       </StatusBadge>
                     </div>
-                    <p className="text-xs text-[#52616B]">{L(lang, 'Partner workspace representative', 'Représentant d’espace partenaire')}</p>
+                    <p className="text-xs text-[#52616B]">
+                      {getOrganisationClassificationLabel(getOrganisationClassification(partnerOrg), lang)} · {L(lang, 'Partner relationship', 'Relation partenaire')}
+                    </p>
+                  </div>
+                )}
+                {partnerOrg && !hasPartnerRelationship(partnerOrg) && (
+                  <div className="rounded border border-[#D9E0E3] p-2.5 text-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <strong>{partnerOrg.name}</strong>
+                      <StatusBadge tone="neutral">
+                        {getOrganisationClassificationLabel(getOrganisationClassification(partnerOrg), lang)}
+                      </StatusBadge>
+                    </div>
+                    <p className="text-xs text-[#52616B]">{L(lang, 'No partner relationship', 'Aucune relation partenaire')}</p>
                   </div>
                 )}
               </div>

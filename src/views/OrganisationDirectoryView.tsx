@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Building2, Info } from 'lucide-react';
-import { DemoState, Language, OrgClaimStatus } from '../domain';
+import { DemoState, Language, OrgClaimStatus, hasPartnerRelationship } from '../domain';
 
 interface OrganisationDirectoryViewProps {
   state: DemoState;
@@ -15,7 +15,7 @@ export const OrganisationDirectoryView: React.FC<OrganisationDirectoryViewProps>
   t,
   onSubmitOrgClaim,
 }) => {
-  const nonPartnerOrgs = state.organisations.filter((o) => !o.isPartnerWorkspace);
+  const nonPartnerOrgs = state.organisations.filter((o) => !hasPartnerRelationship(o));
   const [selectedOrgId, setSelectedOrgId] = useState<string>('org-lakeview');
   const [evidenceInput, setEvidenceInput] = useState(
     'Registration certificate #REG-2026 & director delegation letter (demo).'

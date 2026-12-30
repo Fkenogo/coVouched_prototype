@@ -2,7 +2,8 @@ import { recordConcernsOrg } from './orgAuthority';
 import { hasInstitutionalPermission } from './institutional';
 import { hasOrgIssuingAuthority, hasOrgVerificationAuthority, withAuthorityLost } from './orgAuthority';
 import { canRequestConnection, findOrganisationByName } from './personalWorkspace';
-import { getExtendedOperations, isPartnerAccessSuspended } from './operatorExtended';
+import { getExtendedOperations } from './operatorExtended';
+import { hasPartnerOrBidderWorkspace, hasPartnerRelationship, isPartnerOperationalAccessBlocked, isPartnerOrganisation } from './organisationIdentity';
 import { getActiveVersion } from './evidence';
 import { contributionFields, confirmableFields, fieldLabel, lockedFields, rolesOf } from './contribution';
 import {
@@ -466,7 +467,7 @@ export function orgRespondToSharedRecord(
   note?: string,
   allowReReview = false
 ): { nextState: DemoState; errorKey?: string } {
-  const org = state.organisations.find((o) => o.id === orgId && !o.isPartnerWorkspace);
+  const org = state.organisations.find((o) => o.id === orgId && !hasPartnerRelationship(o));
   const rep = org?.representatives.find((r) => r.personId === repPersonId);
   if (!org || !rep || !hasOrgVerificationAuthority(state, orgId, repPersonId)) {
     return { nextState: state, errorKey: 'error.orgUnauthorized' };
@@ -608,7 +609,7 @@ export function issueOrgRecordOffer(
     skills: string[];
   }
 ): { nextState: DemoState; errorKey?: string } {
-  const org = state.organisations.find((o) => o.id === params.orgId && !o.isPartnerWorkspace);
+  const org = state.organisations.find((o) => o.id === params.orgId && !hasPartnerRelationship(o));
   if (!org || !hasOrgIssuingAuthority(state, params.orgId, params.issuedByPersonId)) {
     return { nextState: state, errorKey: 'error.orgUnauthorized' };
   }
@@ -967,7 +968,7 @@ export function stageSyntheticPartnerBatch(
   initialDuplicateStatus: PartnerDraftItem['duplicateStatus'] = 'unresolved_duplicate'
 ): { nextState: DemoState; errorKey?: string; batchId?: string; draftId?: string } {
   if (getExtendedOperations(state).partnerOnboardingPaused) return { nextState: state, errorKey: 'error.partnerOnboardingPaused' };
-  if (isPartnerAccessSuspended(state, partnerOrgId)) return { nextState: state, errorKey: 'partner.denied' };
+  if (!isPartnerOrganisation(state, partnerOrgId) || isPartnerOperationalAccessBlocked(state, partnerOrgId)) return { nextState: state, errorKey: 'partner.denied' };
   if (!consentConfirmed) {
     return { nextState: state, errorKey: 'error.partnerConsentRequired' };
   }
@@ -1097,7 +1098,7 @@ export function sendPartnerInvitation(
   }
   const draftDateError = firstDateError(draft.extractedRecords);
   if (draftDateError) return { nextState: state, errorKey: draftDateError };
-  if (isPartnerAccessSuspended(state, draft.partnerOrgId)) {
+  if (isPartnerOperationalAccessBlocked(state, draft.partnerOrgId)) {
     return { nextState: state, errorKey: 'partner.denied' };
   }
   if (operatorId !== undefined) {
@@ -1291,8 +1292,8 @@ export function addToPartnerShortlist(
     return { nextState: state, errorKey: 'partner.denied' };
   }
   const person = state.people[operatorId];
-  const org = state.organisations.find((o) => o.id === partnerOrgId && o.isPartnerWorkspace);
-  if (!org || !person || person.partnerOrgId !== partnerOrgId || lacksFirmAccess(state, operatorId, partnerOrgId) || isPartnerAccessSuspended(state, partnerOrgId)) {
+  const org = state.organisations.find((o) => o.id === partnerOrgId && hasPartnerOrBidderWorkspace(o));
+  if (!org || !person || person.partnerOrgId !== partnerOrgId || lacksFirmAccess(state, operatorId, partnerOrgId) || isPartnerOperationalAccessBlocked(state, partnerOrgId)) {
     return { nextState: state, errorKey: 'partner.denied' };
   }
 
@@ -1351,7 +1352,7 @@ export function removeFromPartnerShortlist(
     return { nextState: state, errorKey: 'partner.denied' };
   }
   const person = state.people[operatorId];
-  if (!person || person.partnerOrgId !== partnerOrgId || lacksFirmAccess(state, operatorId, partnerOrgId)) {
+  if (!person || person.partnerOrgId !== partnerOrgId || lacksFirmAccess(state, operatorId, partnerOrgId) || isPartnerOperationalAccessBlocked(state, partnerOrgId)) {
     return { nextState: state, errorKey: 'partner.denied' };
   }
 
@@ -1377,8 +1378,8 @@ export function sendPartnerEnquiry(
     return { nextState: state, errorKey: 'partner.denied' };
   }
   const operator = state.people[operatorId];
-  const org = state.organisations.find((o) => o.id === partnerOrgId && o.isPartnerWorkspace);
-  if (!org || !operator || operator.partnerOrgId !== partnerOrgId || lacksFirmAccess(state, operatorId, partnerOrgId) || isPartnerAccessSuspended(state, partnerOrgId)) {
+  const org = state.organisations.find((o) => o.id === partnerOrgId && hasPartnerOrBidderWorkspace(o));
+  if (!org || !operator || operator.partnerOrgId !== partnerOrgId || lacksFirmAccess(state, operatorId, partnerOrgId) || isPartnerOperationalAccessBlocked(state, partnerOrgId)) {
     return { nextState: state, errorKey: 'partner.denied' };
   }
 

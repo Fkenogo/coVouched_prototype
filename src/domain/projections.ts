@@ -21,7 +21,8 @@ import {
 import { recordTrust, CONFIRMED_STATUSES, TrustStatus } from './trustStatus';
 import { sameSkill, uniqueSkills } from './skills';
 import { isPlatformAccountActive } from './operator';
-import { isOperatorPersona, isPartnerAccessSuspended } from './operatorExtended';
+import { isOperatorPersona } from './operatorExtended';
+import { hasPartnerOrBidderWorkspace, hasPartnerRelationship, isPartnerOperationalAccessBlocked } from './organisationIdentity';
 import { getActiveVersion, resolveEffectiveEvidence, calculateExperience } from './evidence';
 import {
   Attestation,
@@ -65,7 +66,7 @@ export function getAuthorizedWorkspaces(
   const organisations: { org: Organisation; rep: OrgRepresentative }[] = [];
 
   for (const org of state.organisations) {
-    if (org.isPartnerWorkspace || org.claimStatus !== 'approved') continue;
+    if (hasPartnerRelationship(org) || org.claimStatus !== 'approved') continue;
     const rep = org.representatives.find(
       (r) => r.personId === viewerId && r.authorityStatus === 'active'
     );
@@ -76,9 +77,9 @@ export function getAuthorizedWorkspaces(
 
   const partners = state.organisations.filter(
     (org) =>
-      org.isPartnerWorkspace &&
+      hasPartnerRelationship(org) &&
       person.partnerOrgId === org.id &&
-      !isPartnerAccessSuspended(state, org.id)
+      !isPartnerOperationalAccessBlocked(state, org.id)
   );
 
   return {
@@ -649,7 +650,7 @@ export function projectOrganisationWorkspace(
   orgId: string,
   viewerId: PersonaId
 ): OrganisationWorkspaceProjection | DeniedProjection {
-  const org = state.organisations.find((o) => o.id === orgId && !o.isPartnerWorkspace);
+  const org = state.organisations.find((o) => o.id === orgId && !hasPartnerRelationship(o));
   if (!org || viewerId === 'visitor' || isOperatorPersona(viewerId) || !isPlatformAccountActive(state, viewerId)) {
     return { authorized: false, reasonCode: 'org_not_authorized' };
   }
@@ -699,8 +700,8 @@ export function projectPartnerWorkspace(
     return { authorized: false, reasonCode: 'partner_not_authorized' };
   }
   const person = state.people[viewerId];
-  const org = state.organisations.find((o) => o.id === partnerOrgId && o.isPartnerWorkspace);
-  if (!org || person.partnerOrgId !== partnerOrgId || isPartnerAccessSuspended(state, partnerOrgId) || membershipEnded(state, viewerId, partnerOrgId)) {
+  const org = state.organisations.find((o) => o.id === partnerOrgId && hasPartnerOrBidderWorkspace(o));
+  if (!org || person.partnerOrgId !== partnerOrgId || isPartnerOperationalAccessBlocked(state, partnerOrgId) || membershipEnded(state, viewerId, partnerOrgId)) {
     return { authorized: false, reasonCode: 'partner_not_authorized' };
   }
 

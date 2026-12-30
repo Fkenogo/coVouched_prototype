@@ -1,4 +1,5 @@
 import { withAuthorityLost } from './orgAuthority';
+import { hasPartnerRelationship } from './organisationIdentity';
 import type { DemoState, OrgRepresentative, PersonaId, RepAuthorityStatus } from './types';
 
 export type StaffRole = 'admin' | 'support' | 'commercial';
@@ -679,7 +680,7 @@ export function applyExtendedCommand(
     detail = `partnerOnboardingPaused ${next.partnerOnboardingPaused} -> ${command.paused}; existing batches, drafts and invitations preserved`;
     next.partnerOnboardingPaused = command.paused;
   } else if (command.kind === 'representative') {
-    const org = state.organisations.find((o) => o.id === command.id && o.claimStatus === 'approved' && !o.isPartnerWorkspace);
+    const org = state.organisations.find((o) => o.id === command.id && o.claimStatus === 'approved' && !hasPartnerRelationship(o));
     const person = org?.claimSubmittedBy && state.people[org.claimSubmittedBy];
     if (
       !org ||
@@ -720,7 +721,7 @@ export function applyExtendedCommand(
       ),
     };
   } else if (command.kind === 'representativeStatus') {
-    const org = state.organisations.find((o) => o.id === command.id && !o.isPartnerWorkspace);
+    const org = state.organisations.find((o) => o.id === command.id && !hasPartnerRelationship(o));
     const rep = org?.representatives.find((r) => r.personId === command.personId);
     if (!org || !rep || !['active', 'suspended', 'revoked'].includes(command.status)) {
       return { nextState: state, error: 'target' };
@@ -748,7 +749,7 @@ export function applyExtendedCommand(
     };
     if (command.status !== 'active') updated = withAuthorityLost(updated, org.id, command.personId);
   } else if (command.kind === 'organisation') {
-    const org = state.organisations.find((o) => o.id === command.id && o.claimStatus === 'under_review' && !o.isPartnerWorkspace);
+    const org = state.organisations.find((o) => o.id === command.id && o.claimStatus === 'under_review' && !hasPartnerRelationship(o));
     if (!org || !org.claimEvidenceNote?.trim() || !['approved', 'declined'].includes(command.decision)) {
       return { nextState: state, error: 'target' };
     }
@@ -778,14 +779,14 @@ export function applyExtendedCommand(
       ),
     };
   } else if (command.kind === 'partnerAccess') {
-    const org = state.organisations.find((o) => o.id === command.id && o.isPartnerWorkspace);
+    const org = state.organisations.find((o) => o.id === command.id && hasPartnerRelationship(o));
     if (!org) return { nextState: state, error: 'target' };
     const already = next.partnerAccessSuspended.includes(org.id);
     if (already === command.suspended) return { nextState: state, error: 'unchanged' };
     target = org.id;
     targetLabel = org.name;
     scope = 'partner:access';
-    detail = `partner workspace operational access suspended ${already} -> ${command.suspended}; directory approval and representative authority unchanged`;
+    detail = `partner relationship operational access suspended ${already} -> ${command.suspended}; directory approval and representative authority unchanged`;
     next.partnerAccessSuspended = command.suspended
       ? [...next.partnerAccessSuspended, org.id]
       : next.partnerAccessSuspended.filter((id) => id !== org.id);
@@ -797,11 +798,11 @@ export function applyExtendedCommand(
       if (!person || isOperatorPersona(person.id)) return { nextState: state, error: 'target' };
       label = person.fullName;
     } else if (command.targetType === 'organisation') {
-      const org = state.organisations.find((o) => o.id === command.targetId && !o.isPartnerWorkspace);
+      const org = state.organisations.find((o) => o.id === command.targetId);
       if (!org) return { nextState: state, error: 'target' };
       label = org.name;
     } else {
-      const org = state.organisations.find((o) => o.id === command.targetId && o.isPartnerWorkspace);
+      const org = state.organisations.find((o) => o.id === command.targetId && hasPartnerRelationship(o));
       if (!org) return { nextState: state, error: 'target' };
       label = org.name;
     }

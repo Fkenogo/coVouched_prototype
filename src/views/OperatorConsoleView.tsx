@@ -8,6 +8,8 @@ import {
   canOperate,
   getExtendedOperations,
   getOperatorOperations,
+  hasPartnerRelationship,
+  isPartnerOperationalAccessBlocked,
   operatorPermissions,
   operatorRole,
   isOperatorPersona,
@@ -135,8 +137,9 @@ export function OperatorConsoleView({
           ? tr(lang, 'Commercial', 'Commercial')
           : tr(lang, 'No role', 'Aucun rôle');
 
-  const nonPartnerOrgs = state.organisations.filter((o) => !o.isPartnerWorkspace);
-  const partnerOrgs = state.organisations.filter((o) => o.isPartnerWorkspace);
+  const nonPartnerOrgs = state.organisations.filter((o) => !hasPartnerRelationship(o));
+  const partnerOrgs = state.organisations.filter((o) => hasPartnerRelationship(o));
+  const suspendedPartnerCount = partnerOrgs.filter((o) => isPartnerOperationalAccessBlocked(state, o.id)).length;
   const openCases = ext.cases.filter((c) => c.status !== 'resolved');
   const pendingCommercial = ext.commercialRequests.filter((c) => c.status === 'pending');
   const openIncidents = ops.incidents.filter((i) => i.status !== 'resolved');
@@ -210,9 +213,9 @@ export function OperatorConsoleView({
       key: 'partners',
       tab: 'partners',
       label: tr(lang, 'Partner workspaces', 'Espaces partenaires'),
-      value: `${partnerOrgs.length} · ${tr(lang, 'suspended', 'suspendus')} ${ext.partnerAccessSuspended.length}`,
+      value: `${partnerOrgs.length} · ${tr(lang, 'suspended', 'suspendus')} ${suspendedPartnerCount}`,
       hint: tr(lang, 'Directory approval, representative authority and operational access are separate.', 'Approbation annuaire, autorité des représentants et accès opérationnel sont distincts.'),
-      tone: ext.partnerAccessSuspended.length ? 'warn' : 'neutral',
+      tone: suspendedPartnerCount ? 'warn' : 'neutral',
     },
   ];
 

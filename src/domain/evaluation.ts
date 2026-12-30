@@ -9,7 +9,8 @@ import type { ContributionRole, DemoState, InstitutionWorkspaceType, PersonaId, 
 import { getActiveVersion, hasImpreciseDates, resolveEffectiveEvidence } from './evidence';
 import { BROAD_WORD, degreeLevel, formatYears } from './teamTor';
 import { getInstitutionMemberships } from './institutional';
-import { hasOperatorPermission, isOperatorPersona, isPartnerAccessSuspended } from './operatorExtended';
+import { hasOperatorPermission, isOperatorPersona } from './operatorExtended';
+import { hasPartnerRelationship, isPartnerOperationalAccessBlocked } from './organisationIdentity';
 import type {
   EvidenceDependency,
   AssignmentRecord,
@@ -62,7 +63,7 @@ export function getAssignmentWorkspaceType(
   if (assignment.workspaceType) return assignment.workspaceType;
   const org = state.organisations.find((o) => o.id === assignment.buyerOrgId);
   if (org?.workspaceType) return org.workspaceType;
-  if (org?.isPartnerWorkspace) return 'recruitment';
+  if (hasPartnerRelationship(org)) return 'recruitment';
   if (org?.id === 'org-glpa') return 'procurement';
   return 'organisation';
 }
@@ -84,7 +85,7 @@ export function hasInstitutionalPermissionRaw(
     if (m.personId !== actor || m.orgId !== orgId || m.authorityStatus !== 'active') {
       return false;
     }
-    if (m.workspaceType === 'recruitment' && isPartnerAccessSuspended(state, orgId)) {
+    if (m.workspaceType === 'recruitment' && isPartnerOperationalAccessBlocked(state, orgId)) {
       return false;
     }
     return (m.permissions as string[]).includes(permission);
@@ -650,7 +651,7 @@ export function createAssignmentDraft(
     return refused(state);
   }
   const buyerOrg = state.organisations.find((o) => o.id === input.buyerOrgId);
-  if (!buyerOrg || buyerOrg.isPartnerWorkspace) return { nextState: state, error: 'buyer_org_not_found' };
+  if (!buyerOrg || hasPartnerRelationship(buyerOrg)) return { nextState: state, error: 'buyer_org_not_found' };
   if (!input.reference.trim() || !input.titleEn.trim()) return { nextState: state, error: 'assignment_fields_required' };
   const evaluation = getEvaluationState(state);
   const id = `asg-${input.reference.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;

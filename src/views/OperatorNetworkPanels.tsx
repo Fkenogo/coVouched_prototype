@@ -7,7 +7,10 @@ import {
   canOperate,
   getExtendedOperations,
   getOperatorOperations,
-  isPartnerAccessSuspended,
+  getOrganisationClassification,
+  getOrganisationClassificationLabel,
+  hasPartnerRelationship,
+  isPartnerOperationalAccessBlocked,
 } from '../domain';
 import {
   btnCls,
@@ -275,7 +278,7 @@ export function OperatorOrganisationsPanel({ state, lang, actor, execute }: Pane
   const [statusFilter, setStatusFilter] = useState('all');
   const [countryFilter, setCountryFilter] = useState('all');
   const [selectedId, setSelectedId] = useState('org-cedar');
-  const orgs = state.organisations.filter((o) => !o.isPartnerWorkspace);
+  const orgs = state.organisations;
   const countries = Array.from(new Set(orgs.map((o) => o.country))).sort();
   const q = query.trim().toLowerCase();
   const filtered = orgs
@@ -296,6 +299,7 @@ export function OperatorOrganisationsPanel({ state, lang, actor, execute }: Pane
   const canAuthority = canOperate(state, actor, 'organisations.authority');
 
   const blockers: { label: string; responsible: string }[] = [];
+  const isPartner = org ? hasPartnerRelationship(org) : false;
   if (org) {
     if (org.claimStatus !== 'approved') {
       blockers.push({
@@ -305,17 +309,32 @@ export function OperatorOrganisationsPanel({ state, lang, actor, execute }: Pane
             : org.claimStatus === 'declined'
               ? L(lang, 'Claim was declined; appeal path is open', 'La demande a été refusée ; la voie d’appel est ouverte')
               : L(lang, 'Claim has not been submitted', 'La demande n’a pas été soumise'),
-        responsible: org.claimStatus === 'under_review' ? L(lang, 'Platform operator (claim review)', 'Opérateur plateforme (examen)') : L(lang, 'Claimant', 'Demandeur'),
+        responsible:
+          org.claimStatus === 'under_review'
+            ? isPartner
+              ? L(lang, 'Read-only here (partner organisation)', 'Lecture seule ici (organisation partenaire)')
+              : L(lang, 'Platform operator (claim review)', 'Opérateur plateforme (examen)')
+            : L(lang, 'Claimant', 'Demandeur'),
       });
     }
     if (!org.claimEvidenceNote?.trim()) {
       blockers.push({ label: L(lang, 'Supporting claim information is missing', 'Les informations justificatives manquent'), responsible: L(lang, 'Claimant', 'Demandeur') });
     }
     if (org.claimStatus === 'approved' && !activeRep) {
-      blockers.push({ label: L(lang, 'No active representative authority', 'Aucune autorité de représentant active'), responsible: L(lang, 'Platform operator (delegation)', 'Opérateur plateforme (délégation)') });
+      blockers.push({
+        label: L(lang, 'No active representative authority', 'Aucune autorité de représentant active'),
+        responsible: isPartner
+          ? L(lang, 'Read-only here (partner organisation)', 'Lecture seule ici (organisation partenaire)')
+          : L(lang, 'Platform operator (delegation)', 'Opérateur plateforme (délégation)'),
+      });
     }
     if (reps.some((r) => r.authorityStatus !== 'active')) {
-      blockers.push({ label: L(lang, 'One or more representative authorities are suspended or revoked', 'Une ou plusieurs autorités de représentant sont suspendues ou révoquées'), responsible: L(lang, 'Platform operator (authority)', 'Opérateur plateforme (autorité)') });
+      blockers.push({
+        label: L(lang, 'One or more representative authorities are suspended or revoked', 'Une ou plusieurs autorités de représentant sont suspendues ou révoquées'),
+        responsible: isPartner
+          ? L(lang, 'Read-only here (partner organisation)', 'Lecture seule ici (organisation partenaire)')
+          : L(lang, 'Platform operator (authority)', 'Opérateur plateforme (autorité)'),
+      });
     }
   }
   const stage = !org
@@ -324,7 +343,9 @@ export function OperatorOrganisationsPanel({ state, lang, actor, execute }: Pane
       ? L(lang, 'Claim stage', 'Étape de demande')
       : activeRep
         ? L(lang, 'Workspace ready', 'Espace prêt')
-        : L(lang, 'Approved — delegation pending', 'Approuvée — délégation en attente');
+        : isPartner
+          ? L(lang, 'Approved — no active representative (read-only here)', 'Approuvée — aucun représentant actif (lecture seule ici)')
+          : L(lang, 'Approved — delegation pending', 'Approuvée — délégation en attente');
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.4fr)]">
@@ -365,6 +386,10 @@ export function OperatorOrganisationsPanel({ state, lang, actor, execute }: Pane
             >
               <span>
                 <strong className="block text-sm text-[#101820]">{o.name}</strong>
+                <span className="block text-xs text-[#52616B]">
+                  {getOrganisationClassificationLabel(getOrganisationClassification(o), lang)}
+                  {hasPartnerRelationship(o) ? ` · ${L(lang, 'Partner relationship', 'Relation partenaire')}` : ''}
+                </span>
                 <span className="text-xs text-[#52616B]">{o.city}, {o.country} · {L(lang, 'Representatives', 'Représentants')} {o.representatives.length}</span>
               </span>
               <StatusBadge tone={CLAIM_TONE[o.claimStatus]}>{L(lang, ...CLAIM_LABEL[o.claimStatus])}</StatusBadge>
@@ -383,7 +408,17 @@ export function OperatorOrganisationsPanel({ state, lang, actor, execute }: Pane
                 <h2 className="mt-1 text-xl font-semibold text-[#101820]">{org.name}</h2>
                 <p className="text-sm text-[#52616B]">{L(lang, org.typeEn, org.typeFr)} · {org.city}, {org.country}</p>
               </div>
-              <StatusBadge tone={CLAIM_TONE[org.claimStatus]}>{L(lang, ...CLAIM_LABEL[org.claimStatus])}</StatusBadge>
+              <div className="flex flex-wrap gap-1.5">
+                <StatusBadge tone="neutral">{getOrganisationClassificationLabel(getOrganisationClassification(org), lang)}</StatusBadge>
+                {hasPartnerRelationship(org) && (
+                  <StatusBadge tone={isPartnerOperationalAccessBlocked(state, org.id) ? 'danger' : 'ok'}>
+                    {isPartnerOperationalAccessBlocked(state, org.id)
+                      ? L(lang, 'Partner access suspended', 'Accès partenaire suspendu')
+                      : L(lang, 'Partner relationship active', 'Relation partenaire active')}
+                  </StatusBadge>
+                )}
+                <StatusBadge tone={CLAIM_TONE[org.claimStatus]}>{L(lang, ...CLAIM_LABEL[org.claimStatus])}</StatusBadge>
+              </div>
             </div>
             <div className="mt-3 grid gap-3 md:grid-cols-2">
               <div>
@@ -423,12 +458,33 @@ export function OperatorOrganisationsPanel({ state, lang, actor, execute }: Pane
             <h3 className="font-semibold text-[#101820]">{L(lang, 'Representative authority and scope', 'Autorité et portée des représentants')}</h3>
             <p className={`mt-1 ${tinyCls}`}>{L(lang, 'Representative authority is separate from directory approval. Operators cannot verify records on behalf of an organisation.', 'L’autorité des représentants est distincte de l’approbation d’annuaire. Les opérateurs ne peuvent pas vérifier des expériences au nom d’une organisation.')}</p>
             <div className="mt-2 space-y-2">
-              {reps.map((rep) => (
-                <RepresentativeRow key={`${org.id}-${rep.personId}-${rep.authorityStatus}-${rep.updatedAt}`} orgId={org.id} rep={rep} state={state} lang={lang} actor={actor} execute={execute} />
-              ))}
+              {reps.map((rep) =>
+                hasPartnerRelationship(org) ? (
+                  <div key={`${org.id}-${rep.personId}-${rep.authorityStatus}-${rep.updatedAt}`} className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#D9E0E3] p-2.5 text-sm">
+                    <div>
+                      <strong>{rep.personName}</strong>
+                      <p className="text-xs text-[#52616B]">{rep.roleTitle} · {rep.scopeNote}</p>
+                    </div>
+                    <StatusBadge tone={rep.authorityStatus === 'active' ? 'ok' : rep.authorityStatus === 'suspended' ? 'warn' : 'danger'}>
+                      {L(lang, ...REP_STATUS[rep.authorityStatus])}
+                    </StatusBadge>
+                  </div>
+                ) : (
+                  <RepresentativeRow key={`${org.id}-${rep.personId}-${rep.authorityStatus}-${rep.updatedAt}`} orgId={org.id} rep={rep} state={state} lang={lang} actor={actor} execute={execute} />
+                )
+              )}
               {!reps.length && <p className={mutedCls}>{L(lang, 'No representative authority recorded.', 'Aucune autorité de représentant enregistrée.')}</p>}
             </div>
-            {org.claimStatus === 'approved' && claimant && !claimantHasRep && !agent_is_operator(claimant) && (
+            {hasPartnerRelationship(org) && (
+              <p className={`mt-2 ${tinyCls}`}>
+                {L(
+                  lang,
+                  'Partner relationship operational access is managed from the Partners view. Representative authority changes are read-only here for partner organisations.',
+                  'L’accès opérationnel lié à la relation partenaire se gère dans la vue Partenaires. Les changements d’autorité des représentants sont en lecture seule ici pour les organisations partenaires.'
+                )}
+              </p>
+            )}
+            {!hasPartnerRelationship(org) && org.claimStatus === 'approved' && claimant && !claimantHasRep && !agent_is_operator(claimant) && (
               <div className="mt-3">
                 <GrantAuthorityForm org={org} state={state} lang={lang} actor={actor} execute={execute} />
               </div>
@@ -453,7 +509,7 @@ export function OperatorOrganisationsPanel({ state, lang, actor, execute }: Pane
             ) : (
               <Notice tone="ok">{L(lang, 'No onboarding blockers for this organisation in the synthetic dataset.', 'Aucun blocage d’intégration pour cette organisation dans les données synthétiques.')}</Notice>
             )}
-            {org.claimStatus === 'under_review' && (
+            {!hasPartnerRelationship(org) && org.claimStatus === 'under_review' && (
               <div className="mt-3">
                 <h4 className="mb-2 text-sm font-semibold text-[#101820]">{L(lang, 'Permitted claim review action', 'Action d’examen autorisée')}</h4>
                 {canReview ? (
@@ -506,7 +562,7 @@ export function OperatorPartnersPanel({ state, lang, actor, execute }: PanelProp
   const [query, setQuery] = useState('');
   const [accessFilter, setAccessFilter] = useState('all');
   const [selectedId, setSelectedId] = useState('org-northfield');
-  const partners = state.organisations.filter((o) => o.isPartnerWorkspace);
+  const partners = state.organisations.filter((o) => hasPartnerRelationship(o));
   const ext = getExtendedOperations(state);
   const ops = getOperatorOperations(state);
   const q = query.trim().toLowerCase();
@@ -514,7 +570,7 @@ export function OperatorPartnersPanel({ state, lang, actor, execute }: PanelProp
     .filter((o) => !q || [o.name, o.typeEn, o.typeFr, o.city, o.country].join(' ').toLowerCase().includes(q))
     .filter((o) => {
       if (accessFilter === 'all') return true;
-      const suspended = isPartnerAccessSuspended(state, o.id);
+      const suspended = isPartnerOperationalAccessBlocked(state, o.id);
       return accessFilter === 'suspended' ? suspended : !suspended;
     })
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -525,9 +581,9 @@ export function OperatorPartnersPanel({ state, lang, actor, execute }: PanelProp
   const canManageAccess = canOperate(state, actor, 'partners.access');
 
   if (!org) {
-    return <section className={panelCls}><p className={mutedCls}>{L(lang, 'No partner workspaces exist.', 'Aucun espace partenaire n’existe.')}</p></section>;
+    return <section className={panelCls}><p className={mutedCls}>{L(lang, 'No partner relationships exist.', 'Aucune relation partenaire n’existe.')}</p></section>;
   }
-  const suspended = isPartnerAccessSuspended(state, org.id);
+  const suspended = isPartnerOperationalAccessBlocked(state, org.id);
   const batches = state.partnerBatches.filter((b) => b.partnerOrgId === org.id);
   const drafts = state.partnerDrafts.filter((d) => d.partnerOrgId === org.id && !d.deletedAt);
   const duplicateCount = drafts.filter((d) => d.duplicateStatus === 'unresolved_duplicate').length;
@@ -623,7 +679,7 @@ export function OperatorPartnersPanel({ state, lang, actor, execute }: PanelProp
         <p className={`mt-2 ${tinyCls}`}>{filtered.length} {L(lang, 'partners', 'partenaires')}</p>
         <div className="mt-1 divide-y divide-[#D9E0E3] border-y border-[#D9E0E3]">
           {filtered.map((p) => {
-            const isSuspended = isPartnerAccessSuspended(state, p.id);
+            const isSuspended = isPartnerOperationalAccessBlocked(state, p.id);
             return (
               <button
                 key={p.id}
@@ -654,6 +710,7 @@ export function OperatorPartnersPanel({ state, lang, actor, execute }: PanelProp
               <p className="text-sm text-[#52616B]">{L(lang, org.typeEn, org.typeFr)} · {org.city}, {org.country}</p>
             </div>
             <div className="flex flex-wrap gap-1.5">
+              <StatusBadge tone="neutral">{getOrganisationClassificationLabel(getOrganisationClassification(org), lang)}</StatusBadge>
               <StatusBadge tone={suspended ? 'danger' : 'ok'}>
                 {suspended ? L(lang, 'Workspace access suspended', 'Accès à l’espace suspendu') : L(lang, 'Workspace access active', 'Accès à l’espace actif')}
               </StatusBadge>

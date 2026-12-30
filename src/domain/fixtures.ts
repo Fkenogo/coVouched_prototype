@@ -522,6 +522,13 @@ export function createInitialDemoState(): DemoState {
         typeFr: 'Agence de recrutement fictive',
         country: 'Uganda',
         city: 'Kampala',
+        partnerRelationship: {
+          status: 'active',
+          scope: 'partner_workspace',
+          establishedAt: '2025-08-01',
+          noteEn: 'Established synthetic recruitment and data onboarding partner relationship.',
+          noteFr: 'Relation de partenariat synthétique établie pour le recrutement et l’intégration de données.',
+        },
         isPartnerWorkspace: true,
         claimStatus: 'approved',
         claimHistory: [
@@ -551,6 +558,13 @@ export function createInitialDemoState(): DemoState {
         typeFr: 'Partenaire de recrutement (fictif · test d’isolation)',
         country: 'Kenya',
         city: 'Nairobi',
+        partnerRelationship: {
+          status: 'active',
+          scope: 'partner_workspace',
+          establishedAt: '2025-08-05',
+          noteEn: 'Established synthetic recruitment partner relationship (isolation check fixture).',
+          noteFr: 'Relation de partenariat synthétique établie (test d’isolation).',
+        },
         isPartnerWorkspace: true,
         claimStatus: 'approved',
         claimHistory: [
@@ -601,7 +615,6 @@ export function createInitialDemoState(): DemoState {
         typeFr: 'Cabinet de conseil (fictif)',
         country: 'Rwanda',
         city: 'Kigali',
-        isPartnerWorkspace: true,
         claimStatus: 'approved',
         claimHistory: [
           { id: 'claim-kigali-1', date: '2026-02-01', action: 'directory_created', note: 'Synthetic consulting firm bid workspace.' },

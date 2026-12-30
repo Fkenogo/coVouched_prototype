@@ -1,4 +1,5 @@
 import { reconcileAuthority } from '../domain/orgAuthority';
+import { normaliseOrganisationIdentity, normalisePartnerAccessSuspended } from '../domain/organisationIdentity';
 import {
   CACHE_PREF_KEY,
   DEMO_STORAGE_KEY,
@@ -30,7 +31,7 @@ function withSeededScope(saved: DemoState, seed: DemoState): DemoState {
 }
 
 /** Raised whenever the rules change in a way older saved data cannot be read under. */
-export const DATA_REVISION = 'ws-per-001-opp-corr-001';
+export const DATA_REVISION = 'cou-op-align-002-pre-001';
 
 /** The saved text when it predates the current rules. It is left exactly as it is until the reader resets. */
 export function staleSave(raw: string | null): string | null {
@@ -75,16 +76,8 @@ export function loadDemoState(): DemoState {
       };
     }
 
-    return withoutSavedFileDetails(reconcileAuthority(withSeededScope(withSeededTeamEvaluation(withDemoPassports({
-      ...seed,
-      ...parsed,
-      passportDraft: parsed.passportDraft ? normalisePassportDraft(parsed.passportDraft) : undefined,
-      // Without this, a saved state would take the fresh seed's permissions for its own.
-      evaluationPermissions: parsed.evaluationPermissions,
-      people: parsed.people ? { ...seed.people, ...parsed.people } : seed.people,
-      partnerShortlists: parsed.partnerShortlists ?? seed.partnerShortlists,
-      institutional: withSeededAdministrators(parsed.institutional, seed.institutional),
-      organisations: (parsed.organisations ?? seed.organisations).map((org) => {
+    const normalisedOrgs = normaliseOrganisationIdentity(
+      (parsed.organisations ?? seed.organisations).map((org) => {
         const seedOrg = seed.organisations.find((s) => s.id === org.id);
         return {
           ...org,
@@ -100,6 +93,33 @@ export function loadDemoState(): DemoState {
           }),
         };
       }),
+      seed.organisations
+    );
+
+    const normalisedOperatorOps = parsed.operatorOps?.extended
+      ? {
+          ...parsed.operatorOps,
+          extended: {
+            ...parsed.operatorOps.extended,
+            partnerAccessSuspended: normalisePartnerAccessSuspended(
+              parsed.operatorOps.extended.partnerAccessSuspended ?? [],
+              normalisedOrgs
+            ),
+          },
+        }
+      : parsed.operatorOps;
+
+    return withoutSavedFileDetails(reconcileAuthority(withSeededScope(withSeededTeamEvaluation(withDemoPassports({
+      ...seed,
+      ...parsed,
+      passportDraft: parsed.passportDraft ? normalisePassportDraft(parsed.passportDraft) : undefined,
+      // Without this, a saved state would take the fresh seed's permissions for its own.
+      evaluationPermissions: parsed.evaluationPermissions,
+      people: parsed.people ? { ...seed.people, ...parsed.people } : seed.people,
+      partnerShortlists: parsed.partnerShortlists ?? seed.partnerShortlists,
+      institutional: withSeededAdministrators(parsed.institutional, seed.institutional),
+      organisations: normalisedOrgs,
+      operatorOps: normalisedOperatorOps ?? seed.operatorOps,
     })), seed)));
   } catch {
     return seed;

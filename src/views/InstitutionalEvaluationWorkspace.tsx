@@ -1493,9 +1493,7 @@ export const InstitutionalPartnershipsPanel: React.FC<
   const canManage = context.permissions.includes('partnerships.manage');
   const orgName = (id: string) => state.organisations.find((o) => o.id === id)?.name ?? id;
   const candidateOrgs = state.organisations.filter(
-    (o) => o.id !== orgId && o.claimStatus === 'approved' && !o.isPartnerWorkspace
-      ? true
-      : o.id !== orgId && o.claimStatus === 'approved'
+    (o) => o.id !== orgId && o.claimStatus === 'approved'
   );
 
   const create = () => {

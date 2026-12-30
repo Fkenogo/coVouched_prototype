@@ -6,8 +6,11 @@ import {
   canOperate,
   getExtendedOperations,
   getOperatorAnalytics,
+  getOrganisationClassification,
+  getOrganisationClassificationLabel,
+  hasPartnerRelationship,
   isOperatorPersona,
-  isPartnerAccessSuspended,
+  isPartnerOperationalAccessBlocked,
 } from '../domain';
 import {
   btnCls,
@@ -141,8 +144,8 @@ export function OperatorOnboardingPanel({ state, lang, actor, execute, onOpenTab
   const accounts = Object.values(state.people)
     .filter((p) => !isOperatorPersona(p.id))
     .sort((a, b) => a.fullName.localeCompare(b.fullName));
-  const orgs = state.organisations.filter((o) => !o.isPartnerWorkspace);
-  const partners = state.organisations.filter((o) => o.isPartnerWorkspace);
+  const orgs = state.organisations;
+  const partners = state.organisations.filter((o) => hasPartnerRelationship(o));
   const canReview = canOperate(state, actor, 'organisations.review');
   const canAuthority = canOperate(state, actor, 'organisations.authority');
   const canPartnerAccess = canOperate(state, actor, 'partners.access');
@@ -247,6 +250,8 @@ export function OperatorOnboardingPanel({ state, lang, actor, execute, onOpenTab
           <p className={`mt-1 ${tinyCls}`}>{L(lang, 'Claim review and representative authority remain separate. Operators cannot verify records on behalf of an organisation.', 'L’examen de la demande et l’autorité des représentants restent distincts. Les opérateurs ne peuvent pas vérifier des expériences au nom d’une organisation.')}</p>
           <div className="mt-3 space-y-2">
             {orgs.map((org) => {
+              const isPartner = hasPartnerRelationship(org);
+              const classificationLabel = getOrganisationClassificationLabel(getOrganisationClassification(org), lang);
               const reps = org.representatives;
               const activeRep = reps.some((r) => r.authorityStatus === 'active');
               const orgCases = ext.cases.filter((c) => c.organisationId === org.id);
@@ -254,19 +259,29 @@ export function OperatorOnboardingPanel({ state, lang, actor, execute, onOpenTab
               if (org.claimStatus !== 'approved') {
                 blockers.push(
                   org.claimStatus === 'under_review'
-                    ? L(lang, 'Claim under review (platform operator)', 'Demande en examen (opérateur plateforme)')
+                    ? isPartner
+                      ? L(lang, 'Claim under review (read-only for partner organisations here)', 'Demande en examen (lecture seule ici pour les organisations partenaires)')
+                      : L(lang, 'Claim under review (platform operator)', 'Demande en examen (opérateur plateforme)')
                     : org.claimStatus === 'declined'
                       ? L(lang, 'Claim declined — appeal path open (claimant)', 'Demande refusée — appel ouvert (demandeur)')
                       : L(lang, 'Claim not submitted (prospective representative)', 'Demande non soumise (représentant potentiel)')
                 );
               }
               if (!org.claimEvidenceNote?.trim()) blockers.push(L(lang, 'Supporting information missing (claimant)', 'Informations justificatives manquantes (demandeur)'));
-              if (org.claimStatus === 'approved' && !activeRep) blockers.push(L(lang, 'Representative authority not delegated or inactive (platform operator)', 'Autorité de représentant non déléguée ou inactive (opérateur plateforme)'));
+              if (org.claimStatus === 'approved' && !activeRep) {
+                blockers.push(
+                  isPartner
+                    ? L(lang, 'No active representative authority (managed outside Organisations claim/authority actions)', 'Aucune autorité de représentant active (gérée hors des actions de demande/autorité Organisations)')
+                    : L(lang, 'Representative authority not delegated or inactive (platform operator)', 'Autorité de représentant non déléguée ou inactive (opérateur plateforme)')
+                );
+              }
               const stage =
                 org.claimStatus === 'approved'
                   ? activeRep
                     ? L(lang, 'Workspace ready', 'Espace prêt')
-                    : L(lang, 'Approved — delegation pending', 'Approuvée — délégation en attente')
+                    : isPartner
+                      ? L(lang, 'Approved — no active representative (read-only here)', 'Approuvée — aucun représentant actif (lecture seule ici)')
+                      : L(lang, 'Approved — delegation pending', 'Approuvée — délégation en attente')
                   : org.claimStatus === 'under_review'
                     ? L(lang, 'Claim under review', 'Demande en examen')
                     : org.claimStatus === 'declined'
@@ -278,43 +293,57 @@ export function OperatorOnboardingPanel({ state, lang, actor, execute, onOpenTab
                       blockers.map((b) =>
                         b.includes('claimant') || b.includes('demandeur') || b.includes('prospective') || b.includes('potentiel')
                           ? L(lang, 'Claimant / prospective representative', 'Demandeur / représentant potentiel')
-                          : L(lang, 'Platform operator', 'Opérateur plateforme')
+                          : isPartner
+                            ? L(lang, 'Partner relationship (read-only here)', 'Relation partenaire (lecture seule ici)')
+                            : L(lang, 'Platform operator', 'Opérateur plateforme')
                       )
                     )
                   ).join(' / ')
                 : L(lang, 'No action needed', 'Aucune action requise');
+              const canOpenClaimReview = !isPartner && org.claimStatus === 'under_review' && canReview;
+              const canOpenAuthority = !isPartner && org.claimStatus === 'approved' && !activeRep && canAuthority;
+              const canAssist = canOperate(state, actor, 'onboarding.assist');
               return (
                 <OnboardingRow
                   key={org.id}
                   lang={lang}
                   name={org.name}
-                  meta={`${org.city}, ${org.country} · ${L(lang, org.typeEn, org.typeFr)}`}
+                  meta={`${org.city}, ${org.country} · ${classificationLabel}${isPartner ? ` · ${L(lang, 'Partner relationship', 'Relation partenaire')}` : ''}`}
                   stage={stage}
                   blockers={blockers}
                   responsible={responsible}
                   cases={caseSummary(orgCases, lang)}
                 >
                   <div className="mb-2 flex flex-wrap gap-2">
-                    {org.claimStatus === 'under_review' && canReview && (
+                    {canOpenClaimReview && (
                       <button type="button" className={btnSecondaryCls} onClick={() => onOpenTab('organisations')}>
                         {L(lang, 'Open claim review', 'Ouvrir l’examen de la demande')}
                       </button>
                     )}
-                    {org.claimStatus === 'approved' && !activeRep && canAuthority && (
+                    {canOpenAuthority && (
                       <button type="button" className={btnSecondaryCls} onClick={() => onOpenTab('organisations')}>
                         {L(lang, 'Open representative authority', 'Ouvrir l’autorité des représentants')}
+                      </button>
+                    )}
+                    {isPartner && (
+                      <button type="button" className={btnSecondaryCls} onClick={() => onOpenTab('partners')}>
+                        {L(lang, 'Open partner view', 'Ouvrir la vue partenaire')}
                       </button>
                     )}
                   </div>
                   <p className={`mb-2 ${tinyCls}`}>
                     {L(lang, 'Next permitted action', 'Prochaine action autorisée')}:{' '}
-                    {org.claimStatus === 'under_review' && canReview
+                    {canOpenClaimReview
                       ? L(lang, 'Review the claim in Organisations.', 'Examiner la demande dans Organisations.')
-                      : org.claimStatus === 'approved' && !activeRep && canAuthority
+                      : canOpenAuthority
                         ? L(lang, 'Delegate scoped representative authority in Organisations.', 'Déléguer une autorité ciblée dans Organisations.')
-                        : canOperate(state, actor, 'onboarding.assist')
-                          ? L(lang, 'Create an assisted onboarding support case.', 'Créer un dossier d’assistance à l’intégration.')
-                          : L(lang, 'Read-only — no permitted operator action.', 'Lecture seule — aucune action opérateur autorisée.')}
+                        : isPartner
+                          ? canAssist
+                            ? L(lang, 'Manage operational access in Partners, or create an assisted onboarding support case here. Claim review and representative authority are unavailable for partner organisations in Organisations.', 'Gérer l’accès opérationnel dans Partenaires, ou créer un dossier d’assistance ici. L’examen de demande et l’autorité des représentants ne sont pas disponibles ici pour les organisations partenaires.')
+                            : L(lang, 'Read-only — claim review and representative authority are unavailable here for partner organisations.', 'Lecture seule — l’examen de demande et l’autorité des représentants ne sont pas disponibles ici pour les organisations partenaires.')
+                          : canAssist
+                            ? L(lang, 'Create an assisted onboarding support case.', 'Créer un dossier d’assistance à l’intégration.')
+                            : L(lang, 'Read-only — no permitted operator action.', 'Lecture seule — aucune action opérateur autorisée.')}
                   </p>
                   {blockers.length > 0 && (
                     <AssistAction targetType="organisation" targetId={org.id} state={state} lang={lang} actor={actor} execute={execute} />
@@ -332,7 +361,7 @@ export function OperatorOnboardingPanel({ state, lang, actor, execute, onOpenTab
           <p className={`mt-1 ${tinyCls}`}>{L(lang, 'Aggregate progress only. Candidate drafts, contact details and passport contents remain private. Operators cannot publish passports for candidates or resolve duplicates on behalf of the partner.', 'Progression agrégée uniquement. Les brouillons, coordonnées et contenus de passeports restent privés. Les opérateurs ne peuvent pas publier de passeports pour les candidats ni résoudre les doublons à la place du partenaire.')}</p>
           <div className="mt-3 space-y-2">
             {partners.map((org) => {
-              const accessSuspended = isPartnerAccessSuspended(state, org.id);
+              const accessSuspended = isPartnerOperationalAccessBlocked(state, org.id);
               const batches = state.partnerBatches.filter((b) => b.partnerOrgId === org.id);
               const drafts = state.partnerDrafts.filter((d) => d.partnerOrgId === org.id && !d.deletedAt);
               const duplicates = drafts.filter((d) => d.duplicateStatus === 'unresolved_duplicate').length;
