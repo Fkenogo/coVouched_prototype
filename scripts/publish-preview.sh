@@ -39,8 +39,8 @@ readonly STABLE_URL="https://covouched-prototype-preview.pages.dev"
 readonly WRANGLER_VERSION="4.177.0"
 # Hardcoded protected baseline (advance ONLY via reviewed commit after each
 # authorised publication succeeds; never overridable via environment variable).
-# Advanced to 29a0097 under COU-OP-PREVIEW-AUTH-001 (deployment 21e02200-c234-4a94-a497-eee6fec12f12).
-readonly PROTECTED_CANDIDATE_SHA="29a009774d5bc7994f85929bd60abc4e1b893e8f"
+# Reconciled to 506a019 under COU-OP-PREVIEW-AUTH-001 (deployment 8cf8e861-0394-4302-80e3-41cbf968d9b7).
+readonly PROTECTED_CANDIDATE_SHA="506a0196ecff528b8a15e686556970ae3fb192f0"
 readonly BUN_BIN="${BUN_BIN:-bun}"
 
 DRY_RUN=false
@@ -51,6 +51,7 @@ TARGET_SHA=""
 ROLLBACK_DEPLOYMENT_ID=""
 WORKTREE=""
 DEPLOY_LOG=""
+SERVED_JS=""
 REPO_ROOT=""
 
 sha256_file() {
@@ -73,6 +74,9 @@ cleanup() {
   fi
   if [[ -n "$DEPLOY_LOG" && -f "$DEPLOY_LOG" ]]; then
     rm -f "$DEPLOY_LOG"
+  fi
+  if [[ -n "$SERVED_JS" && -f "$SERVED_JS" ]]; then
+    rm -f "$SERVED_JS"
   fi
 }
 trap cleanup EXIT INT TERM
@@ -276,7 +280,7 @@ if [[ "$ALLOW_EXCEPTIONAL" != "true" ]]; then
     if ! git -C "$REPO_ROOT" merge-base --is-ancestor "$PROTECTED_CANDIDATE_SHA" "$TARGET_SHA" 2>/dev/null; then
       echo "ERROR: $TARGET_SHA does NOT contain the currently protected reviewed candidate ($PROTECTED_CANDIDATE_SHA)." >&2
       echo "Refusing to overwrite the live reviewed preview with a stale origin/main revision." >&2
-      echo "Complete authorised integration of PRs #17-#21 first, or pass --allow-exceptional-revision --authority-ref=\"<ref>\"." >&2
+      echo "Complete authorised integration of the protected candidate first, or pass --allow-exceptional-revision --authority-ref=\"<ref>\"." >&2
       exit 1
     fi
   else
@@ -486,4 +490,4 @@ echo "==> Publication verified."
 echo "    Stable URL:     $STABLE_URL"
 [[ -n "$DEPLOY_URL" ]] && echo "    Deployment URL: $DEPLOY_URL"
 echo "    Source SHA:     $TARGET_SHA"
-echo "    Next step:      Advance PROTECTED_CANDIDATE_SHA to $TARGET_SHA in a reviewed commit on PR #22."
+echo "    Next step:      Advance PROTECTED_CANDIDATE_SHA to $TARGET_SHA in a reviewed commit after publication verification."
