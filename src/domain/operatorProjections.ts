@@ -32,8 +32,10 @@ import {
   ALTERNATIVE_B_AREAS,
   getAllowedLegacyTabs,
   ORGANISATION_360_TABS,
+  PARTNER_360_TABS,
   type OperatorAreaId,
   type Organisation360TabId,
+  type Partner360TabId,
   type OperatorRoute,
 } from './operatorNavigation';
 
@@ -695,9 +697,11 @@ export function projectOperatorShell(state: DemoState, actor: PersonaId): Operat
       ? false
       : area.transitional
         ? allowedLegacyTabs.length > 0
-        : area.phase1Active
-          ? !area.requiredPermission || canOperate(state, actor, area.requiredPermission)
-          : false;
+        : area.id === 'directory'
+          ? canOperate(state, actor, 'organisations.view') || canOperate(state, actor, 'partners.view')
+          : area.phase1Active
+            ? !area.requiredPermission || canOperate(state, actor, area.requiredPermission)
+            : false;
     return {
       id: area.id,
       labelEn: area.en,
@@ -1301,7 +1305,7 @@ export function projectOrganisation360(
       : []),
     ...(canViewAudit
       ? ops.audit
-          .filter((a) => a.target === org.id || a.target.includes(org.id))
+          .filter((a) => a.target === org.id)
           .map((a) => ({
             id: `audit-${a.id}`,
             kind: 'audit' as const,
@@ -1322,12 +1326,23 @@ export function projectOrganisation360(
 
   const contextualActions: OperatorContextualActionDTO[] = [];
   if (isPartner) {
+    if (canOperate(state, actor, 'partners.view')) {
+      contextualActions.push({
+        id: 'act-open-partner-360',
+        labelEn: 'Open Partner 360',
+        labelFr: 'Ouvrir Partenaire 360',
+        descriptionEn: 'View relationship, onboarding, dataset aggregates and operational access for this organisation.',
+        descriptionFr: 'Consultez la relation, l’intégration, les agrégats de jeux de données et l’accès opérationnel.',
+        destination: { area: 'directory', segment: 'partners', partnerOrgId: org.id, partnerTab: 'summary' },
+        enabled: true,
+      });
+    }
     contextualActions.push({
       id: 'act-open-partner',
       labelEn: 'Open Partner tools',
       labelFr: 'Ouvrir les outils partenaires',
-      descriptionEn: 'Manage partner operational access in the preserved Existing tools view.',
-      descriptionFr: 'Gérez l’accès opérationnel partenaire dans Outils existants.',
+      descriptionEn: 'Manage partner operational access in the preserved Existing tools view (no entity-scoped deep link yet).',
+      descriptionFr: 'Gérez l’accès opérationnel partenaire dans Outils existants (aucun lien profond par entité pour l’instant).',
       destination: canOperate(state, actor, 'partners.view') ? { area: 'existing', legacyTab: 'partners' } : null,
       enabled: canOperate(state, actor, 'partners.view'),
       permissionNoteEn: canOperate(state, actor, 'partners.view')
@@ -1509,4 +1524,969 @@ export function formatOrgClaimLabel(status: OrgClaimStatus, lang: Language): str
   };
   const pair = map[status] ?? [status, status];
   return lang === 'fr' ? pair[1] : pair[0];
+}
+
+// =============================================================================
+// COU-OP-ALIGN-002-P2 — Partners Directory & Partner 360 Projections
+// =============================================================================
+
+export interface OperatorPartnerDirectoryFilters {
+  query?: string;
+  classification?: OrganisationClassification | 'all';
+  accessStatus?: 'all' | 'active' | 'suspended';
+}
+
+export interface OperatorPartnerRowDTO {
+  id: string;
+  name: string;
+  classification: OrganisationClassification;
+  classificationLabelEn: string;
+  classificationLabelFr: string;
+  country: string;
+  city: string;
+  claimStatus: OrgClaimStatus;
+  relationshipStatus: 'active';
+  establishedAt: string | null;
+  accessStatus: 'active' | 'suspended';
+  batchCount: number;
+  activeDraftCount: number;
+  unresolvedDuplicateCount: number;
+  openSupportCaseCount: number | null;
+  pendingProposalCount: number | null;
+  attentionCount: number;
+  highestSeverity: AttentionSeverity | null;
+  canViewOrganisation: boolean;
+}
+
+export interface OperatorPartnerDirectoryProjection {
+  permitted: boolean;
+  items: OperatorPartnerRowDTO[];
+  totalUnfiltered: number;
+  totalFiltered: number;
+  activeAccessCount: number;
+  suspendedAccessCount: number;
+  totalBatches: number;
+  totalActiveDrafts: number;
+  totalUnresolvedDuplicates: number;
+  canViewOrganisations: boolean;
+  canManagePartnerAccess: boolean;
+  canAssistOnboarding: boolean;
+  canViewSupport: boolean;
+  canViewCommercial: boolean;
+}
+
+export interface PartnerOnboardingStageDTO {
+  key: string;
+  labelEn: string;
+  labelFr: string;
+  status: 'done' | 'blocked' | 'pending';
+  detailEn: string;
+  detailFr: string;
+  responsibleEn: string;
+  responsibleFr: string;
+}
+
+export interface PartnerMetricRowDTO {
+  id: string;
+  labelEn: string;
+  labelFr: string;
+  value: string | number;
+  denominatorEn?: string;
+  denominatorFr?: string;
+  periodEn: string;
+  periodFr: string;
+  available: boolean;
+  noteEn: string;
+  noteFr: string;
+}
+
+export interface PartnerCommercialProposalDTO {
+  id: string;
+  offerId: string;
+  status: 'pending' | 'approved' | 'declined';
+  requestedAt: string;
+  decidedAt?: string;
+  noteEn: string;
+  noteFr: string;
+  decisionReason?: string;
+}
+
+export interface OperatorPartner360Projection {
+  permitted: boolean;
+  found: boolean;
+  notAPartner: boolean;
+  header: {
+    id: string;
+    name: string;
+    classification: OrganisationClassification;
+    classificationLabelEn: string;
+    classificationLabelFr: string;
+    claimStatus: OrgClaimStatus;
+    country: string;
+    city: string;
+    relationshipStatus: 'active';
+    accessStatus: 'active' | 'suspended';
+    establishedAt: string | null;
+    scope: string;
+    readOnly: boolean;
+    roleLabelEn: string;
+    roleLabelFr: string;
+    canViewOrganisation: boolean;
+  } | null;
+  tabs: {
+    id: Partner360TabId;
+    labelEn: string;
+    labelFr: string;
+    permitted: boolean;
+    permissionNoteEn?: string;
+    permissionNoteFr?: string;
+  }[];
+  summary: {
+    relationshipStatus: 'active';
+    accessStatus: 'active' | 'suspended';
+    readyStageCount: number;
+    totalStageCount: number;
+    blockerCount: number;
+    batchCount: number;
+    activeDraftCount: number;
+    unresolvedDuplicateCount: number;
+    publishedOpportunityCount: number;
+    activeMemberCount: number;
+    activeRepCount: number;
+    openSupportCaseCount: number | null;
+    pendingProposalCount: number | null;
+    relationshipNoteEn: string;
+    relationshipNoteFr: string;
+  } | null;
+  relationship: {
+    canonicalId: string;
+    displayName: string;
+    classificationLabelEn: string;
+    classificationLabelFr: string;
+    relationshipStatus: 'active';
+    scope: string;
+    establishedAt: string | null;
+    noteEn: string;
+    noteFr: string;
+    relationshipOwnerEn: string;
+    relationshipOwnerFr: string;
+    agreementReferenceEn: string;
+    agreementReferenceFr: string;
+    provenanceNoteEn: string;
+    provenanceNoteFr: string;
+    permittedContacts: OperatorSafeRepresentativeDTO[];
+    contactPrivacyNoteEn: string;
+    contactPrivacyNoteFr: string;
+    canViewOrganisation: boolean;
+  } | null;
+  datasets: {
+    stages: PartnerOnboardingStageDTO[];
+    batchCount: number;
+    consentMissingBatchCount: number;
+    activeDraftCount: number;
+    unresolvedDuplicateCount: number;
+    invitationCounts: {
+      not_sent: number;
+      sent: number;
+      claimed: number;
+      declined: number;
+      expired: number;
+    };
+    onboardingPaused: boolean;
+    importErrorsNoteEn: string;
+    importErrorsNoteFr: string;
+    privacyNoteEn: string;
+    privacyNoteFr: string;
+  } | null;
+  usage: {
+    metrics: PartnerMetricRowDTO[];
+    privacyNoteEn: string;
+    privacyNoteFr: string;
+  } | null;
+  outcomes: {
+    supportedMetrics: PartnerMetricRowDTO[];
+    unavailableMetrics: PartnerMetricRowDTO[];
+    deferredNoteEn: string;
+    deferredNoteFr: string;
+  } | null;
+  commercial: {
+    proposals: PartnerCommercialProposalDTO[];
+    pendingCount: number;
+    totalCount: number;
+    noteEn: string;
+    noteFr: string;
+  } | null;
+  history: {
+    entries: OperatorSafeHistoryEntryDTO[];
+    noteEn: string;
+    noteFr: string;
+  } | null;
+  attentionItems: OperatorAttentionItem[];
+  contextualActions: OperatorContextualActionDTO[];
+  accessControl: {
+    suspended: boolean;
+    canManage: boolean;
+    permissionNoteEn?: string;
+    permissionNoteFr?: string;
+  } | null;
+  permissions: {
+    canViewOrganisations: boolean;
+    canManagePartnerAccess: boolean;
+    canAssistOnboarding: boolean;
+    canViewSupport: boolean;
+    canViewCommercial: boolean;
+    canDecideCommercial: boolean;
+    canViewAudit: boolean;
+  };
+}
+
+function buildPartnerOnboardingStages(
+  state: DemoState,
+  org: Organisation,
+  batchesCount: number,
+  consentMissing: number,
+  duplicateCount: number,
+  onboardingPaused: boolean,
+  suspended: boolean
+): PartnerOnboardingStageDTO[] {
+  const activeRepCount = org.representatives.filter((r) => r.authorityStatus === 'active').length;
+  return [
+    {
+      key: 'claim',
+      labelEn: 'Directory claim approved',
+      labelFr: 'Demande d’annuaire approuvée',
+      status: org.claimStatus === 'approved' ? 'done' : 'blocked',
+      detailEn: formatOrgClaimLabel(org.claimStatus, 'en'),
+      detailFr: formatOrgClaimLabel(org.claimStatus, 'fr'),
+      responsibleEn: 'Platform operator / claimant',
+      responsibleFr: 'Opérateur plateforme / demandeur',
+    },
+    {
+      key: 'rep',
+      labelEn: 'Authorised representative active',
+      labelFr: 'Représentant autorisé actif',
+      status: activeRepCount > 0 ? 'done' : 'blocked',
+      detailEn: `${activeRepCount} active / ${org.representatives.length} total`,
+      detailFr: `${activeRepCount} actif(s) / ${org.representatives.length} au total`,
+      responsibleEn: 'Partner representative / platform operator',
+      responsibleFr: 'Représentant partenaire / opérateur plateforme',
+    },
+    {
+      key: 'consent',
+      labelEn: 'Batch processing consent recorded',
+      labelFr: 'Consentement de traitement du lot enregistré',
+      status: consentMissing > 0 ? 'blocked' : batchesCount > 0 ? 'done' : 'pending',
+      detailEn: `${batchesCount} batch(es) · ${consentMissing} missing consent`,
+      detailFr: `${batchesCount} lot(s) · ${consentMissing} sans consentement`,
+      responsibleEn: 'Partner representative',
+      responsibleFr: 'Représentant partenaire',
+    },
+    {
+      key: 'duplicates',
+      labelEn: 'Duplicate identity review complete',
+      labelFr: 'Revue des doublons terminée',
+      status: duplicateCount > 0 ? 'blocked' : 'done',
+      detailEn: `${duplicateCount} unresolved duplicate(s)`,
+      detailFr: `${duplicateCount} doublon(s) non résolu(s)`,
+      responsibleEn: 'Partner representative',
+      responsibleFr: 'Représentant partenaire',
+    },
+    {
+      key: 'staging',
+      labelEn: 'New batch staging available',
+      labelFr: 'Préparation de nouveaux lots disponible',
+      status: onboardingPaused ? 'blocked' : 'done',
+      detailEn: onboardingPaused ? 'Paused by platform configuration' : 'Enabled',
+      detailFr: onboardingPaused ? 'Suspendue par la configuration plateforme' : 'Activée',
+      responsibleEn: 'Platform operator',
+      responsibleFr: 'Opérateur plateforme',
+    },
+    {
+      key: 'access',
+      labelEn: 'Operational workspace access active',
+      labelFr: 'Accès opérationnel à l’espace actif',
+      status: suspended ? 'blocked' : 'done',
+      detailEn: suspended ? 'Suspended by operator (capability-scoped)' : 'Active',
+      detailFr: suspended ? 'Suspendu par un opérateur (portée ciblée)' : 'Actif',
+      responsibleEn: 'Platform operator',
+      responsibleFr: 'Opérateur plateforme',
+    },
+  ];
+}
+
+export function projectPartnerDirectory(
+  state: DemoState,
+  actor: PersonaId,
+  filters: OperatorPartnerDirectoryFilters = {}
+): OperatorPartnerDirectoryProjection {
+  const canViewPartners = canOperate(state, actor, 'partners.view');
+  const canViewOrganisations = canOperate(state, actor, 'organisations.view');
+  const canManagePartnerAccess = canOperate(state, actor, 'partners.access');
+  const canAssistOnboarding = canOperate(state, actor, 'onboarding.assist');
+  const canViewSupport = canOperate(state, actor, 'support.view');
+  const canViewCommercial = canOperate(state, actor, 'commercial.view');
+
+  if (!canViewPartners) {
+    return {
+      permitted: false,
+      items: [],
+      totalUnfiltered: 0,
+      totalFiltered: 0,
+      activeAccessCount: 0,
+      suspendedAccessCount: 0,
+      totalBatches: 0,
+      totalActiveDrafts: 0,
+      totalUnresolvedDuplicates: 0,
+      canViewOrganisations,
+      canManagePartnerAccess: false,
+      canAssistOnboarding: false,
+      canViewSupport: false,
+      canViewCommercial: false,
+    };
+  }
+
+  const ext = getExtendedOperations(state);
+  const allAttention = buildAttentionItemsForState(state, actor);
+  // Strictly derive partner membership from genuine active partner relationships only.
+  const partnerOrgs = state.organisations.filter(hasPartnerRelationship);
+
+  const allRows: OperatorPartnerRowDTO[] = partnerOrgs.map((org) => {
+    const classification = getOrganisationClassification(org);
+    const accessStatus: 'active' | 'suspended' = isPartnerOperationalAccessBlocked(state, org.id)
+      ? 'suspended'
+      : 'active';
+    const batches = state.partnerBatches.filter((b) => b.partnerOrgId === org.id);
+    const drafts = state.partnerDrafts.filter((d) => d.partnerOrgId === org.id && !d.deletedAt);
+    const unresolvedDuplicateCount = drafts.filter((d) => d.duplicateStatus === 'unresolved_duplicate').length;
+    const openSupportCaseCount = canViewSupport
+      ? ext.cases.filter((c) => c.status !== 'resolved' && (c.partnerOrgId === org.id || c.organisationId === org.id)).length
+      : null;
+    const pendingProposalCount = canViewCommercial
+      ? ext.commercialRequests.filter(
+          (r) => r.status === 'pending' && (r.partnerOrgId === org.id || r.organisationId === org.id)
+        ).length
+      : null;
+    const orgAttention = allAttention.filter(
+      (item) =>
+        ((item.recordType === 'organisation' || item.recordType === 'partner_relationship') &&
+          item.recordId === org.id) ||
+        (item.recordType === 'support_case' &&
+          ext.cases.some((c) => c.id === item.recordId && (c.partnerOrgId === org.id || c.organisationId === org.id))) ||
+        (item.recordType === 'commercial_request' &&
+          ext.commercialRequests.some((r) => r.id === item.recordId && (r.partnerOrgId === org.id || r.organisationId === org.id)))
+    );
+
+    return {
+      id: org.id,
+      name: org.name,
+      classification,
+      classificationLabelEn: getOrganisationClassificationLabel(classification, 'en'),
+      classificationLabelFr: getOrganisationClassificationLabel(classification, 'fr'),
+      country: org.country,
+      city: org.city,
+      claimStatus: org.claimStatus,
+      relationshipStatus: 'active',
+      establishedAt: org.partnerRelationship.establishedAt ?? null,
+      accessStatus,
+      batchCount: batches.length,
+      activeDraftCount: drafts.length,
+      unresolvedDuplicateCount,
+      openSupportCaseCount,
+      pendingProposalCount,
+      attentionCount: orgAttention.length,
+      highestSeverity: orgAttention.length > 0 ? orgAttention[0].severity : null,
+      canViewOrganisation: canViewOrganisations,
+    };
+  });
+
+  const q = (filters.query ?? '').trim().toLowerCase();
+  const clsFilter = filters.classification ?? 'all';
+  const accessFilter = filters.accessStatus ?? 'all';
+
+  const filtered = allRows
+    .filter((row) => {
+      if (clsFilter !== 'all' && row.classification !== clsFilter) return false;
+      if (accessFilter !== 'all' && row.accessStatus !== accessFilter) return false;
+      if (q) {
+        const hay = `${row.name} ${row.id} ${row.city} ${row.country} ${row.classificationLabelEn} ${row.classificationLabelFr}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  return {
+    permitted: true,
+    items: filtered,
+    totalUnfiltered: allRows.length,
+    totalFiltered: filtered.length,
+    activeAccessCount: allRows.filter((r) => r.accessStatus === 'active').length,
+    suspendedAccessCount: allRows.filter((r) => r.accessStatus === 'suspended').length,
+    totalBatches: allRows.reduce((sum, r) => sum + r.batchCount, 0),
+    totalActiveDrafts: allRows.reduce((sum, r) => sum + r.activeDraftCount, 0),
+    totalUnresolvedDuplicates: allRows.reduce((sum, r) => sum + r.unresolvedDuplicateCount, 0),
+    canViewOrganisations,
+    canManagePartnerAccess,
+    canAssistOnboarding,
+    canViewSupport,
+    canViewCommercial,
+  };
+}
+
+export function projectPartner360(
+  state: DemoState,
+  actor: PersonaId,
+  partnerOrgId: string
+): OperatorPartner360Projection {
+  const canViewPartners = canOperate(state, actor, 'partners.view');
+  const permissions = {
+    canViewOrganisations: canOperate(state, actor, 'organisations.view'),
+    canManagePartnerAccess: canOperate(state, actor, 'partners.access'),
+    canAssistOnboarding: canOperate(state, actor, 'onboarding.assist'),
+    canViewSupport: canOperate(state, actor, 'support.view'),
+    canViewCommercial: canOperate(state, actor, 'commercial.view'),
+    canDecideCommercial: canOperate(state, actor, 'commercial.decide'),
+    canViewAudit: canOperate(state, actor, 'audit.view'),
+  };
+
+  if (!canViewPartners) {
+    return {
+      permitted: false,
+      found: false,
+      notAPartner: false,
+      header: null,
+      tabs: [],
+      summary: null,
+      relationship: null,
+      datasets: null,
+      usage: null,
+      outcomes: null,
+      commercial: null,
+      history: null,
+      attentionItems: [],
+      contextualActions: [],
+      accessControl: null,
+      permissions,
+    };
+  }
+
+  const org = state.organisations.find((o) => o.id === partnerOrgId);
+  if (!org) {
+    return {
+      permitted: true,
+      found: false,
+      notAPartner: false,
+      header: null,
+      tabs: [],
+      summary: null,
+      relationship: null,
+      datasets: null,
+      usage: null,
+      outcomes: null,
+      commercial: null,
+      history: null,
+      attentionItems: [],
+      contextualActions: [],
+      accessControl: null,
+      permissions,
+    };
+  }
+
+  if (!hasPartnerRelationship(org)) {
+    return {
+      permitted: true,
+      found: true,
+      notAPartner: true,
+      header: null,
+      tabs: [],
+      summary: null,
+      relationship: null,
+      datasets: null,
+      usage: null,
+      outcomes: null,
+      commercial: null,
+      history: null,
+      attentionItems: [],
+      contextualActions: [],
+      accessControl: null,
+      permissions,
+    };
+  }
+
+  const role = operatorRole(state, actor);
+  const [roleLabelEn, roleLabelFr] = roleLabelPair(role);
+  const classification = getOrganisationClassification(org);
+  const classificationLabelEn = getOrganisationClassificationLabel(classification, 'en');
+  const classificationLabelFr = getOrganisationClassificationLabel(classification, 'fr');
+  const suspended = isPartnerOperationalAccessBlocked(state, org.id);
+  const accessStatus: 'active' | 'suspended' = suspended ? 'suspended' : 'active';
+  const ops = getOperatorOperations(state);
+  const ext = getExtendedOperations(state);
+  const mem = getOrgMemberCounts(state, org.id);
+  const rep = getOrgRepCounts(org);
+
+  const batches = state.partnerBatches.filter((b) => b.partnerOrgId === org.id);
+  const drafts = state.partnerDrafts.filter((d) => d.partnerOrgId === org.id && !d.deletedAt);
+  const consentMissingBatchCount = batches.filter((b) => !b.consentConfirmed).length;
+  const unresolvedDuplicateCount = drafts.filter((d) => d.duplicateStatus === 'unresolved_duplicate').length;
+  const invitationCounts = {
+    not_sent: drafts.filter((d) => d.invitationStatus === 'not_sent').length,
+    sent: drafts.filter((d) => d.invitationStatus === 'sent').length,
+    claimed: drafts.filter((d) => d.invitationStatus === 'claimed').length,
+    declined: drafts.filter((d) => d.invitationStatus === 'declined').length,
+    expired: drafts.filter((d) => d.invitationStatus === 'expired').length,
+  };
+  const totalInvitesIssued =
+    invitationCounts.sent + invitationCounts.claimed + invitationCounts.declined + invitationCounts.expired;
+  const shortlistCount = (state.partnerShortlists ?? []).filter((s) => s.partnerOrgId === org.id).length;
+  const enquiryCount = state.enquiries.filter((e) => e.partnerOrgId === org.id).length;
+  const postings = (state.opportunityHub?.postings ?? []).filter((p) => p.orgId === org.id);
+  const publishedPostings = postings.filter((p) => p.status === 'published').length;
+  const postingIds = new Set(postings.map((p) => p.id));
+  const receivedApplicationsAggregate = (state.opportunityHub?.applications ?? []).filter((a) =>
+    postingIds.has(a.postingId)
+  ).length;
+
+  const stages = buildPartnerOnboardingStages(
+    state,
+    org,
+    batches.length,
+    consentMissingBatchCount,
+    unresolvedDuplicateCount,
+    ext.partnerOnboardingPaused,
+    suspended
+  );
+  const readyStageCount = stages.filter((s) => s.status === 'done').length;
+  const blockerCount = stages.filter((s) => s.status === 'blocked').length;
+
+  const linkedCases = ext.cases.filter((c) => c.partnerOrgId === org.id || c.organisationId === org.id);
+  const openSupportCases = permissions.canViewSupport
+    ? linkedCases.filter((c) => c.status !== 'resolved')
+    : null;
+  const linkedCommercial = ext.commercialRequests.filter(
+    (r) => r.partnerOrgId === org.id || r.organisationId === org.id
+  );
+  const pendingCommercial = permissions.canViewCommercial
+    ? linkedCommercial.filter((r) => r.status === 'pending')
+    : null;
+
+  const tabs = PARTNER_360_TABS.map((t) => {
+    const permitted = !t.requiredPermission || canOperate(state, actor, t.requiredPermission);
+    return {
+      id: t.id,
+      labelEn: t.en,
+      labelFr: t.fr,
+      permitted,
+      permissionNoteEn: permitted ? undefined : `Requires ${t.requiredPermission}.`,
+      permissionNoteFr: permitted ? undefined : `Requiert ${t.requiredPermission}.`,
+    };
+  });
+
+  const attentionItems = buildAttentionItemsForState(state, actor).filter(
+    (item) =>
+      ((item.recordType === 'organisation' || item.recordType === 'partner_relationship') &&
+        item.recordId === org.id) ||
+      (item.recordType === 'support_case' && linkedCases.some((c) => c.id === item.recordId)) ||
+      (item.recordType === 'commercial_request' && linkedCommercial.some((r) => r.id === item.recordId))
+  );
+
+  const historyEntries: OperatorSafeHistoryEntryDTO[] = [
+    ...(org.claimHistory ?? []).map((h) => ({
+      id: `claim-${h.id}`,
+      kind: 'claim' as const,
+      date: h.date,
+      labelEn: `Directory claim: ${h.action}`,
+      labelFr: `Demande d’annuaire : ${h.action}`,
+      status: h.action,
+      reference: org.id,
+    })),
+    ...(permissions.canViewSupport
+      ? linkedCases.map((c) => ({
+          id: `case-${c.id}`,
+          kind: 'support' as const,
+          date: c.createdAt,
+          labelEn: `${c.id} · ${c.titleEn}`,
+          labelFr: `${c.id} · ${c.titleFr}`,
+          status: c.status,
+          reference: c.id,
+        }))
+      : []),
+    ...(permissions.canViewCommercial
+      ? linkedCommercial.map((r) => ({
+          id: `com-${r.id}`,
+          kind: 'audit' as const,
+          date: r.requestedAt,
+          labelEn: `Commercial proposal ${r.id} (${r.offerId})`,
+          labelFr: `Proposition commerciale ${r.id} (${r.offerId})`,
+          status: r.status,
+          reference: r.id,
+        }))
+      : []),
+    ...(permissions.canViewAudit
+      ? ops.audit
+          .filter((a) => a.target === org.id)
+          .map((a) => ({
+            id: `audit-${a.id}`,
+            kind: 'audit' as const,
+            date: a.date,
+            labelEn: `Operator audit: ${a.action}`,
+            labelFr: `Audit opérateur : ${a.action}`,
+            status: a.outcome,
+            reference: a.id,
+          }))
+      : []),
+  ].sort((a, b) => b.date.localeCompare(a.date));
+
+  const contextualActions: OperatorContextualActionDTO[] = [];
+  if (permissions.canViewOrganisations) {
+    contextualActions.push({
+      id: 'partner-act-org-360',
+      labelEn: 'Open Organisation 360',
+      labelFr: 'Ouvrir Organisation 360',
+      descriptionEn: `Inspect canonical organisation identity, claim and people for ${org.name}.`,
+      descriptionFr: `Consultez l’identité canonique, la demande et les personnes de ${org.name}.`,
+      destination: { area: 'directory', segment: 'organisations', orgId: org.id, orgTab: 'summary' },
+      enabled: true,
+    });
+  }
+  contextualActions.push({
+    id: 'partner-act-legacy-partners',
+    labelEn: 'Open Existing Partner tools',
+    labelFr: 'Ouvrir Outils partenaires existants',
+    descriptionEn: 'Destination: Existing tools → Partners (does not support entity-scoped deep links yet).',
+    descriptionFr: 'Destination : Outils existants → Partenaires (pas de lien profond par entité pour l’instant).',
+    destination: { area: 'existing', legacyTab: 'partners' },
+    enabled: true,
+  });
+  contextualActions.push({
+    id: 'partner-act-onboarding',
+    labelEn: 'Open Onboarding tools',
+    labelFr: 'Ouvrir Outils d’intégration',
+    descriptionEn: 'Destination: Existing tools → Onboarding (no entity-scoped deep link yet).',
+    descriptionFr: 'Destination : Outils existants → Intégration (pas de lien profond par entité pour l’instant).',
+    destination: canOperate(state, actor, 'onboarding.view') ? { area: 'existing', legacyTab: 'onboarding' } : null,
+    enabled: canOperate(state, actor, 'onboarding.view'),
+    permissionNoteEn: canOperate(state, actor, 'onboarding.view') ? undefined : 'Requires onboarding.view.',
+    permissionNoteFr: canOperate(state, actor, 'onboarding.view') ? undefined : 'Requiert onboarding.view.',
+  });
+  if (permissions.canViewSupport) {
+    contextualActions.push({
+      id: 'partner-act-support',
+      labelEn: 'Open Support tools',
+      labelFr: 'Ouvrir Outils d’assistance',
+      descriptionEn: 'Destination: Existing tools → Support (no entity-scoped deep link yet).',
+      descriptionFr: 'Destination : Outils existants → Assistance (pas de lien profond par entité pour l’instant).',
+      destination: { area: 'existing', legacyTab: 'support' },
+      enabled: true,
+    });
+  }
+  if (permissions.canViewCommercial) {
+    contextualActions.push({
+      id: 'partner-act-commercial',
+      labelEn: 'Open Commercial tools',
+      labelFr: 'Ouvrir Outils commerciaux',
+      descriptionEn: 'Destination: Existing tools → Commercial proposals only (no entity-scoped deep link yet).',
+      descriptionFr: 'Destination : Outils existants → Commercial, propositions uniquement (pas de lien profond par entité).',
+      destination: { area: 'existing', legacyTab: 'catalogue' },
+      enabled: true,
+    });
+  }
+
+  const readOnly =
+    !permissions.canManagePartnerAccess &&
+    !permissions.canAssistOnboarding &&
+    !permissions.canDecideCommercial;
+
+  const inviteRateValue =
+    drafts.length > 0 ? `${Math.round((totalInvitesIssued / drafts.length) * 100)}%` : 'Unavailable';
+  const claimRateValue =
+    totalInvitesIssued > 0 ? `${Math.round((invitationCounts.claimed / totalInvitesIssued) * 100)}%` : 'Unavailable';
+
+  return {
+    permitted: true,
+    found: true,
+    notAPartner: false,
+    header: {
+      id: org.id,
+      name: org.name,
+      classification,
+      classificationLabelEn,
+      classificationLabelFr,
+      claimStatus: org.claimStatus,
+      country: org.country,
+      city: org.city,
+      relationshipStatus: 'active',
+      accessStatus,
+      establishedAt: org.partnerRelationship.establishedAt ?? null,
+      scope: org.partnerRelationship.scope,
+      readOnly,
+      roleLabelEn,
+      roleLabelFr,
+      canViewOrganisation: permissions.canViewOrganisations,
+    },
+    tabs,
+    summary: {
+      relationshipStatus: 'active',
+      accessStatus,
+      readyStageCount,
+      totalStageCount: stages.length,
+      blockerCount,
+      batchCount: batches.length,
+      activeDraftCount: drafts.length,
+      unresolvedDuplicateCount,
+      publishedOpportunityCount: publishedPostings,
+      activeMemberCount: mem.active,
+      activeRepCount: rep.active,
+      openSupportCaseCount: openSupportCases ? openSupportCases.length : null,
+      pendingProposalCount: pendingCommercial ? pendingCommercial.length : null,
+      relationshipNoteEn:
+        'Partner relationship is stored separately from canonical organisation identity. Suspending operational access affects partner workspace capabilities only and never alters classification or claim approval.',
+      relationshipNoteFr:
+        'La relation partenaire est distincte de l’identité canonique de l’organisation. Suspendre l’accès opérationnel cible uniquement les capacités de l’espace partenaire et ne modifie ni la classification ni l’approbation d’annuaire.',
+    },
+    relationship: {
+      canonicalId: org.id,
+      displayName: org.name,
+      classificationLabelEn,
+      classificationLabelFr,
+      relationshipStatus: 'active',
+      scope: org.partnerRelationship.scope,
+      establishedAt: org.partnerRelationship.establishedAt ?? null,
+      noteEn: org.partnerRelationship.noteEn ?? 'No relationship description recorded.',
+      noteFr: org.partnerRelationship.noteFr ?? 'Aucune description de relation enregistrée.',
+      relationshipOwnerEn: 'Unavailable (not recorded in synthetic fixture)',
+      relationshipOwnerFr: 'Indisponible (non renseigné dans le jeu synthétique)',
+      agreementReferenceEn: 'Unavailable (no contract management engine in prototype)',
+      agreementReferenceFr: 'Indisponible (aucun moteur de gestion de contrats dans le prototype)',
+      provenanceNoteEn:
+        'Derived strictly from explicit partnerRelationship records attached to the canonical organisation ID. Legacy workspace flags alone never establish partner membership.',
+      provenanceNoteFr:
+        'Dérivée strictement des enregistrements explicites partnerRelationship rattachés à l’ID canonique. Les anciens indicateurs d’espace ne créent jamais de relation partenaire.',
+      permittedContacts: org.representatives.map((r) => ({
+        roleTitle: r.roleTitle,
+        authorityStatus: r.authorityStatus,
+        canVerifyRecords: r.canVerifyRecords,
+        canIssueOffers: r.canIssueOffers,
+        canManageRepresentatives: r.canManageRepresentatives,
+        updatedAt: r.updatedAt,
+      })),
+      contactPrivacyNoteEn:
+        'Role titles and authority statuses only. Private emails, phone numbers, personal names and credentials are excluded from operator Partner 360 projections.',
+      contactPrivacyNoteFr:
+        'Intitulés de rôle et statuts d’autorité uniquement. Les e-mails privés, numéros de téléphone, noms personnels et identifiants sont exclus des projections opérateur Partenaire 360.',
+      canViewOrganisation: permissions.canViewOrganisations,
+    },
+    datasets: {
+      stages,
+      batchCount: batches.length,
+      consentMissingBatchCount,
+      activeDraftCount: drafts.length,
+      unresolvedDuplicateCount,
+      invitationCounts,
+      onboardingPaused: ext.partnerOnboardingPaused,
+      importErrorsNoteEn:
+        'Granular import error logs are unavailable in the current synthetic fixture. Unresolved duplicate counts and missing batch-processing consent are reported above where genuinely available.',
+      importErrorsNoteFr:
+        'Les journaux détaillés d’erreurs d’import sont indisponibles dans le jeu synthétique actuel. Les doublons non résolus et lots sans consentement sont affichés ci-dessus lorsqu’ils sont réellement disponibles.',
+      privacyNoteEn:
+        'Aggregate onboarding metadata only. Batch item contents, candidate records, CVs, contact details, invitation recipients and tokens are strictly excluded.',
+      privacyNoteFr:
+        'Métadonnées d’intégration agrégées uniquement. Le contenu des lots, dossiers candidats, CV, coordonnées, destinataires et jetons d’invitation sont strictement exclus.',
+    },
+    usage: {
+      metrics: [
+        {
+          id: 'usage-shortlist',
+          labelEn: 'Shortlist items',
+          labelFr: 'Éléments de présélection',
+          value: shortlistCount,
+          denominatorEn: 'Aggregate count',
+          denominatorFr: 'Comptage agrégé',
+          periodEn: 'Synthetic fixture snapshot',
+          periodFr: 'Instantané synthétique',
+          available: true,
+          noteEn: 'Count only; no candidate identities or shortlist notes exposed.',
+          noteFr: 'Comptage uniquement ; aucune identité candidate ni note exposée.',
+        },
+        {
+          id: 'usage-enquiries',
+          labelEn: 'Private enquiries',
+          labelFr: 'Demandes privées',
+          value: enquiryCount,
+          denominatorEn: 'Aggregate count',
+          denominatorFr: 'Comptage agrégé',
+          periodEn: 'Synthetic fixture snapshot',
+          periodFr: 'Instantané synthétique',
+          available: true,
+          noteEn: 'Count only; enquiry messages and recipients remain private.',
+          noteFr: 'Comptage uniquement ; les messages et destinataires restent privés.',
+        },
+        {
+          id: 'usage-published-opps',
+          labelEn: 'Published opportunities',
+          labelFr: 'Opportunités publiées',
+          value: publishedPostings,
+          denominatorEn: `${postings.length} total posting(s)`,
+          denominatorFr: `${postings.length} annonce(s) au total`,
+          periodEn: 'Synthetic fixture snapshot',
+          periodFr: 'Instantané synthétique',
+          available: true,
+          noteEn: 'Aggregate count scoped to canonical organisation ID.',
+          noteFr: 'Comptage agrégé rattaché à l’ID canonique.',
+        },
+        {
+          id: 'usage-invite-dispatch',
+          labelEn: 'Invitation dispatch rate',
+          labelFr: 'Taux d’envoi des invitations',
+          value: inviteRateValue,
+          denominatorEn: `${totalInvitesIssued} issued / ${drafts.length} active draft(s)`,
+          denominatorFr: `${totalInvitesIssued} envoyée(s) / ${drafts.length} brouillon(s) actif(s)`,
+          periodEn: 'Synthetic fixture snapshot',
+          periodFr: 'Instantané synthétique',
+          available: drafts.length > 0,
+          noteEn: drafts.length > 0 ? 'Issued includes sent, claimed, declined and expired states.' : 'No active drafts available for denominator.',
+          noteFr: drafts.length > 0 ? 'Inclut les statuts envoyée, réclamée, refusée et expirée.' : 'Aucun brouillon actif pour le dénominateur.',
+        },
+        {
+          id: 'usage-invite-claim',
+          labelEn: 'Invitation claim rate',
+          labelFr: 'Taux de réclamation des invitations',
+          value: claimRateValue,
+          denominatorEn: `${invitationCounts.claimed} claimed / ${totalInvitesIssued} issued`,
+          denominatorFr: `${invitationCounts.claimed} réclamée(s) / ${totalInvitesIssued} envoyée(s)`,
+          periodEn: 'Synthetic fixture snapshot',
+          periodFr: 'Instantané synthétique',
+          available: totalInvitesIssued > 0,
+          noteEn: totalInvitesIssued > 0 ? 'Aggregate conversion ratio; no recipient details exposed.' : 'No issued invitations available for denominator.',
+          noteFr: totalInvitesIssued > 0 ? 'Ratio agrégé ; aucun détail destinataire exposé.' : 'Aucune invitation émise pour le dénominateur.',
+        },
+      ],
+      privacyNoteEn:
+        'Safe aggregate activity metrics only. No candidate lists, rankings or individual engagement histories are exposed. Snapshot reflects current browser-local synthetic state rather than live time-series telemetry.',
+      privacyNoteFr:
+        'Métriques agrégées sûres uniquement. Aucune liste de candidats, classement ni historique individuel n’est exposé. L’instantané reflète l’état synthétique local et non une télémétrie en temps réel.',
+    },
+    outcomes: {
+      supportedMetrics: [
+        {
+          id: 'outcome-opps-published',
+          labelEn: 'Opportunities served (published)',
+          labelFr: 'Opportunités publiées',
+          value: publishedPostings,
+          denominatorEn: `${postings.length} total posting(s)`,
+          denominatorFr: `${postings.length} annonce(s) au total`,
+          periodEn: 'Synthetic fixture snapshot',
+          periodFr: 'Instantané synthétique',
+          available: true,
+          noteEn: 'Derived directly from organisation-scoped opportunity postings.',
+          noteFr: 'Dérivé directement des annonces de l’organisation.',
+        },
+        {
+          id: 'outcome-applications',
+          labelEn: 'Received applications (aggregate)',
+          labelFr: 'Candidatures reçues (agrégat)',
+          value: receivedApplicationsAggregate,
+          denominatorEn: `${publishedPostings} published posting(s)`,
+          denominatorFr: `${publishedPostings} annonce(s) publiée(s)`,
+          periodEn: 'Synthetic fixture snapshot',
+          periodFr: 'Instantané synthétique',
+          available: true,
+          noteEn: 'Aggregate count only; individual applications remain customer-owned.',
+          noteFr: 'Comptage agrégé uniquement ; les candidatures restent gérées par le client.',
+        },
+        {
+          id: 'outcome-claims-completed',
+          labelEn: 'Claimed partner invitations',
+          labelFr: 'Invitations partenaires réclamées',
+          value: invitationCounts.claimed,
+          denominatorEn: `${totalInvitesIssued} issued`,
+          denominatorFr: `${totalInvitesIssued} émise(s)`,
+          periodEn: 'Synthetic fixture snapshot',
+          periodFr: 'Instantané synthétique',
+          available: true,
+          noteEn: 'Reflects completed synthetic invitation claims (D49 consent preserved).',
+          noteFr: 'Reflète les réclamations synthétiques terminées (consentement D49 préservé).',
+        },
+      ],
+      unavailableMetrics: [
+        {
+          id: 'outcome-placement-rate',
+          labelEn: 'Placement conversion rate',
+          labelFr: 'Taux de conversion en placement',
+          value: 'Unavailable',
+          periodEn: 'Deferred capability',
+          periodFr: 'Capacité reportée',
+          available: false,
+          noteEn: 'No verified placement-outcome tracking exists in the prototype.',
+          noteFr: 'Aucun suivi vérifié des placements n’existe dans le prototype.',
+        },
+        {
+          id: 'outcome-turnaround',
+          labelEn: 'Average response / turnaround time',
+          labelFr: 'Délai moyen de réponse / traitement',
+          value: 'Unavailable',
+          periodEn: 'Deferred capability',
+          periodFr: 'Capacité reportée',
+          available: false,
+          noteEn: 'No timestamped SLA event pipeline is connected.',
+          noteFr: 'Aucun flux d’événements horodatés SLA n’est connecté.',
+        },
+        {
+          id: 'outcome-satisfaction',
+          labelEn: 'Partner satisfaction score',
+          labelFr: 'Score de satisfaction partenaire',
+          value: 'Unavailable',
+          periodEn: 'Deferred capability',
+          periodFr: 'Capacité reportée',
+          available: false,
+          noteEn: 'No survey or scoring engine is implemented or authorised.',
+          noteFr: 'Aucun moteur d’enquête ou de notation n’est implémenté ni autorisé.',
+        },
+      ],
+      deferredNoteEn:
+        'Deferred engineering requirement: authoritative outcome and SLA analytics pipeline with small-cell suppression and governed definitions. No scoring, ranking or fabricated metrics are introduced in this prototype.',
+      deferredNoteFr:
+        'Exigence technique reportée : pipeline analytique fiable des résultats et SLA avec suppression des petits effectifs et définitions gouvernées. Aucun score, classement ni métrique fictive n’est introduit.',
+    },
+    commercial: permissions.canViewCommercial
+      ? {
+          proposals: linkedCommercial.map((r) => ({
+            id: r.id,
+            offerId: r.offerId,
+            status: r.status,
+            requestedAt: r.requestedAt,
+            decidedAt: r.decidedAt,
+            noteEn: r.noteEn ?? '',
+            noteFr: r.noteFr ?? '',
+            decisionReason: r.decisionReason,
+          })),
+          pendingCount: linkedCommercial.filter((r) => r.status === 'pending').length,
+          totalCount: linkedCommercial.length,
+          noteEn:
+            'Proposals only. No prices, approved charges, financial balances, entitlements, billing, invoices or payments exist in this prototype.',
+          noteFr:
+            'Propositions uniquement. Aucun prix, frais approuvé, solde financier, droit, facturation, facture ou paiement n’existe dans ce prototype.',
+        }
+      : null,
+    history: {
+      entries: historyEntries,
+      noteEn:
+        'Read-only synthetic relationship and operational history. No new notes engine or immutable audit storage is implemented in this prototype.',
+      noteFr:
+        'Historique synthétique de relation et d’opérations en lecture seule. Aucun nouveau moteur de notes ni stockage d’audit immuable n’est implémenté dans ce prototype.',
+    },
+    attentionItems,
+    contextualActions,
+    accessControl: {
+      suspended,
+      canManage: permissions.canManagePartnerAccess,
+      permissionNoteEn: permissions.canManagePartnerAccess
+        ? undefined
+        : 'Read-only: requires partners.access permission to suspend or restore operational access.',
+      permissionNoteFr: permissions.canManagePartnerAccess
+        ? undefined
+        : 'Lecture seule : requiert l’autorisation partners.access pour suspendre ou rétablir l’accès opérationnel.',
+    },
+    permissions,
+  };
 }

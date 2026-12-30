@@ -1,6 +1,7 @@
 import type { DemoState, Language, PersonaId } from './types';
 import { canOperate, type OperatorTab } from './operator';
 import type { OperatorPermission } from './operatorExtended';
+import { hasPartnerRelationship } from './organisationIdentity';
 
 export type OperatorAreaId =
   | 'overview'
@@ -21,6 +22,15 @@ export type Organisation360TabId =
   | 'activity'
   | 'history'
   | 'commercial';
+
+export type Partner360TabId =
+  | 'summary'
+  | 'relationship'
+  | 'datasets'
+  | 'usage'
+  | 'outcomes'
+  | 'commercial'
+  | 'history';
 
 export interface OperatorAreaDef {
   id: OperatorAreaId;
@@ -155,7 +165,7 @@ export const DIRECTORY_SEGMENTS: DirectorySegmentDef[] = [
     id: 'partners',
     en: 'Partners',
     fr: 'Partenaires',
-    phase1Active: false,
+    phase1Active: true,
     requiredPermission: 'partners.view',
     legacyTab: 'partners',
   },
@@ -185,6 +195,23 @@ export const ORGANISATION_360_TABS: Organisation360TabDef[] = [
   { id: 'commercial', en: 'Commercial', fr: 'Commercial', requiredPermission: 'commercial.view' },
 ];
 
+export interface Partner360TabDef {
+  id: Partner360TabId;
+  en: string;
+  fr: string;
+  requiredPermission?: OperatorPermission;
+}
+
+export const PARTNER_360_TABS: Partner360TabDef[] = [
+  { id: 'summary', en: 'Summary', fr: 'Résumé' },
+  { id: 'relationship', en: 'Relationship & contacts', fr: 'Relation et contacts' },
+  { id: 'datasets', en: 'Datasets & onboarding', fr: 'Jeux de données et intégration' },
+  { id: 'usage', en: 'Usage & adoption', fr: 'Utilisation et adoption' },
+  { id: 'outcomes', en: 'Outcomes & value', fr: 'Résultats et valeur' },
+  { id: 'commercial', en: 'Commercial relationship', fr: 'Relation commerciale', requiredPermission: 'commercial.view' },
+  { id: 'history', en: 'History & notes', fr: 'Historique et notes' },
+];
+
 export const LEGACY_TAB_PERMISSIONS: Record<OperatorTab, OperatorPermission> = {
   overview: 'overview.view',
   evaluations: 'evaluations.view',
@@ -206,6 +233,8 @@ export interface OperatorRoute {
   segment?: DirectorySegmentId;
   orgId?: string;
   orgTab?: Organisation360TabId;
+  partnerOrgId?: string;
+  partnerTab?: Partner360TabId;
   legacyTab?: OperatorTab;
 }
 
@@ -216,6 +245,8 @@ export type OperatorDeniedReason =
   | 'segment_deferred'
   | 'segment_denied'
   | 'unknown_organisation'
+  | 'unknown_partner'
+  | 'not_a_partner'
   | 'restricted_tab'
   | 'legacy_tab_denied';
 
@@ -232,9 +263,18 @@ export function getAllowedLegacyTabs(state: DemoState, actor: PersonaId): Operat
   );
 }
 
+export function getFirstPermittedDirectorySegment(
+  state: DemoState,
+  actor: PersonaId
+): DirectorySegmentId | null {
+  if (canOperate(state, actor, 'organisations.view')) return 'organisations';
+  if (canOperate(state, actor, 'partners.view')) return 'partners';
+  return null;
+}
+
 export function getFirstPermittedArea(state: DemoState, actor: PersonaId): OperatorAreaId | null {
   if (canOperate(state, actor, 'overview.view')) return 'overview';
-  if (canOperate(state, actor, 'organisations.view')) return 'directory';
+  if (getFirstPermittedDirectorySegment(state, actor) !== null) return 'directory';
   if (getAllowedLegacyTabs(state, actor).length > 0) return 'existing';
   return null;
 }
@@ -283,7 +323,7 @@ export function resolveOperatorRoute(
     };
   }
 
-  if (areaDef.requiredPermission && !canOperate(state, actor, areaDef.requiredPermission)) {
+  if (areaDef.requiredPermission && areaDef.id !== 'directory' && !canOperate(state, actor, areaDef.requiredPermission)) {
     return {
       route: { area: areaDef.id },
       allowed: false,
@@ -293,7 +333,7 @@ export function resolveOperatorRoute(
   }
 
   if (areaDef.id === 'directory') {
-    const segment = requested.segment ?? 'organisations';
+    const segment = requested.segment ?? getFirstPermittedDirectorySegment(state, actor) ?? 'organisations';
     const segDef = DIRECTORY_SEGMENTS.find((s) => s.id === segment) ?? DIRECTORY_SEGMENTS[0];
     if (!canOperate(state, actor, segDef.requiredPermission)) {
       return {
@@ -308,6 +348,55 @@ export function resolveOperatorRoute(
         route: { area: 'directory', segment: segDef.id },
         allowed: false,
         deniedReason: 'segment_deferred',
+        areaDef,
+      };
+    }
+    if (segDef.id === 'partners') {
+      if (requested.partnerOrgId) {
+        const org = state.organisations.find((o) => o.id === requested.partnerOrgId);
+        if (!org) {
+          return {
+            route: { area: 'directory', segment: 'partners', partnerOrgId: requested.partnerOrgId },
+            allowed: false,
+            deniedReason: 'unknown_partner',
+            areaDef,
+          };
+        }
+        if (!hasPartnerRelationship(org)) {
+          return {
+            route: { area: 'directory', segment: 'partners', partnerOrgId: org.id },
+            allowed: false,
+            deniedReason: 'not_a_partner',
+            areaDef,
+          };
+        }
+        const partnerTab = requested.partnerTab ?? 'summary';
+        const tabDef = PARTNER_360_TABS.find((t) => t.id === partnerTab);
+        if (!tabDef) {
+          return {
+            route: { area: 'directory', segment: 'partners', partnerOrgId: org.id, partnerTab: 'summary' },
+            allowed: false,
+            deniedReason: 'restricted_tab',
+            areaDef,
+          };
+        }
+        if (tabDef.requiredPermission && !canOperate(state, actor, tabDef.requiredPermission)) {
+          return {
+            route: { area: 'directory', segment: 'partners', partnerOrgId: org.id, partnerTab: tabDef.id },
+            allowed: false,
+            deniedReason: 'restricted_tab',
+            areaDef,
+          };
+        }
+        return {
+          route: { area: 'directory', segment: 'partners', partnerOrgId: org.id, partnerTab: tabDef.id },
+          allowed: true,
+          areaDef,
+        };
+      }
+      return {
+        route: { area: 'directory', segment: 'partners' },
+        allowed: true,
         areaDef,
       };
     }

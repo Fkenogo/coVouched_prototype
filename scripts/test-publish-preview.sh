@@ -1,14 +1,83 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# COU-OP-PREVIEW-002: Positive and negative safeguard tests for
-# scripts/publish-preview.sh. Runs completely offline (never uploads or modifies
-# the live Cloudflare Pages preview).
+# COU-OP-PREVIEW-002 / COU-OP-ALIGN-002-P2: Positive and negative safeguard tests for
+# scripts/publish-preview.sh. Runs completely offline in isolated temporary git
+# repositories (never alters real repository refs, uploads, or modifies the live
+# Cloudflare Pages preview). Deterministic regardless of whether prior candidates
+# have been merged into origin/main.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PUBLISH="${SCRIPT_DIR}/publish-preview.sh"
+EXPECTED_PIN="506a0196ecff528b8a15e686556970ae3fb192f0"
 PASS=0
 FAIL=0
+
+TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/covouched-safeguard-test.XXXXXX")"
+cleanup() {
+  rm -rf "$TMP_ROOT"
+}
+trap cleanup EXIT INT TERM
+
+# Create an isolated temporary git repo with deterministic commits and refs
+# simulating:
+#   base_commit -> stale_origin_main (origin/main HEAD, missing protected candidate)
+#   base_commit -> protected_candidate (divergent commit, not in stale_origin_main)
+#   base_commit -> unmerged_candidate (divergent commit, not origin/main HEAD)
+TEST_REPO="${TMP_ROOT}/repo"
+mkdir -p "$TEST_REPO"
+git -C "$TEST_REPO" init -q -b main
+git -C "$TEST_REPO" config user.email "test@covouched.local"
+git -C "$TEST_REPO" config user.name "Safeguard Test"
+
+echo "base" > "$TEST_REPO/README.md"
+echo "{}" > "$TEST_REPO/bun.lock"
+git -C "$TEST_REPO" add README.md bun.lock
+git -C "$TEST_REPO" commit -q -m "base commit"
+BASE_COMMIT="$(git -C "$TEST_REPO" rev-parse HEAD)"
+
+echo "stale-main" >> "$TEST_REPO/README.md"
+git -C "$TEST_REPO" add README.md
+git -C "$TEST_REPO" commit -q -m "stale origin/main commit"
+STALE_ORIGIN_MAIN="$(git -C "$TEST_REPO" rev-parse HEAD)"
+git -C "$TEST_REPO" update-ref refs/remotes/origin/main "$STALE_ORIGIN_MAIN"
+
+git -C "$TEST_REPO" checkout -q -b protected-branch "$BASE_COMMIT"
+echo "protected" >> "$TEST_REPO/README.md"
+git -C "$TEST_REPO" add README.md
+git -C "$TEST_REPO" commit -q -m "protected reviewed candidate"
+PROTECTED_FIXTURE_SHA="$(git -C "$TEST_REPO" rev-parse HEAD)"
+
+git -C "$TEST_REPO" checkout -q -b feature-unmerged "$BASE_COMMIT"
+echo "feature" >> "$TEST_REPO/README.md"
+git -C "$TEST_REPO" add README.md
+git -C "$TEST_REPO" commit -q -m "unmerged feature candidate"
+UNMERGED_FIXTURE_SHA="$(git -C "$TEST_REPO" rev-parse HEAD)"
+
+git -C "$TEST_REPO" checkout -q main
+
+# Prepare a copy of publish-preview.sh pinned to the fixture protected candidate
+# solely to test the protected-candidate ancestry and env-override guards
+# against the isolated temporary repository.
+FIXTURE_PUBLISH="${TMP_ROOT}/publish-preview-fixture.sh"
+sed "s|^readonly PROTECTED_CANDIDATE_SHA=\"[0-9a-f]\{40\}\"|readonly PROTECTED_CANDIDATE_SHA=\"${PROTECTED_FIXTURE_SHA}\"|" \
+  "$PUBLISH" > "$FIXTURE_PUBLISH"
+chmod +x "$FIXTURE_PUBLISH"
+
+# Prepare a second copy pinned to a non-existent SHA to verify fail-closed
+# behaviour when the protected candidate object is absent locally.
+MISSING_SHA="deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
+MISSING_PUBLISH="${TMP_ROOT}/publish-preview-missing.sh"
+sed "s|^readonly PROTECTED_CANDIDATE_SHA=\"[0-9a-f]\{40\}\"|readonly PROTECTED_CANDIDATE_SHA=\"${MISSING_SHA}\"|" \
+  "$PUBLISH" > "$MISSING_PUBLISH"
+chmod +x "$MISSING_PUBLISH"
+
+# Helper that executes the given publish-preview script inside $TEST_REPO.
+run_in_repo() {
+  local script="$1"
+  shift
+  (cd "$TEST_REPO" && "$script" "$@")
+}
 
 assert_fails() {
   local name="$1"
@@ -51,14 +120,15 @@ assert_passes() {
   PASS=$((PASS + 1))
 }
 
-# 0. Syntax and pinned configuration checks
+# 0. Syntax and pinned configuration checks (always against real publish-preview.sh)
 assert_passes "bash -n syntax check" "" bash -n "$PUBLISH"
 assert_passes "uses pinned Wrangler 4.177.0" 'WRANGLER_VERSION="4.177.0"' grep 'WRANGLER_VERSION=' "$PUBLISH"
 assert_fails "does not invoke wrangler@latest" "" env PUB="$PUBLISH" bash -c 'grep -n "wrangler@latest" "$PUB" | grep -v "never wrangler@latest"'
-assert_passes "enforces hardcoded PROTECTED_CANDIDATE_SHA (no env override)" 'readonly PROTECTED_CANDIDATE_SHA="29a009774d5bc7994f85929bd60abc4e1b893e8f"' grep 'PROTECTED_CANDIDATE_SHA=' "$PUBLISH"
+assert_passes "enforces hardcoded PROTECTED_CANDIDATE_SHA (no env override)" "readonly PROTECTED_CANDIDATE_SHA=\"${EXPECTED_PIN}\"" grep 'PROTECTED_CANDIDATE_SHA=' "$PUBLISH"
 assert_passes "enforces expected Cloudflare account ID" "eab63490062c69841585cbf6ee376d84" grep 'EXPECTED_ACCOUNT_ID=' "$PUBLISH"
 assert_passes "enforces expected Cloudflare project ID" "9e06bfa6-c35d-40fa-84ae-64377f2c7df0" grep 'EXPECTED_PROJECT_ID=' "$PUBLISH"
 assert_passes "scopes wrangler calls with CLOUDFLARE_ACCOUNT_ID" 'CLOUDFLARE_ACCOUNT_ID="$EXPECTED_ACCOUNT_ID"' grep 'CLOUDFLARE_ACCOUNT_ID=' "$PUBLISH"
+assert_fails "no obsolete PR #17-#21 integration message" "" grep -E 'PRs #17-#21|on PR #22' "$PUBLISH"
 
 # 1. Input validation negative tests
 assert_fails "rejects missing commit SHA" "Missing required 40-character commit SHA" "$PUBLISH"
@@ -68,51 +138,53 @@ assert_fails "rejects abbreviated SHA" "explicit immutable 40-character" "$PUBLI
 assert_fails "rejects uppercase SHA" "explicit immutable 40-character" "$PUBLISH" 1998BBCC716CF910007459BCA048B9E62762CA0C
 assert_fails "rejects two SHAs" "Only one immutable commit SHA" "$PUBLISH" 1998bbcc716cf910007459bca048b9e62762ca0c e17df54a6c4813168260e2021875ef6c4b49d908
 assert_fails "rejects unknown flag" "Unknown flag" "$PUBLISH" --bogus-flag
-assert_fails "rejects non-existent commit SHA" "Commit object not found" "$PUBLISH" --skip-fetch --dry-run 0000000000000000000000000000000000000000
+assert_fails "rejects non-existent commit SHA" "Commit object not found" run_in_repo "$FIXTURE_PUBLISH" --skip-fetch --dry-run 0000000000000000000000000000000000000000
 
 # 2. --skip-fetch restriction test
-assert_fails "rejects --skip-fetch without --dry-run" "strictly restricted to --dry-run" "$PUBLISH" --skip-fetch 1998bbcc716cf910007459bca048b9e62762ca0c
+assert_fails "rejects --skip-fetch without --dry-run" "strictly restricted to --dry-run" "$PUBLISH" --skip-fetch "$EXPECTED_PIN"
 
-# 3. Authority & stale-main protection negative tests
-ORIGIN_MAIN="$(git rev-parse origin/main)"
-OLDER_MAIN="$(git rev-parse origin/main~1)"
+# 3. Authority & stale-main protection negative tests (isolated temp repo)
 assert_fails "blocks routine publish of stale origin/main missing protected candidate" \
   "does NOT contain the currently protected reviewed candidate" \
-  "$PUBLISH" --skip-fetch --dry-run "$ORIGIN_MAIN"
+  run_in_repo "$FIXTURE_PUBLISH" --skip-fetch --dry-run "$STALE_ORIGIN_MAIN"
 
 assert_fails "cannot bypass protected candidate guard via env override" \
   "does NOT contain the currently protected reviewed candidate" \
-  env PROTECTED_CANDIDATE_SHA="$ORIGIN_MAIN" "$PUBLISH" --skip-fetch --dry-run "$ORIGIN_MAIN"
+  env PROTECTED_CANDIDATE_SHA="$STALE_ORIGIN_MAIN" bash -c 'cd "$1" && shift && exec "$@"' _ "$TEST_REPO" "$FIXTURE_PUBLISH" --skip-fetch --dry-run "$STALE_ORIGIN_MAIN"
 
 assert_fails "blocks routine publish of older main revision" \
   "older/stale revision of origin/main" \
-  "$PUBLISH" --skip-fetch --dry-run "$OLDER_MAIN"
+  run_in_repo "$FIXTURE_PUBLISH" --skip-fetch --dry-run "$BASE_COMMIT"
 
 assert_fails "blocks routine publish of unmerged candidate without authority" \
   "NOT the current origin/main HEAD" \
-  "$PUBLISH" --skip-fetch --dry-run 29a009774d5bc7994f85929bd60abc4e1b893e8f
+  run_in_repo "$FIXTURE_PUBLISH" --skip-fetch --dry-run "$UNMERGED_FIXTURE_SHA"
+
+assert_fails "fails closed when protected candidate object is absent locally" \
+  "is not present locally; cannot verify pre-integration safety" \
+  run_in_repo "$MISSING_PUBLISH" --skip-fetch --dry-run "$STALE_ORIGIN_MAIN"
 
 # 4. Malformed --authority-ref negative tests
 assert_fails "blocks exceptional override without --authority-ref" \
   "non-empty --authority-ref" \
-  "$PUBLISH" --skip-fetch --dry-run --allow-exceptional-revision 29a009774d5bc7994f85929bd60abc4e1b893e8f
+  run_in_repo "$FIXTURE_PUBLISH" --skip-fetch --dry-run --allow-exceptional-revision "$UNMERGED_FIXTURE_SHA"
 
 assert_fails "blocks exceptional override with blank --authority-ref" \
   "non-empty --authority-ref" \
-  "$PUBLISH" --skip-fetch --dry-run --allow-exceptional-revision --authority-ref="   " 29a009774d5bc7994f85929bd60abc4e1b893e8f
+  run_in_repo "$FIXTURE_PUBLISH" --skip-fetch --dry-run --allow-exceptional-revision --authority-ref="   " "$UNMERGED_FIXTURE_SHA"
 
 assert_fails "blocks flag-like --authority-ref" \
   "Malformed --authority-ref" \
-  "$PUBLISH" --skip-fetch --dry-run --allow-exceptional-revision --authority-ref --dry-run 29a009774d5bc7994f85929bd60abc4e1b893e8f
+  run_in_repo "$FIXTURE_PUBLISH" --skip-fetch --dry-run --allow-exceptional-revision --authority-ref --dry-run "$UNMERGED_FIXTURE_SHA"
 
 assert_fails "blocks malformed --authority-ref with invalid punctuation" \
   "Malformed --authority-ref" \
-  "$PUBLISH" --skip-fetch --dry-run --allow-exceptional-revision --authority-ref="bad;ref\$!" 29a009774d5bc7994f85929bd60abc4e1b893e8f
+  run_in_repo "$FIXTURE_PUBLISH" --skip-fetch --dry-run --allow-exceptional-revision --authority-ref="bad;ref\$!" "$UNMERGED_FIXTURE_SHA"
 
 # 5. Clean lockfile-controlled install negative test (no silent symlink reuse)
 assert_fails "fails closed when bun is unavailable for bun.lock (no symlink reuse)" \
   "No lockfile-controlled installer available" \
-  env BUN_BIN=/nonexistent/bun "$PUBLISH" --skip-fetch --dry-run --allow-exceptional-revision --authority-ref="TEST-DRY-RUN" 29a009774d5bc7994f85929bd60abc4e1b893e8f
+  env BUN_BIN=/nonexistent/bun bash -c 'cd "$1" && shift && exec "$@"' _ "$TEST_REPO" "$FIXTURE_PUBLISH" --skip-fetch --dry-run --allow-exceptional-revision --authority-ref="TEST-DRY-RUN" "$UNMERGED_FIXTURE_SHA"
 
 # 6. Rollback plan positive and negative tests
 assert_fails "rollback-plan rejects missing --authority-ref" \
