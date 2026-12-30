@@ -539,7 +539,13 @@ export function OperatorConsoleView({
             {activeTab === 'onboarding' && <OperatorOnboardingPanel {...panelProps} onOpenTab={go} />}
             {activeTab === 'evaluations' && <OperatorEvaluationPanel {...panelProps} />}
             {activeTab === 'usage' && <OperatorAnalyticsPanel {...panelProps} />}
-            {activeTab === 'support' && <OperatorSupportPanel {...panelProps} />}
+            {activeTab === 'support' && (
+              <OperatorSupportPanel
+                key={route.legacyCaseId ?? 'default'}
+                {...panelProps}
+                initialCaseId={route.legacyCaseId}
+              />
+            )}
             {activeTab === 'catalogue' && <OperatorCommercialPanel {...panelProps} />}
             {activeTab === 'health' && <OperatorHealthPanel {...panelProps} />}
             {activeTab === 'configuration' && <OperatorConfigurationPanel {...panelProps} />}

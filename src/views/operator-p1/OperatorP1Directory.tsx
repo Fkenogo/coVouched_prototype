@@ -196,6 +196,7 @@ export function OperatorP1Directory({
 
         {segment === 'individuals' && (
           <OperatorP1Individuals
+            key={actor}
             state={state}
             actor={actor}
             lang={lang}

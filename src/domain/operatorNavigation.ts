@@ -175,6 +175,8 @@ export const DIRECTORY_SEGMENTS: DirectorySegmentDef[] = [
     en: 'Individuals',
     fr: 'Personnes',
     phase1Active: true,
+    // Aggregate-only entry is also intentionally permitted for `analytics.view` (D05);
+    // individual search and compact Account Summary strictly require `accounts.view` (D06).
     requiredPermission: 'accounts.view',
     legacyTab: 'accounts',
   },
@@ -238,6 +240,7 @@ export interface OperatorRoute {
   partnerTab?: Partner360TabId;
   individualAccountRef?: string;
   legacyTab?: OperatorTab;
+  legacyCaseId?: string;
 }
 
 export type OperatorDeniedReason =
@@ -368,7 +371,7 @@ export function resolveOperatorRoute(
         const ref = requested.individualAccountRef;
         if (
           isOperatorPersona(ref as PersonaId) ||
-          !(ref in state.people)
+          !Object.prototype.hasOwnProperty.call(state.people, ref)
         ) {
           return {
             route: { area: 'directory', segment: 'individuals', individualAccountRef: ref },

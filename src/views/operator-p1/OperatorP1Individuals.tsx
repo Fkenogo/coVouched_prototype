@@ -2,11 +2,13 @@ import { useMemo, useState } from 'react';
 import type { DemoState, Language, PersonaId } from '../../domain/types';
 import type { OperatorCommand } from '../../domain/operator';
 import { canOperate } from '../../domain/operator';
+import type { CaseCategory, CaseStatus } from '../../domain/operatorExtended';
 import type { OperatorRoute } from '../../domain/operatorNavigation';
 import {
   DEFAULT_INDIVIDUAL_SEARCH_LIMIT,
   MAX_INDIVIDUAL_SEARCH_LIMIT,
   projectIndividualAccountSummary,
+  projectIndividualNeedsAttention,
   projectIndividualPopulationSummary,
   searchIndividualAccounts,
   type IndividualPopulationMetricKey,
@@ -31,10 +33,10 @@ const METRIC_LABEL: Record<IndividualPopulationMetricKey, [string, string]> = {
 };
 
 const MATCH_LABEL: Record<IndividualSearchMatchField, [string, string]> = {
-  name: ['Name match', 'Correspondance nom'],
-  account_ref: ['Account ref', 'Référence compte'],
-  email_exact: ['Exact email match', 'E-mail exact'],
-  phone_exact: ['Exact phone match', 'Téléphone exact'],
+  name: ['Name match', 'Nom'],
+  account_ref: ['Account ref', 'Réf. compte'],
+  email_exact: ['Exact email', 'E-mail exact'],
+  phone_exact: ['Exact phone', 'Téléphone exact'],
 };
 
 const PASSPORT_STATUS_LABEL: Record<string, [string, string]> = {
@@ -42,6 +44,28 @@ const PASSPORT_STATUS_LABEL: Record<string, [string, string]> = {
   inactive: ['Created · Inactive', 'Créé · Inactif'],
   unclaimed_draft: ['Unclaimed draft', 'Brouillon non réclamé'],
   none: ['Not created', 'Non créé'],
+};
+
+const CASE_CATEGORY_LABEL: Record<CaseCategory, [string, string]> = {
+  account: ['Account', 'Compte'],
+  verification: ['Verification', 'Vérification'],
+  onboarding: ['Onboarding', 'Intégration'],
+  organisation: ['Organisation', 'Organisation'],
+  partner: ['Partner', 'Partenaire'],
+  commercial: ['Commercial', 'Commercial'],
+};
+
+const CASE_STATUS_LABEL: Record<CaseStatus, [string, string]> = {
+  open: ['Open', 'Ouvert'],
+  investigating: ['Investigating', 'En cours'],
+  escalated: ['Escalated', 'Escaladé'],
+  resolved: ['Resolved', 'Résolu'],
+};
+
+const PRIORITY_LABEL: Record<'high' | 'normal' | 'low', [string, string]> = {
+  high: ['High', 'Haute'],
+  normal: ['Normal', 'Normale'],
+  low: ['Low', 'Basse'],
 };
 
 export function OperatorP1Individuals({
@@ -64,33 +88,48 @@ export function OperatorP1Individuals({
   onNavigate: (route: OperatorRoute) => void;
 }) {
   const [queryInput, setQueryInput] = useState('');
-  const [submittedQuery, setSubmittedQuery] = useState('');
   const [pageSize, setPageSize] = useState<number>(DEFAULT_INDIVIDUAL_SEARCH_LIMIT);
   const [cursorStack, setCursorStack] = useState<Array<string | null>>([null]);
+  const [expandedMetricKey, setExpandedMetricKey] = useState<IndividualPopulationMetricKey | null>(null);
+  const [caseCategory, setCaseCategory] = useState<CaseCategory | 'all'>('all');
+  const [caseStatus, setCaseStatus] = useState<CaseStatus | 'unresolved' | 'all'>('unresolved');
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [confirmed, setConfirmed] = useState(false);
 
   const canViewAccounts = canOperate(state, actor, 'accounts.view');
   const canViewAnalytics = canOperate(state, actor, 'analytics.view');
+  const canViewSupport = canOperate(state, actor, 'support.view');
 
   const population = useMemo(
     () => projectIndividualPopulationSummary(state, actor),
     [state, actor]
   );
 
+  const needsAttention = useMemo(
+    () =>
+      projectIndividualNeedsAttention(state, actor, {
+        category: caseCategory,
+        status: caseStatus,
+        limit: 10,
+      }),
+    [state, actor, caseCategory, caseStatus]
+  );
+
   const currentCursor = cursorStack[cursorStack.length - 1] ?? null;
 
-  const searchResult = useMemo(() => {
-    if (!submittedQuery.trim()) {
-      return searchIndividualAccounts(state, actor, { query: '', limit: pageSize, cursor: null });
-    }
-    return searchIndividualAccounts(state, actor, {
-      query: submittedQuery,
-      limit: pageSize,
-      cursor: currentCursor,
-    });
-  }, [state, actor, submittedQuery, pageSize, currentCursor]);
+  // Live bounded search: updates immediately as the operator types (CORR-01),
+  // matching Organisations and Partners directory behaviour while still blocking
+  // empty, wildcard-only, and single-character enumeration queries.
+  const searchResult = useMemo(
+    () =>
+      searchIndividualAccounts(state, actor, {
+        query: queryInput,
+        limit: pageSize,
+        cursor: currentCursor,
+      }),
+    [state, actor, queryInput, pageSize, currentCursor]
+  );
 
   const summary = useMemo(() => {
     if (!selectedAccountRef) return null;
@@ -112,11 +151,23 @@ export function OperatorP1Individuals({
     );
   }
 
+  const expandedMetric = expandedMetricKey
+    ? population.metrics.find((m) => m.key === expandedMetricKey) ?? null
+    : null;
+
+  const handleQueryChange = (value: string) => {
+    setQueryInput(value);
+    setCursorStack([null]);
+    if (!value.trim()) {
+      setConfirmOpen(false);
+      setReason('');
+      setConfirmed(false);
+    }
+  };
+
   const runSearch = (e?: { preventDefault: () => void }) => {
     e?.preventDefault();
-    setSubmittedQuery(queryInput);
     setCursorStack([null]);
-    onClearAccount();
     setConfirmOpen(false);
     setReason('');
     setConfirmed(false);
@@ -124,7 +175,6 @@ export function OperatorP1Individuals({
 
   const resetSearch = () => {
     setQueryInput('');
-    setSubmittedQuery('');
     setCursorStack([null]);
     onClearAccount();
     setConfirmOpen(false);
@@ -155,68 +205,310 @@ export function OperatorP1Individuals({
     }
   };
 
+  const openSupportCase = (caseId?: string) => {
+    onNavigate({
+      area: 'existing',
+      legacyTab: 'support',
+      legacyCaseId: caseId,
+    });
+  };
+
   return (
-    <div className="mt-4 space-y-4" data-testid="operator-p3-individuals">
-      {/* Headline population indicators (D05) */}
+    <div className="mt-4 space-y-5" data-testid="operator-p3-individuals">
+      {/* 1. Population overview (Interactive aggregate cards — CORR-02, CORR-03, CORR-04) */}
       <section
-        aria-label={tr(lang, 'Headline population indicators', 'Indicateurs clés de la population')}
-        className="space-y-2.5"
+        aria-label={tr(lang, 'Population overview', 'Aperçu de la population')}
+        className="space-y-3"
         data-testid="individuals-population-indicators"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-semibold text-[#101820]">
-              {tr(lang, 'Network population indicators', 'Indicateurs agrégés du réseau')}
+              {tr(lang, 'Population overview', 'Aperçu de la population')}
             </h3>
             <p className="text-xs text-[#52616B]">
-              {tr(lang, population.noteEn, population.noteFr)}
+              {tr(
+                lang,
+                'Select any card to inspect aggregate breakdowns. No individual records are exposed here.',
+                'Cliquez sur une carte pour voir la répartition agrégée. Aucun compte individuel n’est exposé.'
+              )}
             </p>
           </div>
-          <StatusBadge tone="neutral">
-            {tr(lang, 'Synthetic fixture', 'Données synthétiques')} · {population.referenceDate}
-          </StatusBadge>
+          <span className="rounded border border-[#D9E0E3] bg-[#F8FBFC] px-2 py-0.5 text-[11px] text-[#52616B]">
+            {tr(lang, 'Synthetic demo data', 'Données synthétiques')} · {population.referenceDate}
+          </span>
         </div>
 
         <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
           {population.metrics.map((metric) => {
             const label = tr(lang, ...METRIC_LABEL[metric.key]);
+            const isOpen = expandedMetricKey === metric.key;
             return (
-              <article
+              <button
                 key={metric.key}
+                type="button"
                 data-metric-key={metric.key}
-                className="rounded border border-[#D9E0E3] bg-[#F8FBFC] p-3"
+                data-testid={`population-card-${metric.key}`}
+                aria-expanded={isOpen}
+                onClick={() => setExpandedMetricKey(isOpen ? null : metric.key)}
+                className={`rounded border p-3 text-left transition-colors ${
+                  isOpen
+                    ? 'border-[#176480] bg-[#EEF6FA]'
+                    : 'border-[#D9E0E3] bg-[#F8FBFC] hover:border-[#176480] hover:bg-white'
+                }`}
               >
-                <p className="text-xs font-medium text-[#52616B]">{label}</p>
+                <span className="flex items-start justify-between gap-2">
+                  <span className="text-xs font-medium text-[#52616B]">{label}</span>
+                  <span className="text-[11px] font-medium text-[#176480]" aria-hidden="true">
+                    {isOpen ? '−' : '+'}
+                  </span>
+                </span>
                 {metric.available && metric.value !== null ? (
                   <>
-                    <p className="mt-1.5 text-2xl font-semibold tabular-nums text-[#101820]">
+                    <span className="mt-1.5 block text-2xl font-semibold tabular-nums text-[#101820]">
                       {metric.value}
-                    </p>
-                    <p className="mt-1 text-[11px] text-[#52616B]">
+                    </span>
+                    <span className="mt-1 block text-[11px] text-[#52616B]">
                       {tr(lang, metric.detailEn, metric.detailFr)}
-                    </p>
+                    </span>
                   </>
                 ) : (
-                  <>
-                    <p className="mt-1.5 text-sm font-semibold text-[#52616B]">
-                      {tr(lang, 'Unavailable', 'Indisponible')}
-                    </p>
-                    <p className="mt-1 text-[11px] text-[#52616B]">
-                      {tr(
-                        lang,
-                        metric.unavailableReasonEn ?? metric.detailEn,
-                        metric.unavailableReasonFr ?? metric.detailFr
-                      )}
-                    </p>
-                  </>
+                  <span className="mt-1.5 block text-sm font-semibold text-[#52616B]">
+                    {tr(lang, 'Unavailable', 'Indisponible')}
+                  </span>
                 )}
-              </article>
+                <span className="mt-2 block text-[11px] font-medium text-[#176480]">
+                  {isOpen
+                    ? tr(lang, 'Hide breakdown', 'Masquer le détail')
+                    : tr(lang, 'View breakdown →', 'Voir la répartition →')}
+                </span>
+              </button>
             );
           })}
         </div>
+
+        {/* Expanded aggregate breakdown panel */}
+        {expandedMetric && (
+          <div
+            data-testid="population-breakdown-panel"
+            className="rounded border border-[#176480]/30 bg-white p-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6ECEF] pb-2.5">
+              <div>
+                <h4 className="text-sm font-semibold text-[#101820]">
+                  {tr(lang, ...METRIC_LABEL[expandedMetric.key])} —{' '}
+                  {tr(lang, 'aggregate breakdown', 'répartition agrégée')}
+                </h4>
+                <p className="text-[11px] text-[#52616B]">
+                  {tr(lang, population.noteEn, population.noteFr)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setExpandedMetricKey(null)}
+                className="min-h-[34px] rounded border border-[#D9E0E3] bg-white px-2.5 py-1 text-xs font-medium text-[#52616B] hover:bg-[#F8F8F8]"
+              >
+                {tr(lang, 'Close', 'Fermer')}
+              </button>
+            </div>
+
+            <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {expandedMetric.breakdowns.map((group) => {
+                const maxCount = Math.max(1, ...group.rows.map((r) => r.count));
+                return (
+                  <div key={group.groupKey} className="space-y-2">
+                    <h5 className="text-xs font-semibold text-[#101820]">
+                      {tr(lang, group.titleEn, group.titleFr)}
+                    </h5>
+                    <ul className="space-y-1.5 text-xs">
+                      {group.rows.map((row) => (
+                        <li key={row.key} className="space-y-0.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[#52616B]">{tr(lang, row.labelEn, row.labelFr)}</span>
+                            <span className="font-semibold tabular-nums text-[#101820]">{row.count}</span>
+                          </div>
+                          <div className="h-1.5 w-full overflow-hidden rounded bg-[#E6ECEF]">
+                            <div
+                              className="h-full rounded bg-[#176480]"
+                              style={{ width: `${Math.round((row.count / maxCount) * 100)}%` }}
+                            />
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </section>
 
-      {/* Search-first lookup vs restricted (Commercial) */}
+      {/* 2. Needs Attention (Case-driven worklist — CORR-05, CORR-06) */}
+      <section
+        aria-label={tr(lang, 'Needs Attention', 'À traiter')}
+        className="space-y-3 rounded border border-[#D9E0E3] bg-white p-4"
+        data-testid="individuals-needs-attention"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm font-semibold text-[#101820]">
+                {tr(lang, 'Needs Attention', 'À traiter')}
+              </h3>
+              {canViewSupport && (
+                <StatusBadge tone={needsAttention.totalUnresolvedAll > 0 ? 'warn' : 'ok'}>
+                  {needsAttention.totalUnresolvedAll}{' '}
+                  {tr(lang, 'unresolved case(s)', 'dossier(s) non résolu(s)')}
+                </StatusBadge>
+              )}
+            </div>
+            <p className="mt-0.5 text-xs text-[#52616B]">
+              {tr(
+                lang,
+                'Individuals seeking operational assistance through existing support cases. Inactive accounts without cases do not appear here.',
+                'Personnes demandant une assistance opérationnelle via des dossiers existants. Les comptes inactifs sans dossier n’apparaissent pas ici.'
+              )}
+            </p>
+          </div>
+          {canViewSupport && (
+            <button
+              type="button"
+              onClick={() => openSupportCase()}
+              className="min-h-[34px] shrink-0 rounded border border-[#176480] bg-white px-2.5 py-1 text-xs font-medium text-[#176480] hover:bg-[#EEF6FA]"
+            >
+              {tr(lang, 'Open Support tool →', 'Ouvrir Assistance →')}
+            </button>
+          )}
+        </div>
+
+        {!canViewSupport ? (
+          <Notice tone="neutral">
+            {tr(
+              lang,
+              'Support cases are restricted. Viewing Needs Attention requires support.view permission.',
+              'Les dossiers d’assistance sont restreints. La liste À traiter requiert support.view.'
+            )}
+          </Notice>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="text-xs text-[#52616B]">
+                <span className="sr-only">{tr(lang, 'Filter by category', 'Filtrer par catégorie')}</span>
+                <select
+                  aria-label={tr(lang, 'Filter by category', 'Filtrer par catégorie')}
+                  data-testid="needs-attention-category"
+                  value={caseCategory}
+                  onChange={(e) => setCaseCategory(e.target.value as CaseCategory | 'all')}
+                  className="min-h-[36px] rounded border border-[#D9E0E3] bg-white px-2.5 py-1 text-xs text-[#101820]"
+                >
+                  <option value="all">{tr(lang, 'All categories', 'Toutes catégories')}</option>
+                  <option value="account">{tr(lang, 'Account', 'Compte')}</option>
+                  <option value="verification">{tr(lang, 'Verification', 'Vérification')}</option>
+                  <option value="onboarding">{tr(lang, 'Onboarding', 'Intégration')}</option>
+                </select>
+              </label>
+
+              <label className="text-xs text-[#52616B]">
+                <span className="sr-only">{tr(lang, 'Filter by status', 'Filtrer par statut')}</span>
+                <select
+                  aria-label={tr(lang, 'Filter by status', 'Filtrer par statut')}
+                  data-testid="needs-attention-status"
+                  value={caseStatus}
+                  onChange={(e) =>
+                    setCaseStatus(e.target.value as CaseStatus | 'unresolved' | 'all')
+                  }
+                  className="min-h-[36px] rounded border border-[#D9E0E3] bg-white px-2.5 py-1 text-xs text-[#101820]"
+                >
+                  <option value="unresolved">{tr(lang, 'Unresolved only', 'Non résolus uniquement')}</option>
+                  <option value="escalated">{tr(lang, 'Escalated', 'Escaladés')}</option>
+                  <option value="investigating">{tr(lang, 'Investigating', 'En cours')}</option>
+                  <option value="open">{tr(lang, 'Open', 'Ouverts')}</option>
+                  <option value="all">{tr(lang, 'All (incl. resolved)', 'Tous (incl. résolus)')}</option>
+                </select>
+              </label>
+            </div>
+
+            {needsAttention.items.length === 0 ? (
+              <P1EmptyState
+                title={tr(lang, 'No cases need attention', 'Aucun dossier à traiter')}
+                description={tr(
+                  lang,
+                  'No individual support cases match the selected filters.',
+                  'Aucun dossier d’assistance individuel ne correspond aux filtres choisis.'
+                )}
+              />
+            ) : (
+              <div className="divide-y divide-[#E6ECEF] rounded border border-[#E6ECEF]">
+                {needsAttention.items.map((item) => (
+                  <article
+                    key={item.caseId}
+                    data-testid={`needs-attention-item-${item.caseId}`}
+                    className="flex flex-col gap-2.5 p-3 hover:bg-[#F8FBFC] sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono text-[11px] font-semibold text-[#176480]">
+                          {item.caseId}
+                        </span>
+                        <strong className="text-xs font-semibold text-[#101820]">
+                          {item.fullName}
+                        </strong>
+                        <span className="font-mono text-[11px] text-[#52616B]">
+                          ({item.personId})
+                        </span>
+                        <StatusBadge
+                          tone={
+                            item.status === 'resolved'
+                              ? 'ok'
+                              : item.status === 'escalated'
+                                ? 'danger'
+                                : 'warn'
+                          }
+                        >
+                          {tr(lang, ...CASE_STATUS_LABEL[item.status])}
+                        </StatusBadge>
+                        <StatusBadge tone={item.priority === 'high' ? 'danger' : 'neutral'}>
+                          {tr(lang, ...PRIORITY_LABEL[item.priority])}
+                        </StatusBadge>
+                      </div>
+                      <p className="text-xs text-[#101820]">
+                        {tr(lang, item.reasonEn, item.reasonFr)}
+                      </p>
+                      <p className="text-[11px] text-[#52616B]">
+                        {tr(lang, ...CASE_CATEGORY_LABEL[item.category])} ·{' '}
+                        {item.daysWaiting} {tr(lang, 'day(s) waiting', 'j d’attente')} ·{' '}
+                        {tr(lang, 'opened', 'ouvert le')} {item.createdAt}
+                      </p>
+                    </div>
+
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                      {canViewAccounts && (
+                        <button
+                          type="button"
+                          onClick={() => openAccount(item.personId)}
+                          className="min-h-[34px] rounded border border-[#176480] bg-white px-2.5 py-1 text-xs font-medium text-[#176480] hover:bg-[#EEF6FA]"
+                        >
+                          {tr(lang, 'Open summary', 'Voir résumé')}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => openSupportCase(item.caseId)}
+                        className="min-h-[34px] rounded border border-[#D9E0E3] bg-white px-2.5 py-1 text-xs font-medium text-[#101820] hover:bg-[#F8F8F8]"
+                      >
+                        {tr(lang, 'Open case →', 'Ouvrir dossier →')}
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </section>
+
+      {/* 3. Find an individual (Live bounded search + Compact Account Summary — CORR-01, CORR-02) */}
       {!canViewAccounts ? (
         <section data-testid="individuals-search-restricted">
           <P1DeniedState
@@ -239,17 +531,17 @@ export function OperatorP1Individuals({
             selectedAccountRef ? 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]' : ''
           }`}
         >
-          {/* Lookup & bounded results */}
+          {/* Search & bounded results */}
           <section className="min-w-0 space-y-3 rounded border border-[#D9E0E3] bg-white p-4">
             <div>
               <h3 className="text-sm font-semibold text-[#101820]">
-                {tr(lang, 'Targeted individual account lookup', 'Recherche ciblée de compte individuel')}
+                {tr(lang, 'Find an individual', 'Trouver une personne')}
               </h3>
               <p className="mt-1 text-xs text-[#52616B]">
                 {tr(
                   lang,
-                  'Search by name (min. 2 characters), unique coVouched account reference, or exact email/phone. Wildcard browsing and bulk export are disabled. Contact details are never shown in results.',
-                  'Recherchez par nom (2 caractères min.), référence de compte unique, ou e-mail/téléphone exact. L’énumération générique et l’export groupé sont désactivés. Les coordonnées ne sont jamais affichées.'
+                  'Type a name, account reference, or exact email/phone number. Results update as you type; contact details stay hidden.',
+                  'Saisissez un nom, une référence de compte ou un e-mail/téléphone exact. Les résultats s’affichent en direct ; les coordonnées restent masquées.'
                 )}
               </p>
             </div>
@@ -263,11 +555,11 @@ export function OperatorP1Individuals({
                   type="search"
                   data-testid="individuals-search-input"
                   value={queryInput}
-                  onChange={(e) => setQueryInput(e.target.value)}
+                  onChange={(e) => handleQueryChange(e.target.value)}
                   placeholder={tr(
                     lang,
-                    'Name, account ref (e.g. aline), or exact email/phone…',
-                    'Nom, réf. compte (ex. aline), ou e-mail/téléphone exact…'
+                    'e.g. Aline, grace, or aline.ndayizeye@example.com',
+                    'ex. Aline, grace, ou aline.ndayizeye@example.com'
                   )}
                   className="min-h-[40px] w-full rounded border border-[#D9E0E3] bg-white px-3 py-1.5 text-sm text-[#101820] focus:border-[#176480] focus:outline-none"
                 />
@@ -300,7 +592,7 @@ export function OperatorP1Individuals({
                   {tr(lang, 'Search', 'Rechercher')}
                 </button>
 
-                {(submittedQuery || queryInput) && (
+                {queryInput && (
                   <button
                     type="button"
                     onClick={resetSearch}
@@ -318,13 +610,13 @@ export function OperatorP1Individuals({
                 <P1EmptyState
                   title={tr(
                     lang,
-                    'Search to locate a specific individual account',
-                    'Recherchez pour trouver un compte individuel précis'
+                    'Enter a name, reference, or exact contact identifier',
+                    'Saisissez un nom, une référence ou un identifiant exact'
                   )}
                   description={tr(
                     lang,
-                    'For privacy and scale, the full individual population is not loaded by default. Enter a name, unique account reference, or exact contact identifier to begin.',
-                    'Par souci de confidentialité et d’échelle, toute la population n’est pas chargée par défaut. Saisissez un nom, une référence unique ou un identifiant exact.'
+                    'The full population is not listed here for privacy and scale. Start typing to locate a specific account.',
+                    'La population complète n’est pas affichée ici par souci de confidentialité et d’échelle. Commencez à saisir pour trouver un compte.'
                   )}
                 />
               </div>
@@ -335,8 +627,8 @@ export function OperatorP1Individuals({
                 {searchResult.normalizedQueryType === 'wildcard_blocked'
                   ? tr(
                       lang,
-                      'Wildcard or punctuation-only searches are blocked to prevent bulk account enumeration.',
-                      'Les recherches génériques ou par ponctuation sont bloquées pour empêcher l’énumération.'
+                      'Generic symbols alone are not allowed. Enter a real name, account reference, or exact email/phone.',
+                      'Les symboles génériques seuls sont refusés. Saisissez un nom, une référence ou un identifiant exact.'
                     )
                   : tr(
                       lang,
@@ -350,11 +642,19 @@ export function OperatorP1Individuals({
               <div data-testid="individuals-no-results">
                 <P1EmptyState
                   title={tr(lang, 'No matching individual accounts', 'Aucun compte individuel correspondant')}
-                  description={tr(
-                    lang,
-                    'Verify the spelling, account reference, or exact email/phone identifier. Operator accounts are managed separately in Operator directory.',
-                    'Vérifiez l’orthographe, la référence du compte ou l’identifiant exact. Les comptes opérateurs sont gérés dans l’annuaire opérateurs.'
-                  )}
+                  description={
+                    searchResult.normalizedQueryType === 'phone'
+                      ? tr(
+                          lang,
+                          'Phone lookup requires an exact match including country code (e.g. +257 79 000 112).',
+                          'La recherche par téléphone exige une correspondance exacte avec indicatif pays (ex. +257 79 000 112).'
+                        )
+                      : tr(
+                          lang,
+                          'Check the spelling, account reference, or exact email/phone. Operator accounts are listed in Operator directory.',
+                          'Vérifiez l’orthographe, la référence ou l’identifiant exact. Les opérateurs figurent dans l’annuaire opérateurs.'
+                        )
+                  }
                 />
               </div>
             )}
@@ -365,15 +665,15 @@ export function OperatorP1Individuals({
                   <span>
                     {tr(
                       lang,
-                      `Showing ${searchResult.returnedCount} result(s) (bounded max ${searchResult.limit})`,
-                      `Affichage de ${searchResult.returnedCount} résultat(s) (limite ${searchResult.limit})`
+                      `Showing ${searchResult.returnedCount} match(es) (max ${searchResult.limit} per page)`,
+                      `${searchResult.returnedCount} résultat(s) (max ${searchResult.limit} par page)`
                     )}
                     {searchResult.hasMore ? ` · ${tr(lang, 'more available', 'suite disponible')}` : ''}
                   </span>
                   {searchResult.ambiguousMatch && (
                     <StatusBadge tone="warn">
                       {searchResult.duplicateNameInPage
-                        ? tr(lang, 'Duplicate names — check account ref', 'Homonymes — vérifier la référence')
+                        ? tr(lang, 'Duplicate names on page — check account ref', 'Homonymes sur la page — vérifier la réf.')
                         : tr(lang, 'Multiple matches — narrow query', 'Plusieurs résultats — affiner')}
                     </StatusBadge>
                   )}
@@ -381,52 +681,52 @@ export function OperatorP1Individuals({
 
                 {/* Desktop table (full width when Account Summary is closed) */}
                 {!selectedAccountRef && (
-                <div className="hidden overflow-x-auto rounded border border-[#D9E0E3] sm:block">
-                  <table className="w-full border-collapse text-left text-xs">
-                    <thead className="bg-[#F4F7F9] text-[#52616B]">
-                      <tr>
-                        <th className="px-3 py-2 font-semibold">{tr(lang, 'Name', 'Nom')}</th>
-                        <th className="px-3 py-2 font-semibold">{tr(lang, 'Account ref', 'Réf. compte')}</th>
-                        <th className="px-3 py-2 font-semibold">{tr(lang, 'Country', 'Pays')}</th>
-                        <th className="px-3 py-2 font-semibold">{tr(lang, 'Status', 'État')}</th>
-                        <th className="px-3 py-2 font-semibold">{tr(lang, 'Match', 'Corresp.')}</th>
-                        <th className="px-3 py-2 text-right font-semibold">{tr(lang, 'Action', 'Action')}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#E6ECEF] bg-white">
-                      {searchResult.items.map((row) => (
-                        <tr
-                          key={row.accountRef}
-                          data-individual-ref={row.accountRef}
-                          className="hover:bg-[#F8FBFC]"
-                        >
-                          <td className="px-3 py-2.5 font-medium text-[#101820]">{row.fullName}</td>
-                          <td className="px-3 py-2.5 font-mono text-[11px] text-[#52616B]">{row.accountRef}</td>
-                          <td className="px-3 py-2.5 text-[#52616B]">{row.country}</td>
-                          <td className="px-3 py-2.5">
-                            <StatusBadge tone={row.accountStatus === 'active' ? 'ok' : 'danger'}>
-                              {row.accountStatus === 'active'
-                                ? tr(lang, 'Active', 'Actif')
-                                : tr(lang, 'Suspended', 'Suspendu')}
-                            </StatusBadge>
-                          </td>
-                          <td className="px-3 py-2.5 text-[11px] text-[#52616B]">
-                            {tr(lang, ...MATCH_LABEL[row.matchedBy])}
-                          </td>
-                          <td className="px-3 py-2.5 text-right">
-                            <button
-                              type="button"
-                              onClick={() => openAccount(row.accountRef)}
-                              className="min-h-[34px] rounded border border-[#176480] bg-white px-2.5 py-1 text-xs font-medium text-[#176480] hover:bg-[#EEF6FA]"
-                            >
-                              {tr(lang, 'Open summary', 'Voir résumé')}
-                            </button>
-                          </td>
+                  <div className="hidden overflow-x-auto rounded border border-[#D9E0E3] sm:block">
+                    <table className="w-full border-collapse text-left text-xs">
+                      <thead className="bg-[#F4F7F9] text-[#52616B]">
+                        <tr>
+                          <th className="px-3 py-2 font-semibold">{tr(lang, 'Name', 'Nom')}</th>
+                          <th className="px-3 py-2 font-semibold">{tr(lang, 'Account ref', 'Réf. compte')}</th>
+                          <th className="px-3 py-2 font-semibold">{tr(lang, 'Country', 'Pays')}</th>
+                          <th className="px-3 py-2 font-semibold">{tr(lang, 'Status', 'État')}</th>
+                          <th className="px-3 py-2 font-semibold">{tr(lang, 'Match', 'Corresp.')}</th>
+                          <th className="px-3 py-2 text-right font-semibold">{tr(lang, 'Action', 'Action')}</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody className="divide-y divide-[#E6ECEF] bg-white">
+                        {searchResult.items.map((row) => (
+                          <tr
+                            key={row.accountRef}
+                            data-individual-ref={row.accountRef}
+                            className="hover:bg-[#F8FBFC]"
+                          >
+                            <td className="px-3 py-2.5 font-medium text-[#101820]">{row.fullName}</td>
+                            <td className="px-3 py-2.5 font-mono text-[11px] text-[#52616B]">{row.accountRef}</td>
+                            <td className="px-3 py-2.5 text-[#52616B]">{row.country}</td>
+                            <td className="px-3 py-2.5">
+                              <StatusBadge tone={row.accountStatus === 'active' ? 'ok' : 'danger'}>
+                                {row.accountStatus === 'active'
+                                  ? tr(lang, 'Active', 'Actif')
+                                  : tr(lang, 'Suspended', 'Suspendu')}
+                              </StatusBadge>
+                            </td>
+                            <td className="px-3 py-2.5 text-[11px] text-[#52616B]">
+                              {tr(lang, ...MATCH_LABEL[row.matchedBy])}
+                            </td>
+                            <td className="px-3 py-2.5 text-right">
+                              <button
+                                type="button"
+                                onClick={() => openAccount(row.accountRef)}
+                                className="min-h-[34px] rounded border border-[#176480] bg-white px-2.5 py-1 text-xs font-medium text-[#176480] hover:bg-[#EEF6FA]"
+                              >
+                                {tr(lang, 'Open summary', 'Voir résumé')}
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 )}
 
                 {/* Compact cards (mobile + desktop split view when Account Summary is open) */}
@@ -561,7 +861,6 @@ export function OperatorP1Individuals({
 
               {summary?.permitted && summary.found && (
                 <>
-                  {/* Approved minimum-necessary fields */}
                   <dl className="divide-y divide-[#E6ECEF] text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2 py-2">
                       <dt className="text-[#52616B]">{tr(lang, 'Unique account reference', 'Référence unique')}</dt>
@@ -572,9 +871,16 @@ export function OperatorP1Individuals({
                       <dd className="font-medium text-[#101820]">{summary.country}</dd>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2 py-2">
-                      <dt className="text-[#52616B]">{tr(lang, 'Registration date', 'Date d’inscription')}</dt>
-                      <dd className="text-[#52616B]">
-                        {summary.registeredAt ?? tr(lang, 'Unavailable in prototype', 'Indisponible dans le prototype')}
+                      <dt className="text-[#52616B]">
+                        {tr(lang, 'Registration date', 'Date d’inscription')}
+                      </dt>
+                      <dd className="font-medium text-[#101820]">
+                        {summary.registeredAt ?? tr(lang, 'Unavailable', 'Indisponible')}
+                        {summary.datesSource === 'synthetic_fixture_projection' && (
+                          <span className="ml-1 text-[10px] font-normal text-[#52616B]">
+                            ({tr(lang, 'synthetic', 'synth.')})
+                          </span>
+                        )}
                       </dd>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2 py-2">
@@ -605,8 +911,13 @@ export function OperatorP1Individuals({
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2 py-2">
                       <dt className="text-[#52616B]">{tr(lang, 'Last active date', 'Dernière activité')}</dt>
-                      <dd className="text-[#52616B]">
-                        {summary.lastActiveAt ?? tr(lang, 'Unavailable in prototype', 'Indisponible dans le prototype')}
+                      <dd className="font-medium text-[#101820]">
+                        {summary.lastActiveAt ?? tr(lang, 'Unavailable', 'Indisponible')}
+                        {summary.datesSource === 'synthetic_fixture_projection' && (
+                          <span className="ml-1 text-[10px] font-normal text-[#52616B]">
+                            ({tr(lang, 'synthetic', 'synth.')})
+                          </span>
+                        )}
                       </dd>
                     </div>
                   </dl>
@@ -614,8 +925,8 @@ export function OperatorP1Individuals({
                   <p className="rounded border border-[#E6ECEF] bg-[#F8FBFC] p-2.5 text-[11px] text-[#52616B]">
                     {tr(
                       lang,
-                      'Minimum-necessary view: Work Passport contents, employment, education, skills, documents, applications, and private contact details are intentionally excluded. Routine maintenance stays in the individual’s personal workspace.',
-                      'Vue minimale nécessaire : le contenu du passeport, les expériences, diplômes, compétences, documents, candidatures et coordonnées privées sont exclus. L’entretien courant reste dans l’espace personnel.'
+                      'Minimum-necessary view: Work Passport contents, employment, education, skills, documents, applications, and private contact details are excluded.',
+                      'Vue minimale nécessaire : contenu du passeport, expériences, diplômes, compétences, documents, candidatures et coordonnées privées sont exclus.'
                     )}
                   </p>
 
@@ -623,7 +934,7 @@ export function OperatorP1Individuals({
                   <div className="space-y-2 border-t border-[#E6ECEF] pt-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <h4 className="text-xs font-semibold text-[#101820]">
-                        {tr(lang, 'Operational support cases', 'Dossiers d’assistance')}
+                        {tr(lang, 'Support cases', 'Dossiers d’assistance')}
                       </h4>
                       {summary.permissions.canViewSupport && (
                         <StatusBadge tone={(summary.openSupportCaseCount ?? 0) > 0 ? 'warn' : 'neutral'}>
@@ -637,34 +948,34 @@ export function OperatorP1Individuals({
                       </p>
                     ) : summary.supportCases.length === 0 ? (
                       <p className="text-xs text-[#52616B]">
-                        {tr(lang, 'No linked support cases in synthetic fixture.', 'Aucun dossier lié dans les données synthétiques.')}
+                        {tr(lang, 'No linked support cases.', 'Aucun dossier lié.')}
                       </p>
                     ) : (
                       <ul className="divide-y divide-[#E6ECEF] rounded border border-[#E6ECEF] text-xs">
                         {summary.supportCases.map((c) => (
-                          <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-2">
-                            <span className="font-mono text-[#101820]">
-                              {c.id} <span className="font-sans text-[#52616B]">· {c.category} · {c.createdAt}</span>
-                            </span>
-                            <StatusBadge tone={c.status === 'resolved' ? 'ok' : c.status === 'escalated' ? 'danger' : 'warn'}>
-                              {c.status}
-                            </StatusBadge>
+                          <li key={c.id} className="space-y-1 px-2.5 py-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-mono font-semibold text-[#176480]">{c.id}</span>
+                              <StatusBadge tone={c.status === 'resolved' ? 'ok' : c.status === 'escalated' ? 'danger' : 'warn'}>
+                                {tr(lang, ...CASE_STATUS_LABEL[c.status])}
+                              </StatusBadge>
+                            </div>
+                            <p className="text-[#101820]">{tr(lang, c.titleEn, c.titleFr)}</p>
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#52616B]">
+                              <span>
+                                {tr(lang, ...CASE_CATEGORY_LABEL[c.category])} · {c.daysWaiting} {tr(lang, 'd waiting', 'j d’attente')}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => openSupportCase(c.id)}
+                                className="font-medium text-[#176480] hover:underline"
+                              >
+                                {tr(lang, `Open ${c.id} in Support →`, `Ouvrir ${c.id} →`)}
+                              </button>
+                            </div>
                           </li>
                         ))}
                       </ul>
-                    )}
-                    {summary.permissions.canViewSupport && (
-                      <button
-                        type="button"
-                        onClick={() => onNavigate({ area: 'existing', legacyTab: 'support' })}
-                        className="text-xs font-medium text-[#176480] hover:underline"
-                      >
-                        {tr(
-                          lang,
-                          'Open Support cases tool (entity-scoped deep link deferred) →',
-                          'Ouvrir l’outil Assistance (lien direct par compte reporté) →'
-                        )}
-                      </button>
                     )}
                   </div>
 

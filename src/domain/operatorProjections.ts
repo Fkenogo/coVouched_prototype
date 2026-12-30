@@ -31,6 +31,7 @@ import {
 import {
   ALTERNATIVE_B_AREAS,
   getAllowedLegacyTabs,
+  getFirstPermittedDirectorySegment,
   ORGANISATION_360_TABS,
   PARTNER_360_TABS,
   type OperatorAreaId,
@@ -698,7 +699,7 @@ export function projectOperatorShell(state: DemoState, actor: PersonaId): Operat
       : area.transitional
         ? allowedLegacyTabs.length > 0
         : area.id === 'directory'
-          ? canOperate(state, actor, 'organisations.view') || canOperate(state, actor, 'partners.view')
+          ? getFirstPermittedDirectorySegment(state, actor) !== null
           : area.phase1Active
             ? !area.requiredPermission || canOperate(state, actor, area.requiredPermission)
             : false;

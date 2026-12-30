@@ -1,18 +1,26 @@
 import type { Country, DemoState, PassportStatus, PersonaId, VisibilityLevel } from './types';
 import { canOperate, getOperatorOperations } from './operator';
-import { getExtendedOperations, isOperatorPersona, type CaseCategory, type CaseStatus } from './operatorExtended';
+import {
+  getExtendedOperations,
+  isOperatorPersona,
+  type CaseCategory,
+  type CasePriority,
+  type CaseStatus,
+} from './operatorExtended';
 
 /**
- * COU-OP-ALIGN-002-P3-REV-001 (D01–D06)
+ * COU-OP-ALIGN-002-P3-REV-001 (D01–D06) & CORR-001
  *
  * Strictly separated, bounded, privacy-preserving domain contracts for the
- * search-first Individuals Directory and compact Account Summary.
+ * search-first Individuals Directory, interactive aggregate population overview,
+ * case-driven Needs Attention worklist, and compact Account Summary.
  *
  * Future production engineering requires:
  * - Indexed server-side account search (name tokens, account ref, hashed exact email/phone)
  * - Cursor-based pagination over stable sort keys
  * - On-demand single-account detail retrieval
  * - Precomputed aggregate statistics
+ * - Full-result-set ambiguity detection (prototype `duplicateNameInPage` is page-scoped)
  * - Search rate limiting & anti-enumeration controls
  * - Access auditing for lookups and summary views
  * - Privacy-preserving aggregation (k-anonymity / minimum cell thresholds)
@@ -25,12 +33,28 @@ export const MAX_INDIVIDUAL_SEARCH_LIMIT = 25;
 export const MIN_INDIVIDUAL_QUERY_LENGTH = 2;
 export const MIN_PHONE_DIGITS_FOR_EXACT_MATCH = 6;
 export const POPULATION_WINDOW_DAYS = 30;
+export const DEFAULT_NEEDS_ATTENTION_LIMIT = 10;
+export const MAX_NEEDS_ATTENTION_LIMIT = 25;
 
 export type IndividualPopulationMetricKey =
   | 'registered_individuals'
   | 'active_individuals_30d'
   | 'individuals_with_work_passport'
   | 'new_registrations_30d';
+
+export interface AggregateBreakdownRowDTO {
+  key: string;
+  labelEn: string;
+  labelFr: string;
+  count: number;
+}
+
+export interface AggregateBreakdownGroupDTO {
+  groupKey: string;
+  titleEn: string;
+  titleFr: string;
+  rows: AggregateBreakdownRowDTO[];
+}
 
 export interface IndividualPopulationMetricDTO {
   key: IndividualPopulationMetricKey;
@@ -40,6 +64,7 @@ export interface IndividualPopulationMetricDTO {
   detailFr: string;
   unavailableReasonEn?: string;
   unavailableReasonFr?: string;
+  breakdowns: AggregateBreakdownGroupDTO[];
 }
 
 export interface IndividualPopulationSummaryDTO {
@@ -96,18 +121,55 @@ export interface IndividualSearchResponseDTO {
   hasMore: boolean;
   /** Number of matches returned in this bounded page. */
   returnedCount: number;
-  /** True when multiple matching rows share the same normalized full name or multiple name hits exist. */
+  /** True when multiple matching rows share the same normalized full name or multiple hits exist. */
   ambiguousMatch: boolean;
-  /** Exact duplicate-name groups detected within the returned page. */
+  /**
+   * Page-scoped duplicate-name detection inside the current bounded `pageSlice`.
+   * Production server-side indexing must compute ambiguity across the full result set.
+   */
   duplicateNameInPage: boolean;
   items: IndividualSearchResultDTO[];
 }
 
-export interface IndividualSupportCaseRefDTO {
-  id: string;
+export interface IndividualNeedsAttentionItemDTO {
+  caseId: string;
+  personId: Exclude<PersonaId, 'visitor'>;
+  fullName: string;
+  country: Country;
+  accountStatus: 'active' | 'suspended';
+  reasonEn: string;
+  reasonFr: string;
   category: CaseCategory;
+  priority: CasePriority;
   status: CaseStatus;
   createdAt: string;
+  daysWaiting: number;
+}
+
+export interface IndividualNeedsAttentionFilters {
+  category?: CaseCategory | 'all';
+  status?: CaseStatus | 'unresolved' | 'all';
+  limit?: number;
+}
+
+export interface IndividualNeedsAttentionResponseDTO {
+  permitted: boolean;
+  totalMatching: number;
+  totalUnresolvedAll: number;
+  limit: number;
+  hasMore: boolean;
+  items: IndividualNeedsAttentionItemDTO[];
+}
+
+export interface IndividualSupportCaseRefDTO {
+  id: string;
+  titleEn: string;
+  titleFr: string;
+  category: CaseCategory;
+  priority: CasePriority;
+  status: CaseStatus;
+  createdAt: string;
+  daysWaiting: number;
 }
 
 export interface IndividualAuditRefDTO {
@@ -137,6 +199,7 @@ export interface IndividualAccountSummaryDTO {
   passportStatus?: PassportStatus | 'none';
   passportVisibility?: VisibilityLevel | 'none';
   lastActiveAt: string | null;
+  datesSource: 'synthetic_fixture_projection' | 'unavailable';
   openSupportCaseCount: number | null;
   supportCases: IndividualSupportCaseRefDTO[];
   adminHistory: IndividualAuditRefDTO[];
@@ -147,13 +210,87 @@ export interface IndividualAccountSummaryDTO {
   };
 }
 
-function clampLimit(raw?: number): number {
+/**
+ * Prototype-only deterministic synthetic activity & registration dates (CORR-04).
+ * Never alters customer workspace schemas or claims live telemetry.
+ * Offsets are relative to `currentReferenceDate` (default `2026-12-19`).
+ */
+const SYNTHETIC_OFFSETS_BY_ID: Record<string, { registeredDaysAgo: number; activeDaysAgo: number }> = {
+  aline: { registeredDaysAgo: 210, activeDaysAgo: 2 },
+  daniel: { registeredDaysAgo: 195, activeDaysAgo: 4 },
+  grace: { registeredDaysAgo: 180, activeDaysAgo: 1 },
+  kevin: { registeredDaysAgo: 145, activeDaysAgo: 12 },
+  mariam: { registeredDaysAgo: 160, activeDaysAgo: 19 },
+  samuel: { registeredDaysAgo: 240, activeDaysAgo: 6 },
+  jeanne: { registeredDaysAgo: 14, activeDaysAgo: 3 },
+  olivier: { registeredDaysAgo: 8, activeDaysAgo: 2 },
+  esther: { registeredDaysAgo: 11, activeDaysAgo: 4 },
+  amina: { registeredDaysAgo: 23, activeDaysAgo: 9 },
+  peter: { registeredDaysAgo: 120, activeDaysAgo: 98 },
+  claire: { registeredDaysAgo: 5, activeDaysAgo: 1 },
+  buyer: { registeredDaysAgo: 205, activeDaysAgo: 3 },
+  'buyer-evaluator': { registeredDaysAgo: 170, activeDaysAgo: 15 },
+  'buyer-approver': { registeredDaysAgo: 165, activeDaysAgo: 22 },
+  bidder: { registeredDaysAgo: 115, activeDaysAgo: 7 },
+  'agency-admin': { registeredDaysAgo: 230, activeDaysAgo: 2 },
+  'bank-admin': { registeredDaysAgo: 260, activeDaysAgo: 5 },
+  'bank-verifier': { registeredDaysAgo: 190, activeDaysAgo: 14 },
+  'bank-evaluator': { registeredDaysAgo: 85, activeDaysAgo: 41 },
+  'academic-admin': { registeredDaysAgo: 250, activeDaysAgo: 6 },
+  'academic-registrar': { registeredDaysAgo: 150, activeDaysAgo: 18 },
+  'academic-staff': { registeredDaysAgo: 62, activeDaysAgo: 38 },
+  'academic-dean': { registeredDaysAgo: 74, activeDaysAgo: 52 },
+  hr: { registeredDaysAgo: 135, activeDaysAgo: 68 },
+};
+
+function parseDateMs(isoDate: string): number {
+  return Date.parse(`${isoDate}T00:00:00Z`);
+}
+
+function shiftIsoDate(isoDate: string, daysDelta: number): string {
+  const dt = new Date(parseDateMs(isoDate));
+  dt.setUTCDate(dt.getUTCDate() + daysDelta);
+  return dt.toISOString().slice(0, 10);
+}
+
+function daysBetween(startIso: string, endIso: string): number {
+  const diff = Math.floor((parseDateMs(endIso) - parseDateMs(startIso)) / 86_400_000);
+  return diff > 0 ? diff : 0;
+}
+
+function deterministicHash(value: string): number {
+  let hash = 0;
+  for (let i = 0; i < value.length; i += 1) {
+    hash = (hash * 31 + value.charCodeAt(i)) >>> 0;
+  }
+  return hash;
+}
+
+function getSyntheticAccountDates(
+  accountRef: string,
+  referenceDate: string
+): { registeredAt: string; lastActiveAt: string; registeredDaysAgo: number; activeDaysAgo: number } {
+  const mapped = Object.prototype.hasOwnProperty.call(SYNTHETIC_OFFSETS_BY_ID, accountRef)
+    ? SYNTHETIC_OFFSETS_BY_ID[accountRef]
+    : undefined;
+  const h = deterministicHash(accountRef);
+  const registeredDaysAgo = mapped ? mapped.registeredDaysAgo : 25 + (h % 180);
+  const activeDaysAgo = mapped ? mapped.activeDaysAgo : Math.min(registeredDaysAgo, 1 + (h % 110));
+  return {
+    registeredAt: shiftIsoDate(referenceDate, -registeredDaysAgo),
+    lastActiveAt: shiftIsoDate(referenceDate, -activeDaysAgo),
+    registeredDaysAgo,
+    activeDaysAgo,
+  };
+}
+
+function clampLimit(raw?: number, defaultVal = DEFAULT_INDIVIDUAL_SEARCH_LIMIT, maxVal = MAX_INDIVIDUAL_SEARCH_LIMIT): number {
   if (typeof raw !== 'number' || !Number.isFinite(raw)) {
-    return DEFAULT_INDIVIDUAL_SEARCH_LIMIT;
+    return defaultVal;
   }
   const intVal = Math.floor(raw);
   if (intVal < 1) return 1;
-  if (intVal > MAX_INDIVIDUAL_SEARCH_LIMIT) return MAX_INDIVIDUAL_SEARCH_LIMIT;
+  if (intVal > maxVal) return maxVal;
   return intVal;
 }
 
@@ -218,12 +355,12 @@ function buildPassportStatusMap(state: DemoState): Map<string, PassportStatus> {
 }
 
 /**
- * Contract 1: Population Summary Retrieval (D05)
+ * Contract 1: Population Summary Retrieval with Aggregate Breakdowns (D05, CORR-03, CORR-04)
  *
  * Permitted for `accounts.view` OR `analytics.view`.
- * Returns ONLY aggregate counts from the synthetic fixture — zero names, IDs, or records.
- * Commercial operators holding `analytics.view` (without `accounts.view`) may view these
- * aggregate indicators without gaining access to individual search or account summaries.
+ * Returns ONLY aggregate counts from the synthetic fixture — zero names, IDs, or PII.
+ * Commercial operators holding `analytics.view` (without `accounts.view`) may explore
+ * all four interactive breakdowns without gaining access to individual records.
  */
 export function projectIndividualPopulationSummary(
   state: DemoState,
@@ -245,17 +382,52 @@ export function projectIndividualPopulationSummary(
     };
   }
 
-  const individualIds = new Set<string>();
-  for (const person of Object.values(state.people)) {
-    if (!isOperatorPersona(person.id)) {
-      individualIds.add(person.id);
-    }
-  }
+  const refDate = state.currentReferenceDate;
+  const suspendedSet = new Set(getOperatorOperations(state).suspended);
+  const people = Object.values(state.people).filter((p) => !isOperatorPersona(p.id));
+  const individualIds = new Set(people.map((p) => p.id));
 
   const passportByOwner = new Map<string, PassportStatus>();
   for (const passport of state.passports) {
     if (individualIds.has(passport.ownerId) && !passportByOwner.has(passport.ownerId)) {
       passportByOwner.set(passport.ownerId, passport.status);
+    }
+  }
+
+  const countryCounts = new Map<string, number>();
+  let activeAccounts = 0;
+  let suspendedAccounts = 0;
+  let active7d = 0;
+  let active8to30d = 0;
+  let active31to90d = 0;
+  let inactiveOver90d = 0;
+  let reg7d = 0;
+  let reg8to30d = 0;
+  let reg31to90d = 0;
+  let regEarlier = 0;
+  let newRegWithPassport = 0;
+
+  for (const person of people) {
+    countryCounts.set(person.country, (countryCounts.get(person.country) ?? 0) + 1);
+    if (suspendedSet.has(person.id)) suspendedAccounts += 1;
+    else activeAccounts += 1;
+
+    const dates = getSyntheticAccountDates(person.id, refDate);
+    if (dates.activeDaysAgo <= 7) active7d += 1;
+    else if (dates.activeDaysAgo <= 30) active8to30d += 1;
+    else if (dates.activeDaysAgo <= 90) active31to90d += 1;
+    else inactiveOver90d += 1;
+
+    if (dates.registeredDaysAgo <= 7) {
+      reg7d += 1;
+      if (passportByOwner.has(person.id)) newRegWithPassport += 1;
+    } else if (dates.registeredDaysAgo <= 30) {
+      reg8to30d += 1;
+      if (passportByOwner.has(person.id)) newRegWithPassport += 1;
+    } else if (dates.registeredDaysAgo <= 90) {
+      reg31to90d += 1;
+    } else {
+      regEarlier += 1;
     }
   }
 
@@ -268,10 +440,23 @@ export function projectIndividualPopulationSummary(
     else draftPassports += 1;
   }
 
+  const active30d = active7d + active8to30d;
+  const newRegistrations30d = reg7d + reg8to30d;
+  const noPassportCount = Math.max(0, people.length - passportByOwner.size);
+
+  const countryRows: AggregateBreakdownRowDTO[] = Array.from(countryCounts.entries())
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([country, count]) => ({
+      key: country.toLowerCase(),
+      labelEn: country,
+      labelFr: country,
+      count,
+    }));
+
   return {
     permitted: true,
     source: 'synthetic_fixture',
-    referenceDate: state.currentReferenceDate,
+    referenceDate: refDate,
     windowDays: POPULATION_WINDOW_DAYS,
     passportBreakdown: {
       active: activePassports,
@@ -282,18 +467,55 @@ export function projectIndividualPopulationSummary(
       {
         key: 'registered_individuals',
         available: true,
-        value: individualIds.size,
-        detailEn: 'Non-operator accounts in synthetic fixture',
-        detailFr: 'Comptes non-opérateurs dans les données synthétiques',
+        value: people.length,
+        detailEn: `${activeAccounts} active · ${suspendedAccounts} suspended`,
+        detailFr: `${activeAccounts} actifs · ${suspendedAccounts} suspendus`,
+        breakdowns: [
+          {
+            groupKey: 'country',
+            titleEn: 'By country',
+            titleFr: 'Par pays',
+            rows: countryRows,
+          },
+          {
+            groupKey: 'account_status',
+            titleEn: 'By account status',
+            titleFr: 'Par état du compte',
+            rows: [
+              { key: 'active', labelEn: 'Active accounts', labelFr: 'Comptes actifs', count: activeAccounts },
+              { key: 'suspended', labelEn: 'Suspended accounts', labelFr: 'Comptes suspendus', count: suspendedAccounts },
+            ],
+          },
+          {
+            groupKey: 'passport_adoption',
+            titleEn: 'Work Passport adoption',
+            titleFr: 'Adoption du passeport',
+            rows: [
+              { key: 'with_passport', labelEn: 'With Work Passport', labelFr: 'Avec passeport', count: passportByOwner.size },
+              { key: 'no_passport', labelEn: 'No Work Passport yet', labelFr: 'Sans passeport', count: noPassportCount },
+            ],
+          },
+        ],
       },
       {
         key: 'active_individuals_30d',
-        available: false,
-        value: null,
-        detailEn: `Last ${POPULATION_WINDOW_DAYS} days`,
-        detailFr: `${POPULATION_WINDOW_DAYS} derniers jours`,
-        unavailableReasonEn: 'Unavailable: no last-active timestamp in prototype schema',
-        unavailableReasonFr: 'Indisponible : aucun horodatage de dernière activité dans le prototype',
+        available: true,
+        value: active30d,
+        detailEn: `${active7d} active in last 7 days`,
+        detailFr: `${active7d} actifs sur 7 jours`,
+        breakdowns: [
+          {
+            groupKey: 'activity_window',
+            titleEn: 'Activity by period',
+            titleFr: 'Activité par période',
+            rows: [
+              { key: 'last_7d', labelEn: 'Last 7 days', labelFr: '7 derniers jours', count: active7d },
+              { key: 'd8_to_30', labelEn: '8–30 days ago', labelFr: '8 à 30 jours', count: active8to30d },
+              { key: 'd31_to_90', labelEn: '31–90 days ago', labelFr: '31 à 90 jours', count: active31to90d },
+              { key: 'over_90d', labelEn: 'Over 90 days ago', labelFr: 'Plus de 90 jours', count: inactiveOver90d },
+            ],
+          },
+        ],
       },
       {
         key: 'individuals_with_work_passport',
@@ -301,32 +523,64 @@ export function projectIndividualPopulationSummary(
         value: passportByOwner.size,
         detailEn: `${activePassports} active · ${inactivePassports} inactive · ${draftPassports} draft`,
         detailFr: `${activePassports} actifs · ${inactivePassports} inactifs · ${draftPassports} brouillons`,
+        breakdowns: [
+          {
+            groupKey: 'passport_status',
+            titleEn: 'By Work Passport status',
+            titleFr: 'Par statut du passeport',
+            rows: [
+              { key: 'active', labelEn: 'Active / published', labelFr: 'Actifs / publiés', count: activePassports },
+              { key: 'unclaimed_draft', labelEn: 'Unclaimed draft', labelFr: 'Brouillons non réclamés', count: draftPassports },
+              { key: 'inactive', labelEn: 'Inactive', labelFr: 'Inactifs', count: inactivePassports },
+            ],
+          },
+        ],
       },
       {
         key: 'new_registrations_30d',
-        available: false,
-        value: null,
-        detailEn: `Last ${POPULATION_WINDOW_DAYS} days`,
-        detailFr: `${POPULATION_WINDOW_DAYS} derniers jours`,
-        unavailableReasonEn: 'Unavailable: no account registration date in prototype schema',
-        unavailableReasonFr: 'Indisponible : aucune date d’inscription dans le prototype',
+        available: true,
+        value: newRegistrations30d,
+        detailEn: `${reg7d} in last 7 days · ${newRegWithPassport} with Passport`,
+        detailFr: `${reg7d} sur 7 jours · ${newRegWithPassport} avec passeport`,
+        breakdowns: [
+          {
+            groupKey: 'registration_window',
+            titleEn: 'Registrations by period',
+            titleFr: 'Inscriptions par période',
+            rows: [
+              { key: 'last_7d', labelEn: 'Last 7 days', labelFr: '7 derniers jours', count: reg7d },
+              { key: 'd8_to_30', labelEn: '8–30 days ago', labelFr: '8 à 30 jours', count: reg8to30d },
+              { key: 'd31_to_90', labelEn: '31–90 days ago', labelFr: '31 à 90 jours', count: reg31to90d },
+              { key: 'earlier', labelEn: 'Earlier (>90 days)', labelFr: 'Plus ancien (>90 j)', count: regEarlier },
+            ],
+          },
+          {
+            groupKey: 'new_onboarding',
+            titleEn: '30-day cohort onboarding',
+            titleFr: 'Intégration (cohorte 30 j)',
+            rows: [
+              { key: 'started_passport', labelEn: 'With Work Passport record', labelFr: 'Avec passeport créé', count: newRegWithPassport },
+              {
+                key: 'pending_passport',
+                labelEn: 'No Work Passport yet',
+                labelFr: 'Sans passeport',
+                count: Math.max(0, newRegistrations30d - newRegWithPassport),
+              },
+            ],
+          },
+        ],
       },
     ],
-    noteEn: 'Aggregate snapshot from synthetic prototype fixtures only. Not live production telemetry.',
-    noteFr: 'Synthèse agrégée issue uniquement des données synthétiques du prototype. Aucune télémétrie réelle.',
+    noteEn: 'Synthetic demonstration figures only (projected dates relative to 2026-12-19). Not live production telemetry.',
+    noteFr: 'Données synthétiques de démonstration (dates projetées au 2026-12-19). Aucune télémétrie réelle.',
   };
 }
 
 /**
- * Contract 2: Bounded Individual Account Search (D01, D06)
+ * Contract 2: Bounded Individual Account Search (D01, D06, CORR-01)
  *
  * Strictly requires `accounts.view`. Rejects empty queries, wildcard-only queries,
  * and single-character queries to prevent full-population enumeration.
- * Supports:
- * - Name substring match (case-insensitive, min 2 chars)
- * - Unique account reference exact or prefix match (min 2 chars)
- * - Exact-match email or phone lookup (never substring, never returned in DTO)
- * Bounded to `limit` (clamped 1..25) with stable cursor continuation.
  */
 export function searchIndividualAccounts(
   state: DemoState,
@@ -469,10 +723,105 @@ export function searchIndividualAccounts(
 }
 
 /**
- * Contract 3: On-Demand Compact Account Summary (D02, D06)
+ * Contract 3: Case-Driven Needs Attention Projection (D04, CORR-05)
+ *
+ * Uses existing `ext.cases` linked to non-operator individual accounts.
+ * Requires `support.view` (Commercial sees denied state, zero case data).
+ * Default status filter is `unresolved` so resolved cases never stay in the worklist.
+ */
+const PRIORITY_RANK: Record<CasePriority, number> = {
+  high: 0,
+  normal: 1,
+  low: 2,
+};
+
+const STATUS_RANK: Record<CaseStatus, number> = {
+  escalated: 0,
+  investigating: 1,
+  open: 2,
+  resolved: 3,
+};
+
+export function projectIndividualNeedsAttention(
+  state: DemoState,
+  actor: PersonaId,
+  filters: IndividualNeedsAttentionFilters = {}
+): IndividualNeedsAttentionResponseDTO {
+  const limit = clampLimit(filters.limit, DEFAULT_NEEDS_ATTENTION_LIMIT, MAX_NEEDS_ATTENTION_LIMIT);
+
+  if (!canOperate(state, actor, 'support.view')) {
+    return {
+      permitted: false,
+      totalMatching: 0,
+      totalUnresolvedAll: 0,
+      limit,
+      hasMore: false,
+      items: [],
+    };
+  }
+
+  const ext = getExtendedOperations(state);
+  const suspendedSet = new Set(getOperatorOperations(state).suspended);
+  const categoryFilter = filters.category ?? 'all';
+  const statusFilter = filters.status ?? 'unresolved';
+
+  const individualCases = ext.cases.filter(
+    (c): c is typeof c & { personId: Exclude<PersonaId, 'visitor'> } =>
+      Boolean(c.personId) &&
+      !isOperatorPersona(c.personId as PersonaId) &&
+      Object.prototype.hasOwnProperty.call(state.people, c.personId as string)
+  );
+
+  const totalUnresolvedAll = individualCases.filter((c) => c.status !== 'resolved').length;
+
+  const filtered = individualCases
+    .filter((c) => (categoryFilter === 'all' ? true : c.category === categoryFilter))
+    .filter((c) => {
+      if (statusFilter === 'all') return true;
+      if (statusFilter === 'unresolved') return c.status !== 'resolved';
+      return c.status === statusFilter;
+    })
+    .sort((a, b) => {
+      const pDiff = PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority];
+      if (pDiff !== 0) return pDiff;
+      const sDiff = STATUS_RANK[a.status] - STATUS_RANK[b.status];
+      if (sDiff !== 0) return sDiff;
+      return a.createdAt.localeCompare(b.createdAt);
+    });
+
+  const pageSlice = filtered.slice(0, limit);
+
+  return {
+    permitted: true,
+    totalMatching: filtered.length,
+    totalUnresolvedAll,
+    limit,
+    hasMore: filtered.length > limit,
+    items: pageSlice.map((c) => {
+      const person = state.people[c.personId];
+      return {
+        caseId: c.id,
+        personId: c.personId,
+        fullName: person.fullName,
+        country: person.country,
+        accountStatus: suspendedSet.has(c.personId) ? 'suspended' : 'active',
+        reasonEn: c.titleEn,
+        reasonFr: c.titleFr,
+        category: c.category,
+        priority: c.priority,
+        status: c.status,
+        createdAt: c.createdAt,
+        daysWaiting: daysBetween(c.createdAt, state.currentReferenceDate),
+      };
+    }),
+  };
+}
+
+/**
+ * Contract 4: On-Demand Compact Account Summary (D02, D06)
  *
  * Strictly requires `accounts.view`. Retrieves one individual account on demand.
- * Fails closed for unauthorised actors, unknown IDs, and operator personas.
+ * Uses explicit own-property validation (CORR-07).
  * Omits all Work Passport contents, skills, employment, credentials, documents,
  * applications, and private contact details.
  */
@@ -493,6 +842,7 @@ export function projectIndividualAccountSummary(
       accountRef,
       registeredAt: null,
       lastActiveAt: null,
+      datesSource: 'unavailable',
       openSupportCaseCount: null,
       supportCases: [],
       adminHistory: [],
@@ -508,6 +858,7 @@ export function projectIndividualAccountSummary(
       accountRef,
       registeredAt: null,
       lastActiveAt: null,
+      datesSource: 'unavailable',
       openSupportCaseCount: null,
       supportCases: [],
       adminHistory: [],
@@ -515,8 +866,7 @@ export function projectIndividualAccountSummary(
     };
   }
 
-  const person = (state.people as Record<string, (typeof state.people)[keyof typeof state.people] | undefined>)[accountRef];
-  if (!person) {
+  if (!Object.prototype.hasOwnProperty.call(state.people, accountRef)) {
     return {
       permitted: true,
       found: false,
@@ -524,6 +874,7 @@ export function projectIndividualAccountSummary(
       accountRef,
       registeredAt: null,
       lastActiveAt: null,
+      datesSource: 'unavailable',
       openSupportCaseCount: null,
       supportCases: [],
       adminHistory: [],
@@ -531,9 +882,11 @@ export function projectIndividualAccountSummary(
     };
   }
 
+  const person = state.people[accountRef as Exclude<PersonaId, 'visitor'>];
   const ops = getOperatorOperations(state);
   const suspended = ops.suspended.includes(person.id);
   const passport = state.passports.find((p) => p.ownerId === person.id);
+  const dates = getSyntheticAccountDates(person.id, state.currentReferenceDate);
 
   let supportCases: IndividualSupportCaseRefDTO[] = [];
   let openSupportCaseCount: number | null = null;
@@ -543,9 +896,13 @@ export function projectIndividualAccountSummary(
     openSupportCaseCount = linked.filter((c) => c.status !== 'resolved').length;
     supportCases = linked.map((c) => ({
       id: c.id,
+      titleEn: c.titleEn,
+      titleFr: c.titleFr,
       category: c.category,
+      priority: c.priority,
       status: c.status,
       createdAt: c.createdAt,
+      daysWaiting: daysBetween(c.createdAt, state.currentReferenceDate),
     }));
   }
 
@@ -569,12 +926,13 @@ export function projectIndividualAccountSummary(
     accountRef: person.id,
     fullName: person.fullName,
     country: person.country,
-    registeredAt: null,
+    registeredAt: dates.registeredAt,
     accountStatus: suspended ? 'suspended' : 'active',
     passportCreated: Boolean(passport),
     passportStatus: passport ? passport.status : 'none',
     passportVisibility: passport ? passport.visibility : 'none',
-    lastActiveAt: null,
+    lastActiveAt: dates.lastActiveAt,
+    datesSource: 'synthetic_fixture_projection',
     openSupportCaseCount,
     supportCases,
     adminHistory,
