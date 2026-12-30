@@ -140,6 +140,18 @@ try {
   );
   await shot('03-en-org360-kigali-bidder');
 
+  // UX-001: Summary Memberships card navigates to People & access tab within same org
+  const membershipsCard = page.locator('[data-testid="org360-summary-memberships"]');
+  check('UX-001: Summary Memberships card is clickable and navigates to People & access',
+    await membershipsCard.isVisible()
+  );
+  await membershipsCard.click();
+  await pause(150);
+  check('UX-001: Clicking Memberships opens People & access tab preserving org context',
+    (await page.getByRole('tab', { name: /People & access/i }).getAttribute('aria-selected')) === 'true' &&
+    (await page.locator('[data-testid="operator-p1-org-360"]').getAttribute('data-org-id')) === 'org-kigali-advisory'
+  );
+
   // 5. Northfield recruitment agency + active partner relationship
   await page.getByRole('button', { name: /Back to Directory/i }).click();
   await pause(200);
@@ -177,6 +189,17 @@ try {
     check(`Organisation 360 for ${orgId} leaks no email address`, !txt.includes('@'));
   }
   await shot('05-en-org360-procurement-activity');
+
+  // UX-001: Clickable Organisation attention item on org-glpa navigates to People & access tab
+  const glpaAttnLink = page.locator('[data-dedupe-key="org:org-glpa:authority_missing"]').getByRole('button', { name: /View people & access/i });
+  check('UX-001: org-glpa authority warning exposes clickable navigation to People & access',
+    await glpaAttnLink.isVisible()
+  );
+  await glpaAttnLink.click();
+  await pause(150);
+  check('UX-001: Clicking org-glpa attention item activates People & access tab',
+    (await page.getByRole('tab', { name: /People & access/i }).getAttribute('aria-selected')) === 'true'
+  );
 
   // 7. Support persona (re-enters fresh console, opens org-cedar, sees restricted Commercial tab)
   await switchPersona('operator-support');
@@ -233,6 +256,16 @@ try {
   const overflowDir = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
   check('Mobile 390px Directory has no horizontal overflow', overflowDir);
   await shot('09-en-directory-mobile-390');
+
+  // UX-001: Mobile 390px Organisation 360 overflow check
+  const mobileSearch = page.locator('[data-testid="operator-p1-directory"]').getByPlaceholder(/Name, ID, city/i);
+  await mobileSearch.fill('northfield');
+  await pause(200);
+  await page.locator('[data-testid="operator-p1-directory"]').getByRole('button', { name: /Open 360/i }).first().click();
+  await pause(250);
+  const overflowOrg360 = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+  check('UX-001: Mobile 390px Organisation 360 has no horizontal overflow', overflowOrg360);
+  await shot('10-en-org360-mobile-390');
 
   check('No page/console errors during P1 suite', errors.length === 0, errors.join('; '));
 } finally {
