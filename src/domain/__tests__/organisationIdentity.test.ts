@@ -229,7 +229,7 @@ test('CORR-001: actual loadDemoState() normalises legacy saved state, preserves 
   try {
     // 1. Legacy state with same schemaVersion but older dataRevision, Kigali misflagged,
     //    Northfield missing explicit partnerRelationship, stale suspension entries, unknown legacy org,
-    //    and unrelated accepted state (language: 'fr', custom opportunity/shortlist preserved).
+    //    and unrelated accepted state (language: 'fr' and workRecords preserved).
     const legacySaved = {
       ...seed,
       language: 'fr' as const,
@@ -297,6 +297,10 @@ test('CORR-001: actual loadDemoState() normalises legacy saved state, preserves 
     assert.equal(kigaliRep.canManageRepresentatives, false);
     assert.equal(hasInstitutionalPermission(loaded, 'bidder', 'org-kigali-advisory', 'verification.respond'), false);
     assert.equal(hasInstitutionalPermission(loaded, 'bidder', 'org-kigali-advisory', 'records.issue'), false);
+    // R2-C02: direct assertion for restricted employer/academic institutional authority on Kigali.
+    assert.equal(hasInstitutionalPermission(loaded, 'bidder', 'org-kigali-advisory', 'academic.confirm'), false);
+    assert.equal(hasInstitutionalPermission(loaded, 'bidder', 'org-kigali-advisory', 'academic.cohorts'), false);
+    assert.equal(hasInstitutionalPermission(loaded, 'bidder', 'org-kigali-advisory', 'academic.invite'), false);
 
     // Direct removeFromPartnerShortlist is blocked for suspended genuine partner Northfield.
     assert.equal(

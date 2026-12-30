@@ -54,9 +54,11 @@ try {
   await page.goto(BASE, { waitUntil: 'networkidle' });
   await pause(300);
 
-  // 1. Operator Administrator view — Overview & Organisations
+  // 1. Operator Administrator view — enter transitional Existing tools (legacy 13-tab console)
   await switchPersona('operator');
-  const overviewText = await page.locator('main').innerText();
+  await page.getByRole('button', { name: /^Existing tools/i }).first().click();
+  await pause(250);
+  const overviewText = await page.locator('[data-testid="operator-existing-tools"]').innerText();
   check('EN Overview lists 2 partner workspaces (0 suspended)', overviewText.includes('2 · suspended 0'));
   await shot('01-en-operator-overview');
 
@@ -128,7 +130,7 @@ try {
   await shot('05-en-partners-northfield-suspended');
 
   // 5. While suspended: check Overview count & Northfield org status remains distinct
-  await page.getByRole('button', { name: /^Overview$/i }).click();
+  await page.getByTestId('operator-existing-tools').getByRole('button', { name: /^Overview$/i }).click();
   await pause(250);
   const overviewSuspended = await page.locator('main').innerText();
   check('EN Overview reports 1 suspended partner while suspended', overviewSuspended.includes('2 · suspended 1'));
@@ -167,6 +169,8 @@ try {
 
   // 8. Restore Northfield partner access
   await switchPersona('operator');
+  await page.getByRole('button', { name: /^Existing tools/i }).first().click();
+  await pause(250);
   await page.getByRole('button', { name: /^Partners$/i }).click();
   await pause(250);
   await page.getByRole('button', { name: /Northfield Talent Partners/i }).first().click();
@@ -184,9 +188,9 @@ try {
   );
   await shot('08-en-partners-northfield-restored');
 
-  // 9. After restoration: Daniel sees Northfield workspace available again
+  // 9. After restoration: Daniel sees Northfield workspace available again (R2-C03: scoped to header, nav)
   await switchPersona('daniel');
-  const navTextRestored = await page.locator('header, nav, body').first().innerText();
+  const navTextRestored = await page.locator('header, nav').allInnerTexts().then((arr) => arr.join('\n'));
   check('Customer (Daniel) after restoration: Northfield workspace option is restored',
     navTextRestored.includes('Northfield Talent Partners')
   );
@@ -195,6 +199,8 @@ try {
   // 10. French verification for Kigali, Onboarding & Partners
   await switchPersona('operator');
   await setLang('FR');
+  await page.getByRole('button', { name: /^Outils existants/i }).first().click();
+  await pause(250);
   await page.getByRole('button', { name: /^Organisations$/i }).click();
   await pause(250);
   await page.getByRole('button', { name: /Kigali Engineering Advisory/i }).first().click();

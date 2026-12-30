@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   DemoState,
   Language,
@@ -14,12 +14,32 @@ import {
   operatorRole,
   isOperatorPersona,
 } from '../domain';
+import {
+  getFirstPermittedArea,
+  resolveOperatorRoute,
+  type DirectorySegmentId,
+  type OperatorAreaId,
+  type OperatorRoute,
+  type Organisation360TabId,
+} from '../domain/operatorNavigation';
+import {
+  projectOperatorOverview,
+  projectOperatorShell,
+  projectOrganisation360,
+  projectOrganisationDirectory,
+  type OperatorOrganisationDirectoryFilters,
+} from '../domain/operatorProjections';
 import { btnCls, btnSecondaryCls, inputCls, mutedCls, panelCls, tinyCls, L as tr, Notice, StatusBadge } from './OperatorShared';
 import { OperatorAccountsPanel, OperatorOperatorsPanel } from './OperatorAccessPanels';
 import { OperatorOrganisationsPanel, OperatorPartnersPanel } from './OperatorNetworkPanels';
 import { OperatorAnalyticsPanel, OperatorOnboardingPanel } from './OperatorOnboardingPanels';
 import { OperatorAuditPanel, OperatorCommercialPanel, OperatorConfigurationPanel, OperatorHealthPanel, OperatorSupportPanel } from './OperatorServicePanels';
 import { OperatorEvaluationPanel } from './OperatorEvaluationPanel';
+import { OperatorP1Shell } from './operator-p1/OperatorP1Shell';
+import { OperatorP1Overview } from './operator-p1/OperatorP1Overview';
+import { OperatorP1Directory } from './operator-p1/OperatorP1Directory';
+import { OperatorP1Organisation360 } from './operator-p1/OperatorP1Organisation360';
+import { P1DeferredAreaNotice, P1DeniedState } from './operator-p1/OperatorP1States';
 
 type TabDef = { id: OperatorTab; en: string; fr: string; permission: OperatorPermission };
 
@@ -97,13 +117,60 @@ export function OperatorConsoleView({
   lang: Language;
   onCommand: (command: OperatorCommand) => string | null;
 }) {
+  const actor = state.activePersona;
+  const [route, setRoute] = useState<OperatorRoute>(() => ({
+    area: getFirstPermittedArea(state, actor) ?? 'overview',
+    segment: 'organisations',
+    orgTab: 'summary',
+    legacyTab: 'overview',
+  }));
+  const [dirFilters, setDirFilters] = useState<OperatorOrganisationDirectoryFilters>({
+    query: '',
+    classification: 'all',
+    claimStatus: 'all',
+    partnerFilter: 'all',
+  });
   const [tab, setTab] = useState<OperatorTab>('overview');
   const [message, setMessage] = useState<{ text: string; tone: 'info' | 'warn' } | null>(null);
-  const actor = state.activePersona;
   const role = operatorRole(state, actor);
   const perms = operatorPermissions(state, actor);
   const allowedTabs = TAB_GROUPS.flatMap((g) => g.tabs).filter((t) => canOperate(state, actor, t.permission));
   const activeTab: OperatorTab = allowedTabs.some((t) => t.id === tab) ? tab : allowedTabs[0]?.id ?? 'overview';
+
+  const shellProjection = useMemo(() => projectOperatorShell(state, actor), [state, actor]);
+  const resolvedRoute = useMemo(() => resolveOperatorRoute(state, actor, route), [state, actor, route]);
+  const overviewProjection = useMemo(() => projectOperatorOverview(state, actor), [state, actor]);
+  const directoryProjection = useMemo(
+    () => projectOrganisationDirectory(state, actor, dirFilters),
+    [state, actor, dirFilters]
+  );
+  const org360Projection = useMemo(
+    () => (route.orgId ? projectOrganisation360(state, actor, route.orgId) : null),
+    [state, actor, route.orgId]
+  );
+
+  const navigate = (next: OperatorRoute) => {
+    setRoute((prev) => ({
+      ...next,
+      segment: next.segment ?? (next.area === 'directory' ? prev.segment ?? 'organisations' : undefined),
+      orgTab: next.orgId ? (next.orgTab ?? 'summary') : undefined,
+      legacyTab: next.area === 'existing' ? (next.legacyTab ?? activeTab) : undefined,
+    }));
+    if (next.area === 'existing' && next.legacyTab && allowedTabs.some((t) => t.id === next.legacyTab)) {
+      setTab(next.legacyTab);
+    }
+    setMessage(null);
+  };
+
+  const navigateArea = (area: OperatorAreaId) => {
+    if (area === 'directory') {
+      navigate({ area: 'directory', segment: 'organisations' });
+    } else if (area === 'existing') {
+      navigate({ area: 'existing', legacyTab: activeTab });
+    } else {
+      navigate({ area });
+    }
+  };
 
   const execute = (command: OperatorCommand): boolean => {
     const error = onCommand(command);
@@ -219,11 +286,22 @@ export function OperatorConsoleView({
     },
   ];
 
-  return (
-    <div className="space-y-4">
+  const legacyConsoleBody = (
+    <div className="space-y-4" data-testid="operator-existing-tools">
       <section className={panelCls}>
-        <p className="text-xs font-semibold text-[#176480]">{tr(lang, 'Platform operations · Global scope', 'Opérations · Portée globale')}</p>
-        <h1 className="mt-1 text-2xl font-semibold text-[#101820]">{tr(lang, 'Operator Console', 'Console opérateur')}</h1>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-semibold text-[#176480]">
+            {tr(lang, 'Transitional Existing tools · 13 preserved panels', 'Outils existants transitoires · 13 panneaux préservés')}
+          </p>
+          <button
+            type="button"
+            onClick={() => navigateArea(canOperate(state, actor, 'overview.view') ? 'overview' : 'directory')}
+            className="min-h-[36px] rounded border border-[#176480] bg-white px-2.5 py-1 text-xs font-medium text-[#176480] hover:bg-[#EEF6FA]"
+          >
+            ← {tr(lang, 'Back to Operator Console', 'Retour à la console opérateur')}
+          </button>
+        </div>
+        <h2 className="mt-1 text-2xl font-semibold text-[#101820]">{tr(lang, 'Operator Console (Existing tools)', 'Console opérateur (Outils existants)')}</h2>
         <p className="mt-2 text-sm text-[#52616B]">
           {tr(
             lang,
@@ -442,5 +520,93 @@ export function OperatorConsoleView({
         </div>
       )}
     </div>
+  );
+
+  const areaContent = (() => {
+    if (!shellProjection.hasAnyPermission || !shellProjection.isOperatorActive) {
+      return (
+        <P1DeniedState
+          lang={lang}
+          title={tr(lang, 'No console permissions granted', 'Aucune autorisation de console accordée')}
+          message={tr(
+            lang,
+            'Your operator account is disabled or has no console permissions. Ask an administrator to review your delegated access.',
+            'Votre compte opérateur est désactivé ou n’a aucune autorisation de console. Demandez à un administrateur de revoir vos accès délégués.'
+          )}
+        />
+      );
+    }
+
+    if (resolvedRoute.deniedReason === 'deferred_area') {
+      return (
+        <P1DeferredAreaNotice
+          lang={lang}
+          title={tr(lang, resolvedRoute.areaDef.en, resolvedRoute.areaDef.fr)}
+          description={tr(
+            lang,
+            resolvedRoute.areaDef.deferredNoteEn ?? 'Deferred beyond Phase 1.',
+            resolvedRoute.areaDef.deferredNoteFr ?? 'Reporté après la phase 1.'
+          )}
+          canOpenExisting={shellProjection.allowedLegacyTabs.length > 0}
+          onOpenExisting={() => navigateArea('existing')}
+        />
+      );
+    }
+
+    if (route.area === 'existing') {
+      return legacyConsoleBody;
+    }
+
+    if (route.area === 'directory') {
+      if (route.orgId && org360Projection) {
+        return (
+          <OperatorP1Organisation360
+            projection={org360Projection}
+            activeTab={route.orgTab ?? 'summary'}
+            lang={lang}
+            onChangeTab={(nextTab: Organisation360TabId) =>
+              navigate({ ...route, orgTab: nextTab })
+            }
+            onBack={() =>
+              navigate({ area: 'directory', segment: 'organisations' })
+            }
+            onNavigate={navigate}
+          />
+        );
+      }
+      return (
+        <OperatorP1Directory
+          projection={directoryProjection}
+          segment={(route.segment ?? 'organisations') as DirectorySegmentId}
+          filters={dirFilters}
+          lang={lang}
+          onChangeSegment={(segment) => navigate({ area: 'directory', segment })}
+          onChangeFilters={setDirFilters}
+          onSelectOrganisation={(orgId) =>
+            navigate({ area: 'directory', segment: 'organisations', orgId, orgTab: 'summary' })
+          }
+          onNavigate={navigate}
+        />
+      );
+    }
+
+    return (
+      <OperatorP1Overview
+        projection={overviewProjection}
+        lang={lang}
+        onNavigate={navigate}
+      />
+    );
+  })();
+
+  return (
+    <OperatorP1Shell
+      shell={shellProjection}
+      activeArea={route.area}
+      lang={lang}
+      onNavigateArea={navigateArea}
+    >
+      {areaContent}
+    </OperatorP1Shell>
   );
 }
