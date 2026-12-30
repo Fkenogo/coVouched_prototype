@@ -16,6 +16,7 @@ import {
 } from '../domain';
 import {
   getFirstPermittedArea,
+  getFirstPermittedDirectorySegment,
   resolveOperatorRoute,
   type DirectorySegmentId,
   type OperatorAreaId,
@@ -125,7 +126,7 @@ export function OperatorConsoleView({
   const actor = state.activePersona;
   const [route, setRoute] = useState<OperatorRoute>(() => ({
     area: getFirstPermittedArea(state, actor) ?? 'overview',
-    segment: 'organisations',
+    segment: getFirstPermittedDirectorySegment(state, actor) ?? 'organisations',
     orgTab: 'summary',
     partnerTab: 'summary',
     legacyTab: 'overview',
@@ -171,7 +172,11 @@ export function OperatorConsoleView({
   const navigate = (next: OperatorRoute) => {
     setRoute((prev) => ({
       ...next,
-      segment: next.segment ?? (next.area === 'directory' ? prev.segment ?? 'organisations' : undefined),
+      segment:
+        next.segment ??
+        (next.area === 'directory'
+          ? prev.segment ?? getFirstPermittedDirectorySegment(state, actor) ?? 'organisations'
+          : undefined),
       orgTab: next.orgId ? (next.orgTab ?? 'summary') : undefined,
       partnerTab: next.partnerOrgId ? (next.partnerTab ?? 'summary') : undefined,
       legacyTab: next.area === 'existing' ? (next.legacyTab ?? activeTab) : undefined,
@@ -184,7 +189,10 @@ export function OperatorConsoleView({
 
   const navigateArea = (area: OperatorAreaId) => {
     if (area === 'directory') {
-      navigate({ area: 'directory', segment: 'organisations' });
+      navigate({
+        area: 'directory',
+        segment: getFirstPermittedDirectorySegment(state, actor) ?? 'organisations',
+      });
     } else if (area === 'existing') {
       navigate({ area: 'existing', legacyTab: activeTab });
     } else {
@@ -581,6 +589,7 @@ export function OperatorConsoleView({
       if (route.partnerOrgId && partner360Projection) {
         return (
           <OperatorP1Partner360
+            key={route.partnerOrgId}
             projection={partner360Projection}
             activeTab={route.partnerTab ?? 'summary'}
             lang={lang}

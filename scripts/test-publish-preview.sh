@@ -72,8 +72,7 @@ sed "s|^readonly PROTECTED_CANDIDATE_SHA=\"[0-9a-f]\{40\}\"|readonly PROTECTED_C
   "$PUBLISH" > "$MISSING_PUBLISH"
 chmod +x "$MISSING_PUBLISH"
 
-# Copy of the real script invoked from inside the isolated test repo for checks
-# that do not depend on the protected candidate pin value.
+# Helper that executes the given publish-preview script inside $TEST_REPO.
 run_in_repo() {
   local script="$1"
   shift

@@ -249,6 +249,76 @@ try {
   check('P2: Mobile 390px Partners Directory has no horizontal overflow', overflowPDir);
   await shot('08-en-partners-directory-mobile-390');
 
+  // 9. C01: Delegated partners.view-only operator navigation (desktop)
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await pause(200);
+  const injectedOk = await page.evaluate(() => {
+    const raw = localStorage.getItem('covouched_demo_state_v1');
+    if (!raw) return false;
+    const state = JSON.parse(raw);
+    const baseOps = state.operatorOps || { suspended: [], audit: [], incidents: [], release: { version: 'v0.4.0' }, maintenanceNotice: '' };
+    const ext = baseOps.extended || {
+      staff: [
+        { id: 'operator', role: 'admin', enabled: true, permissions: ['overview.view','accounts.view','operators.view','organisations.view','partners.view','onboarding.view','analytics.view','support.view','commercial.view','health.view','audit.view','configuration.view','evaluations.view','evaluations.flag','accounts.suspend','operators.manage','organisations.review','organisations.authority','partners.access','onboarding.assist','support.manage','commercial.propose','commercial.decide','health.manage','configuration.manage'] },
+        { id: 'operator-support', role: 'support', enabled: true, permissions: ['partners.view'] },
+        { id: 'operator-commercial', role: 'commercial', enabled: true, permissions: ['overview.view','organisations.view','partners.view','commercial.view'] },
+      ],
+      cases: [],
+      commercialRequests: [],
+      partnerOnboardingPaused: false,
+      partnerAccessSuspended: [],
+    };
+    const staff = Array.isArray(ext.staff) ? [...ext.staff] : [];
+    const idx = staff.findIndex((s) => s.id === 'operator-support');
+    if (idx === -1) {
+      staff.push({ id: 'operator-support', role: 'support', enabled: true, permissions: ['partners.view'] });
+    } else {
+      staff[idx] = { ...staff[idx], enabled: true, permissions: ['partners.view'] };
+    }
+    state.operatorOps = { ...baseOps, extended: { ...ext, staff } };
+    localStorage.setItem('covouched_demo_state_v1', JSON.stringify(state));
+    return true;
+  });
+  check('C01: Configured delegated partners.view-only operator in local demo state', injectedOk);
+  await page.reload({ waitUntil: 'networkidle' });
+  await pause(300);
+  await switchPersona('operator-support');
+  await setLang('EN');
+
+  const poDir = page.locator('[data-testid="operator-p1-partner-directory"]');
+  check('C01: Partners-only operator lands directly on Partners segment', await poDir.isVisible());
+  check('C01: Partners-only operator sees Organisations (Restricted) tab',
+    await page.getByRole('tab', { name: /Organisations \(Restricted\)/i }).isVisible()
+  );
+  check('C01: Partners-only operator sees Northfield and Rift Valley, excludes Kigali',
+    (await page.locator('tr[data-partner-org-id="org-northfield"]').isVisible()) &&
+    (await page.locator('tr[data-partner-org-id="org-riftvalley"]').isVisible()) &&
+    (await page.locator('tr[data-partner-org-id="org-kigali-advisory"]').count()) === 0
+  );
+  await shot('09-en-partners-only-landing-desktop');
+
+  // Click Organisations (Restricted) -> denied state shown inside Directory, tabs stay reachable
+  await page.getByRole('tab', { name: /Organisations \(Restricted\)/i }).click();
+  await pause(200);
+  check('C01: Clicking Organisations tab fails closed with denied state while keeping segment tabs visible',
+    (await page.locator('[data-testid="operator-p1-denied"]').isVisible()) &&
+    (await page.getByRole('tab', { name: /Partners \(2\)/i }).isVisible())
+  );
+  await shot('10-en-partners-only-org-denied-desktop');
+
+  // Return to Partners via segment tab, open Partner 360, verify no Org 360 button, return to Partners
+  await page.getByRole('tab', { name: /Partners \(2\)/i }).click();
+  await pause(200);
+  await page.locator('tr[data-partner-org-id="org-northfield"]').getByRole('button', { name: /Partner 360/i }).click();
+  await pause(200);
+  check('C01: Partners-only operator opens Partner 360 without Organisation 360 cross-link',
+    (await page.locator('[data-testid="operator-p1-partner-360"]').isVisible()) &&
+    (await page.locator('[data-testid="partner360-open-org360"]').count()) === 0
+  );
+  await page.getByRole('button', { name: /Back to Partners/i }).click();
+  await pause(200);
+  check('C01: Back to Partners returns partners-only operator to Partners list', await poDir.isVisible());
+
   check('P2: No page/console errors during P2 suite', errors.length === 0, errors.join('; '));
 } finally {
   await browser.close();

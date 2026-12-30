@@ -1305,7 +1305,7 @@ export function projectOrganisation360(
       : []),
     ...(canViewAudit
       ? ops.audit
-          .filter((a) => a.target === org.id || a.target.includes(org.id))
+          .filter((a) => a.target === org.id)
           .map((a) => ({
             id: `audit-${a.id}`,
             kind: 'audit' as const,
@@ -2124,7 +2124,7 @@ export function projectPartner360(
       : []),
     ...(permissions.canViewAudit
       ? ops.audit
-          .filter((a) => a.target === org.id || a.target.includes(org.id))
+          .filter((a) => a.target === org.id)
           .map((a) => ({
             id: `audit-${a.id}`,
             kind: 'audit' as const,

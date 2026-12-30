@@ -595,8 +595,8 @@ export function OperatorP1Partner360({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#E6ECEF]">
-                        {projection.relationship.permittedContacts.map((rep, idx) => (
-                          <tr key={idx}>
+                        {projection.relationship.permittedContacts.map((rep) => (
+                          <tr key={`${rep.roleTitle}-${rep.updatedAt}-${rep.authorityStatus}`}>
                             <td className="px-3 py-2 font-medium text-[#101820]">{rep.roleTitle}</td>
                             <td className="px-2 py-2">
                               <StatusBadge tone={rep.authorityStatus === 'active' ? 'ok' : rep.authorityStatus === 'suspended' ? 'warn' : 'danger'}>

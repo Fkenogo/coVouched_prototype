@@ -62,26 +62,14 @@ export function OperatorP1Directory({
   onSelectPartner: (partnerOrgId: string) => void;
   onNavigate: (route: OperatorRoute) => void;
 }) {
-  if (segment === 'organisations' && !projection.permitted) {
+  if (!projection.permitted && !partnerProjection.permitted) {
     return (
       <P1DeniedState
         lang={lang}
         message={tr(
           lang,
-          'Organisation Directory requires the organisations.view permission.',
-          'L’annuaire des organisations requiert l’autorisation organisations.view.'
-        )}
-      />
-    );
-  }
-  if (segment === 'partners' && !partnerProjection.permitted) {
-    return (
-      <P1DeniedState
-        lang={lang}
-        message={tr(
-          lang,
-          'Partners Directory requires the partners.view permission.',
-          'L’annuaire des partenaires requiert l’autorisation partners.view.'
+          'Directory requires organisations.view or partners.view permission.',
+          'L’annuaire requiert l’autorisation organisations.view ou partners.view.'
         )}
       />
     );
@@ -104,12 +92,21 @@ export function OperatorP1Directory({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs text-[#52616B]">
-            <StatusBadge tone="neutral">
-              {projection.totalUnfiltered} {tr(lang, 'organisations', 'organisations')}
-            </StatusBadge>
-            <StatusBadge tone={projection.suspendedPartnerCount > 0 ? 'warn' : 'neutral'}>
-              {projection.partnerRelationshipCount} {tr(lang, 'with partner relationship', 'avec relation partenaire')}
-            </StatusBadge>
+            {projection.permitted && (
+              <>
+                <StatusBadge tone="neutral">
+                  {projection.totalUnfiltered} {tr(lang, 'organisations', 'organisations')}
+                </StatusBadge>
+                <StatusBadge tone={projection.suspendedPartnerCount > 0 ? 'warn' : 'neutral'}>
+                  {projection.partnerRelationshipCount} {tr(lang, 'with partner relationship', 'avec relation partenaire')}
+                </StatusBadge>
+              </>
+            )}
+            {!projection.permitted && partnerProjection.permitted && (
+              <StatusBadge tone={partnerProjection.suspendedAccessCount > 0 ? 'warn' : 'neutral'}>
+                {partnerProjection.totalUnfiltered} {tr(lang, 'active partner relationship(s)', 'relation(s) partenaire(s) active(s)')}
+              </StatusBadge>
+            )}
           </div>
         </div>
 
@@ -126,10 +123,13 @@ export function OperatorP1Directory({
             className={`min-h-[40px] shrink-0 whitespace-nowrap rounded px-3.5 py-2 text-xs font-medium ${
               segment === 'organisations'
                 ? 'bg-[#176480] text-white'
-                : 'border border-[#D9E0E3] bg-white text-[#101820] hover:bg-[#F8F8F8]'
+                : projection.permitted
+                  ? 'border border-[#D9E0E3] bg-white text-[#101820] hover:bg-[#F8F8F8]'
+                  : 'border border-[#D9E0E3] bg-[#F8F8F8] text-[#7B8790] hover:bg-[#EEF2F5]'
             }`}
           >
-            {tr(lang, 'Organisations', 'Organisations')} ({projection.totalUnfiltered})
+            {tr(lang, 'Organisations', 'Organisations')}
+            {projection.permitted ? ` (${projection.totalUnfiltered})` : ` (${tr(lang, 'Restricted', 'Restreint')})`}
           </button>
           <button
             type="button"
@@ -139,11 +139,13 @@ export function OperatorP1Directory({
             className={`min-h-[40px] shrink-0 whitespace-nowrap rounded px-3.5 py-2 text-xs font-medium ${
               segment === 'partners'
                 ? 'bg-[#176480] text-white'
-                : 'border border-[#D9E0E3] bg-white text-[#101820] hover:bg-[#F8F8F8]'
+                : partnerProjection.permitted
+                  ? 'border border-[#D9E0E3] bg-white text-[#101820] hover:bg-[#F8F8F8]'
+                  : 'border border-[#D9E0E3] bg-[#F8F8F8] text-[#7B8790] hover:bg-[#EEF2F5]'
             }`}
           >
             {tr(lang, 'Partners', 'Partenaires')}
-            {partnerProjection.permitted ? ` (${partnerProjection.totalUnfiltered})` : ''}
+            {partnerProjection.permitted ? ` (${partnerProjection.totalUnfiltered})` : ` (${tr(lang, 'Restricted', 'Restreint')})`}
           </button>
           <button
             type="button"
@@ -199,7 +201,20 @@ export function OperatorP1Directory({
           </div>
         )}
 
-        {segment === 'organisations' && (
+        {segment === 'organisations' && !projection.permitted && (
+          <div className="mt-4">
+            <P1DeniedState
+              lang={lang}
+              message={tr(
+                lang,
+                'Organisation Directory requires the organisations.view permission.',
+                'L’annuaire des organisations requiert l’autorisation organisations.view.'
+              )}
+            />
+          </div>
+        )}
+
+        {segment === 'organisations' && projection.permitted && (
           <div className="mt-4 space-y-4">
             <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
               <label className="block text-xs font-medium text-[#52616B]">

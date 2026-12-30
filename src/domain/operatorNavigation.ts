@@ -263,9 +263,18 @@ export function getAllowedLegacyTabs(state: DemoState, actor: PersonaId): Operat
   );
 }
 
+export function getFirstPermittedDirectorySegment(
+  state: DemoState,
+  actor: PersonaId
+): DirectorySegmentId | null {
+  if (canOperate(state, actor, 'organisations.view')) return 'organisations';
+  if (canOperate(state, actor, 'partners.view')) return 'partners';
+  return null;
+}
+
 export function getFirstPermittedArea(state: DemoState, actor: PersonaId): OperatorAreaId | null {
   if (canOperate(state, actor, 'overview.view')) return 'overview';
-  if (canOperate(state, actor, 'organisations.view') || canOperate(state, actor, 'partners.view')) return 'directory';
+  if (getFirstPermittedDirectorySegment(state, actor) !== null) return 'directory';
   if (getAllowedLegacyTabs(state, actor).length > 0) return 'existing';
   return null;
 }
@@ -324,7 +333,7 @@ export function resolveOperatorRoute(
   }
 
   if (areaDef.id === 'directory') {
-    const segment = requested.segment ?? 'organisations';
+    const segment = requested.segment ?? getFirstPermittedDirectorySegment(state, actor) ?? 'organisations';
     const segDef = DIRECTORY_SEGMENTS.find((s) => s.id === segment) ?? DIRECTORY_SEGMENTS[0];
     if (!canOperate(state, actor, segDef.requiredPermission)) {
       return {

@@ -7,6 +7,7 @@ import {
   DIRECTORY_SEGMENTS,
   PARTNER_360_TABS,
   getFirstPermittedArea,
+  getFirstPermittedDirectorySegment,
   resolveOperatorRoute,
 } from '../operatorNavigation';
 import {
@@ -146,6 +147,33 @@ test('P2-ROUTE: Direct route validation fails closed for unknown IDs, non-partne
     },
   };
   assert.equal(getFirstPermittedArea(partnersOnly, 'operator-support'), 'directory');
+  assert.equal(getFirstPermittedDirectorySegment(partnersOnly, 'operator-support'), 'partners');
+  assert.equal(getFirstPermittedDirectorySegment(noPartnersPerm, 'operator-support'), 'organisations');
+  assert.equal(getFirstPermittedDirectorySegment(seed, 'operator'), 'organisations');
+
+  // C01 regression: omitted segment MUST resolve to the first permitted segment ('partners')
+  // for a partners.view-only operator, while explicit Organisations routes remain denied.
+  const defaultDirRoute = resolveOperatorRoute(partnersOnly, 'operator-support', {
+    area: 'directory',
+  });
+  assert.equal(defaultDirRoute.allowed, true);
+  assert.equal(defaultDirRoute.route.segment, 'partners');
+
+  const deniedOrgSeg = resolveOperatorRoute(partnersOnly, 'operator-support', {
+    area: 'directory',
+    segment: 'organisations',
+  });
+  assert.equal(deniedOrgSeg.allowed, false);
+  assert.equal(deniedOrgSeg.deniedReason, 'segment_denied');
+
+  const deniedOrg360 = resolveOperatorRoute(partnersOnly, 'operator-support', {
+    area: 'directory',
+    segment: 'organisations',
+    orgId: 'org-northfield',
+  });
+  assert.equal(deniedOrg360.allowed, false);
+  assert.equal(deniedOrg360.deniedReason, 'segment_denied');
+
   assert.equal(
     projectOperatorShell(partnersOnly, 'operator-support').areas.find((a) => a.id === 'directory')?.permitted,
     true
@@ -294,4 +322,54 @@ test('P2-PRIVACY & P2-BOUNDARIES: Partner projections exclude private fields and
       `Forbidden key "${entry.key}" (${entry.path}) leaked in Partner Directory`
     );
   }
+});
+
+test('P2-CORR-001: Audit history uses exact organisation ID matching (no prefix collisions)', () => {
+  const seed = createInitialDemoState();
+  const baseOps = getOperatorOperations(seed);
+  const withPrefixAudit = {
+    ...seed,
+    operatorOps: {
+      ...baseOps,
+      audit: [
+        ...baseOps.audit,
+        {
+          id: 'aud-exact',
+          actor: 'operator' as const,
+          actorName: 'Admin',
+          date: '2026-12-30',
+          time: '10:00',
+          action: 'partner_access_test_exact',
+          scope: 'partner_workspace',
+          target: 'org-northfield',
+          reason: 'exact match test',
+          outcome: 'completed' as const,
+        },
+        {
+          id: 'aud-prefix-collision',
+          actor: 'operator' as const,
+          actorName: 'Admin',
+          date: '2026-12-30',
+          time: '10:01',
+          action: 'partner_access_test_prefix',
+          scope: 'partner_workspace',
+          target: 'org-northfield-2',
+          reason: 'prefix collision test',
+          outcome: 'completed' as const,
+        },
+      ],
+    },
+  };
+
+  const partnerRefs = projectPartner360(withPrefixAudit, 'operator', 'org-northfield').history?.entries.map(
+    (e) => e.reference
+  ) ?? [];
+  assert.ok(partnerRefs.includes('aud-exact'), 'Exact org ID audit entry must be included');
+  assert.ok(!partnerRefs.includes('aud-prefix-collision'), 'Prefix-overlapping audit entry must NOT leak');
+
+  const orgRefs = projectOrganisation360(withPrefixAudit, 'operator', 'org-northfield').history?.entries.map(
+    (e) => e.reference
+  ) ?? [];
+  assert.ok(orgRefs.includes('aud-exact'), 'Exact org ID audit entry must be included in Org 360');
+  assert.ok(!orgRefs.includes('aud-prefix-collision'), 'Prefix-overlapping audit entry must NOT leak in Org 360');
 });
