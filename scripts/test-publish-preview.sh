@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# COU-OP-PREVIEW-001-CLOSE-001: Positive and negative safeguard tests for
+# COU-OP-PREVIEW-002: Positive and negative safeguard tests for
 # scripts/publish-preview.sh. Runs completely offline (never uploads or modifies
 # the live Cloudflare Pages preview).
 
@@ -53,10 +53,12 @@ assert_passes() {
 
 # 0. Syntax and pinned configuration checks
 assert_passes "bash -n syntax check" "" bash -n "$PUBLISH"
-assert_passes "uses pinned Wrangler 4.177.0 (no wrangler@latest)" "WRANGLER_VERSION=\"4.177.0\"" grep 'WRANGLER_VERSION=' "$PUBLISH"
-assert_fails "does not invoke wrangler@latest" "" bash -c "grep -n 'wrangler@latest' '$PUBLISH' | grep -v 'never wrangler@latest'"
+assert_passes "uses pinned Wrangler 4.177.0" 'WRANGLER_VERSION="4.177.0"' grep 'WRANGLER_VERSION=' "$PUBLISH"
+assert_fails "does not invoke wrangler@latest" "" env PUB="$PUBLISH" bash -c 'grep -n "wrangler@latest" "$PUB" | grep -v "never wrangler@latest"'
+assert_passes "enforces hardcoded PROTECTED_CANDIDATE_SHA (no env override)" 'readonly PROTECTED_CANDIDATE_SHA="1998bbcc716cf910007459bca048b9e62762ca0c"' grep 'PROTECTED_CANDIDATE_SHA=' "$PUBLISH"
 assert_passes "enforces expected Cloudflare account ID" "eab63490062c69841585cbf6ee376d84" grep 'EXPECTED_ACCOUNT_ID=' "$PUBLISH"
 assert_passes "enforces expected Cloudflare project ID" "9e06bfa6-c35d-40fa-84ae-64377f2c7df0" grep 'EXPECTED_PROJECT_ID=' "$PUBLISH"
+assert_passes "scopes wrangler calls with CLOUDFLARE_ACCOUNT_ID" 'CLOUDFLARE_ACCOUNT_ID="$EXPECTED_ACCOUNT_ID"' grep 'CLOUDFLARE_ACCOUNT_ID=' "$PUBLISH"
 
 # 1. Input validation negative tests
 assert_fails "rejects missing commit SHA" "Missing required 40-character commit SHA" "$PUBLISH"
@@ -66,14 +68,21 @@ assert_fails "rejects abbreviated SHA" "explicit immutable 40-character" "$PUBLI
 assert_fails "rejects uppercase SHA" "explicit immutable 40-character" "$PUBLISH" 1998BBCC716CF910007459BCA048B9E62762CA0C
 assert_fails "rejects two SHAs" "Only one immutable commit SHA" "$PUBLISH" 1998bbcc716cf910007459bca048b9e62762ca0c e17df54a6c4813168260e2021875ef6c4b49d908
 assert_fails "rejects unknown flag" "Unknown flag" "$PUBLISH" --bogus-flag
-assert_fails "rejects non-existent commit SHA" "Commit object not found" "$PUBLISH" --skip-fetch 0000000000000000000000000000000000000000
+assert_fails "rejects non-existent commit SHA" "Commit object not found" "$PUBLISH" --skip-fetch --dry-run 0000000000000000000000000000000000000000
 
-# 2. Authority & stale-main protection negative tests
+# 2. --skip-fetch restriction test
+assert_fails "rejects --skip-fetch without --dry-run" "strictly restricted to --dry-run" "$PUBLISH" --skip-fetch 1998bbcc716cf910007459bca048b9e62762ca0c
+
+# 3. Authority & stale-main protection negative tests
 ORIGIN_MAIN="$(git rev-parse origin/main)"
 OLDER_MAIN="$(git rev-parse origin/main~1)"
 assert_fails "blocks routine publish of stale origin/main missing protected candidate" \
   "does NOT contain the currently protected reviewed candidate" \
   "$PUBLISH" --skip-fetch --dry-run "$ORIGIN_MAIN"
+
+assert_fails "cannot bypass protected candidate guard via env override" \
+  "does NOT contain the currently protected reviewed candidate" \
+  env PROTECTED_CANDIDATE_SHA="$ORIGIN_MAIN" "$PUBLISH" --skip-fetch --dry-run "$ORIGIN_MAIN"
 
 assert_fails "blocks routine publish of older main revision" \
   "older/stale revision of origin/main" \
@@ -81,35 +90,44 @@ assert_fails "blocks routine publish of older main revision" \
 
 assert_fails "blocks routine publish of unmerged candidate without authority" \
   "NOT the current origin/main HEAD" \
-  "$PUBLISH" --skip-fetch --dry-run 1998bbcc716cf910007459bca048b9e62762ca0c
+  "$PUBLISH" --skip-fetch --dry-run 29a009774d5bc7994f85929bd60abc4e1b893e8f
 
+# 4. Malformed --authority-ref negative tests
 assert_fails "blocks exceptional override without --authority-ref" \
-  "requires a non-empty --authority-ref" \
-  "$PUBLISH" --skip-fetch --dry-run --allow-exceptional-revision 1998bbcc716cf910007459bca048b9e62762ca0c
+  "non-empty --authority-ref" \
+  "$PUBLISH" --skip-fetch --dry-run --allow-exceptional-revision 29a009774d5bc7994f85929bd60abc4e1b893e8f
 
 assert_fails "blocks exceptional override with blank --authority-ref" \
-  "requires a non-empty --authority-ref" \
-  "$PUBLISH" --skip-fetch --dry-run --allow-exceptional-revision --authority-ref="   " 1998bbcc716cf910007459bca048b9e62762ca0c
+  "non-empty --authority-ref" \
+  "$PUBLISH" --skip-fetch --dry-run --allow-exceptional-revision --authority-ref="   " 29a009774d5bc7994f85929bd60abc4e1b893e8f
 
-# 3. Clean lockfile-controlled install negative test (no silent symlink reuse)
+assert_fails "blocks flag-like --authority-ref" \
+  "Malformed --authority-ref" \
+  "$PUBLISH" --skip-fetch --dry-run --allow-exceptional-revision --authority-ref --dry-run 29a009774d5bc7994f85929bd60abc4e1b893e8f
+
+assert_fails "blocks malformed --authority-ref with invalid punctuation" \
+  "Malformed --authority-ref" \
+  "$PUBLISH" --skip-fetch --dry-run --allow-exceptional-revision --authority-ref="bad;ref\$!" 29a009774d5bc7994f85929bd60abc4e1b893e8f
+
+# 5. Clean lockfile-controlled install negative test (no silent symlink reuse)
 assert_fails "fails closed when bun is unavailable for bun.lock (no symlink reuse)" \
   "No lockfile-controlled installer available" \
-  env BUN_BIN=/nonexistent/bun "$PUBLISH" --skip-fetch --dry-run --allow-exceptional-revision --authority-ref="TEST-DRY-RUN" 1998bbcc716cf910007459bca048b9e62762ca0c
+  env BUN_BIN=/nonexistent/bun "$PUBLISH" --skip-fetch --dry-run --allow-exceptional-revision --authority-ref="TEST-DRY-RUN" 29a009774d5bc7994f85929bd60abc4e1b893e8f
 
-# 4. Rollback plan positive and negative tests
+# 6. Rollback plan positive and negative tests
 assert_fails "rollback-plan rejects missing --authority-ref" \
-  "requires a non-empty --authority-ref" \
+  "non-empty --authority-ref" \
   "$PUBLISH" --rollback-plan 3654c205-621e-4d43-a403-3366322f40f2
 
-assert_fails "rollback-plan rejects invalid deployment ID" \
-  "Invalid Cloudflare deployment ID" \
-  "$PUBLISH" --rollback-plan "bad/id!" --authority-ref="TL-TEST"
+assert_fails "rollback-plan rejects short/malformed deployment ID" \
+  "Invalid Cloudflare deployment UUID" \
+  "$PUBLISH" --rollback-plan "3654c205" --authority-ref="TL-TEST"
 
 assert_passes "rollback-plan prints valid plan with authority ref" \
   "3654c205-621e-4d43-a403-3366322f40f2" \
   "$PUBLISH" --rollback-plan 3654c205-621e-4d43-a403-3366322f40f2 --authority-ref="TL-TEST"
 
-# 5. Help output positive test
+# 7. Help output positive test
 assert_passes "--help exits 0 and documents options" "--allow-exceptional-revision" "$PUBLISH" --help
 
 echo ""
