@@ -2,10 +2,11 @@
 
 **Date:** 30 December 2026  
 **Module & implementation scope:** Alternative B Operator Console — **Directory → Organisations → Organisation 360** (`PR #21`, functional SHA `29a009774d5bc7994f85929bd60abc4e1b893e8f`, docs HEAD `aa194c63d91f25d641ad8d3b5500adcc74f21d44`)  
-**Publication status:** **PUBLICATION-READY — NOT YET UPLOADED** (explicit Founder authority for publishing unmerged candidate `29a0097` is pending).  
-**Currently live preview SHA:** `1998bbcc716cf910007459bca048b9e62762ca0c` (deployment `3654c205-621e-4d43-a403-3366322f40f2`)  
+**Publication status:** **PUBLISHED & HOSTED-VERIFIED** under standing Founder authority **`COU-OP-PREVIEW-AUTH-001`** (`2026-12-30T09:55:54Z`).  
+**Currently live preview SHA:** `29a009774d5bc7994f85929bd60abc4e1b893e8f` (deployment `21e02200-c234-4a94-a497-eee6fec12f12`)  
+**Prior deployment preserved for recovery:** `1998bbcc716cf910007459bca048b9e62762ca0c` (deployment `3654c205-621e-4d43-a403-3366322f40f2`)  
 **Stable Founder preview URL:** https://covouched-prototype-preview.pages.dev  
-**Current deployment-specific URL:** https://3654c205.covouched-prototype-preview.pages.dev  
+**Current deployment-specific URL:** https://21e02200.covouched-prototype-preview.pages.dev  
 **Founder feedback & acceptance status:** **Pending targeted walkthrough** *(Preview access alone never implies acceptance.)*
 
 ---
@@ -68,8 +69,10 @@
   - `dist/assets/index-DaoFzh0u.js`: `6df05577a9d31e7377421343df54a5ba0d3ff5979924a30418da5bfadc0badb0`
   - `dist/assets/index-CBuIVjt2.css`: `a7c7a1ac7d3f69ee90aff9a7cbe7d83daba29a579c9abd5b22f7b0ff51bd7050`
 - **Domain tests:** **596 / 596 PASS**
-- **Browser checks (`29a0097` local):** `verify-operator-p1.mjs` (`42/42`), `verify-org-identity.mjs` (`19/19`), `verify-personal.mjs` (`100/100`), `verify-buyer.mjs` (`76/76`). Prior hosted baseline (`1998bbc`): `922/922` across all 12 suites.
+- **Browser checks (`29a0097` hosted against https://covouched-prototype-preview.pages.dev):** **927 / 927 PASS**, 0 failed, 0 console/page/network errors across all 12 suites (`operator-p1`: 42, `org-identity`: 19, `personal`: 100, `employer`: 97, `recruitment`: 76, `recruitment-corr`: 47, `bidder`: 91, `bidder-corr`: 57, `buyer`: 76, `academic`: 68, `opportunities`: 69, `opportunities-structured`: 185). Reconciled exactly with prior hosted baseline (`1998bbc`: 922) + 5 new `UX-001` checks.
+- **Served JS SHA-256 verification:** `6df05577a9d31e7377421343df54a5ba0d3ff5979924a30418da5bfadc0badb0` (bit-for-bit match to clean build).
 - **Independent R2 review (`29a0097`):** **`PASS WITH NON-BLOCKING FINDINGS`** (0 blocking findings; Reviewer `c72a4683-39e2-4a66-95fb-005486653acf`).
+- **Hosted Organisation 360 screenshots (PR #22):** `docs/screenshots/cou-op-preview-002/` (`01-org-cedar-summary-desktop.png`, `02-org-kigali-summary-desktop.png`, `03-org-northfield-summary-desktop.png`, `04-org-glpa-attention-desktop.png`, `05-org-cedar-support-restricted-desktop.png`, `06-org-northfield-mobile-390.png`).
 - **Before/after screenshots (PR #21):**
   - Before (`91b7729` / `1998bbc`): `docs/screenshots/cou-op-align-002-p1-ux/before/`
   - After (`29a0097`): `docs/screenshots/cou-op-align-002-p1-ux/after/`

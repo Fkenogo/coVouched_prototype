@@ -55,7 +55,7 @@ assert_passes() {
 assert_passes "bash -n syntax check" "" bash -n "$PUBLISH"
 assert_passes "uses pinned Wrangler 4.177.0" 'WRANGLER_VERSION="4.177.0"' grep 'WRANGLER_VERSION=' "$PUBLISH"
 assert_fails "does not invoke wrangler@latest" "" env PUB="$PUBLISH" bash -c 'grep -n "wrangler@latest" "$PUB" | grep -v "never wrangler@latest"'
-assert_passes "enforces hardcoded PROTECTED_CANDIDATE_SHA (no env override)" 'readonly PROTECTED_CANDIDATE_SHA="1998bbcc716cf910007459bca048b9e62762ca0c"' grep 'PROTECTED_CANDIDATE_SHA=' "$PUBLISH"
+assert_passes "enforces hardcoded PROTECTED_CANDIDATE_SHA (no env override)" 'readonly PROTECTED_CANDIDATE_SHA="29a009774d5bc7994f85929bd60abc4e1b893e8f"' grep 'PROTECTED_CANDIDATE_SHA=' "$PUBLISH"
 assert_passes "enforces expected Cloudflare account ID" "eab63490062c69841585cbf6ee376d84" grep 'EXPECTED_ACCOUNT_ID=' "$PUBLISH"
 assert_passes "enforces expected Cloudflare project ID" "9e06bfa6-c35d-40fa-84ae-64377f2c7df0" grep 'EXPECTED_PROJECT_ID=' "$PUBLISH"
 assert_passes "scopes wrangler calls with CLOUDFLARE_ACCOUNT_ID" 'CLOUDFLARE_ACCOUNT_ID="$EXPECTED_ACCOUNT_ID"' grep 'CLOUDFLARE_ACCOUNT_ID=' "$PUBLISH"
@@ -125,7 +125,7 @@ assert_fails "rollback-plan rejects short/malformed deployment ID" \
 
 assert_passes "rollback-plan prints valid plan with authority ref" \
   "3654c205-621e-4d43-a403-3366322f40f2" \
-  "$PUBLISH" --rollback-plan 3654c205-621e-4d43-a403-3366322f40f2 --authority-ref="TL-TEST"
+  "$PUBLISH" --rollback-plan 3654c205-621e-4d43-a403-3366322f40f2 --authority-ref="COU-OP-PREVIEW-AUTH-001"
 
 # 7. Help output positive test
 assert_passes "--help exits 0 and documents options" "--allow-exceptional-revision" "$PUBLISH" --help

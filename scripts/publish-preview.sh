@@ -39,7 +39,8 @@ readonly STABLE_URL="https://covouched-prototype-preview.pages.dev"
 readonly WRANGLER_VERSION="4.177.0"
 # Hardcoded protected baseline (advance ONLY via reviewed commit after each
 # authorised publication succeeds; never overridable via environment variable).
-readonly PROTECTED_CANDIDATE_SHA="1998bbcc716cf910007459bca048b9e62762ca0c"
+# Advanced to 29a0097 under COU-OP-PREVIEW-AUTH-001 (deployment 21e02200-c234-4a94-a497-eee6fec12f12).
+readonly PROTECTED_CANDIDATE_SHA="29a009774d5bc7994f85929bd60abc4e1b893e8f"
 readonly BUN_BIN="${BUN_BIN:-bun}"
 
 DRY_RUN=false
@@ -86,7 +87,7 @@ Usage:
 Options:
   --dry-run                    Run all validation, build, test, and privacy checks without uploading.
   --allow-exceptional-revision Allow a non-origin/main or pre-integration revision (requires --authority-ref).
-  --authority-ref="<ref>"      Recorded Founder/TL approval reference (4-121 chars, starts alphanumeric).
+  --authority-ref="<ref>"      Recorded Founder/TL approval reference (3-121 chars, starts alphanumeric).
   --rollback-plan <id>         Print validated rollback commands for the given deployment ID (does not execute).
   --skip-fetch                 Skip 'git fetch origin main' (STRICTLY restricted to --dry-run).
 EOF
