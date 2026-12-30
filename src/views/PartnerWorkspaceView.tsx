@@ -241,13 +241,15 @@ export const PartnerWorkspaceView: React.FC<PartnerWorkspaceViewProps> = ({
     };
   }, [state.passports, state.people, lang]);
 
+  // Private summaries are never matched, shortlisted or counted here.
   const allPublicPassports = useMemo(
-    () => projectPublicSearch(state, '', DEFAULT_FILTERS),
+    () => projectPublicSearch(state, '', DEFAULT_FILTERS).filter((x) => x.visibility === 'public'),
     [state]
   );
 
+  // Private summaries are never matched, shortlisted or counted here.
   const filteredPublicResults = useMemo(
-    () => projectPublicSearch(state, searchQuery, filters),
+    () => projectPublicSearch(state, searchQuery, filters).filter((x) => x.visibility === 'public'),
     [state, searchQuery, filters]
   );
 

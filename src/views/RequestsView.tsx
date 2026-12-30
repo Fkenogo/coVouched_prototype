@@ -5,9 +5,7 @@ import {
   DemoState,
   getActiveVersion,
   Language,
-  evaluationPermission,
   findAssignment,
-  setEvaluationPermission,
   listCandidateEvaluationRequests,
   projectInvitedVerifier,
   resolveEffectiveEvidence,
@@ -41,6 +39,8 @@ interface RequestsViewProps {
   ) => void;
   onRespondEnquiry: (enquiryId: string, status: 'accepted' | 'declined' | 'ignored') => void;
   onRespondEvidenceRequest?: (requestId: string, decision: 'responded' | 'declined', responseText: string) => void;
+  /** Which consent panels to show; each keeps its own command. */
+  visible: { certificates: boolean; incoming: boolean; outgoing: boolean; enquiries: 'received' | 'sent' | false; evidence: boolean };
   onRespondCandidateShare?: (shareId: string, decision: 'granted' | 'declined' | 'revoked', selection?: { recordIds: string[]; credentialIds: string[]; includeContribution?: boolean }) => void;
 }
 
@@ -54,6 +54,7 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
   onRespondEnquiry,
   onRespondEvidenceRequest,
   onRespondCandidateShare,
+  visible,
 }) => {
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [renamed, setRenamed] = useState<Record<string, boolean>>({});
@@ -83,37 +84,17 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
   );
   const outgoingInvites = state.invitations.filter((i) => i.invitedById === state.activePersona);
   const myRecords = state.workRecords.filter((r) => r.ownerId === state.activePersona);
-  const incomingEnquiries = state.enquiries.filter((e) => e.toPersonId === state.activePersona);
-  const outgoingEnquiries = state.enquiries.filter((e) => e.fromPersonId === state.activePersona);
+  // Only what belongs to the open tab: received and waiting, or sent and waiting. The rest is History.
+  const incomingEnquiries = state.enquiries.filter((e) => e.toPersonId === state.activePersona && visible.enquiries === 'received' && e.status === 'pending');
+  const outgoingEnquiries = state.enquiries.filter((e) => e.fromPersonId === state.activePersona && visible.enquiries === 'sent' && e.status === 'pending');
   const evalRequests = listCandidateEvaluationRequests(state, state.activePersona);
 
   return (
     <div className="space-y-6">
-      <h1 className="text-xl font-semibold text-[#101820]">{t('requests.title')}</h1>
-
-      <CertificateReviewQueue state={state} lang={lang} apply={apply} />
-
-      {state.passports.some((p) => p.ownerId === state.activePersona && p.status === 'active') && (
-        <section className="rounded-lg border border-[#D9E0E3] bg-white p-4 space-y-2" data-testid="evaluation-permission">
-          <h2 className="text-base font-semibold text-[#101820]">{lang === 'fr' ? 'Autorisation d’évaluation d’équipe' : 'Team evaluation permission'}</h2>
-          <p className="text-xs text-[#52616B]">
-            {lang === 'fr'
-              ? 'Si vous l’activez, une institution acheteuse peut évaluer vos éléments publics lorsque vous êtes proposé dans une équipe, sans vous redemander. Cela est distinct de la visibilité de votre passeport : les éléments privés ne sont jamais inclus, et un passeport privé reste soumis à votre accord à chaque fois.'
-              : 'When on, a procuring institution may evaluate your public records when you are proposed for a team, without asking you again. This is separate from your passport’s visibility: private records are never included, and a private passport always needs your agreement each time.'}
-          </p>
-          <label className="flex items-center gap-2 text-xs">
-            <input
-              type="checkbox"
-              checked={evaluationPermission(state, state.activePersona)?.status === 'active'}
-              onChange={(e) => apply((s) => setEvaluationPermission(s, s.activePersona, e.target.checked).nextState)}
-            />
-            {lang === 'fr' ? 'J’autorise l’évaluation de mes éléments publics' : 'I permit evaluation of my public records'}
-          </label>
-        </section>
-      )}
+      {visible.certificates && <CertificateReviewQueue state={state} lang={lang} apply={apply} />}
 
       {/* Scoped Verification Invitations Received */}
-      <section className="rounded-lg border border-[#D9E0E3] bg-white p-4 space-y-3">
+      {visible.incoming && <section className="rounded-lg border border-[#D9E0E3] bg-white p-4 space-y-3">
         <div>
           <h2 className="text-base font-semibold text-[#101820]">{t('requests.incomingInvites')}</h2>
           <p className="text-xs text-[#52616B]">{t('requests.scopeWarning')}</p>
@@ -303,10 +284,10 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
             );
           })
         )}
-      </section>
+      </section>}
 
       {/* Outgoing Invitations & Check K Lifecycle Controls */}
-      <section className="rounded-lg border border-[#D9E0E3] bg-white p-4 space-y-3">
+      {visible.outgoing && <section className="rounded-lg border border-[#D9E0E3] bg-white p-4 space-y-3">
         <h2 className="text-base font-semibold text-[#101820]">{t('requests.outgoingInvites')}</h2>
         {outgoingInvites.length === 0 ? (
           <p className="text-xs text-[#52616B]">—</p>
@@ -391,10 +372,10 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
             })}
           </div>
         )}
-      </section>
+      </section>}
 
       {/* Private Collaboration Enquiries */}
-      <section className="rounded-lg border border-[#D9E0E3] bg-white p-4 space-y-3">
+      {visible.enquiries && <section className="rounded-lg border border-[#D9E0E3] bg-white p-4 space-y-3">
         <h2 className="text-base font-semibold text-[#101820]">{t('requests.enquiriesTitle')}</h2>
         {incomingEnquiries.length === 0 && outgoingEnquiries.length === 0 ? (
           <p className="text-xs text-[#52616B]">—</p>
@@ -453,10 +434,10 @@ export const RequestsView: React.FC<RequestsViewProps> = ({
             ))}
           </div>
         )}
-      </section>
+      </section>}
 
       {/* Evaluation evidence requests & scoped share grants (no panel notes exposed) */}
-      {(evalRequests.evidenceRequests.length > 0 || evalRequests.shares.length > 0) && (
+      {visible.evidence && (evalRequests.evidenceRequests.length > 0 || evalRequests.shares.length > 0) && (
         <section className="rounded-lg border border-[#D9E0E3] bg-white p-4 space-y-3">
           <div>
             <h2 className="text-base font-semibold text-[#101820]">

@@ -112,7 +112,7 @@ const invite = async (needle) => {
 
 const claimAs = async (reference) => {
   await persona('esther');
-  await nav('Recruitment Agencies');
+  await nav('Requests');
   await t('agency-claim').locator('input[name="claimReference"]').fill(reference);
   await t('review-claim').click();
 };
@@ -121,7 +121,7 @@ await journey('A claim with an existing account', async () => {
   await importRows('Esther Synthetic,esther@example.com,,Accountant,Uganda,Kampala,Accounting');
   const reference = await invite('Esther Synthetic');
   await persona('aline');
-  await nav('Recruitment Agencies');
+  await nav('Requests');
   await t('agency-claim').locator('input[name="claimReference"]').fill(reference);
   await t('review-claim').click();
   check('another account cannot preview the claim', (await t('claim-preview').count()) === 0);
@@ -306,7 +306,7 @@ await journey('G assignment to client report, then withdrawal', async () => {
   await pause();
   check('nothing is reported before consent', (await text('client-reports')).includes('permitted presentation'));
   await persona('aline');
-  await nav('Recruitment Agencies');
+  await nav('Requests');
   await t('grant-presentation').click();
   await shot('flow-06-consent');
   await persona('agency-admin');
@@ -323,7 +323,7 @@ await journey('G assignment to client report, then withdrawal', async () => {
   check('sharing recorded', (await text('client-reports')).includes('Shared with client'));
   await shot('flow-08-client-report');
   await persona('aline');
-  await nav('Recruitment Agencies');
+  await nav('Requests');
   await button('Withdraw permission').click();
   await pause();
   await persona('agency-admin');
@@ -347,15 +347,12 @@ await journey('H mobile notification count and navigation', async () => {
   await persona('aline');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(300);
-  check('the closed menu button shows the count', await t('menu-agency-count').isVisible());
+  const entry = page.getByRole('navigation').getByRole('button', { name: /^\d+ ?Requests$|^Requests ?\d+$/ }).filter({ visible: true }).first();
+  check('the bottom bar shows the request count', await entry.isVisible());
   await shot('corr-10a-mobile-header');
-  await page.locator('header button[aria-expanded]').last().click();
-  const entry = page.getByRole('button', { name: /^Recruitment Agencies \(\d+\)$/ }).first();
-  check('mobile menu shows the agency alert count', await entry.isVisible());
-  await shot('corr-10-mobile-menu');
   await entry.click();
   await pause();
-  check('the entry opens Recruitment Agencies', (await t('my-agencies').count()) === 1);
+  check('it opens Requests with the representation request', (await t('agency-requests').count()) === 1);
   const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   check('no sideways scroll', over <= 1, `${over}px`);
   await shot('corr-11-mobile-agencies');

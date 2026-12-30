@@ -784,6 +784,10 @@ export function addEndorsementOrRecommendation(
   const author = state.people[params.authorId];
   // No self-endorsement or self-recommendation, and no repeat endorsement of the same skill.
   if (params.authorId === params.recipientId) return state;
+  const connected = state.relationships.some(
+    (r) => r.status === 'accepted' && [r.fromPersonId, r.toPersonId].includes(params.authorId) && [r.fromPersonId, r.toPersonId].includes(params.recipientId)
+  );
+  if (isPrivateHolder(state, params.recipientId) && !connected) return state;
   if (
     kind === 'endorsement' &&
     state.endorsements.some(
@@ -833,6 +837,9 @@ export function addEndorsementOrRecommendation(
   };
 }
 
+const isPrivateHolder = (state: DemoState, personId: PersonaId) =>
+  state.passports.some((p) => p.ownerId === personId && p.status === 'active' && p.visibility === 'private');
+
 export function sendCollaborationEnquiry(
   state: DemoState,
   fromPersonId: Exclude<PersonaId, 'visitor'>,
@@ -840,6 +847,8 @@ export function sendCollaborationEnquiry(
   purpose: string,
   message: string
 ): DemoState {
+  // Seeing a private passport, even with approval, is not permission to contact its holder.
+  if (isPrivateHolder(state, toPersonId)) return state;
   const from = state.people[fromPersonId];
   const to = state.people[toPersonId];
   return {
@@ -885,6 +894,8 @@ export function updatePersonalisationSettings(
 ): DemoState {
   return {
     ...state,
+    // Turning personalisation off also forgets what was opened.
+    passportViews: personalisationEnabled ? state.passportViews : (state.passportViews ?? []).filter((v) => v.viewerId !== personId),
     people: {
       ...state.people,
       [personId]: {
@@ -903,7 +914,8 @@ export function createShareGrant(
   recordIds: string[],
   includeRecommendations: boolean,
   expiresAt?: string,
-  includesContribution = false
+  includesContribution = false,
+  credentialIds: string[] = []
 ): { nextState: DemoState; grant: ShareGrant } {
   const grant: ShareGrant = {
     id: makeId('share'),
@@ -911,6 +923,7 @@ export function createShareGrant(
     label: label.trim(),
     token: `cv-share-${Math.random().toString(36).slice(2, 9)}`,
     recordIds,
+    credentialIds,
     includeRecommendations,
     includesContribution,
     expiresAt: expiresAt || undefined,

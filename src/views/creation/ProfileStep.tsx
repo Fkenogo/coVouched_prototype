@@ -3,6 +3,7 @@ import { ImagePlus, Lock, Trash2 } from 'lucide-react';
 import {
   CREATION_COUNTRIES,
   CREATION_OWNER,
+  initialsOf,
   DraftProfile,
   FieldErrors,
   Language,
@@ -10,6 +11,7 @@ import {
   PassportField,
   ensurePassportDraft,
   photoSrc,
+  setPhotograph,
   setFieldVisibility,
   setProfilePhoto,
   updateDraftProfile,
@@ -29,7 +31,7 @@ export const ProfileStep: React.FC<
   const [choosing, setChoosing] = useState(false);
   const set = (patch: Partial<DraftProfile>) => apply((s) => updateDraftProfile(s, patch));
   const err = (k: string) => (showErrors && errors[k] ? c.errors[errors[k]] : undefined);
-  const photo = photoSrc(profile.photoId);
+  const photo = state.people[CREATION_OWNER].photoData || photoSrc(profile.photoId);
   const dobError = err('dateOfBirth');
   const toggle = (field: PassportField, subject: string) => (
     <VisibilityToggle
@@ -40,11 +42,7 @@ export const ProfileStep: React.FC<
       testId={`vis-${field}`}
     />
   );
-  const initials = (state.people[CREATION_OWNER].fullName || '?')
-    .split(' ')
-    .map((x) => x[0])
-    .slice(0, 2)
-    .join('');
+  const initials = initialsOf(state.people[CREATION_OWNER].fullName) || '?';
 
   return (
     <div className="space-y-4">
@@ -65,13 +63,13 @@ export const ProfileStep: React.FC<
                 {photo ? r.photo.replace : r.photo.add}
               </button>
               {photo && (
-                <button type="button" onClick={() => apply((s) => setProfilePhoto(s, ''))} className={btnGhost} data-testid="photo-remove">
+                <button type="button" onClick={() => apply((s) => setPhotograph(s, CREATION_OWNER, ''))} className={btnGhost} data-testid="photo-remove">
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
                   {r.photo.remove}
                 </button>
               )}
             </div>
-            {photo && toggle('photo', r.publish.photo)}
+            {photo && <p className="text-xs text-[#52616B]" data-testid="vis-photo">{lang === 'fr' ? 'Votre photo figure toujours dans votre résumé. Retirez-la pour ne pas la montrer.' : 'A photo is always part of your summary. Remove it if you do not want it shown.'}</p>}
           </div>
           {choosing && (
             <fieldset className="rounded-xl border border-[#D9E0E3] bg-[#F8F8F8] p-3">

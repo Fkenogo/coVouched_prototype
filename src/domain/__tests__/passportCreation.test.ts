@@ -413,11 +413,11 @@ test('publishing with the defaults shows records but never phone, date of birth,
   }
 });
 
-test('private activation: active, hidden from Discover and from other people, owner sees everything', () => {
+test('private activation: active, summary only in Discover, detail withheld from others, owner sees everything', () => {
   const n = publish(setPassportVisibilityChoice(full(), 'private'));
   assert.equal(passportOf(n).status, 'active');
   assert.equal(passportOf(n).visibility, 'private');
-  assert.equal(hit(n), undefined);
+  assert.deepEqual([hit(n)!.skills, hit(n)!.work, hit(n)!.qualification], [[], undefined, undefined]);
   assert.equal(projectPublicPassport(n, passportOf(n).id, 'aline').authorized, false);
   assert.equal(projectPublicPassport(n, passportOf(n).id, 'visitor').authorized, false);
   assert.equal(projectOwnerPassport(n, OWNER).records.length, 2);
@@ -444,9 +444,9 @@ test('visibility changes after publication reach Discover, the public passport a
   s = setFieldVisibility(s, 'location', 'private');
   s = setFieldVisibility(s, 'skills', 'private');
   s = setFieldVisibility(s, 'headline', 'private');
-  assert.equal(hit(s)!.city, '');
-  assert.equal(hit(s)!.headlineEn, '');
-  assert.equal(projectPublicSearch(s, '', { ...ALL, country: 'Burundi' }).some((x) => x.ownerId === OWNER), false);
+  // D35: headline and location belong to the minimum summary card.
+  assert.equal(hit(s)!.city, 'Bujumbura');
+  assert.ok(hit(s)!.headlineEn);
   assert.equal(hit(s, 'Programme coordination'), undefined);
   s = setFieldVisibility(s, 'telephone', 'public');
   s = setFieldVisibility(s, 'dob', 'public');
@@ -460,7 +460,8 @@ test('visibility changes after publication reach Discover, the public passport a
   s = setItemVisibility(s, 'qualification', s.passportDraft!.qualifications[0].id, 'private');
   assert.equal(viewAs(s).qualifications.length, 0);
   s = setPassportVisibilityChoice(s, 'private');
-  assert.equal(hit(s), undefined);
+  assert.equal(hit(s)!.work, undefined);
+  assert.equal(hit(s, 'Programme coordination'), undefined);
 });
 
 test('profile picture: fixture only, replace, remove, and its own visibility', () => {
@@ -470,10 +471,9 @@ test('profile picture: fixture only, replace, remove, and its own visibility', (
   s = setProfilePhoto(s, 'fixture-green');
   assert.notEqual(viewAs(s).photo, first);
   assert.equal(setProfilePhoto(s, 'https://example.org/me.png'), s);
-  s = setFieldVisibility(s, 'photo', 'private');
-  assert.equal(viewAs(s).photo, undefined);
-  assert.equal(hit(s)!.photo, undefined);
-  s = setProfilePhoto(setFieldVisibility(s, 'photo', 'public'), '');
+  // D35: a supplied photograph is part of the minimum summary.
+  assert.equal(hit(s)!.photo, viewAs(s).photo);
+  s = setProfilePhoto(s, '');
   assert.equal(viewAs(s).photo, undefined);
 });
 
@@ -606,7 +606,7 @@ test('cards summarise visible records only: self-declared, mixed, and empty', ()
   assert.equal(hit(none)!.hasPublicClaims, true, 'a visible headline is still a self-declared claim');
   for (const f of ['headline', 'summary', 'skills'] as const) none = setFieldVisibility(none, f, 'private');
   for (const l of none.passportDraft!.languages) none = setItemVisibility(none, 'language', l.id, 'private');
-  assert.equal(hit(none)!.hasPublicClaims, false);
+  assert.equal(hit(none)!.hasPublicClaims, true, 'the headline stays on the summary card');
   assert.deepEqual(hit(none)!.trust, { confirmed: 0, selfDeclared: 0 });
   assert.equal(hit(none)!.publicRecordCount, 0);
   assert.ok(!hit(s)!.matchReasons.includes('public_passport'));
@@ -748,5 +748,5 @@ test('making a passport private withdraws it from institutional summaries alread
   const hidden = setPassportVisibilityChoice(s, 'private');
   const after = { ...hidden, passports: hidden.passports.map((p) => (p.ownerId === OWNER ? { ...p, visibility: 'private' as const } : p)) };
   assert.deepEqual(publicSkills(after, after.people[OWNER]), []);
-  assert.equal(hit(after), undefined);
+  assert.deepEqual(hit(after)!.skills, []);
 });

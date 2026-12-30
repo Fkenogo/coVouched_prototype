@@ -28,7 +28,11 @@ import { Apply, Card, btnGhost } from './shared';
 
 /** Labels of everything a stranger would see with the current choices. Empty when private. */
 export function visibleItems(state: DemoState, lang: Language, c: CreationCopy): string[] {
-  if (passportVisibilityChoice(state) !== 'public') return [];
+  const t0 = REFINE_COPY[lang];
+  const me = ensurePassportDraft(state).passportDraft!.profile;
+  // The summary card is discoverable for public and private passports alike.
+  const summary = [t0.publish.name, state.people[CREATION_OWNER].photoData || photoSrc(me.photoId) ? t0.publish.photo : '', c.review.headline, c.review.location].filter(Boolean);
+  if (passportVisibilityChoice(state) !== 'public') return summary;
   const draft = ensurePassportDraft(state).passportDraft!;
   const r = c.review;
   const t = REFINE_COPY[lang];
@@ -37,10 +41,7 @@ export function visibleItems(state: DemoState, lang: Language, c: CreationCopy):
   const shown = (k: ItemKind, id: string) => itemVisibilityChoice(state, k, id) === 'public';
   const records = state.workRecords.filter((x) => x.ownerId === CREATION_OWNER && shown('work_record', x.id));
   return [
-    t.publish.name,
-    photoSrc(p.photoId) && on('photo') ? t.publish.photo : '',
-    on('headline') ? r.headline : '',
-    on('location') ? r.location : '',
+    ...summary,
     p.summary.trim() && on('summary') ? r.summary : '',
     p.telephone.trim() && on('telephone') ? r.telephone : '',
     p.dateOfBirth && on('dob') ? (p.dobDisplay === 'age' ? t.vis.ageShown : r.dob) : '',
@@ -68,7 +69,7 @@ export const VisibilityList: React.FC<{
   const p = draft.profile;
   const person = state.people[CREATION_OWNER];
   const records = state.workRecords.filter((x) => x.ownerId === CREATION_OWNER);
-  const photo = photoSrc(p.photoId);
+  const photo = person.photoData || photoSrc(p.photoId);
   const dob = /^\d{4}-\d{2}-\d{2}$/.test(p.dateOfBirth) ? formatPartialDate(p.dateOfBirth, lang) : '';
 
   const field = (f: PassportField, subject: string) => (
@@ -108,6 +109,11 @@ export const VisibilityList: React.FC<{
       {t.vis.alwaysPrivate}
     </span>
   );
+  const always = (f: PassportField) => (
+    <span data-testid={`vis-${f}`} className="rounded border border-[#D9E0E3] bg-[#F1F4F6] px-2 py-1 text-xs font-medium text-[#52616B]">
+      {lang === 'fr' ? 'Toujours dans le résumé' : 'Always in the summary'}
+    </span>
+  );
   const evidenceNote = (kind: 'work_record' | 'qualification', id: string) => {
     const n = evidenceFor(state, kind, id).length;
     return n ? (
@@ -129,9 +135,9 @@ export const VisibilityList: React.FC<{
             </>,
             <VisibilityToggle lang={lang} subject={t.publish.modeLabel} value={passportVisibilityChoice(state)} testId="vis-passport"
               onChange={(v) => apply((s) => setPassportVisibilityChoice(s, v))} />)}
-          {photo && row('photo', t.publish.photo, <img src={photo} alt={t.photo.preview} className="h-12 w-12 rounded-full" />, field('photo', t.publish.photo))}
-          {row('headline', r.headline, p.headline || r.notProvided, field('headline', r.headline))}
-          {row('location', r.location, [p.city, p.country].filter(Boolean).join(', ') || r.notProvided, field('location', r.location))}
+          {photo && row('photo', t.publish.photo, <img src={photo} alt={t.photo.preview} className="h-12 w-12 rounded-full" />, always('photo'))}
+          {row('headline', r.headline, p.headline || r.notProvided, always('headline'))}
+          {row('location', r.location, [p.city, p.country].filter(Boolean).join(', ') || r.notProvided, always('location'))}
           {row('summary', r.summary, p.summary || r.notProvided, field('summary', r.summary))}
           {row('telephone', r.telephone, p.telephone || r.notProvided, field('telephone', r.telephone),
             draft.fields.telephone === 'public' ? t.vis.phoneWarn : undefined)}

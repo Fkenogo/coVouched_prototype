@@ -116,9 +116,10 @@ await journey('B bulk onboarding', async () => {
   await t('claim-cv').locator('input[type="password"]').fill('synthetic-pass-1');
   await t('claim-accept').click();
   await page.waitForTimeout(600);
-  await nav('Recruitment Agencies');
+  await nav('Requests');
   check('claiming leaves representation as a separate question', (await t('my-request').count()) === 1 && (await t('my-agency').count()) === 0);
   await t('accept-representation').click();
+  await nav('Profile');
   check('accepted agency shown', (await text('agency-active')).includes('Northfield'));
   await shot('03-claimed-accepted');
 });
@@ -140,7 +141,7 @@ await journey('D existing passport request and accept', async () => {
   check('request is pending', (await person('candidate', 'esther').innerText()).includes('Representation requested'));
   check('no second request offered', (await person('candidate', 'esther').getByTestId('request-representation').count()) === 0);
   await persona('esther');
-  await nav('Recruitment Agencies');
+  await nav('Requests');
   await t('accept-representation').click();
   await persona(ADMIN);
   await nav('Talent database');
@@ -151,15 +152,17 @@ await journey('D existing passport request and accept', async () => {
 
 await journey('E decline, end, non-exclusive', async () => {
   await persona('aline');
-  await nav('Recruitment Agencies');
-  check('two agencies may approach the same person', (await text('agency-active')).includes('Northfield') && (await text('agency-requests')).includes('Rift Valley'));
+  await nav('Profile');
+  const represented = (await text('agency-active')).includes('Northfield');
+  await nav('Requests');
+  check('two agencies may approach the same person', represented && (await text('agency-requests')).includes('Rift Valley'));
   await t('decline-representation').click();
   check('declined', (await t('my-request').count()) === 0);
   await t('offer-interested').click();
   check('interest recorded', (await text('agency-opportunities')).includes('You are interested'));
   await shot('05-individual');
   await persona('esther');
-  await nav('Recruitment Agencies');
+  await nav('Profile');
   await t('end-my-representation').click();
   check('the individual can end it', (await t('my-agency').count()) === 0);
   await persona(ADMIN);
@@ -222,7 +225,7 @@ await journey('H opportunity offer and response', async () => {
   await t('make-client-report').click();
   check('no report without permission', (await text('client-reports')).includes('permitted presentation'));
   await persona('aline');
-  await nav('Recruitment Agencies');
+  await nav('Requests');
   await t('offer-interested').first().click();
   await t('grant-presentation').click();
 });

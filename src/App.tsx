@@ -40,6 +40,7 @@ import {
   respondToVerificationInvitation,
   revokeShareGrant,
   sendCollaborationEnquiry,
+  recordPassportView,
   sendPartnerEnquiry,
   sendPartnerInvitation,
   setPassportVisibilityAndActivate,
@@ -48,7 +49,6 @@ import {
   submitOrgClaim,
   toggleRepAuthority,
   updatePartnerDraftRecord,
-  updatePersonalisationSettings,
   type InstitutionWorkspaceContext,
   registerDemoAccount,
   resolvePersonalRoute,
@@ -67,12 +67,14 @@ import {
   isEmployer,
   simulateAuthorityCheck,
   isRecruitmentAgency,
-  pendingAgencyCount,
   mayEditPartnerDraft,
   agencyCan,
   respondToClaim,
   firmSharesOf,
   revokeFirmShare,
+  requestAccess,
+  pendingRequests,
+  cancelAccessRequest,
 } from './domain';
 import { createTranslator } from './i18n/dictionary';
 import {
@@ -113,6 +115,7 @@ import { MyPassportView } from './views/MyPassportView';
 import { CvImportView } from './views/CvImportView';
 import { ClaimPartnerInviteView } from './views/ClaimPartnerInviteView';
 import { ForYouView } from './views/ForYouView';
+import { PersonalOpportunities } from './views/opportunities/PersonalOpportunities';
 import { WelcomeView } from './views/WelcomeView';
 import { PassportCreationView } from './views/creation/PassportCreationView';
 import { ResumeCreationCard } from './views/creation/ResumeCreationCard';
@@ -125,6 +128,8 @@ import { OrganisationWorkspaceView } from './views/OrganisationWorkspaceView';
 import { OrganisationSettingsView } from './views/OrganisationSettingsView';
 import { WorkspaceOverview } from './views/WorkspaceOverview';
 import { PartnerWorkspaceView } from './views/PartnerWorkspaceView';
+import { ProfileView } from './views/ProfileView';
+import { RequestsHub } from './views/RequestsHub';
 import { RecruitmentAgencies } from './views/RecruitmentAgenciesView';
 import { OperatorConsoleView } from './views/OperatorConsoleView';
 import { ProcurementWorkspaceView } from './views/ProcurementWorkspaceView';
@@ -241,6 +246,12 @@ function Prototype() {
 
   const t = useMemo(() => createTranslator(state.language), [state.language]);
 
+  // Local browsing history for For You; the command ignores it when personalisation is off.
+  useEffect(() => {
+    if (workspaceMode !== 'personal' || currentPersonalRoute !== 'public-passport') return;
+    setState((prev) => recordPassportView(prev, prev.activePersona, selectedPassportId));
+  }, [workspaceMode, currentPersonalRoute, selectedPassportId]);
+
   useEffect(() => {
     saveDemoState(state);
   }, [state]);
@@ -313,6 +324,8 @@ function Prototype() {
   // A shared page covering the workspace's own view; null shows that view. Entering lands on Overview.
   const [hubPage, setHubPage] = useState<HubPage | null>('overview');
   const [navVisit, setNavVisit] = useState(0);
+  /** An opportunity to open on arrival, from For You. */
+  const [opportunityId, setOpportunityId] = useState<string>();
   const enterHub = (_mode: string) => setHubPage('overview');
 
   const activeContext: InstitutionWorkspaceContext | undefined = useMemo(() => {
@@ -322,6 +335,7 @@ function Prototype() {
   }, [activeWorkspaceKey, workspaceContexts]);
 
   const navigate = (next: AppRoute, viaInvitation = false) => {
+    if (next !== 'opportunities') setOpportunityId(undefined);
     if (isOperatorPersona(state.activePersona) && next !== 'operator-workspace') return;
     if (next === 'operator-workspace') {
       if (canOperatePlatform(state, state.activePersona)) {
@@ -605,22 +619,7 @@ function Prototype() {
     showToast(t('app.resetDemoDone'));
   };
 
-  const pendingRequestCount = useMemo(() => {
-    if (state.activePersona === 'visitor') return 0;
-    const invCount = state.invitations.filter(
-      (i) => i.intendedVerifierId === state.activePersona && i.status === 'pending'
-    ).length;
-    const enqCount = state.enquiries.filter(
-      (e) => e.toPersonId === state.activePersona && e.status === 'pending'
-    ).length;
-    const evReqCount = (state.evaluation?.evidenceRequests ?? []).filter(
-      (r) => r.targetPersonId === state.activePersona && r.status === 'pending'
-    ).length;
-    const shareCount = (state.evaluation?.candidateShares ?? []).filter(
-      (s) => s.personId === state.activePersona && s.status === 'requested'
-    ).length;
-    return invCount + enqCount + evReqCount + shareCount;
-  }, [state.activePersona, state.invitations, state.enquiries, state.evaluation]);
+  const pendingRequestCount = useMemo(() => pendingRequests(state, state.activePersona).length, [state]);
 
   const firstAuthOrg = authorizedWorkspaces.organisations[0];
   const orgPendingCount = useMemo(() => {
@@ -684,7 +683,7 @@ function Prototype() {
   const nav = workspaceNav({ mode: workspaceMode, orgId: activeContext?.orgId, member: Boolean(activeContext), bidderFirm: Boolean(bidderOrgId), employer: Boolean(employerOrgId) });
   // Anything that is not one of the hub's own pages falls back to the Overview.
   const hubTab: string = agencyOrgId ? partnerTab : orgTab;
-  const bidderPage: BidderPage = (['talent', 'verification', 'assignments', 'discover', 'saved', 'enquiries', 'clients'] as const).find((p) => p === hubTab) ?? 'overview';
+  const bidderPage: BidderPage = (['talent', 'opportunities', 'verification', 'assignments', 'discover', 'saved', 'enquiries', 'clients'] as const).find((p) => p === hubTab) ?? 'overview';
   const activeNavId =
     (activeContext || employerOrgId) && hubPage && !(hubOrgId && hubPage === 'overview')
       ? `page:${hubPage}`
@@ -877,7 +876,6 @@ function Prototype() {
         </span>
       ))}
       pendingRequestCount={pendingRequestCount}
-      agencyAlertCount={pendingAgencyCount(state, state.activePersona)}
       orgPendingCount={orgPendingCount}
       partnerAlertCount={partnerAlertCount}
       onChangePersona={handlePersonaChange}
@@ -1322,6 +1320,15 @@ function Prototype() {
           t={t}
           onBack={goBack}
           onSignInAsPersona={handlePersonaChange}
+          onRequestAccess={(passportId, purpose) => {
+            const res = requestAccess(state, state.activePersona, passportId, purpose);
+            if (!res.errorKey) setState(res.nextState);
+            return res.errorKey;
+          }}
+          onCancelAccess={(id) => {
+            const me = state.activePersona;
+            if (me !== 'visitor') setState((prev) => cancelAccessRequest(prev, me, id));
+          }}
           onSendEnquiry={(toId, purpose, message) => {
             if (state.activePersona === 'visitor') return;
             const fromId = state.activePersona;
@@ -1401,17 +1408,20 @@ function Prototype() {
             navigate('public-passport');
           }}
           onNavigate={(target) => navigate(target)}
+          onOpenOpportunity={(id) => { setOpportunityId(id); navigate('opportunities'); }}
           isNewlyActivated={state.activePersona === 'jeanne' && onboardingJustActivated}
-          onTogglePersonalisation={(enabled, availability) => {
-            if (state.activePersona === 'visitor') return;
-            const id = state.activePersona;
-            setState((prev) => updatePersonalisationSettings(prev, id, enabled, availability));
-          }}
-          onSendEnquiry={(toId, purpose, message) => {
-            if (state.activePersona === 'visitor') return;
-            const fromId = state.activePersona;
-            setState((prev) => sendCollaborationEnquiry(prev, fromId, toId, purpose, message));
-          }}
+        />
+      )}
+
+      {workspaceMode === 'personal' && !needsPassportStart && currentPersonalRoute === 'opportunities' && (
+        <PersonalOpportunities
+          key={`${state.activePersona}-${navVisit}-${opportunityId ?? ''}`}
+          state={state}
+          lang={state.language}
+          actor={state.activePersona}
+          update={setState}
+          notify={showToast}
+          initialId={opportunityId}
         />
       )}
 
@@ -1466,11 +1476,13 @@ function Prototype() {
           }}
           onNavigateCvImport={() => navigate('cv-import')}
           onNavigatePartnerClaim={() => navigate('claim-invite', true)}
+          onPreview={(passportId) => {
+            setSelectedPassportId(passportId);
+            navigate('public-passport');
+          }}
+          onShare={() => navigate('settings')}
+          qualifications={<AcademicPassport key={state.activePersona} state={state} lang={state.language} actor={state.activePersona} update={setState} notify={showToast} />}
         />
-      )}
-
-      {workspaceMode === 'personal' && !needsPassportStart && !isCreatingPassport && currentPersonalRoute === 'my-passport' && (
-        <AcademicPassport key={state.activePersona} state={state} lang={state.language} actor={state.activePersona} update={setState} notify={showToast} />
       )}
 
       {workspaceMode === 'personal' && !needsPassportStart && !isCreatingPassport && currentPersonalRoute === 'cv-import' && (
@@ -1529,45 +1541,64 @@ function Prototype() {
         />
       )}
 
-      {workspaceMode === 'personal' && currentPersonalRoute === 'requests' && (
-        <LightweightAcademicResponses state={state} lang={state.language} actor={state.activePersona} update={setState} notify={showToast} />
-      )}
-      {workspaceMode === 'personal' && currentPersonalRoute === 'requests' && (
-        <RequestsView
-          state={state}
-          lang={state.language}
-          t={t}
-          apply={(fn) => setState(fn)}
-          onRespondInvitation={(invitationId, decision, note, selection) => {
-            const res = respondToVerificationInvitation(state, invitationId, state.activePersona, decision, note, selection);
-            if (!res.errorKey) setState(res.nextState);
-            return res.errorKey;
-          }}
-          onExpireOrRevokeAttestation={(attestationId, action, reason) =>
-            setState((prev) => expireOrRevokeAttestation(prev, attestationId, action, reason))
-          }
-          onRespondEnquiry={(enquiryId, status) =>
-            setState((prev) => respondToEnquiry(prev, prev.activePersona, enquiryId, status))
-          }
-          onRespondEvidenceRequest={(requestId, decision, responseText) => {
-            const res = respondToEvidenceRequest(
-              state,
-              state.activePersona,
-              requestId,
-              decision,
-              responseText
-            );
-            if (!res.error) setState(res.nextState);
-          }}
-          onRespondCandidateShare={(shareId, decision, selection) => {
-            const res = respondToTeamShare(state, state.activePersona, shareId, decision, selection);
-            if (!res.error) setState(res.nextState);
-          }}
-        />
+      {workspaceMode === 'personal' && currentPersonalRoute === 'requests' && state.activePersona !== 'visitor' && (
+        <RequestsHub key={state.activePersona} state={state} lang={state.language} apply={(fn) => setState(fn)} onClaimInvitation={() => navigate('claim-invite', true)}>
+          {(tab, shows) => (
+            <>
+              {tab === 'received' && shows('qualification_confirmation') && (
+                <LightweightAcademicResponses state={state} lang={state.language} actor={state.activePersona} update={setState} notify={showToast} />
+              )}
+            <RequestsView
+              state={state}
+              lang={state.language}
+              t={t}
+              apply={(fn) => setState(fn)}
+              onRespondInvitation={(invitationId, decision, note, selection) => {
+                const res = respondToVerificationInvitation(state, invitationId, state.activePersona, decision, note, selection);
+                if (!res.errorKey) setState(res.nextState);
+                return res.errorKey;
+              }}
+              onExpireOrRevokeAttestation={(attestationId, action, reason) =>
+                setState((prev) => expireOrRevokeAttestation(prev, attestationId, action, reason))
+              }
+              onRespondEnquiry={(enquiryId, status) =>
+                setState((prev) => respondToEnquiry(prev, prev.activePersona, enquiryId, status))
+              }
+              onRespondEvidenceRequest={(requestId, decision, responseText) => {
+                const res = respondToEvidenceRequest(
+                  state,
+                  state.activePersona,
+                  requestId,
+                  decision,
+                  responseText
+                );
+                if (!res.error) setState(res.nextState);
+              }}
+              onRespondCandidateShare={(shareId, decision, selection) => {
+                const res = respondToTeamShare(state, state.activePersona, shareId, decision, selection);
+                if (!res.error) setState(res.nextState);
+              }}
+                  visible={{
+                    certificates: tab === 'received' && shows('qualification_confirmation'),
+                    incoming: tab === 'received' && shows('work_verification'),
+                    outgoing: tab === 'sent' && shows('work_verification'),
+                    enquiries: tab !== 'history' && shows('enquiry', 'participation') ? tab : false,
+                    evidence: tab === 'received' && shows('candidate_evidence'),
+                  }}
+                />
+              {tab === 'received' && shows('representation', 'opportunity', 'presentation') && (
+                <RecruitmentAgencies state={state} lang={state.language} update={setState} notify={showToast} />
+              )}
+              {tab === 'received' && shows('institution_record', 'correction') && (
+                <AcademicPassport key={state.activePersona} part="requests" state={state} lang={state.language} actor={state.activePersona} update={setState} notify={showToast} />
+              )}
+            </>
+          )}
+        </RequestsHub>
       )}
 
-      {workspaceMode === 'personal' && currentPersonalRoute === 'agencies' && (
-        <RecruitmentAgencies state={state} lang={state.language} update={setState} notify={showToast} />
+      {workspaceMode === 'personal' && currentPersonalRoute === 'profile' && state.activePersona !== 'visitor' && (
+        <ProfileView key={`${state.activePersona}-${state.language}`} state={state} lang={state.language} t={t} update={setState} notify={showToast} onOpenSettings={() => navigate('settings')} />
       )}
 
       {workspaceMode === 'personal' && currentPersonalRoute === 'connections' && (
@@ -1585,50 +1616,41 @@ function Prototype() {
         />
       )}
 
-      {workspaceMode === 'personal' && currentPersonalRoute === 'share' && firmSharesOf(state, state.activePersona).map((d) => (
-        <div key={d.id} data-testid="firm-share" className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#D9E0E3] bg-white p-4 text-sm">
-          <span>
-            {state.organisations.find((o) => o.id === d.orgId)?.name}: {state.language === 'fr' ? 'peut utiliser les éléments que vous avez vérifiés à la revendication.' : 'may use the records you reviewed when claiming.'}
-          </span>
-          <button type="button" className="min-h-[40px] rounded border border-[#D9E0E3] px-3 text-xs font-medium text-[#B42318]" onClick={() => { setState(revokeFirmShare(state, state.activePersona, d.id).nextState); showToast(state.language === 'fr' ? 'Partage arrêté.' : 'Sharing stopped.'); }}>
-            {state.language === 'fr' ? 'Arrêter le partage' : 'Stop sharing'}
-          </button>
-        </div>
-      ))}
-      {workspaceMode === 'personal' && currentPersonalRoute === 'share' && (
+      {workspaceMode === 'personal' && currentPersonalRoute === 'settings' && (
+        <SettingsView
+          state={state}
+          update={setState}
+          notify={showToast}
+          onOpenPassport={(passportId) => {
+            setSelectedPassportId(passportId);
+            navigate('public-passport');
+          }}
+          onOpenMyPassport={() => navigate('my-passport')}
+          sharing={state.activePersona !== 'visitor' && (
         <SharePrivacyView
           state={state}
           lang={state.language}
           t={t}
-          onCreateShareGrant={(label, recordIds, includeRecs, expiresAt, includeContribution) => {
+          onCreateShareGrant={(label, recordIds, includeRecs, expiresAt, includeContribution, credentialIds) => {
             if (state.activePersona === 'visitor') return;
             const ownerId = state.activePersona;
             setState(
               (prev) =>
-                createShareGrant(prev, ownerId, label, recordIds, includeRecs, expiresAt, includeContribution).nextState
+                createShareGrant(prev, ownerId, label, recordIds, includeRecs, expiresAt, includeContribution, credentialIds).nextState
             );
           }}
           onRevokeShareGrant={(grantId) =>
             setState((prev) => revokeShareGrant(prev, grantId))
           }
         />
-      )}
-
-      {workspaceMode === 'personal' && currentPersonalRoute === 'settings' && (
-        <SettingsView
+          )}
           language={state.language}
-          fontPreset={state.fontPreset}
           offlineCachingEnabled={state.offlineCachingEnabled}
           isOnline={isOnline}
           onChangeLanguage={(language) => setState((prev) => ({ ...prev, language }))}
-          onChangeFont={(fontPreset) => setState((prev) => ({ ...prev, fontPreset }))}
           onToggleOfflineCaching={(offlineCachingEnabled) =>
             setState((prev) => ({ ...prev, offlineCachingEnabled }))
           }
-          onResetDemo={handleResetDemo}
-          onResetCache={() => {
-            void resetApplicationCachesAndReload();
-          }}
           t={t}
         />
       )}

@@ -1169,11 +1169,31 @@ export function latestAnsweredShare(state: DemoState, assignmentId: string, pers
   return answered.filter((s) => !(namedGrant && s.holderSelects && s.status === 'declined')).at(-1);
 }
 
+/**
+ * What a record says now. Consent is to this text: a minor edit keeps the version id, so the id
+ * alone would not show that something changed.
+ */
+export function recordStamp(state: DemoState, recordId: string): string {
+  const record = state.workRecords.find((r) => r.id === recordId);
+  // A digest, so that no record text is copied into consent records or shares.
+  const text = JSON.stringify(record?.versions.find((v) => v.versionId === record.activeVersionId) ?? null);
+  let a = 0x811c9dc5;
+  let b = 0x01000193;
+  for (let i = 0; i < text.length; i++) {
+    a = Math.imul(a ^ text.charCodeAt(i), 16777619);
+    b = Math.imul(b ^ text.charCodeAt(i), 2246822519);
+  }
+  return `${(a >>> 0).toString(16)}-${(b >>> 0).toString(16)}-${text.length}`;
+}
+
 function getGrantedShare(state: DemoState, assignmentId: string, personId: PersonaId, roleId?: string): CandidateShare | undefined {
   // A later decline or withdrawal ends an earlier grant; a newer unanswered request changes nothing.
   const answered = latestAnsweredShare(state, assignmentId, personId, roleId);
   // Without a position, a grant made for one position releases nothing.
-  return answered?.status === 'granted' && (roleId || !answered.roleId) ? answered : undefined;
+  if (answered?.status !== 'granted' || (!roleId && answered.roleId)) return undefined;
+  const pinned = answered.recordVersions;
+  if (!pinned) return answered;
+  return { ...answered, recordIds: answered.recordIds.filter((id) => !pinned[id] || recordStamp(state, id) === pinned[id]) };
 }
 
 /**
@@ -3568,7 +3588,8 @@ export function detectChangesInSnapshot(
         credential.title !== item.fields.title ||
         credential.expiryDate !== item.fields.expiryDate ||
         (['issuerName', 'issuedDate'] as const).some((k) => item.fields[k] !== undefined && credential[k] !== item.fields[k]) ||
-        credential.verificationSource !== item.verificationSource
+        credential.verificationSource !== item.verificationSource ||
+        credential.inProgress !== Boolean(item.fields.inProgress)
       ) {
         const unproven = unprovenStanding(state, item);
         changes.push({

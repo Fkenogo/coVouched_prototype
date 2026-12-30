@@ -9,15 +9,20 @@ import {
   RelationshipType,
   VisibilityLevel,
   projectPublicPassport,
+  projectPublicSearch,
   uniqueSkills,
 } from '../domain';
 import { formatLocation } from '../components/PublicSummary';
 import { ReviewLine, TrustChip } from '../components/TrustChip';
+import { awardedLine, studyLine, studyPeriod } from '../i18n/studyPeriod';
 import { formatPartialDate, REFINE_COPY, presentLabel, experienceText } from '../i18n/passportRefine';
 import { PassportRelationshipPanel } from '../components/PassportRelationshipPanel';
 import { AttestationBreakdown, EvidenceBadge } from '../components/EvidenceBadge';
 import { formatFullDate, formatMonthYear } from '../i18n/dictionary';
 import { CREATION_COPY } from '../i18n/passportCreation';
+import { PrivateAccess } from '../components/PrivateAccess';
+
+const NO_FILTERS = { country: 'all', sector: 'all', skill: 'all', availability: 'all', evidenceSource: 'all' } as const;
 
 interface PublicPassportViewProps {
   state: DemoState;
@@ -25,6 +30,8 @@ interface PublicPassportViewProps {
   lang: Language;
   t: (k: string) => string;
   onBack: () => void;
+  onRequestAccess?: (passportId: string, purpose: string) => string | undefined;
+  onCancelAccess?: (requestId: string) => void;
   onSignInAsPersona: (id: Exclude<PersonaId, 'visitor'>) => void;
   onSendEnquiry: (
     toPersonId: Exclude<PersonaId, 'visitor'>,
@@ -55,6 +62,8 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
   lang,
   t,
   onBack,
+  onRequestAccess,
+  onCancelAccess,
   onSignInAsPersona,
   onSendEnquiry,
   onRequestRelationship,
@@ -68,6 +77,7 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
   const [sentFeedback, setSentFeedback] = useState(false);
 
   if (!projection.authorized) {
+    const summary = projectPublicSearch(state, '', NO_FILTERS).find((x) => x.passportId === passportId);
     return (
       <div className="space-y-4">
         <button
@@ -79,15 +89,19 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
           <span>{t('nav.back')}</span>
         </button>
 
-        <div className="rounded-lg border border-[#D9E0E3] bg-white p-6">
-          <div className="flex items-start gap-3">
-            <Lock className="mt-0.5 h-5 w-5 text-[#52616B]" aria-hidden="true" />
-            <div>
-              <h1 className="text-lg font-semibold text-[#101820]">{t('passport.deniedTitle')}</h1>
-              <p className="mt-1 text-sm text-[#52616B]">{t('passport.deniedBody')}</p>
+        {summary ? (
+          <PrivateAccess state={state} item={summary} lang={lang} t={t} onRequest={onRequestAccess} onCancel={onCancelAccess} />
+        ) : (
+          <div className="rounded-lg border border-[#D9E0E3] bg-white p-6">
+            <div className="flex items-start gap-3">
+              <Lock className="mt-0.5 h-5 w-5 text-[#52616B]" aria-hidden="true" />
+              <div>
+                <h1 className="text-lg font-semibold text-[#101820]">{t('passport.deniedTitle')}</h1>
+                <p className="mt-1 text-sm text-[#52616B]">{t('passport.deniedBody')}</p>
+              </div>
             </div>
           </div>
-        </div>
+        )}
       </div>
     );
   }
@@ -110,6 +124,11 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
     ...projection.records.flatMap((x) => x.activeVersion.skills),
     ...projection.qualifications.flatMap((x) => x.skills),
   ]);
+
+  const privateHolder = state.passports.find((p) => p.id === passportId)?.visibility === 'private';
+  const connected = state.relationships.some(
+    (x) => x.status === 'accepted' && [x.fromPersonId, x.toPersonId].includes(state.activePersona as never) && [x.fromPersonId, x.toPersonId].includes(projection.ownerId)
+  );
 
   return (
     <div className="space-y-5">
@@ -186,7 +205,8 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
           </div>
           </div>
 
-          {state.activePersona !== projection.ownerId && (
+          {/* Approved access to a private passport is not permission to contact its holder. */}
+          {state.activePersona !== projection.ownerId && !privateHolder && (
             <button
               type="button"
               onClick={() => setShowEnquiryModal(true)}
@@ -270,9 +290,9 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
         })}
       </section>
 
-      {(projection.qualifications.length > 0 || projection.languages.length > 0) && (
+      {(projection.qualifications.length > 0 || projection.credentials.length > 0 || projection.languages.length > 0) && (
         <section className="grid gap-4 md:grid-cols-2" data-testid="public-edu-lang">
-          {projection.qualifications.length > 0 && (
+          {projection.qualifications.length + projection.credentials.length > 0 && (
             <div className="rounded-lg border border-[#D9E0E3] bg-white p-4">
               <h2 className="text-base font-semibold text-[#101820]">
                 {lang === 'fr' ? 'Formation et qualifications' : 'Education and qualifications'}
@@ -286,17 +306,41 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
                       {q.institutionName}
                       {q.field ? ` · ${q.field}` : ''}
                     </span>
-                    {(q.startDate || q.endDate) && (
-                      <span className="block text-xs tabular-nums text-[#52616B]" data-testid="public-qualification-dates">
-                        {q.startDate ? formatPartialDate(q.startDate, lang) : '…'} –{' '}
-                        {q.endDate ? formatPartialDate(q.endDate, lang) : q.status === 'in_progress' ? r.date.ongoing : CREATION_COPY[lang].edu.statuses[q.status]}
-                      </span>
-                    )}
+                    <span className="block text-xs tabular-nums text-[#52616B]" data-testid="public-qualification-dates">
+                      {[
+                        studyPeriod(lang, q),
+                        q.declaredPeriod && studyPeriod(lang, q.declaredPeriod) ? `${studyPeriod(lang, q.declaredPeriod)} (${lang === 'fr' ? 'période déclarée par le titulaire' : 'period declared by the holder'})` : '',
+                        awardedLine(lang, q.awardDate),
+                      ].filter(Boolean).join(' · ')}
+                    </span>
                     {q.skills.length > 0 && <span className="block text-xs text-[#3A4953]">{q.skills.join(' · ')}</span>}
                     <span className="mt-1 block">
-                      <TrustChip lang={lang} status={q.trust} />
+                      {q.validity ? (
+                        <span className="text-xs font-semibold text-[#8A4B00]" data-testid="qualification-validity">
+                          {q.validity === 'revoked' ? (lang === 'fr' ? 'Révoquée par l’émetteur' : 'Revoked by the issuer') : lang === 'fr' ? 'Expirée' : 'Expired'}
+                        </span>
+                      ) : (
+                        <TrustChip lang={lang} status={q.trust} />
+                      )}
                     </span>
                     <ReviewLine lang={lang} review={q.review} />
+                  </li>
+                ))}
+                {projection.credentials.map((q) => (
+                  <li key={q.id} className="text-sm text-[#101820]" data-testid="public-credential">
+                    <span className="font-semibold">{q.title}</span>
+                    <span className="text-[#52616B]"> · {q.institutionName}{studyLine(lang, q) && ` · ${studyLine(lang, q)}`}</span>
+                    <span className="block text-xs text-[#3A4953]">
+                      {q.validity === 'revoked'
+                        ? lang === 'fr' ? 'Révoquée par l’émetteur' : 'Revoked by the issuer'
+                        : q.validity === 'expired'
+                        ? lang === 'fr' ? 'Expirée' : 'Expired'
+                        : q.standing === 'institution_issued'
+                        ? lang === 'fr' ? 'Délivrée par l’établissement' : 'Issued by the institution'
+                        : q.standing === 'institution_confirmed'
+                        ? lang === 'fr' ? 'Confirmée par l’établissement' : 'Confirmed by the institution'
+                        : lang === 'fr' ? 'Non confirmée par l’établissement' : 'Not confirmed by the institution'}
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -363,15 +407,17 @@ export const PublicPassportView: React.FC<PublicPassportViewProps> = ({
         </section>
       )}
 
-      <PassportRelationshipPanel
-        state={state}
-        lang={lang}
-        ownerId={projection.ownerId}
-        ownerSkills={shownSkills}
-        onRequest={onRequestRelationship}
-        onRespond={onRespondRelationship}
-        onEndorseOrRecommend={onEndorseOrRecommend}
-      />
+      {(!privateHolder || connected) && (
+        <PassportRelationshipPanel
+          state={state}
+          lang={lang}
+          ownerId={projection.ownerId}
+          ownerSkills={shownSkills}
+          onRequest={onRequestRelationship}
+          onRespond={onRespondRelationship}
+          onEndorseOrRecommend={onEndorseOrRecommend}
+        />
+      )}
 
       {/* Collaboration enquiry / Simulated sign-in modal */}
       {showEnquiryModal && (

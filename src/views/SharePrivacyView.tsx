@@ -7,7 +7,10 @@ import {
   Language,
   projectOwnerPassport,
   projectShareRecipient,
+  qualificationList,
 } from '../domain';
+import { studyLine } from '../i18n/studyPeriod';
+import { STANDING } from './academic/labels';
 import { EvidenceBadge } from '../components/EvidenceBadge';
 import { QrCodeSvg } from '../components/QrCodeSvg';
 import { formatFullDate, formatMonthYear } from '../i18n/dictionary';
@@ -21,7 +24,8 @@ interface SharePrivacyViewProps {
     recordIds: string[],
     includeRecommendations: boolean,
     expiresAt?: string,
-    includeContribution?: boolean
+    includeContribution?: boolean,
+    credentialIds?: string[]
   ) => void;
   onRevokeShareGrant: (grantId: string) => void;
 }
@@ -41,6 +45,7 @@ export const SharePrivacyView: React.FC<SharePrivacyViewProps> = ({
           .slice(0, 2)
           .map((r) => r.id)
   );
+  const [qualificationIds, setQualificationIds] = useState<string[]>([]);
   const [label, setLabel] = useState('Consultancy capability pack');
   const [expiry, setExpiry] = useState('2027-04-01');
   const [includeRecs, setIncludeRecs] = useState(true);
@@ -62,6 +67,7 @@ export const SharePrivacyView: React.FC<SharePrivacyViewProps> = ({
   }
 
   const ownerProj = projectOwnerPassport(state, state.activePersona);
+  const myQualifications = qualificationList(state, state.activePersona);
   const myGrants = state.shareGrants.filter((g) => g.ownerId === state.activePersona);
 
   const toggleRecord = (id: string) => {
@@ -97,7 +103,7 @@ export const SharePrivacyView: React.FC<SharePrivacyViewProps> = ({
 
   return (
     <div className="space-y-5">
-      <h1 className="text-xl font-semibold text-[#101820]">{t('share.title')}</h1>
+      <h2 className="text-base font-semibold text-[#101820]">{t('share.title')}</h2>
 
       <section className="rounded-lg border border-[#D9E0E3] bg-white p-4 md:p-5 space-y-4">
         <h2 className="text-base font-semibold text-[#101820]">{t('term.shareSelected')}</h2>
@@ -128,6 +134,18 @@ export const SharePrivacyView: React.FC<SharePrivacyViewProps> = ({
             </label>
           ))}
         </div>
+
+        {myQualifications.length > 0 && (
+          <fieldset className="space-y-2" data-testid="share-qualifications">
+            <legend className="text-xs font-medium text-[#52616B]">{lang === 'fr' ? 'Qualifications à partager (aucun fichier n’est inclus)' : 'Qualifications to share (no files are included)'}</legend>
+            {myQualifications.map((q) => (
+              <label key={q.id} className="flex min-h-[44px] items-center gap-2 rounded border border-[#D9E0E3] bg-[#F8F8F8] px-3 py-2 text-xs">
+                <input type="checkbox" checked={qualificationIds.includes(q.id)} onChange={() => setQualificationIds((prev) => prev.includes(q.id) ? prev.filter((x) => x !== q.id) : [...prev, q.id])} className="h-4 w-4 accent-[#176480]" />
+                <span className="font-medium text-[#101820]">{q.title} — {q.institutionName}</span>
+              </label>
+            ))}
+          </fieldset>
+        )}
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="text-xs">
@@ -174,8 +192,8 @@ export const SharePrivacyView: React.FC<SharePrivacyViewProps> = ({
           </button>
           <button
             type="button"
-            disabled={selectedIds.length === 0}
-            onClick={() => onCreateShareGrant(label, selectedIds, includeRecs, expiry, includeContribution)}
+            disabled={selectedIds.length + qualificationIds.length === 0}
+            onClick={() => onCreateShareGrant(label, selectedIds, includeRecs, expiry, includeContribution, qualificationIds)}
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded bg-[#176480] px-4 py-2 text-xs font-medium text-white disabled:opacity-50"
           >
             <Link2 className="h-4 w-4" aria-hidden="true" />
@@ -193,6 +211,7 @@ export const SharePrivacyView: React.FC<SharePrivacyViewProps> = ({
         </div>
 
         <p className="text-xs text-[#52616B]">{t('share.staticSnapshotNote')}</p>
+        <p className="text-xs text-[#52616B]" data-testid="pdf-planned">{lang === 'fr' ? 'Un PDF téléchargeable de votre sélection est prévu. Il n’est pas encore disponible dans ce prototype.' : 'A downloadable PDF of your selection is planned. It is not available in this prototype yet.'}</p>
 
         {showRecipientPreview && (
           <div className="rounded border border-[#176480] bg-[#EEF6FA] p-3.5 text-xs space-y-2">
@@ -208,6 +227,7 @@ export const SharePrivacyView: React.FC<SharePrivacyViewProps> = ({
                   {formatMonthYear(activeVersion.startDate, lang)}
                 </p>
               ))}
+            {myQualifications.filter((q) => qualificationIds.includes(q.id)).map((q) => <p key={q.id} className="text-[#101820]">• {q.title} ({q.institutionName})</p>)}
           </div>
         )}
       </section>
@@ -225,7 +245,7 @@ export const SharePrivacyView: React.FC<SharePrivacyViewProps> = ({
               <div className="space-y-1 text-xs">
                 <p className="text-sm font-semibold text-[#101820]">{grant.label}</p>
                 <p className="tabular-nums text-[#52616B]">
-                  /share/{grant.token} · {grant.recordIds.length} records
+                  /share/{grant.token} · {grant.recordIds.length + (grant.credentialIds?.length ?? 0)} {lang === 'fr' ? 'éléments' : 'items'}
                   {grant.expiresAt && ` · Expires ${formatFullDate(grant.expiresAt, lang)}`}
                 </p>
                 {grant.revoked && (
@@ -278,6 +298,7 @@ export const SharePrivacyView: React.FC<SharePrivacyViewProps> = ({
                 {testedGrant.label} — {testedGrant.ownerName}
               </p>
               <p className="text-xs text-[#52616B]">{t('passport.privateBoundaryNotice')}</p>
+              {testedGrant.qualifications.map((q) => <p key={q.id} className="border-t border-[#D9E0E3] pt-2 text-xs" data-testid="shared-qualification"><span className="font-semibold text-[#101820]">{q.title}</span> · {q.institutionName}{studyLine(lang, q) && ` · ${studyLine(lang, q)}`} · {STANDING[q.standing][0][lang === 'fr' ? 1 : 0]}{q.validity === 'revoked' ? (lang === 'fr' ? ' · Révoquée par l’émetteur' : ' · Revoked by the issuer') : q.validity === 'expired' ? (lang === 'fr' ? ' · Expirée' : ' · Expired') : ''}</p>)}
               {testedGrant.records.map((rec) => {
                 const v = rec.activeVersion;
                 return (

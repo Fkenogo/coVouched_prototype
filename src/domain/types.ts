@@ -142,6 +142,8 @@ export interface Person {
   skills: string[];
   interests: string[];
   personalisationEnabled: boolean;
+  /** A picture the holder chose on this device, as a small data URL. Prototype storage only. */
+  photoData?: string;
   /** Private contact email - MUST NEVER appear in public projections */
   privateEmail: string;
   /** Private phone - MUST NEVER appear in public projections */
@@ -159,6 +161,24 @@ export interface Passport {
   status: PassportStatus;
   visibility: VisibilityLevel;
   activatedAt?: string;
+  /** Holder's choice of optional summary-card details; absent entries follow the passport visibility. */
+  summaryFields?: Partial<Record<SummaryField, boolean>>;
+  /** Whether people may request the detailed view of a private passport. Defaults to 'request'. */
+  detailAccess?: DetailAccess;
+}
+
+export type SummaryField = 'summary' | 'skills' | 'availability' | 'recentWork' | 'records' | 'representation';
+export type DetailAccess = 'request' | 'closed';
+
+export interface AccessRequest {
+  id: string;
+  passportId: string;
+  ownerId: Exclude<PersonaId, 'visitor'>;
+  requesterId: Exclude<PersonaId, 'visitor'>;
+  purpose: string;
+  status: 'pending' | 'approved' | 'declined' | 'withdrawn' | 'cancelled';
+  createdAt: string;
+  respondedAt?: string;
 }
 
 export interface WorkRecordVersion {
@@ -256,6 +276,11 @@ export interface Credential {
   validity: CredentialValidity;
   visibility: VisibilityLevel;
   notes?: string;
+  /** Period of study as the holder declared it (YYYY or YYYY-MM). `issuedDate` is the separate award date. */
+  startDate?: string;
+  endDate?: string;
+  /** Absent means the award was completed. */
+  studyStatus?: QualificationStatus;
 }
 
 export type WorkspaceMode =
@@ -309,6 +334,10 @@ export type InstitutionalPermission =
   | 'manage.representatives'
   | 'academic.review'
   | 'academic.issue'
+  | 'opportunities.manage'
+  | 'opportunities.publish'
+  | 'applications.review'
+  | 'services.authorise'
   | 'reports.view';
 
 export interface OrganisationSettings {
@@ -479,6 +508,8 @@ export interface ShareGrant {
   label: string;
   token: string;
   recordIds: string[];
+  /** Qualifications the holder ticked for this link. */
+  credentialIds?: string[];
   includeRecommendations: boolean;
   /** The holder chose to include contribution roles on records that are not public. */
   includesContribution?: boolean;
@@ -557,7 +588,7 @@ export interface DemoRegistrant {
 
 /* ------------------------------------------------------------------ Passport creation draft */
 
-export type QualificationKind = 'degree' | 'diploma' | 'certificate' | 'short_course' | 'other';
+export type QualificationKind = 'degree' | 'diploma' | 'professional' | 'certificate' | 'short_course' | 'other';
 export type QualificationStatus = 'completed' | 'in_progress' | 'incomplete';
 export type LanguageProficiency = 'basic' | 'conversational' | 'professional' | 'fluent' | 'native';
 export type EvidenceKind = 'certificate' | 'reference_letter' | 'completion_document' | 'portfolio_link';
@@ -594,6 +625,8 @@ export interface DraftQualification {
   endDate: string; // same format; required when completed
   startMonthUnknown: boolean;
   endMonthUnknown: boolean;
+  /** Date of award (YYYY-MM-DD), where known. Never replaces the period of study. */
+  awardDate?: string;
   skills: string[];
   status: QualificationStatus;
   /** Always self-declared until appropriately confirmed. */
@@ -662,6 +695,12 @@ export interface PassportDraft {
 }
 
 export interface DemoState {
+  /** Recently opened passports, kept only while personalisation is on. */
+  passportViews?: { viewerId: PersonaId; passportId: string }[];
+  accessRequests?: AccessRequest[];
+  institutionInvites?: { qualificationId: string; ownerId: Exclude<PersonaId, 'visitor'>; institutionName: string; status: 'recorded_not_sent'; at: string }[];
+  /** Published opportunities, applications and recommendation preferences. */
+  opportunityHub?: import('./opportunityTypes').OpportunityState;
   /** Recruitment agency records: representation, clients, offers and presentation consent. */
   agency?: import('./agencyTypes').AgencyState;
   orgSettings?: Record<string, OrganisationSettings>;

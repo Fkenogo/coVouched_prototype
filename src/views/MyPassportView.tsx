@@ -7,7 +7,6 @@ import {
   Eye,
   EyeOff,
   FileSpreadsheet,
-  Lock,
   Plus,
   Send,
   Trash2,
@@ -26,7 +25,7 @@ import {
   projectOwnerPassport,
   isEmployer,
   requestOrganisationVerification,
-  attributedIssuer,
+  uniqueSkills,
 } from '../domain';
 import { EvidenceBlock } from '../components/EvidenceBlock';
 import { PassportManagePanel } from './creation/PassportManagePanel';
@@ -34,7 +33,7 @@ import { AttestationBreakdown, EvidenceBadge } from '../components/EvidenceBadge
 import { WorkRecordFormModal } from '../components/WorkRecordFormModal';
 import { ContributionSummary, FieldScopeList } from '../components/Contribution';
 import { ScopeField, VerifierRelationship, SCOPE_FIELDS, confirmableFields, fieldLabel, fieldStatuses, sourceLabel } from '../domain';
-import { formatFullDate, formatMonthYear } from '../i18n/dictionary';
+import { formatMonthYear } from '../i18n/dictionary';
 import {
   ActivationPreviewModal,
   BuildPassportCard,
@@ -65,6 +64,10 @@ interface MyPassportViewProps {
   onRespondOffer: (offerId: string, accept: boolean) => void;
   onNavigateCvImport: () => void;
   onNavigatePartnerClaim: () => void;
+  onPreview: (passportId: string) => void;
+  onShare: () => void;
+  /** The one qualifications and credentials list. */
+  qualifications?: React.ReactNode;
 }
 
 export const MyPassportView: React.FC<MyPassportViewProps> = ({
@@ -82,6 +85,9 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
   onRespondOffer,
   onNavigateCvImport,
   onNavigatePartnerClaim,
+  onPreview,
+  onShare,
+  qualifications,
 }) => {
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingRecord, setEditingRecord] = useState<WorkRecord | null>(null);
@@ -130,6 +136,7 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
 
   if (!hasPersonalPassport(state, state.activePersona)) {
     return (
+ <div className="space-y-4">
       <div data-testid="no-personal-passport" className="rounded-lg border border-[#D9E0E3] bg-white p-5 md:p-6 space-y-2">
         <h1 className="text-lg font-semibold text-[#101820]">
           {lang === 'fr' ? 'Aucun passeport professionnel personnel' : 'No personal Work Passport'}
@@ -139,6 +146,8 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
             ? 'Aucun passeport personnel n’a été créé pour ce profil. Vos autres espaces de travail restent accessibles depuis le menu du compte.'
             : 'No personal passport has been created for this profile. Your other workspaces are still available from the account menu.'}
         </p>
+      </div>
+      {qualifications}
       </div>
     );
   }
@@ -151,6 +160,8 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
   // Details collected in the guided creation journey can be managed only by their owner.
   const ownsDraft = state.passportDraft?.ownerId === state.activePersona;
   const skillSuggestions = ownerSkillSuggestions(state, state.activePersona, lang);
+  const skills = uniqueSkills([...projection.person.skills, ...projection.records.flatMap((r) => r.activeVersion.skills ?? [])]);
+  const action = 'inline-flex min-h-[44px] items-center gap-1.5 rounded border border-[#D9E0E3] bg-white px-3.5 py-2 text-xs font-medium text-[#101820] hover:bg-[#F8F8F8]';
 
   const toggleScopeField = (field: ScopeField) => {
     setScopeFields((prev) =>
@@ -210,6 +221,12 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
               <FileSpreadsheet className="h-4 w-4 text-[#176480]" aria-hidden="true" />
               <span>{t('nav.cvImport')}</span>
             </button>
+            {projection.passport.status === 'active' && (
+              <>
+                <button type="button" data-testid="preview-passport" onClick={() => onPreview(projection.passport.id)} className={action}>{lang === 'fr' ? 'Aperçu du passeport' : 'Preview passport'}</button>
+                <button type="button" data-testid="share-passport" onClick={onShare} className={action}>{lang === 'fr' ? 'Partager le passeport' : 'Share passport'}</button>
+              </>
+            )}
           </div>
         </div>
 
@@ -225,6 +242,20 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
           />
         )}
       </section>
+
+      <nav aria-label={lang === 'fr' ? 'Catégories du passeport' : 'Passport categories'} className="flex flex-wrap gap-2" data-testid="passport-categories">
+        {([
+          ['work', 'Work experience', 'Expérience professionnelle'],
+          ['qualifications', 'Qualifications', 'Qualifications'],
+          ['qualifications', 'Professional credentials', 'Titres professionnels'],
+          ['skills', 'Skills', 'Compétences'],
+          ['recommendations', 'Recommendations', 'Recommandations'],
+        ] as const).map(([id, en, fr]) => (
+          <button key={en} type="button" onClick={() => document.getElementById(`passport-${id}`)?.scrollIntoView({ behavior: 'smooth' })} className="min-h-[40px] rounded-full border border-[#D9E0E3] bg-white px-3 text-xs font-medium text-[#101820]">
+            {lang === 'fr' ? fr : en}
+          </button>
+        ))}
+      </nav>
 
       {editVersionNotice && (
         <div
@@ -281,7 +312,7 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
       <TrustExplainer lang={lang} />
 
       {/* Work Records List */}
-      <section className="space-y-3">
+      <section id="passport-work" className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-semibold text-[#101820]">{t('passport.workHistory')}</h2>
           <span className="text-xs text-[#52616B]">{t('discover.overlapNote')}</span>
@@ -347,7 +378,9 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
                 </span>
               </div>
 
-              <p className="mt-2.5 text-sm leading-relaxed text-[#101820]">
+              <details className="mt-2" data-testid="record-details">
+              <summary className="min-h-[36px] cursor-pointer text-xs font-semibold text-[#176480]">{lang === 'fr' ? 'Détails et confirmation' : 'Details and confirmation'}</summary>
+              <p className="mt-2 text-sm leading-relaxed text-[#101820]">
                 {activeVersion.description}
               </p>
               <ContributionSummary lang={lang} value={activeVersion} />
@@ -365,6 +398,7 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
                 lang={lang}
                 invitations={state.invitations.filter((i) => i.recordId === record.id)}
               />
+              </details>
 
               <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#D9E0E3] pt-3">
                 <button
@@ -454,42 +488,27 @@ export const MyPassportView: React.FC<MyPassportViewProps> = ({
         )}
       </section>
 
-      {/* Private Credentials (strictly owner-only) */}
-      <section className="rounded-lg border border-[#D9E0E3] bg-white p-4 space-y-3">
-        <div className="flex items-center gap-2">
-          <Lock className="h-4 w-4 text-[#52616B]" aria-hidden="true" />
-          <h2 className="text-base font-semibold text-[#101820]">
-            {t('myPassport.privateCredentials')}
-          </h2>
-        </div>
-        {projection.credentials.length === 0 ? (
-          <p className="text-xs text-[#52616B]">—</p>
+      <div id="passport-qualifications">{qualifications}</div>
+
+      <section id="passport-skills" data-testid="passport-skills" className="space-y-2 rounded-lg border border-[#D9E0E3] bg-white p-4">
+        <h2 className="text-base font-semibold text-[#101820]">{lang === 'fr' ? 'Compétences' : 'Skills'}</h2>
+        {skills.length === 0 ? (
+          <p className="text-xs text-[#52616B]">{lang === 'fr' ? 'Aucune compétence ajoutée.' : 'No skills added.'}</p>
         ) : (
-          <div className="space-y-2.5">
-            {projection.credentials.map((cred) => (
-              <div key={cred.id} className="border-t border-[#D9E0E3] pt-2.5 text-xs">
-                <p className="text-sm font-semibold text-[#101820]">{cred.title}</p>
-                <p className="text-[#52616B]">
-                  {attributedIssuer(state, cred)} · {formatFullDate(cred.issuedDate, lang)}
-                  {cred.expiryDate && ` → ${formatFullDate(cred.expiryDate, lang)}`}
-                </p>
-                <p className="mt-1 text-[#101820]">
-                  {t('myPassport.credentialAuth')}:{' '}
-                  <strong>{t(`cred.auth.${cred.authenticity}`)}</strong> ·{' '}
-                  {t('myPassport.credentialValidity')}:{' '}
-                  <strong
-                    className={
-                      cred.validity === 'current' ? 'text-[#35642B]' : 'text-[#8A4B00]'
-                    }
-                  >
-                    {t(`cred.val.${cred.validity}`)}
-                  </strong>
-                </p>
-                {cred.notes && <p className="mt-0.5 text-[#52616B]">{cred.notes}</p>}
-              </div>
-            ))}
-          </div>
+          <ul className="flex flex-wrap gap-1.5">{skills.map((x) => <li key={x} className="rounded-full bg-[#EEF6FA] px-2.5 py-1 text-xs font-medium text-[#125066]">{x}</li>)}</ul>
         )}
+      </section>
+
+      <section id="passport-recommendations" data-testid="passport-recommendations" className="space-y-2 rounded-lg border border-[#D9E0E3] bg-white p-4">
+        <h2 className="text-base font-semibold text-[#101820]">{lang === 'fr' ? 'Recommandations' : 'Recommendations'}</h2>
+        {projection.recommendations.length === 0 && <p className="text-xs text-[#52616B]">{lang === 'fr' ? 'Aucune recommandation pour le moment.' : 'No recommendations yet.'}</p>}
+        {projection.recommendations.map((r) => (
+          <div key={r.id} className="border-t border-[#D9E0E3] pt-2 text-xs">
+            <p className="font-semibold text-[#101820]">{r.authorName} · {r.authorRole}</p>
+            <p className="text-[#3A4953]">{r.body}</p>
+            <p className="text-[#52616B]">{r.context} · {r.visibility === 'public' ? t('term.public') : t('term.private')}</p>
+          </div>
+        ))}
       </section>
 
       {/* Add / Edit Record Modals */}

@@ -5,6 +5,7 @@ import { academicPeople, withSeededAcademic } from './academicSeed';
 import { DEMO_PEOPLE, withDemoPassports } from './demoPassports';
 import { withSeededTeamEvaluation } from './teamSeed';
 import { bankPeople, withSeededEmployer } from './employerSeed';
+import { withSeededOpportunities } from './opportunitySeed';
 
 export const PROTOTYPE_VERSION = 'coVouched-EX-001-v0.4.0';
 export const DEMO_STORAGE_KEY = 'covouched_demo_state_v1';
@@ -152,7 +153,7 @@ export function createInitialDemoState(): DemoState {
         bioFr:
           'Conçoit des interfaces mobiles sobres pour faible bande passante et des supports visuels bilingues pour des initiatives civiques.',
         availability: 'open_to_collaboration',
-        skills: ['Mobile UI Design', 'Information Architecture', 'Print & Field Guides', 'Swahili/English UX'],
+        skills: ['Mobile UI Design', 'Information Architecture', 'Print & Field Guides', 'Swahili/English UX', 'Community Outreach'],
         interests: ['Public Service Design', 'Agricultural Extension Tools', 'Offline-first Interfaces'],
         personalisationEnabled: true,
         privateEmail: 'kevin.mwangi@example.com',
@@ -216,7 +217,7 @@ export function createInitialDemoState(): DemoState {
         bioEn: 'Synthetic account used to demonstrate platform account filtering and private passport handling.',
         bioFr: 'Compte synthétique utilisé pour démontrer le filtrage des comptes et le traitement des passeports privés.',
         availability: 'not_currently_seeking',
-        skills: ['Clinical Data Management'],
+        skills: ['Clinical Data Management', 'Grant Reporting'],
         interests: ['District Health Reporting'],
         personalisationEnabled: false,
         privateEmail: 'amina.uwase@example.com',
@@ -421,6 +422,7 @@ export function createInitialDemoState(): DemoState {
       {
         id: 'pp-amina',
         ownerId: 'amina',
+        summaryFields: { skills: true },
         status: 'active',
         visibility: 'private',
         activatedAt: '2026-10-15',
@@ -921,9 +923,12 @@ export function createInitialDemoState(): DemoState {
       {
         id: 'cred-aline-degree',
         ownerId: 'aline',
+        kind: 'degree',
         title: 'BSc Public Health & Communications',
         issuerName: 'Great Lakes University (Fictional)',
         issuedDate: '2019-07-01',
+        startDate: '2015-09',
+        endDate: '2019-06',
         authenticity: 'issuer_signed',
         validity: 'current',
         visibility: 'public',
@@ -932,6 +937,7 @@ export function createInitialDemoState(): DemoState {
       {
         id: 'cred-grace-registration',
         ownerId: 'grace',
+        kind: 'professional',
         title: 'Registered Supply-Chain Compliance Practitioner',
         issuerName: 'Rwanda Supply-Chain Practitioners Board (Fictional)',
         issuedDate: '2024-02-01',
@@ -944,6 +950,7 @@ export function createInitialDemoState(): DemoState {
       {
         id: 'cred-kevin-degree',
         ownerId: 'kevin',
+        kind: 'degree',
         title: 'BSc Information Design',
         issuerName: 'Nairobi Institute of Design (Fictional)',
         issuedDate: '2020-11-01',
@@ -955,6 +962,7 @@ export function createInitialDemoState(): DemoState {
       {
         id: 'cred-aline-horizon',
         ownerId: 'aline',
+        kind: 'certificate',
         title: 'Certificate in Strategic Development Communications',
         issuerOrgId: 'org-horizon',
         issuerName: 'Horizon Skills Institute',
@@ -968,6 +976,7 @@ export function createInitialDemoState(): DemoState {
       {
         id: 'cred-grace-supply-expired',
         ownerId: 'grace',
+        kind: 'certificate',
         title: 'East Africa Cold-Chain Compliance Practicum',
         issuerOrgId: 'org-horizon',
         issuerName: 'Horizon Skills Institute',
@@ -1028,6 +1037,35 @@ export function createInitialDemoState(): DemoState {
         sharedContext: 'Shared Great Lakes regional public health communications & logistics coordination context.',
         status: 'suggested',
         createdAt: '2026-12-12',
+      },
+      {
+        id: 'rel-pending-esther-aline',
+        fromPersonId: 'esther',
+        toPersonId: 'aline',
+        type: 'collaborator',
+        sharedContext: 'Would like to exchange notes on field guides for community health campaigns.',
+        status: 'pending',
+        createdAt: '2026-12-20',
+      },
+      {
+        id: 'rel-accepted-grace-kevin',
+        fromPersonId: 'grace',
+        toPersonId: 'kevin',
+        type: 'collaborator',
+        sharedContext: 'Worked on the same East African health logistics programme (2024).',
+        status: 'accepted',
+        createdAt: '2025-07-02',
+        respondedAt: '2025-07-02',
+      },
+      {
+        id: 'rel-accepted-grace-mariam',
+        fromPersonId: 'grace',
+        toPersonId: 'mariam',
+        type: 'collaborator',
+        sharedContext: 'Co-organised a regional community health workshop (2024).',
+        status: 'accepted',
+        createdAt: '2025-05-20',
+        respondedAt: '2025-05-20',
       },
       {
         id: 'rel-accepted-aline-mariam',
@@ -1373,5 +1411,5 @@ export function createInitialDemoState(): DemoState {
       },
     ],
   };
-  return withSeededAcademic(withSeededEmployer(withSeededTeamEvaluation(withDemoPassports(withSeededReports(withSeededInstitutionalState(withSeededEvaluationWorkflows(baseState)))))));
+  return withSeededOpportunities(withSeededAcademic(withSeededEmployer(withSeededTeamEvaluation(withDemoPassports(withSeededReports(withSeededInstitutionalState(withSeededEvaluationWorkflows(baseState))))))));
 }

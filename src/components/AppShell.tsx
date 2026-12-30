@@ -13,7 +13,9 @@ import {
   FolderKanban,
   GraduationCap,
   Handshake,
+  Megaphone,
   Home,
+  IdCard,
   Inbox,
   KeyRound,
   Mail,
@@ -21,7 +23,6 @@ import {
   Scale,
   Send,
   Settings,
-  Share2,
   ShieldCheck,
   Sparkles,
   UserCircle2,
@@ -53,16 +54,17 @@ export type PersonalRoute =
   | 'public-passport'
   | 'for-you'
   | 'my-passport'
+  | 'opportunities'
   | 'cv-import'
   | 'claim-invite'
   | 'requests'
   | 'connections'
-  | 'agencies'
-  | 'share'
+  | 'profile'
   | 'settings';
 
 export type OrgTab =
   | 'overview'
+  | 'opportunities'
   | 'requests'
   | 'offers'
   | 'directory'
@@ -78,6 +80,7 @@ export type OrgTab =
 
 export type PartnerTab =
   | 'overview'
+  | 'opportunities'
   | 'assignments'
   | 'discover'
   | 'saved'
@@ -145,7 +148,6 @@ interface AppShellProps {
   /** Extra prototype-only controls, shown with the demo bar. */
   demoExtra?: React.ReactNode;
   pendingRequestCount: number;
-  agencyAlertCount?: number;
   orgPendingCount: number;
   partnerAlertCount: number;
   onChangePersona: (id: PersonaId) => void;
@@ -201,7 +203,6 @@ export const AppShell: React.FC<AppShellProps> = ({
   samuelCedarAuthority,
   demoExtra,
   pendingRequestCount,
-  agencyAlertCount = 0,
   orgPendingCount,
   partnerAlertCount,
   onChangePersona,
@@ -230,11 +231,11 @@ export const AppShell: React.FC<AppShellProps> = ({
   > = {
     'for-you': { label: t('nav.home'), icon: Home },
     'my-passport': { label: t('nav.passport'), icon: UserCircle2 },
+    opportunities: { label: language === 'fr' ? 'Opportunités' : 'Opportunities', icon: Briefcase },
     discover: { label: t('nav.discover'), icon: Compass },
     requests: { label: t('nav.requests'), icon: Inbox },
     connections: { label: t('nav.relationships'), icon: Users },
-    agencies: { label: language === 'fr' ? 'Agences de recrutement' : 'Recruitment Agencies', icon: Briefcase },
-    share: { label: t('nav.share'), icon: Share2 },
+    profile: { label: language === 'fr' ? 'Profil' : 'Profile', icon: IdCard },
     settings: { label: t('nav.settings'), icon: Settings },
   };
   const navIds = personalNavIds({ hasPassport });
@@ -274,6 +275,7 @@ export const AppShell: React.FC<AppShellProps> = ({
     records: GraduationCap,
     graduates: Users,
     partnerships: Handshake,
+    opportunities: Megaphone,
   };
   const toolIcons: Record<string, React.ComponentType<{ className?: string }>> = {
     requests: ClipboardCheck,
@@ -451,11 +453,9 @@ export const AppShell: React.FC<AppShellProps> = ({
               onClick={() => setAccountMenuOpen(true)}
               className="inline-flex min-h-[44px] min-w-0 items-center gap-1.5 rounded border border-[#D9E0E3] bg-white px-2.5 py-1.5 text-left text-xs font-medium text-[#101820] hover:bg-[#F8F8F8] sm:gap-2 sm:px-3"
               aria-expanded={accountMenuOpen}
-              aria-label={workspaceMode === 'personal' && agencyAlertCount > 0 ? `${t('nav.accountMenu')} · ${language === 'fr' ? 'Agences de recrutement' : 'Recruitment Agencies'} (${agencyAlertCount})` : t('nav.accountMenu')}
+              aria-label={t('nav.accountMenu')}
             >
               <Menu className="h-4 w-4 shrink-0 text-[#176480]" aria-hidden="true" />
-              {/* On a phone the agencies entry sits inside this menu, so its count shows on the button. */}
-              {workspaceMode === 'personal' && agencyAlertCount > 0 && <span className="tabular-nums text-[11px] font-bold text-[#8A4B00] md:hidden" data-testid="menu-agency-count">{agencyAlertCount}</span>}
               <span className="min-w-0">
                 <span className="block max-w-[150px] truncate sm:max-w-[240px]">{workspaceChipLabel}</span>
                 {contextRole && (
@@ -532,7 +532,6 @@ export const AppShell: React.FC<AppShellProps> = ({
                       >
                         <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                         <span>{item.label}</span>
-                        {item.id === 'agencies' && agencyAlertCount > 0 && <span className="ml-auto tabular-nums text-xs font-semibold text-[#8A4B00]">{agencyAlertCount}</span>}
                       </button>
                     );
                   })}
@@ -670,12 +669,12 @@ export const AppShell: React.FC<AppShellProps> = ({
                   key={item.id}
                   type="button"
                   onClick={() => onNavigate(item.id)}
-                  className={`relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-medium ${
+                  className={`relative flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 px-0 text-[9.5px] font-medium leading-none tracking-[-0.04em] ${
                     active ? 'text-[#176480]' : 'text-[#52616B]'
                   }`}
                 >
                   <Icon className="h-5 w-5" aria-hidden="true" />
-                  <span className="max-w-full truncate">{item.label}</span>
+                  <span className="max-w-full whitespace-nowrap" data-testid="mobile-nav-label">{item.label}</span>
                   {item.id === 'requests' && pendingRequestCount > 0 && (
                     <span className="absolute right-3 top-1.5 tabular-nums text-[10px] font-bold text-[#8A4B00]">
                       {pendingRequestCount}
@@ -688,10 +687,10 @@ export const AppShell: React.FC<AppShellProps> = ({
               <button
                 type="button"
                 onClick={() => setAccountMenuOpen(true)}
-                className="flex min-h-[48px] flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-medium text-[#52616B]"
+                className="flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 px-0 text-[9.5px] font-medium leading-none tracking-[-0.04em] text-[#52616B]"
               >
                 <Menu className="h-5 w-5" aria-hidden="true" />
-                <span className="truncate">{t('nav.signIn')}</span>
+                <span className="max-w-full whitespace-nowrap" data-testid="mobile-nav-label">{t('nav.signIn')}</span>
               </button>
             )}
           </div>
@@ -766,7 +765,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                         className="flex min-h-[44px] w-full items-center gap-2.5 rounded px-2.5 py-2 text-left text-sm font-medium text-[#101820] hover:bg-[#F8F8F8]"
                       >
                         <Icon className="h-4 w-4 text-[#176480]" aria-hidden="true" />
-                        <span>{item.label}{item.id === 'agencies' && agencyAlertCount > 0 ? ` (${agencyAlertCount})` : ''}</span>
+                        <span>{item.label}</span>
                       </button>
                     );
                   })}

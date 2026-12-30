@@ -1,3 +1,4 @@
+import { getAcademicState } from './academic';
 import { hasOrgVerificationAuthority, withinAwardAuthority } from './orgAuthority';
 import { getActiveVersion, resolveEffectiveEvidence } from './evidence';
 import { contributionFields } from './contribution';
@@ -9,6 +10,7 @@ import { hasSkill, sameSkill, uniqueSkills } from './skills';
 import { PHOTO_FIXTURES } from './photoFixtures';
 import { recordTrust, qualificationTrust, CONFIRMED_STATUSES } from './trustStatus';
 import {
+  Credential,
   CertificateReview,
   Country,
   CreationStep,
@@ -47,6 +49,7 @@ export const CREATION_COUNTRIES: Country[] = ['Uganda', 'Kenya', 'Rwanda', 'Buru
 export const QUALIFICATION_KINDS: QualificationKind[] = [
   'degree',
   'diploma',
+  'professional',
   'certificate',
   'short_course',
   'other',
@@ -460,8 +463,17 @@ export interface QualificationInput {
   startDate: string;
   endDate: string;
   status: QualificationStatus;
+  awardDate?: string;
   skills?: string[];
 }
+
+/** Blank, or a full date that does not fall before the study began. */
+export const awardDateValid = (awardDate = '', startDate = ''): boolean =>
+  !awardDate || (/^\d{4}-\d{2}-\d{2}$/.test(awardDate) && awardDate.slice(0, startDate.length) >= startDate);
+
+/** Whether an end of study is earlier than its start. Either may be year-only. */
+export const studyEndsBeforeStart = (start: string, end: string): boolean =>
+  Boolean(start && end && isPartialDate(start) && isPartialDate(end) && endsBeforeStart(start, end));
 
 export function validateQualification(input: QualificationInput): FieldErrors {
   const e: FieldErrors = {};
@@ -475,6 +487,7 @@ export function validateQualification(input: QualificationInput): FieldErrors {
   if (!e.startDate && !e.endDate && input.startDate && input.endDate && endsBeforeStart(input.startDate, input.endDate)) {
     e.endDate = 'dateOrder';
   }
+  if (input.status !== 'in_progress' && !awardDateValid(input.awardDate, input.startDate)) e.awardDate = 'dateOrder';
   return e;
 }
 
@@ -484,6 +497,7 @@ function qualificationDates(input: QualificationInput) {
   return {
     startDate: input.startDate,
     endDate,
+    awardDate: input.status === 'in_progress' ? '' : (input.awardDate ?? ''),
     startMonthUnknown: input.startDate.length === 4,
     endMonthUnknown: endDate.length === 4,
   };
@@ -568,20 +582,62 @@ export function updateQualification(
     skills: uniqueSkills(input.skills ?? before.skills ?? []),
   };
   // A review covered the earlier claim. A material change needs a fresh one.
-  const material = (['kind', 'institutionId', 'institutionName', 'title', 'field', 'startDate', 'endDate', 'status'] as const).some(
-    (k) => before[k] !== after[k]
+  const material = (['kind', 'institutionId', 'institutionName', 'title', 'field', 'startDate', 'endDate', 'awardDate', 'status'] as const).some(
+    (k) => (before[k] ?? '') !== (after[k] ?? '')
   );
+  // An institution's record is not the holder's to rewrite: the edited entry becomes a separate, unconfirmed claim.
+  const nextId = material && heldByInstitution(base, id) ? `${id}-edit-${Math.random().toString(36).slice(2, 8)}` : id;
+  const edited = withDraft({ ...base, organisations }, (d) => ({
+    ...d,
+    evidence: d.evidence.map((e) => (e.linkedType === 'qualification' && e.linkedId === id ? { ...e, linkedId: nextId } : e)),
+    hiddenItems: d.hiddenItems.map((x) => (x === id ? nextId : x)),
+    qualifications: d.qualifications.map((q) => (q.id === id ? { ...after, id: nextId } : q)),
+    certificateReviews: material ? withdrawReviews(d.certificateReviews, (r) => r.qualificationId === id) : d.certificateReviews,
+  }));
+  const uninvited = withoutInvites(edited, id);
+  if (!material) return { nextState: edited };
+  // The detached record stops being published; the holder can publish it again from the list.
+  if (nextId !== id) return { nextState: withCopy(uninvited, id, (c) => ({ ...c, visibility: 'private' })) };
+  // A copy sent to an institution described the earlier claim: restate it, unconfirmed, and drop its requests.
   return {
-    nextState: withDraft({ ...base, organisations }, (d) => ({
-      ...d,
-      qualifications: d.qualifications.map((q) => (q.id === id ? after : q)),
-      certificateReviews: material ? withdrawReviews(d.certificateReviews, (r) => r.qualificationId === id) : d.certificateReviews,
-    })),
+    nextState: withoutRequests(
+      withCopy(uninvited, id, (c) => ({
+        ...c, title: after.title, issuerName: after.institutionName, issuerOrgId: orgId, issuedDate: after.awardDate ?? '', startDate: after.startDate, endDate: after.endDate, studyStatus: after.status,
+        kind: after.kind === 'short_course' ? 'certificate' : after.kind, authenticity: 'self_uploaded', validity: 'unknown',
+      })),
+      id
+    ),
   };
 }
 
+/** A qualification sent for confirmation has a credential copy under the same id; changes must reach it. */
+const withCopy = (state: DemoState, id: string, change: (c: Credential) => Credential): DemoState => ({
+  ...state,
+  credentials: state.credentials.map((c) => (c.id === id && c.ownerId === CREATION_OWNER ? change(c) : c)),
+});
+
+const withoutRequests = (state: DemoState, id: string): DemoState =>
+  state.institutional
+    ? { ...state, institutional: { ...state.institutional, credentialRequests: state.institutional.credentialRequests.filter((r) => r.credentialId !== id) } }
+    : state;
+
+const withoutInvites = (state: DemoState, id: string): DemoState =>
+  state.institutionInvites ? { ...state, institutionInvites: state.institutionInvites.filter((i) => i.qualificationId !== id) } : state;
+
+/** True once an institution's own record stands behind the credential. */
+const heldByInstitution = (state: DemoState, id: string): boolean =>
+  getAcademicState(state).records.some((r) => r.credentialId === id) ||
+  state.credentials.some((c) => c.id === id && c.authenticity === 'issuer_signed');
+
 export function removeQualification(state: DemoState, id: string): DemoState {
-  return withDraft(state, (d) => ({
+  // The institution's record stays, private, so removing an entry never leaves it published.
+  const trimmed = heldByInstitution(state, id)
+    ? withCopy(withoutInvites(state, id), id, (c) => ({ ...c, visibility: 'private' }))
+    : withoutRequests(
+        { ...withoutInvites(state, id), credentials: state.credentials.filter((c) => !(c.id === id && c.ownerId === CREATION_OWNER)) },
+        id
+      );
+  return withDraft(trimmed, (d) => ({
     ...d,
     qualifications: d.qualifications.filter((q) => q.id !== id),
     evidence: d.evidence.filter((e) => !(e.linkedType === 'qualification' && e.linkedId === id)),
@@ -1003,14 +1059,17 @@ export function setItemVisibility(state: DemoState, kind: ItemKind, id: string, 
   }
   const set = <T extends { id: string }>(list: T[]) => list.map((x) => (x.id === id ? { ...x, visibility: value } : x));
   if (kind === 'work_record') return { ...state, workRecords: set(state.workRecords) };
-  return withDraft(state, (d) =>
+  return withDraft(kind === 'qualification' ? withCopy(state, id, (c) => ({ ...c, visibility: value })) : state, (d) =>
     kind === 'qualification' ? { ...d, qualifications: set(d.qualifications) } : { ...d, languages: set(d.languages) }
   );
 }
 
 export function setProfilePhoto(state: DemoState, photoId: string): DemoState {
   if (photoId && !PHOTO_FIXTURES.some((p) => p.id === photoId)) return state;
-  return updateDraftProfile(state, { photoId });
+  // The last picture chosen wins.
+  const person = state.people[CREATION_OWNER];
+  const cleared = person?.photoData ? { ...state, people: { ...state.people, [CREATION_OWNER]: { ...person, photoData: undefined } } } : state;
+  return updateDraftProfile(cleared, { photoId });
 }
 
 /* ------------------------------------------------------------------ Review and publish */
@@ -1077,6 +1136,9 @@ export function publishCreatedPassport(state: DemoState): PublishResult {
       ),
       workRecords: base.workRecords.map((r) =>
         r.ownerId === draft.ownerId ? { ...r, visibility: vis(r.id) } : r
+      ),
+      credentials: base.credentials.map((c) =>
+        c.ownerId === draft.ownerId && draft.qualifications.some((q) => q.id === c.id) ? { ...c, visibility: vis(c.id) } : c
       ),
       passportDraft: {
         ...draft,

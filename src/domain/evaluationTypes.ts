@@ -641,6 +641,10 @@ export interface CandidateShare {
   requestedByPersonId?: PersonaId;
   /** Sent by private invitation: the holder chooses what to share. */
   holderSelects?: boolean;
+  /** Ended because the application behind it was withdrawn, not by a refusal of this access. */
+  endedByWithdrawal?: boolean;
+  /** Where consent was given to a particular version of a record, a later edit is not read. */
+  recordVersions?: Record<string, string>;
 }
 
 export interface EvaluationEvidenceRequest {

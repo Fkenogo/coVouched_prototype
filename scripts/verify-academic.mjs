@@ -89,6 +89,7 @@ await journey('B individual verification', async () => {
   await fill(form, 'qualification', 'Certificate in Bookkeeping (Synthetic)');
   await fill(form, 'institution', 'Horizon Skills Institute');
   await fill(form, 'awarded', '2025-06-30');
+  await form.locator('[data-testid=declare-kind]').selectOption('certificate');
   await click(t('declare'));
   const mine = () => page.locator('[data-testid="qualification"]').filter({ hasText: 'Certificate in Bookkeeping' });
   check('declared qualification listed', (await mine().count()) === 1);

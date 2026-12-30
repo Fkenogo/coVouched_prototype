@@ -593,7 +593,7 @@ export function respondToTeamShare(
     const own = (id: string, list: { id: string; ownerId: string }[]) => list.some((x) => x.id === id && x.ownerId === actor);
     if (!recordIds.every((id) => own(id, state.workRecords)) || !credentialIds.every((id) => own(id, state.credentials))) return fail(state, 'share_not_authorized');
     const evaluation = getEvaluationState(state);
-    current = { ...state, evaluation: { ...evaluation, candidateShares: evaluation.candidateShares.map((s) => (s.id === shareId ? { ...s, recordIds, credentialIds } : s)) } };
+    current = { ...state, evaluation: { ...evaluation, candidateShares: evaluation.candidateShares.map((s) => (s.id === shareId ? { ...s, recordIds, credentialIds, recordVersions: undefined } : s)) } };
   }
   if (decision === 'granted') {
     const evaluation = getEvaluationState(current);
@@ -767,7 +767,7 @@ export interface EvidenceNotice {
 /** A certificate as stored: a credential, or else an education entry from the holder's passport. */
 function certificateState(state: DemoState, personId: string, id: string): string {
   const c = state.credentials.find((x) => x.ownerId === personId && x.id === id);
-  if (c) return JSON.stringify([c.title, c.issuerName, c.issuedDate, c.expiryDate, c.validity, c.authenticity]);
+  if (c) return JSON.stringify([c.title, c.issuerName, c.issuedDate, c.expiryDate, c.validity, c.authenticity, ...(c.startDate || c.endDate || c.studyStatus ? [c.kind, c.startDate, c.endDate, c.studyStatus] : [])]);
   const q = state.passportDraft?.ownerId === personId ? state.passportDraft.qualifications.find((x) => x.id === id) : undefined;
   return q ? JSON.stringify([q.kind, q.title, q.field, q.institutionName, q.startDate, q.endDate, q.startMonthUnknown, q.endMonthUnknown, q.status]) : '';
 }

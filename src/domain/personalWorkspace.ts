@@ -34,6 +34,9 @@ export function resolvePersonalRoute(
   if ((RETIRED_PERSONAL_ROUTES as readonly string[]).includes(route)) {
     return { route: 'my-passport', notice: 'directory_moved' };
   }
+  // Kept working for older links: representation lives in Profile, sharing in Settings.
+  if (route === 'agencies') return { route: 'profile' };
+  if (route === 'share') return { route: 'settings' };
   if (route === 'claim-invite' && !ctx.viaInvitation) {
     return { route: 'for-you', notice: 'claim_moved' };
   }
@@ -43,15 +46,24 @@ export function resolvePersonalRoute(
   return { route };
 }
 
+const HONORIFICS = /^(dr|prof|mr|mrs|ms|mme|m|me|ir|eng)\.?$/i;
+
+/** First and last initial, ignoring titles: "Dr. Mariam Nantongo" is MN. */
+export function initialsOf(name: string): string {
+  const words = name.split(/\s+/).filter((w) => /\p{L}/u.test(w) && !HONORIFICS.test(w));
+  const picked = words.length > 1 ? [words[0], words[words.length - 1]] : words;
+  return picked.map((w) => (w.match(/\p{L}/u) as RegExpMatchArray)[0]).join('').toUpperCase();
+}
+
 /** Items shown in personal navigation. Used for every personal persona, on desktop and mobile. */
 export type PersonalNavId =
   | 'for-you'
   | 'my-passport'
+  | 'opportunities'
   | 'discover'
   | 'requests'
   | 'connections'
-  | 'agencies'
-  | 'share'
+  | 'profile'
   | 'settings';
 
 export function personalNavIds(opts: { hasPassport: boolean }): {
@@ -63,8 +75,9 @@ export function personalNavIds(opts: { hasPassport: boolean }): {
     return { primary: ['for-you', 'my-passport', 'discover'], secondary: ['settings'] };
   }
   return {
-    primary: ['for-you', 'my-passport', 'discover', 'requests'],
-    secondary: ['connections', 'agencies', 'share', 'settings'],
+    primary: ['for-you', 'my-passport', 'opportunities', 'discover', 'requests', 'connections'],
+    // Personal administration, grouped together.
+    secondary: ['profile', 'settings'],
   };
 }
 

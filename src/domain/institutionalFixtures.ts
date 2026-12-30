@@ -95,6 +95,7 @@ export function withSeededInstitutionalState(baseState: DemoState): DemoState {
         'clarification.request', 'clarification.manage', 'decision.record', 'report.create', 'report.approve',
         'report.export', 'reassess.manage', 'readiness.view', 'passports.intake', 'share.client', 'talent.manage',
         'representation.manage', 'clients.manage', 'partnerships.manage', 'reports.view',
+        'opportunities.manage', 'opportunities.publish', 'applications.review', 'services.authorise',
       ],
       'Administers the Northfield recruitment agency workspace. Synthetic persona.',
       'Administre l’espace de l’agence de recrutement Northfield. Persona fictif.'
@@ -107,6 +108,8 @@ export function withSeededInstitutionalState(baseState: DemoState): DemoState {
       'Recruitment Partner Coordinator',
       'Coordinateur partenaire de recrutement',
       [
+        // May draft and review, but not publish, spend or share with a client.
+        'opportunities.manage', 'applications.review',
         'readiness.view',
         'panel.manage',
         'rubric.approve',

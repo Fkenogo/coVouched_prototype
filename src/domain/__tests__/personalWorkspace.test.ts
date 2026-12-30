@@ -106,11 +106,12 @@ test('self and duplicate connection requests are prevented', () => {
   assert.equal(requestRelationship(s0, 'grace', 'grace', 'collaborator', 'x'), s0);
 
   const s1 = requestRelationship(s0, 'kevin', 'aline', 'collaborator', 'Workshop');
-  assert.equal(s1.relationships.filter((r) => r.status === 'pending').length, 1);
+  const pending = (x: typeof s0) => x.relationships.filter((r) => r.status === 'pending').length;
+  assert.equal(pending(s1), pending(s0) + 1);
   assert.equal(requestRelationship(s1, 'kevin', 'aline', 'collaborator', 'again'), s1, 'same direction');
   assert.equal(requestRelationship(s1, 'aline', 'kevin', 'collaborator', 'reverse'), s1, 'reverse direction');
 
-  const rel = s1.relationships.find((r) => r.status === 'pending')!;
+  const rel = s1.relationships.find((r) => r.status === 'pending' && r.fromPersonId === 'kevin')!;
   const s2 = respondToRelationship(s1, rel.id, true);
   assert.equal(requestRelationship(s2, 'kevin', 'aline', 'collaborator', 'x'), s2, 'already connected');
   const s3 = respondToRelationship(s1, rel.id, false);

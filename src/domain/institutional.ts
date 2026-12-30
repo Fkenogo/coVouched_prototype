@@ -2450,7 +2450,8 @@ export function issueAcademicCredential(
       'Issued through the Academic Institution workspace (synthetic). The individual controls sharing and visibility.',
   };
   const request: CredentialVerificationRequest = {
-    id: `cvreq-${inst.credentialRequests.length + 1}`,
+    // Never derived from the length alone: withdrawn requests shrink the list and would let an id repeat.
+    id: `cvreq-${inst.credentialRequests.length + 1}-${Math.random().toString(36).slice(2, 8)}`,
     credentialId,
     ownerPersonId: input.recipientPersonId,
     institutionOrgId: input.orgId,

@@ -2,9 +2,13 @@
 import React, { useState } from 'react';
 import {
   academicAccess, answerVerificationRequest, claimAcademicRecord, declareQualification, enquiriesOfPerson, getAcademicState, getInstitutionalState, listEnquiries, qualificationStanding,
-  raiseCorrection, recordsOfferedTo, replyEnquiry, requestQualificationVerification, respondToRecord, withinAwardAuthority,
+  raiseCorrection, recordsOfferedTo, replyEnquiry, respondToRecord, withinAwardAuthority,
   type DemoState, type Language, type PersonaId,
+  holderCanEdit, updateDeclaredQualification, updateListedEntry, inviteInstitution, qualificationList, requestConfirmation, setQualificationVisibility, 
 } from '../../domain';
+import { QualificationForm } from '../../components/QualificationForm';
+import { studyLine } from '../../i18n/studyPeriod';
+import { VisibilityToggle } from '../../components/VisibilityToggle';
 import { Badge, Field, L, card, input, muted, primary, secondary } from '../bidder/ui';
 import { KIND, STANDING, TOPIC, declared, errorText, notOurAward, pick } from './labels';
 
@@ -16,9 +20,9 @@ interface Props {
   notify: (m: string) => void;
 }
 
-export const AcademicPassport: React.FC<Props> = ({ state, lang, actor, update, notify }) => {
+export const AcademicPassport: React.FC<Props & { part?: 'requests' }> = ({ state, lang, actor, update, notify, part }) => {
   const [error, setError] = useState('');
-  const [draft, setDraft] = useState({ title: '', institutionName: '', awardedDate: '' });
+  const [editing, setEditing] = useState<string | null>(null);
   const [chosen, setChosen] = useState<Record<string, string>>({});
   const [text, setText] = useState<Record<string, string>>({});
   if (actor === 'visitor') return null;
@@ -26,8 +30,13 @@ export const AcademicPassport: React.FC<Props> = ({ state, lang, actor, update, 
     if (res.error) { setError(errorText(lang, res.error)); return false; }
     setError(''); update(res.nextState); notify(done); return true;
   };
+  const maxYear = Number(state.currentReferenceDate.slice(0, 4));
+  const missingType = () => setError(L(lang, 'Choose the type of record.', 'Choisissez le type d’élément.'));
+  const saved = () => L(lang, 'Qualification updated.', 'Qualification mise à jour.');
   const institutions = state.organisations.filter((o) => o.workspaceType === 'academic' && o.claimStatus === 'approved');
+  const owner = actor as Exclude<PersonaId, 'visitor'>;
   const credentials = state.credentials.filter((c) => c.ownerId === actor);
+  const items = qualificationList(state, owner);
   const offered = recordsOfferedTo(state, actor);
   const linked = new Set(getAcademicState(state).records.map((r) => r.credentialId));
   const requests = getInstitutionalState(state).credentialRequests;
@@ -35,7 +44,7 @@ export const AcademicPassport: React.FC<Props> = ({ state, lang, actor, update, 
   const requestStatus: Record<string, [string, string]> = { pending: ['Verification requested', 'Vérification demandée'], clarification_requested: ['The institution asks for clarification', 'L’établissement demande une précision'], verified: ['Confirmed', 'Confirmée'], rejected: ['Declined by the institution', 'Refusée par l’établissement'], not_awarding_institution: ['Returned: that institution did not award it', 'Renvoyée : cet établissement ne l’a pas délivrée'] };
   return (
     <section className={`${card} mt-4 space-y-3 text-sm`} data-testid="academic-passport">
-      <h2 className="text-base font-semibold">{L(lang, 'Academic qualifications and institution records', 'Qualifications et dossiers des établissements')}</h2>
+      <h2 className="text-base font-semibold">{part === 'requests' ? L(lang, 'Institution records and enquiries', 'Dossiers et questions des établissements') : L(lang, 'Qualifications and professional credentials', 'Qualifications et titres professionnels')}</h2>
       {error && <p role="alert" className="text-xs font-medium text-[#B42318]">{error}</p>}
 
       {offered.map((r) => {
@@ -60,31 +69,57 @@ export const AcademicPassport: React.FC<Props> = ({ state, lang, actor, update, 
         );
       })}
 
-      {credentials.map((c) => {
-        const standing = STANDING[qualificationStanding(state, c)];
-        const record = getAcademicState(state).records.find((r) => r.credentialId === c.id);
-        const request = [...requests].reverse().find((r) => r.credentialId === c.id && !r.issuedCredentialId);
-        const confirmer = c.authenticity === 'issuer_signed' ? state.organisations.find((o) => o.id === c.issuerOrgId)?.name : undefined;
+      {part !== 'requests' && items.map((q) => {
+        const c = q.credential;
+        const standing = STANDING[q.standing];
+        const record = getAcademicState(state).records.find((r) => r.credentialId === q.id);
+        const request = [...requests].reverse().find((r) => r.credentialId === q.id && !r.issuedCredentialId);
+        const confirmer = c?.authenticity === 'issuer_signed' ? state.organisations.find((o) => o.id === c.issuerOrgId)?.name : undefined;
         // Only the awarding institution can be asked.
-        const awarding = institutions.find((o) => o.id === c.issuerOrgId);
+        const awarding = institutions.find((o) => o.id === q.issuerOrgId);
+        const invited = (state.institutionInvites ?? []).some((x) => x.qualificationId === q.id);
+        const validity = !c ? '' : c.validity === 'revoked' ? L(lang, 'Revoked by the issuer', 'Révoqué par l’émetteur') : c.validity === 'expired' ? L(lang, 'Expired', 'Expiré') : c.validity === 'unknown' ? L(lang, 'Validity not established', 'Validité non établie') : L(lang, 'Current', 'En cours');
+        const origin = q.draft ? L(lang, 'Added by you', 'Ajoutée par vous') : record ? L(lang, 'Issued by the institution', 'Délivrée par l’établissement') : c?.authenticity === 'self_uploaded' ? L(lang, 'Added by you', 'Ajoutée par vous') : L(lang, 'Held as a record', 'Conservée comme dossier');
         return (
-          <article key={c.id} className="space-y-1 border-t border-[#D9E0E3] pt-2" data-testid="qualification" data-credential={c.id}>
-            <div className="flex flex-wrap items-start justify-between gap-2"><p className="break-words font-semibold">{c.title}</p><Badge tone={standing[1]}>{pick(lang, standing[0])}</Badge></div>
-            <p className={muted}>{L(lang, 'Source', 'Source')}: {c.issuerName}{confirmer && confirmer !== c.issuerName ? ` · ${L(lang, 'confirmed by', 'confirmé par')} ${confirmer}` : ''} · {c.issuedDate}{c.expiryDate ? ` → ${c.expiryDate}` : ''} · {c.validity === 'revoked' ? L(lang, 'Revoked by the issuer', 'Révoqué par l’émetteur') : c.validity === 'expired' ? L(lang, 'Expired', 'Expiré') : c.validity === 'unknown' ? L(lang, 'Validity not established', 'Validité non établie') : L(lang, 'Current', 'En cours')} · {c.visibility === 'private' ? L(lang, 'Private', 'Privé') : L(lang, 'Shared by you', 'Partagé')}</p>
+          <article key={q.id} className="space-y-1 border-t border-[#D9E0E3] pt-2" data-testid="qualification" data-credential={q.id} data-category={q.category}>
+            <div className="flex flex-wrap items-start justify-between gap-2"><p className="break-words font-semibold">{q.title}</p><Badge tone={standing[1]}>{pick(lang, standing[0])}</Badge></div>
+            <p className={muted} data-testid="qualification-type">{q.category === 'academic' ? L(lang, 'Academic qualification', 'Qualification académique') : q.category === 'professional' ? L(lang, 'Professional credential', 'Titre professionnel') : L(lang, 'Type not recorded', 'Type non renseigné')}</p>
+            <p className={muted}>{q.institutionName}{confirmer && confirmer !== q.institutionName ? ` · ${L(lang, 'confirmed by', 'confirmé par')} ${confirmer}` : ''} {c?.expiryDate ? ` · ${L(lang, 'expires', 'expire le')} ${c.expiryDate}` : ''}{validity && ` · ${validity}`} · {origin}</p>
+            <p className={muted} data-testid="qualification-dates">
+              {studyLine(lang, q) || L(lang, 'Dates not recorded', 'Dates non renseignées')}
+            </p>
+            {(q.draft ? !c || holderCanEdit(state, c) : c && holderCanEdit(state, c)) && (
+              editing === q.id ? (
+                <QualificationForm id="edit-qualification" lang={lang} maxYear={maxYear} institutions={institutions.map((o) => o.name)} submitLabel={L(lang, 'Save', 'Enregistrer')}
+                  withField={Boolean(q.draft)} initial={{ field: q.draft?.field, title: q.draft?.title ?? q.title, institutionName: q.institutionName, awardedDate: q.date, kind: q.kind === 'short_course' ? 'certificate' : q.kind, startDate: q.startDate, endDate: q.endDate, ongoing: q.studyStatus === 'in_progress' }}
+                  onMissingType={missingType} onCancel={() => setEditing(null)}
+                  onSubmit={(v) => { const ok = act(q.draft ? updateListedEntry(state, q.id, v) : updateDeclaredQualification(state, actor, q.id, v), saved()); if (ok) setEditing(null); return ok; }} />
+              ) : (
+                <button type="button" className={secondary} data-testid="edit-qualification" onClick={() => setEditing(q.id)}>{L(lang, 'Edit', 'Modifier')}</button>
+              )
+            )}
+            <VisibilityToggle lang={lang} subject={q.title} value={q.visibility} testId={`qualification-vis-${q.id}`} onChange={(v) => update(setQualificationVisibility(state, owner, q.id, v))} />
             {request && <p className={muted} data-testid="request-status">{state.organisations.find((o) => o.id === request.institutionOrgId)?.name}: {pick(lang, requestStatus[request.status])}{request.reviewNote ? ` — ${request.reviewNote}` : ''}</p>}
-            {!record && (!request || request.status === 'rejected' || request.status === 'not_awarding_institution') && qualificationStanding(state, c) !== 'institution_confirmed' && (
+            {!record && (q.studyStatus ?? 'completed') === 'completed' && (!request || request.status === 'rejected' || request.status === 'not_awarding_institution') && q.standing !== 'institution_confirmed' && (
               awarding ? (
                 <div className="flex flex-wrap items-end gap-2">
-                  <button type="button" className={secondary} data-testid="request-verification" onClick={() => act(requestQualificationVerification(state, actor, c.id, awarding.id, ''), L(lang, 'Request sent. Only this qualification is shared.', 'Demande envoyée. Seule cette qualification est partagée.'))}>{L(lang, `Ask ${awarding.name} to verify`, `Demander la vérification à ${awarding.name}`)}</button>
+                  <button type="button" className={secondary} data-testid="request-verification" onClick={() => act(requestConfirmation(state, owner, q.id, awarding.id), L(lang, 'Request sent. Only this qualification is shared.', 'Demande envoyée. Seule cette qualification est partagée.'))}>{L(lang, `Ask ${awarding.name} to verify`, `Demander la vérification à ${awarding.name}`)}</button>
                 </div>
               ) : (
-                <p className={muted} data-testid="no-verification-route">{L(lang, 'Only the institution that awarded this can confirm it, and it does not do so on coVouched yet.', 'Seul l’établissement qui l’a délivrée peut la confirmer, et il ne le fait pas encore sur coVouched.')}</p>
+                <div className="space-y-1">
+                  <p className={muted} data-testid="no-verification-route">{L(lang, 'Only the institution that awarded this can confirm it, and it does not do so on coVouched yet.', 'Seul l’établissement qui l’a délivrée peut la confirmer, et il ne le fait pas encore sur coVouched.')}</p>
+                  {invited ? (
+                    <p className={muted} data-testid="invite-recorded">{L(lang, 'Invitation noted. Nothing has been sent in this prototype, and nothing is confirmed.', 'Invitation notée. Rien n’a été envoyé dans ce prototype et rien n’est confirmé.')}</p>
+                  ) : (
+                    <button type="button" className={secondary} data-testid="invite-institution" onClick={() => update(inviteInstitution(state, owner, q.id))}>{L(lang, `Request an invitation for ${q.institutionName}`, `Demander une invitation pour ${q.institutionName}`)}</button>
+                  )}
+                </div>
               )
             )}
             {record && (
               <div className="flex flex-wrap items-end gap-2">
-                <Field label={L(lang, 'Something wrong? Ask for a correction', 'Une erreur ? Demandez une correction')}><input className={input} data-testid="correction-text" value={text[c.id] ?? ''} onChange={(e) => setText({ ...text, [c.id]: e.target.value })} /></Field>
-                <button type="button" className={secondary} data-testid="send-correction" disabled={!text[c.id]?.trim()} onClick={() => { if (act(raiseCorrection(state, actor, record.id, text[c.id]), L(lang, 'Correction enquiry sent.', 'Demande de correction envoyée.'))) setText({ ...text, [c.id]: '' }); }}>{L(lang, 'Send', 'Envoyer')}</button>
+                <Field label={L(lang, 'Something wrong? Ask for a correction', 'Une erreur ? Demandez une correction')}><input className={input} data-testid="correction-text" value={text[q.id] ?? ''} onChange={(e) => setText({ ...text, [q.id]: e.target.value })} /></Field>
+                <button type="button" className={secondary} data-testid="send-correction" disabled={!text[q.id]?.trim()} onClick={() => { if (act(raiseCorrection(state, actor, record.id, text[q.id]), L(lang, 'Correction enquiry sent.', 'Demande de correction envoyée.'))) setText({ ...text, [q.id]: '' }); }}>{L(lang, 'Send', 'Envoyer')}</button>
               </div>
             )}
           </article>
@@ -100,15 +135,11 @@ export const AcademicPassport: React.FC<Props> = ({ state, lang, actor, update, 
         </article>
       ))}
 
-      <details data-testid="add-qualification">
+      {part !== 'requests' && <details data-testid="add-qualification">
         <summary className="cursor-pointer font-semibold">{L(lang, 'Add a qualification', 'Ajouter une qualification')}</summary>
-        <form noValidate className="mt-2 grid gap-2 sm:grid-cols-2" onSubmit={(e) => { e.preventDefault(); if (act(declareQualification(state, actor, draft), L(lang, 'Added as declared by you.', 'Ajoutée comme déclarée.'))) setDraft({ title: '', institutionName: '', awardedDate: '' }); }}>
-          <Field label={L(lang, 'Qualification', 'Qualification')}><input className={input} name="qualification" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} /></Field>
-          <Field label={L(lang, 'Institution', 'Établissement')}><input className={input} name="institution" value={draft.institutionName} onChange={(e) => setDraft({ ...draft, institutionName: e.target.value })} /></Field>
-          <Field label={L(lang, 'Award date', 'Date d’obtention')}><input className={input} name="awarded" type="date" value={draft.awardedDate} onChange={(e) => setDraft({ ...draft, awardedDate: e.target.value })} /></Field>
-          <button type="submit" className={`${secondary} sm:w-fit sm:self-end`} data-testid="declare">{L(lang, 'Add', 'Ajouter')}</button>
-        </form>
-      </details>
+        <QualificationForm id="declare" lang={lang} maxYear={maxYear} institutions={institutions.map((o) => o.name)} submitLabel={L(lang, 'Add', 'Ajouter')}
+          onMissingType={missingType} onSubmit={(v) => act(declareQualification(state, actor, v), L(lang, 'Added as declared by you.', 'Ajoutée comme déclarée.'))} />
+      </details>}
     </section>
   );
 };

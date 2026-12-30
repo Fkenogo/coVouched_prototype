@@ -1,3 +1,6 @@
+import { accessRequestsOf } from './privacy';
+import { publishedCredentials, qualificationList, type QualificationItem } from './qualificationList';
+import { hasDetailAccess, isDiscoverable, minimumSummary, summaryDetails, summaryShows, viewAsPublic } from './privacy';
 import { mayViewOrgRecords, recordConcernsOrg } from './orgAuthority';
 import { hasInstitutionalPermission } from './institutional';
 import type { InstitutionalPermission } from './types';
@@ -103,9 +106,17 @@ export interface PublicPassportSummary {
   city: string;
   sectorEn: string;
   sectorFr: string;
-  availability: AvailabilityStatus;
+  availability?: AvailabilityStatus;
   skills: string[];
   photo?: string;
+  visibility: Passport['visibility'];
+  /** False when a private holder accepts no access requests. */
+  acceptsRequests: boolean;
+  /** The signed-in viewer's standing with a private passport. */
+  access: 'none' | 'pending' | 'approved';
+  summaryEn: string;
+  summaryFr: string;
+  representedBy: string[];
   /** Counted over visible records and qualifications only. */
   trust: { confirmed: number; selfDeclared: number };
   hasPublicClaims: boolean;
@@ -154,6 +165,8 @@ export interface PublicPassportDetail {
   records: PublicWorkRecordView[];
   qualifications: PublicQualification[];
   languages: PublicLanguage[];
+  /** Institution credentials the holder published that are not guided-creation entries. */
+  credentials: QualificationItem[];
   endorsements: SkillEndorsement[];
   recommendations: Recommendation[];
 }
@@ -172,6 +185,12 @@ export interface DeniedProjection {
     | 'invitation_not_found';
 }
 
+/** Declined, withdrawn and cancelled requests all return the card to the restricted state. */
+const accessStateOf = (state: DemoState, passportId: string): 'none' | 'pending' | 'approved' => {
+  const mine = accessRequestsOf(state).filter((r) => r.passportId === passportId && r.requesterId === state.activePersona);
+  return mine.some((r) => r.status === 'approved') ? 'approved' : mine.some((r) => r.status === 'pending') ? 'pending' : 'none';
+};
+
 export function projectPublicSearch(
   state: DemoState,
   query: string,
@@ -181,16 +200,39 @@ export function projectPublicSearch(
   const results: PublicPassportSummary[] = [];
 
   for (const passport of state.passports) {
-    if (isOperatorPersona(passport.ownerId) || !isPlatformAccountActive(state, passport.ownerId)) continue;
-    if (passport.status !== 'active' || passport.visibility !== 'public') {
-      continue;
-    }
+    if (!isDiscoverable(state, passport)) continue;
+    const open = passport.visibility === 'public';
+    const owner = passport.ownerId;
+    const full = publicPerson(viewAsPublic(state, owner), state.people[owner]);
+    const card = summaryDetails(state, passport);
+    const minimum = minimumSummary(state, owner);
+    const allRecords = state.workRecords.filter((r) => r.ownerId === owner && r.visibility === 'public');
+    // Records added on an existing passport are credentials, not guided entries: both are searchable once published.
+    const allQualifications = [
+      ...publicQualifications(state, owner),
+      ...(open || summaryShows(passport, 'records') ? publishedCredentials(state, owner) : []).map((c) => ({
+        title: c.title,
+        institutionName: c.institutionName,
+        field: '',
+        skills: [] as string[],
+        trust: (c.standing.startsWith('institution_') && c.validity === 'current' ? 'organisation_confirmed' : 'self_declared') as TrustStatus,
+        validity: c.validity === 'revoked' || c.validity === 'expired' ? c.validity : undefined,
+      })),
+    ];
 
-    const person = publicPerson(state, state.people[passport.ownerId]);
-    const publicRecords = state.workRecords.filter(
-      (r) => r.ownerId === person.id && r.visibility === 'public'
-    );
-    const qualifications = publicQualifications(state, person.id);
+    // Matching and filtering read only what this viewer could open: everything public on a public
+    // passport, and nothing beyond the summary card on a private one.
+    const person = {
+      ...full,
+      ...minimum,
+      sectorEn: open ? full.sectorEn : '',
+      sectorFr: open ? full.sectorFr : '',
+      availability: open ? full.availability : card.availability,
+      skills: open ? full.skills : card.skills,
+    };
+    const publicRecords = open || summaryShows(passport, 'records') ? allRecords : [];
+    const recentRecords = open || summaryShows(passport, 'recentWork') ? allRecords : [];
+    const qualifications = open || summaryShows(passport, 'records') ? allQualifications : [];
 
     if (filters.country !== 'all' && person.country !== filters.country) {
       continue;
@@ -205,12 +247,18 @@ export function projectPublicSearch(
     if (filters.availability !== 'all' && person.availability !== filters.availability) {
       continue;
     }
-    const shownSkills = person.skills;
-    const searchableSkills = uniqueSkills([
-      ...shownSkills,
-      ...publicRecords.flatMap((r) => getActiveVersion(r).skills),
-      ...qualifications.flatMap((x) => x.skills),
-    ]);
+    // The one record and one qualification a private card shows are all a viewer may match on.
+    const latest = (summaryShows(passport, 'recentWork') ? recentRecords : [])
+      .map((r) => getActiveVersion(r))
+      .sort((a, b) => Number(b.isOngoing) - Number(a.isOngoing) || b.startDate.localeCompare(a.startDate))[0];
+    const qualification = summaryShows(passport, 'records') ? qualifications.find((x) => !x.validity) : undefined;
+    const searchableSkills = open
+      ? uniqueSkills([
+          ...person.skills,
+          ...publicRecords.flatMap((r) => getActiveVersion(r).skills),
+          ...qualifications.flatMap((x) => x.skills),
+        ])
+      : card.skills;
     if (filters.skill !== 'all' && !searchableSkills.some((s) => sameSkill(s, filters.skill))) {
       continue;
     }
@@ -218,7 +266,7 @@ export function projectPublicSearch(
     const recordEvidences = publicRecords.map((r) =>
       resolveEffectiveEvidence(r, state.attestations, state.organisations, state.currentReferenceDate)
     );
-    const categories = Array.from(new Set(recordEvidences.map((e) => e.primaryCategory)));
+    const categories = open ? Array.from(new Set(recordEvidences.map((e) => e.primaryCategory))) : [];
 
     if (filters.evidenceSource !== 'all' && !categories.includes(filters.evidenceSource)) {
       continue;
@@ -247,19 +295,18 @@ export function projectPublicSearch(
           break;
         }
       }
-      for (const rec of publicRecords) {
-        const v = getActiveVersion(rec);
+      for (const v of open ? publicRecords.map((r) => getActiveVersion(r)) : latest ? [latest] : []) {
         if (v.organisationName.toLowerCase().includes(q)) {
           matchReasons.push(`org:${v.organisationName}`);
           break;
         }
-        if (v.roleTitle.toLowerCase().includes(q) || v.description.toLowerCase().includes(q)) {
+        if (v.roleTitle.toLowerCase().includes(q) || (open && v.description.toLowerCase().includes(q))) {
           matchReasons.push(`role:${v.roleTitle}`);
           break;
         }
       }
-      for (const x of qualifications) {
-        if (`${x.title} ${x.institutionName} ${x.field}`.toLowerCase().includes(q)) {
+      for (const x of open ? qualifications : qualification ? [qualification] : []) {
+        if (`${x.title} ${x.institutionName} ${open ? x.field : ''}`.toLowerCase().includes(q)) {
           matchReasons.push(`qualification:${x.title}`);
           break;
         }
@@ -272,41 +319,35 @@ export function projectPublicSearch(
       if (filters.skill !== 'all') matchReasons.push(`skill:${filters.skill}`);
       if (filters.evidenceSource !== 'all') matchReasons.push(`evidence:${filters.evidenceSource}`);
     }
+    const counted = summaryShows(passport, 'records') ? publicRecords : [];
+    const countedQualifications = summaryShows(passport, 'records') ? qualifications : [];
     const statuses = [
-      ...publicRecords.map((r) => recordTrust(state, r.id)),
-      ...qualifications.map((x) => x.trust),
+      ...counted.map((r) => recordTrust(state, r.id)),
+      ...countedQualifications.map((x) => x.trust),
     ];
     const confirmed = statuses.filter((s) => CONFIRMED_STATUSES.includes(s)).length;
-
-    const latest = publicRecords
-      .map((r) => getActiveVersion(r))
-      .sort((a, b) => Number(b.isOngoing) - Number(a.isOngoing) || b.startDate.localeCompare(a.startDate))[0];
-    const qualification = qualifications[0];
 
     results.push({
       work: latest && { roleTitle: latest.roleTitle, organisationName: latest.organisationName },
       qualification: qualification && { title: qualification.title, institutionName: qualification.institutionName },
       passportId: passport.id,
       ownerId: person.id,
-      fullName: person.fullName,
-      headlineEn: person.headlineEn,
-      headlineFr: person.headlineFr,
-      country: person.country,
-      city: person.city,
+      ...minimum,
+      ...card,
+      visibility: passport.visibility,
+      acceptsRequests: passport.detailAccess !== 'closed',
+      access: accessStateOf(state, passport.id),
       sectorEn: person.sectorEn,
       sectorFr: person.sectorFr,
-      availability: person.availability,
-      skills: shownSkills,
-      photo: publicPhoto(state, person.id),
       trust: { confirmed, selfDeclared: statuses.length - confirmed },
       hasPublicClaims:
         statuses.length > 0 ||
-        shownSkills.length > 0 ||
-        !!person.headlineEn ||
-        !!person.bioEn ||
-        publicLanguages(state, person.id).length > 0,
-      publicRecordCount: publicRecords.length,
-      ...experienceFields(publicRecords, state.currentReferenceDate),
+        card.skills.length > 0 ||
+        !!minimum.headlineEn ||
+        !!card.summaryEn ||
+        (open && publicLanguages(state, person.id).length > 0),
+      publicRecordCount: counted.length,
+      ...experienceFields(counted, state.currentReferenceDate),
       evidenceCategories: categories,
       matchReasons,
     });
@@ -333,10 +374,13 @@ export function projectPublicPassport(
     }
   }
   if (passport.visibility === 'private' && viewerId !== passport.ownerId) {
-    return { authorized: false, reasonCode: 'private_passport' };
+    if (!hasDetailAccess(state, passport.id, viewerId)) {
+      return { authorized: false, reasonCode: 'private_passport' };
+    }
+    state = viewAsPublic(state, passport.ownerId);
   }
 
-  const person = publicPerson(state, state.people[passport.ownerId]);
+  const person = { ...publicPerson(state, state.people[passport.ownerId]), ...minimumSummary(state, passport.ownerId) };
   const publicRecords = state.workRecords.filter(
     (r) => r.ownerId === person.id && r.visibility === 'public'
   );
@@ -357,12 +401,13 @@ export function projectPublicPassport(
     bioFr: person.bioFr,
     availability: person.availability,
     skills: person.skills,
-    photo: publicPhoto(state, person.id),
+    photo: person.photo,
     telephone: publicTelephone(state, person.id),
     birth: publicBirth(state, person.id),
     ...experienceFields(publicRecords, state.currentReferenceDate),
     qualifications: publicQualifications(state, person.id),
     languages: publicLanguages(state, person.id),
+    credentials: publishedCredentials(state, person.id).map(({ credential: _c, draft: _d, ...shown }) => shown),
     records: publicRecords.map((r) => ({
       recordId: r.id,
       fields: fieldStatuses(state, r),
@@ -696,6 +741,8 @@ export interface ShareRecipientProjection {
   country: Country;
   city: string;
   expiresAt?: string;
+  /** Only the holder's own qualifications named in the grant. Certificates and files are never included. */
+  qualifications: QualificationItem[];
   records: PublicWorkRecordView[];
   recommendations: Recommendation[];
 }
@@ -743,6 +790,9 @@ export function projectShareRecipient(
     city: owner.city,
     expiresAt: grant.expiresAt,
     records: selectedRecords,
+    qualifications: qualificationList(state, grant.ownerId)
+      .filter((q) => grant.credentialIds?.includes(q.id))
+      .map(({ credential: _c, draft: _d, ...shown }) => shown),
     recommendations: grant.includeRecommendations
       ? state.recommendations.filter(
           (rec) => rec.recipientPersonId === grant.ownerId && rec.visibility === 'public'

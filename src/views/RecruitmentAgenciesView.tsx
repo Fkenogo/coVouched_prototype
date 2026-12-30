@@ -6,6 +6,7 @@ import {
   respondToClaim,
   type CvProfile,
   endRepresentation,
+  clientShownToCandidate,
   findAssignment,
   getBidderState,
   myAgencyOpportunities,
@@ -19,7 +20,7 @@ import {
 } from '../domain';
 import { Badge, Heading, L, card, input, muted, primary, secondary, useRun } from './bidder/ui';
 
-export const RecruitmentAgencies: React.FC<{ state: DemoState; lang: Language; update: (s: DemoState) => void; notify: (m: string) => void }> = ({ state, lang, update, notify }) => {
+export const RecruitmentAgencies: React.FC<{ state: DemoState; lang: Language; update: (s: DemoState) => void; notify: (m: string) => void; part?: 'requests' | 'representing' }> = ({ state, lang, update, notify, part = 'requests' }) => {
   const me = state.activePersona;
   const { run, alert } = useRun(lang, update, notify);
   const [reference, setReference] = useState('');
@@ -34,8 +35,24 @@ export const RecruitmentAgencies: React.FC<{ state: DemoState; lang: Language; u
   const org = (id: string) => state.organisations.find((o) => o.id === id)?.name ?? id;
   return (
     <div className="space-y-3" data-testid="my-agencies">
-      <Heading title={L(lang, 'Recruitment Agencies', 'Agences de recrutement')} note={L(lang, 'You own your Work Passport. Representation is not exclusive, gives no right to edit, verify or share your records, and you can end it at any time.', 'Votre Passeport vous appartient. La représentation n’est pas exclusive, ne permet ni de modifier, ni de vérifier, ni de partager vos éléments, et vous pouvez y mettre fin à tout moment.')} />
+      <Heading title={part === 'representing' ? L(lang, 'Recruitment representation', 'Représentation en recrutement') : L(lang, 'Recruitment agencies', 'Agences de recrutement')} note={L(lang, 'You own your Work Passport. Representation is not exclusive, gives no right to edit, verify or share your records, and you can end it at any time.', 'Votre Passeport vous appartient. La représentation n’est pas exclusive, ne permet ni de modifier, ni de vérifier, ni de partager vos éléments, et vous pouvez y mettre fin à tout moment.')} />
       {alert}
+      {part === 'representing' ? (
+        <>
+      <section className={`${card} space-y-2`} data-testid="agency-active">
+        <h2 className="text-base font-semibold">{L(lang, 'Representing you', 'Vous représentent')}</h2>
+        {active.length === 0 && <p className={muted}>{L(lang, 'No agency represents you.', 'Aucune agence ne vous représente.')}</p>}
+        {active.map((r) => (
+          <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-[#D9E0E3] pt-2 text-xs" data-testid="my-agency">
+            <p><strong className="text-sm">{org(r.orgId)}</strong> <Badge tone="good">{L(lang, 'Representation active', 'Représentation active')}</Badge> <span className={muted}>{L(lang, 'Linked since', 'Depuis le')} {r.respondedAt}</span></p>
+            <button type="button" className={secondary} data-testid="end-my-representation" onClick={() => run(endRepresentation(state, me, r.id), L(lang, 'Representation ended.', 'Représentation terminée.'))}>{L(lang, 'End representation', 'Mettre fin')}</button>
+          </div>
+        ))}
+        {past.length > 0 && <ul className={muted}>{past.map((r) => <li key={r.id}>{org(r.orgId)} · {r.status === 'declined' ? L(lang, 'declined', 'refusée') : L(lang, 'ended', 'terminée')} {r.endedAt ?? r.respondedAt}</li>)}</ul>}
+      </section>
+        </>
+      ) : (
+        <>
       <section className={`${card} space-y-2`} data-testid="agency-requests">
         <h2 className="text-base font-semibold">{L(lang, 'Requests', 'Demandes')}</h2>
         {pending.length === 0 && <p className={muted}>{L(lang, 'No representation request.', 'Aucune demande de représentation.')}</p>}
@@ -50,23 +67,12 @@ export const RecruitmentAgencies: React.FC<{ state: DemoState; lang: Language; u
           </div>
         ))}
       </section>
-      <section className={`${card} space-y-2`} data-testid="agency-active">
-        <h2 className="text-base font-semibold">{L(lang, 'Representing you', 'Vous représentent')}</h2>
-        {active.length === 0 && <p className={muted}>{L(lang, 'No agency represents you.', 'Aucune agence ne vous représente.')}</p>}
-        {active.map((r) => (
-          <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-[#D9E0E3] pt-2 text-xs" data-testid="my-agency">
-            <p><strong className="text-sm">{org(r.orgId)}</strong> <Badge tone="good">{L(lang, 'Representation active', 'Représentation active')}</Badge> <span className={muted}>{L(lang, 'Linked since', 'Depuis le')} {r.respondedAt}</span></p>
-            <button type="button" className={secondary} data-testid="end-my-representation" onClick={() => run(endRepresentation(state, me, r.id), L(lang, 'Representation ended.', 'Représentation terminée.'))}>{L(lang, 'End representation', 'Mettre fin')}</button>
-          </div>
-        ))}
-        {past.length > 0 && <ul className={muted}>{past.map((r) => <li key={r.id}>{org(r.orgId)} · {r.status === 'declined' ? L(lang, 'declined', 'refusée') : L(lang, 'ended', 'terminée')} {r.endedAt ?? r.respondedAt}</li>)}</ul>}
-      </section>
       <section className={`${card} space-y-2`} data-testid="agency-opportunities">
         <h2 className="text-base font-semibold">{L(lang, 'Opportunities from your agencies', 'Opportunités de vos agences')}</h2>
         {offers.length === 0 && <p className={muted}>{L(lang, 'No opportunity.', 'Aucune opportunité.')}</p>}
         {offers.map((o) => (
           <div key={o.id} className="space-y-1 border-t border-[#D9E0E3] pt-2 text-xs" data-testid="my-offer">
-            <p><strong className="text-sm">{o.title}</strong> · {org(o.orgId)} · {o.clientName}</p>
+            <p><strong className="text-sm">{o.title}</strong> · {org(o.orgId)} · {o.clientName || L(lang, 'Confidential client', 'Client confidentiel')}</p>
             <p className={muted}>{o.message}</p>
             {o.status === 'awaiting' ? (
               <div className="flex gap-2">
@@ -82,12 +88,24 @@ export const RecruitmentAgencies: React.FC<{ state: DemoState; lang: Language; u
         {permissions.length === 0 && <p className={muted}>{L(lang, 'No request.', 'Aucune demande.')}</p>}
         {permissions.map((p) => {
           const meta = getBidderState(state).assignments.find((a) => a.id === p.assignmentId);
+          const assignment = findAssignment(state, p.assignmentId);
+          const shownClient = p.recipientName ?? (meta ? clientShownToCandidate(state, meta.id, meta.clientName) : '');
+          const confidential = p.recipientConfidential ?? !shownClient;
+          const recipient = confidential
+            ? L(lang, 'Confidential hiring client (name withheld)', 'Client recruteur confidentiel (nom non communiqué)')
+            : shownClient || L(lang, 'Hiring client', 'Client recruteur');
+          const opportunity = p.opportunityTitle || (lang === 'fr' ? assignment?.titleFr : assignment?.titleEn) || assignment?.titleEn || '';
           return (
-            <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-[#D9E0E3] pt-2 text-xs" data-testid="my-permission">
-              <p className="min-w-0 break-words">{org(p.orgId)} → {meta?.clientName} · {findAssignment(state, p.assignmentId)?.titleEn}<span className={`${muted} block`}>{L(lang, 'Your name, headline and public records only. Private evidence is never included.', 'Nom, titre et éléments publics uniquement. Jamais vos justificatifs privés.')}</span></p>
+            <div key={p.id} className="flex flex-wrap items-start justify-between gap-2 border-t border-[#D9E0E3] pt-2 text-xs" data-testid="my-permission" data-confidential={confidential ? 'true' : 'false'}>
+              <div className="min-w-0 flex-1 space-y-1">
+                <p className="break-words"><strong>{org(p.orgId)}</strong> → <span data-testid="permission-recipient">{recipient}</span>{opportunity && <> · {opportunity}</>}</p>
+                <p className={`${muted} break-words`} data-testid="permission-scope">
+                  {L(lang, `This specific permission lets ${org(p.orgId)} present your name, headline and public records to this recipient for this opportunity or assignment only. It is separate from applying and from representation and never includes private evidence.`, `Cette autorisation spécifique permet à ${org(p.orgId)} de présenter votre nom, votre titre et vos éléments publics à ce destinataire pour cette opportunité ou mission uniquement. Elle est distincte d’une candidature et de la représentation et n’inclut jamais de justificatifs privés.`)}
+                </p>
+              </div>
               {p.status === 'awaiting' ? (
                 <span className="flex gap-2">
-                  <button type="button" className={primary} data-testid="grant-presentation" onClick={() => run(respondToPresentation(state, me, p.id, 'granted'), L(lang, 'Permission given.', 'Autorisation accordée.'))}>{L(lang, 'Allow', 'Autoriser')}</button>
+                  <button type="button" className={primary} data-testid="grant-presentation" onClick={() => run(respondToPresentation(state, me, p.id, 'granted'), L(lang, 'Permission given.', 'Autorisation accordée.'))}>{L(lang, 'Allow this presentation', 'Autoriser cette présentation')}</button>
                   <button type="button" className={secondary} onClick={() => run(respondToPresentation(state, me, p.id, 'declined'), L(lang, 'Declined.', 'Refusé.'))}>{L(lang, 'Decline', 'Refuser')}</button>
                 </span>
               ) : p.status === 'granted' ? (
@@ -118,6 +136,8 @@ export const RecruitmentAgencies: React.FC<{ state: DemoState; lang: Language; u
           </div>
         )}
       </section>
+        </>
+      )}
     </div>
   );
 };

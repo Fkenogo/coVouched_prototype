@@ -1,3 +1,4 @@
+import { qualificationStanding } from './academic';
 import { getActiveVersion } from './evidence';
 import { uniqueSkills } from './skills';
 import { photoSrc } from './photoFixtures';
@@ -24,6 +25,11 @@ export interface PublicQualification extends QualificationTrust {
   endDate: string;
   status: DraftQualification['status'];
   skills: string[];
+  /** Set when the institution's record no longer holds. */
+  validity?: 'revoked' | 'expired';
+  awardDate?: string;
+  /** Beside a confirmation, the period the holder declared, which the institution did not state. */
+  declaredPeriod?: { startDate: string; endDate: string; status: DraftQualification['status'] };
 }
 
 export interface PublicLanguage {
@@ -94,7 +100,8 @@ export const publicSkills = (state: DemoState, person: Person): string[] => publ
 
 export function publicPhoto(state: DemoState, ownerId: Exclude<PersonaId, 'visitor'>): string | undefined {
   const draft = draftOwnedBy(state, ownerId);
-  return draft && draft.fields.photo === 'public' ? photoSrc(draft.profile.photoId) : undefined;
+  // A chosen photograph is part of the minimum summary; it has no visibility setting of its own.
+  return state.people[ownerId]?.photoData || (draft && draft.fields.photo === 'public' ? photoSrc(draft.profile.photoId) : undefined);
 }
 
 export function publicTelephone(state: DemoState, ownerId: Exclude<PersonaId, 'visitor'>): string | undefined {
@@ -123,6 +130,31 @@ export function publicBirth(
   return draft.profile.dobDisplay === 'age' ? { age: ageOn(dob, state.currentReferenceDate) } : { date: dob };
 }
 
+/** The institution's answer on the credential copy wins over what the draft entry knows. */
+function standingOf(state: DemoState, ownerId: Exclude<PersonaId, 'visitor'>, id: string): Partial<PublicQualification> & QualificationTrust {
+  const own = qualificationTrust(state, id);
+  const copy = state.credentials.find((c) => c.id === id && c.ownerId === ownerId);
+  if (!copy) return own;
+  const validity = copy.validity === 'revoked' ? 'revoked' : copy.validity === 'expired' || (copy.expiryDate && copy.expiryDate < state.currentReferenceDate) ? 'expired' : undefined;
+  if (validity) return { trust: 'self_declared', validity };
+  if (!qualificationStanding(state, copy).startsWith('institution_')) return own;
+  // Only what the institution itself states is shown beside its confirmation. Fields it never saw
+  // (field of study, start date, skills, a certificate review) are left out.
+  return {
+    trust: 'organisation_confirmed',
+    title: copy.title,
+    institutionName: copy.issuerName,
+    endDate: '',
+    startDate: '',
+    awardDate: copy.issuedDate,
+    declaredPeriod: { startDate: copy.startDate ?? '', endDate: copy.endDate ?? '', status: copy.studyStatus ?? 'completed' },
+    field: '',
+    skills: [],
+    kind: copy.kind ?? draftOwnedBy(state, ownerId)?.qualifications.find((q) => q.id === id)?.kind,
+    review: undefined,
+  };
+}
+
 export function publicQualifications(
   state: DemoState,
   ownerId: Exclude<PersonaId, 'visitor'>
@@ -140,8 +172,9 @@ export function publicQualifications(
       startDate: q.startDate,
       endDate: q.endDate,
       status: q.status,
+      awardDate: q.awardDate,
       skills: q.skills ?? [],
-      ...qualificationTrust(state, q.id),
+      ...standingOf(state, ownerId, q.id),
     }));
 }
 

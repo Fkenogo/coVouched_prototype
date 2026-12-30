@@ -23,6 +23,7 @@ const person = (id: Id, fullName: string, headlineEn: string, headlineFr: string
 const RECRUITING: InstitutionalPermission[] = [
   'assignments.manage', 'tor.manage', 'rubric.edit', 'rubric.approve', 'panel.manage', 'passports.intake', 'discovery.search', 'shortlist.manage',
   'evidence.review', 'assessment.record', 'clarification.request', 'clarification.manage', 'decision.record', 'report.create', 'reports.view', 'report.export',
+  'opportunities.manage', 'opportunities.publish', 'applications.review', 'services.authorise',
 ];
 
 const member = (personId: Id, roleTitleEn: string, roleTitleFr: string, permissions: InstitutionalPermission[]): InstitutionMembership => ({

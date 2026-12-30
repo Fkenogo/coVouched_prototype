@@ -6,6 +6,7 @@
  * Representation grants no editing, verification or sharing authority. Nothing here writes to a
  * person's Work Passport, and nothing here makes the agency a verifier.
  */
+import { reveals } from './textMatch';
 import type { DemoState, InstitutionalPermission, PersonaId, Language } from './types';
 import type { AgencyState, AgencyClient, ClientReport, ImportBatch, ImportItem, Representation } from './agencyTypes';
 import type { CvProfile } from './bidderTypes';
@@ -100,22 +101,52 @@ export function mayEditPartnerDraft(state: DemoState, actor: PersonaId, draftId:
 
 // ---------- Opportunities ----------
 
+/**
+ * The client name as a candidate may read it: empty where the assignment serves a confidential
+ * opportunity. The application link is checked too, so re-pointing a posting does not unmask it.
+ */
+export function clientShownToCandidate(state: DemoState, assignmentId: string, name: string): string {
+  const hub = state.opportunityHub;
+  const linked = new Set(hub?.applications.filter((a) => a.assignmentId === assignmentId).map((a) => a.postingId));
+  if (hub?.confidentialAssignments?.includes(assignmentId)) return '';
+  return hub?.postings.some((p) => p.confidential && (p.assignmentId === assignmentId || linked.has(p.id))) ? '' : name;
+}
+
+/** Every name a masked client goes by here: today's record, and the name an assignment was opened under. */
+export function confidentialNames(state: DemoState, orgId: string, clientId: string | undefined, assignmentId: string | undefined): string[] {
+  const hub = state.opportunityHub;
+  const linked = new Set(hub?.applications.filter((a) => assignmentId && a.assignmentId === assignmentId).map((a) => a.postingId));
+  const ids = new Set([clientId, ...(hub?.postings.filter((p) => p.orgId === orgId && p.confidential && ((assignmentId && p.assignmentId === assignmentId) || linked.has(p.id))).map((p) => p.clientId) ?? [])]);
+  const meta = getBidderState(state).assignments.find((a) => a.id === assignmentId && a.orgId === orgId);
+  return [
+    ...(meta ? [meta.clientName] : []),
+    ...getAgencyState(state).clients.filter((c) => c.orgId === orgId && (ids.has(c.id) || (meta?.clientOrgId && c.clientOrgId === meta.clientOrgId))).map((c) => c.name),
+  ];
+}
+
 export const listAgencyOpportunities = (state: DemoState, actor: PersonaId, orgId: string) =>
   agencyCan(state, actor, orgId, 'clarification.request', 'representation.manage', 'shortlist.manage') ? getAgencyState(state).opportunities.filter((o) => o.orgId === orgId) : [];
 
 export function offerOpportunity(
   state: DemoState, actor: PersonaId, orgId: string, personIds: Id[],
-  input: { title: string; clientName: string; message: string; assignmentId?: string }
+  input: { title: string; clientName: string; message: string; assignmentId?: string; postingId?: string }
 ): BidderResult {
   if (actor === 'visitor' || !agencyCan(state, actor, orgId, 'clarification.request')) return fail(state, 'institutional_permission_required');
   if (!personIds.length || !input.title.trim() || !input.message.trim()) return fail(state, 'request_fields_required');
   if (personIds.some((id) => !isRepresented(state, orgId, id))) return fail(state, 'representation_required');
+  // An offer can only point to this organisation's own open opportunity.
+  const posting = state.opportunityHub?.postings.find((p) => p.id === input.postingId && p.orgId === orgId && p.status === 'published' && p.closingDate >= state.currentReferenceDate);
+  if (input.postingId && !posting) return fail(state, 'posting_not_available');
+  // A confidential client is never named to a candidate, whichever way the offer is made.
+  const masked = Boolean(posting?.confidential) || Boolean(input.assignmentId && !clientShownToCandidate(state, input.assignmentId, 'shown'));
+  if (masked && [input.title, input.message].some((t) => confidentialNames(state, orgId, posting?.clientId, input.assignmentId).some((n) => reveals(t, n)))) return fail(state, 'posting_names_client');
+  const clientName = masked ? '' : input.clientName.trim();
   const all = [...getAgencyState(state).opportunities];
   for (const personId of personIds) {
-    if (all.some((o) => o.orgId === orgId && o.personId === personId && o.title === input.title.trim() && o.status === 'awaiting')) continue;
+    if (all.some((o) => o.orgId === orgId && o.personId === personId && (input.postingId ? o.postingId === input.postingId : o.title === input.title.trim()) && o.status === 'awaiting')) continue;
     all.push({
-      id: newId('opp'), orgId, personId, title: input.title.trim(), clientName: input.clientName.trim(), message: input.message.trim(),
-      assignmentId: input.assignmentId, status: 'awaiting', sentAt: state.currentReferenceDate, sentByPersonId: actor,
+      id: newId('opp'), orgId, personId, title: input.title.trim(), clientName, message: input.message.trim(),
+      assignmentId: input.assignmentId, postingId: input.postingId, status: 'awaiting', sentAt: state.currentReferenceDate, sentByPersonId: actor,
     });
   }
   return ok(put(state, { opportunities: all }));
@@ -163,8 +194,32 @@ export function requestPresentation(state: DemoState, actor: PersonaId, assignme
   if (!hasOwnAccount(state, personId)) return fail(state, 'claim_required');
   const current = presentationFor(state, assignmentId, personId);
   if (current?.status === 'awaiting' || current?.status === 'granted') return fail(state, 'already_requested');
+  const context = presentationContext(state, meta, assignmentId);
   const all = getAgencyState(state).presentations;
-  return ok(put(state, { presentations: [...all, { id: newId('pres'), orgId: meta.orgId, assignmentId, personId, status: 'awaiting', requestedAt: state.currentReferenceDate }] }));
+  return ok(put(state, { presentations: [...all, {
+    id: newId('pres'), orgId: meta.orgId, assignmentId, personId, status: 'awaiting', requestedAt: state.currentReferenceDate,
+    requestedByPersonId: actor as Id, ...context, consentScope: 'present_to_recipient' as const,
+  }] }));
+}
+
+/** The recipient and opportunity the individual is asked to consent to, fixed when requested. */
+function presentationContext(state: DemoState, meta: NonNullable<ReturnType<typeof findBidderAssignment>>, assignmentId: string) {
+  const hub = state.opportunityHub;
+  const posting = hub?.postings.find((p) => p.orgId === meta.orgId && p.assignmentId === assignmentId)
+    ?? hub?.postings.find((p) => p.orgId === meta.orgId && hub.applications.some((a) => a.assignmentId === assignmentId && a.postingId === p.id));
+  const client = posting?.clientId ? getAgencyState(state).clients.find((c) => c.id === posting.clientId && c.orgId === meta.orgId) : undefined;
+  const fallbackName = client?.name ?? meta.clientName;
+  const masked = Boolean(posting?.confidential) || Boolean(hub?.confidentialAssignments?.includes(assignmentId))
+    || Boolean(fallbackName && clientShownToCandidate(state, assignmentId, fallbackName) === '');
+  const assignment = findAssignment(state, assignmentId);
+  return {
+    recipientName: masked ? '' : fallbackName,
+    recipientConfidential: masked,
+    postingId: posting?.id,
+    opportunityTitle: posting?.title ?? '',
+    assignmentTitleEn: assignment?.titleEn ?? '',
+    assignmentTitleFr: assignment?.titleFr ?? '',
+  };
 }
 
 /** The individual grants, declines or later withdraws permission to be presented. */
@@ -188,10 +243,16 @@ export function setRecommended(state: DemoState, actor: PersonaId, assignmentId:
   return ok(put(state, { recommendations: note === null ? rest : [...rest, { assignmentId, personId, note: note.trim(), byPersonId: actor, at: state.currentReferenceDate }] }));
 }
 
-/** Recommended, still shortlisted, and permission granted now. */
+/** Came only through applications that have all been withdrawn. */
+const withdrewApplication = (state: DemoState, assignmentId: string, personId: Id) => {
+  const own = state.opportunityHub?.applications.filter((a) => a.assignmentId === assignmentId && a.personId === personId) ?? [];
+  return own.length > 0 && own.every((a) => a.status === 'withdrawn');
+};
+
+/** Recommended, still shortlisted, permission granted now and no withdrawn application. */
 export const presentable = (state: DemoState, assignmentId: string): Id[] =>
   getAgencyState(state).recommendations
-    .filter((r) => r.assignmentId === assignmentId && onShortlist(state, assignmentId, r.personId) && presentationFor(state, assignmentId, r.personId)?.status === 'granted')
+    .filter((r) => r.assignmentId === assignmentId && !withdrewApplication(state, assignmentId, r.personId) && onShortlist(state, assignmentId, r.personId) && presentationFor(state, assignmentId, r.personId)?.status === 'granted')
     .map((r) => r.personId);
 
 export const listClientReports = (state: DemoState, actor: PersonaId, assignmentId: string) => {

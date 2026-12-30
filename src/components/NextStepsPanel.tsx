@@ -2,7 +2,7 @@ import React from 'react';
 import { CheckCircle2, Circle } from 'lucide-react';
 import { DemoState, Language, PersonaId, summariseVisibility } from '../domain';
 
-type Target = 'my-passport' | 'requests' | 'discover' | 'share' | 'connections';
+type Target = 'my-passport' | 'requests' | 'discover' | 'settings' | 'connections';
 
 interface Step {
   id: string;
@@ -122,7 +122,7 @@ export const NextStepsPanel: React.FC<{
             )
           : L(lang, 'Available once your passport is active.', 'Disponible une fois votre passeport actif.'),
       action: L(lang, 'Open sharing', 'Ouvrir le partage'),
-      target: 'share',
+      target: 'settings',
     },
   ];
 
