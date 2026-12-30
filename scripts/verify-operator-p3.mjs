@@ -235,6 +235,30 @@ try {
   await shot('06-en-individuals-mobile-390');
 
   check('P3-CORR-36: Zero console or page errors', errors.length === 0, errors.join('; '));
+
+  // INT-02: Jump-to-search contextual shortcuts focus search input + bounded worklist
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openIndividuals();
+  const topJump = page.getByTestId('individuals-jump-to-search-top');
+  const casesJump = page.getByTestId('individuals-jump-to-search-cases');
+  const listEl = page.getByTestId('needs-attention-list');
+  const listOverflowY = await listEl.evaluate((el) => getComputedStyle(el).overflowY);
+  await topJump.click();
+  await pause(150);
+  const focusedAfterTop = await page.evaluate(() => document.activeElement?.getAttribute('data-testid'));
+  await casesJump.click();
+  await pause(150);
+  const focusedAfterCases = await page.evaluate(() => document.activeElement?.getAttribute('data-testid'));
+  check(
+    'P3-INT-37: Jump-to-search shortcuts focus Find an individual input',
+    focusedAfterTop === 'individuals-search-input' && focusedAfterCases === 'individuals-search-input',
+    `top=${focusedAfterTop}, cases=${focusedAfterCases}`
+  );
+  check(
+    'P3-INT-38: Needs Attention worklist container has bounded vertical scrolling',
+    listOverflowY === 'auto' || listOverflowY === 'scroll',
+    `overflowY=${listOverflowY}`
+  );
 } finally {
   await browser.close();
 }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { DemoState, Language, PersonaId } from '../../domain/types';
 import type { OperatorCommand } from '../../domain/operator';
 import { canOperate } from '../../domain/operator';
@@ -96,6 +96,13 @@ export function OperatorP1Individuals({
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [confirmed, setConfirmed] = useState(false);
+  const searchSectionRef = useRef<HTMLElement | null>(null);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  const jumpToSearch = () => {
+    searchSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    searchInputRef.current?.focus({ preventScroll: true });
+  };
 
   const canViewAccounts = canOperate(state, actor, 'accounts.view');
   const canViewAnalytics = canOperate(state, actor, 'analytics.view');
@@ -234,9 +241,21 @@ export function OperatorP1Individuals({
               )}
             </p>
           </div>
-          <span className="rounded border border-[#D9E0E3] bg-[#F8FBFC] px-2 py-0.5 text-[11px] text-[#52616B]">
-            {tr(lang, 'Synthetic demo data', 'Données synthétiques')} · {population.referenceDate}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded border border-[#D9E0E3] bg-[#F8FBFC] px-2 py-0.5 text-[11px] text-[#52616B]">
+              {tr(lang, 'Synthetic demo data', 'Données synthétiques')} · {population.referenceDate}
+            </span>
+            {canViewAccounts && (
+              <button
+                type="button"
+                data-testid="individuals-jump-to-search-top"
+                onClick={jumpToSearch}
+                className="min-h-[30px] rounded border border-[#176480]/40 bg-white px-2.5 py-0.5 text-xs font-medium text-[#176480] hover:bg-[#EEF6FA]"
+              >
+                {tr(lang, 'Find an individual ↓', 'Trouver une personne ↓')}
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
@@ -371,15 +390,27 @@ export function OperatorP1Individuals({
               )}
             </p>
           </div>
-          {canViewSupport && (
-            <button
-              type="button"
-              onClick={() => openSupportCase()}
-              className="min-h-[34px] shrink-0 rounded border border-[#176480] bg-white px-2.5 py-1 text-xs font-medium text-[#176480] hover:bg-[#EEF6FA]"
-            >
-              {tr(lang, 'Open Support tool →', 'Ouvrir Assistance →')}
-            </button>
-          )}
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {canViewAccounts && (
+              <button
+                type="button"
+                data-testid="individuals-jump-to-search-cases"
+                onClick={jumpToSearch}
+                className="min-h-[34px] rounded border border-[#D9E0E3] bg-white px-2.5 py-1 text-xs font-medium text-[#176480] hover:bg-[#EEF6FA]"
+              >
+                {tr(lang, 'Find an individual ↓', 'Trouver une personne ↓')}
+              </button>
+            )}
+            {canViewSupport && (
+              <button
+                type="button"
+                onClick={() => openSupportCase()}
+                className="min-h-[34px] shrink-0 rounded border border-[#176480] bg-white px-2.5 py-1 text-xs font-medium text-[#176480] hover:bg-[#EEF6FA]"
+              >
+                {tr(lang, 'Open Support tool →', 'Ouvrir Assistance →')}
+              </button>
+            )}
+          </div>
         </div>
 
         {!canViewSupport ? (
@@ -439,7 +470,10 @@ export function OperatorP1Individuals({
                 )}
               />
             ) : (
-              <div className="divide-y divide-[#E6ECEF] rounded border border-[#E6ECEF]">
+              <div
+                data-testid="needs-attention-list"
+                className="max-h-[420px] divide-y divide-[#E6ECEF] overflow-y-auto rounded border border-[#E6ECEF]"
+              >
                 {needsAttention.items.map((item) => (
                   <article
                     key={item.caseId}
@@ -532,7 +566,11 @@ export function OperatorP1Individuals({
           }`}
         >
           {/* Search & bounded results */}
-          <section className="min-w-0 space-y-3 rounded border border-[#D9E0E3] bg-white p-4">
+          <section
+            id="individuals-find-section"
+            ref={searchSectionRef}
+            className="min-w-0 scroll-mt-4 space-y-3 rounded border border-[#D9E0E3] bg-white p-4"
+          >
             <div>
               <h3 className="text-sm font-semibold text-[#101820]">
                 {tr(lang, 'Find an individual', 'Trouver une personne')}
@@ -552,6 +590,7 @@ export function OperatorP1Individuals({
                   {tr(lang, 'Search individual account', 'Rechercher un compte individuel')}
                 </span>
                 <input
+                  ref={searchInputRef}
                   type="search"
                   data-testid="individuals-search-input"
                   value={queryInput}

@@ -400,3 +400,68 @@ test('P3-SCALE: Bounded search, cursor pagination, duplicate names, and exact lo
 
   assert.equal(searchIndividualAccounts(largeState, 'operator', { query: 'zzz-does-not-exist-999' }).status, 'no_results');
 });
+
+test('INT-01: resolveOperatorRoute forwards authorised valid legacyCaseId and drops invalid/unauthorised refs', () => {
+  const state = createInitialDemoState();
+
+  const valid = resolveOperatorRoute(state, 'operator', {
+    area: 'existing',
+    legacyTab: 'support',
+    legacyCaseId: 'SUP-002',
+  });
+  assert.equal(valid.allowed, true);
+  assert.equal(valid.route.legacyTab, 'support');
+  assert.equal(valid.route.legacyCaseId, 'SUP-002');
+
+  const trimmed = resolveOperatorRoute(state, 'operator-support', {
+    area: 'existing',
+    legacyTab: 'support',
+    legacyCaseId: '  SUP-007  ',
+  });
+  assert.equal(trimmed.allowed, true);
+  assert.equal(trimmed.route.legacyCaseId, 'SUP-007');
+
+  const invalidId = resolveOperatorRoute(state, 'operator', {
+    area: 'existing',
+    legacyTab: 'support',
+    legacyCaseId: 'SUP-DOES-NOT-EXIST',
+  });
+  assert.equal(invalidId.allowed, true);
+  assert.equal(invalidId.route.legacyTab, 'support');
+  assert.equal(invalidId.route.legacyCaseId, undefined);
+
+  const blankId = resolveOperatorRoute(state, 'operator', {
+    area: 'existing',
+    legacyTab: 'support',
+    legacyCaseId: '   ',
+  });
+  assert.equal(blankId.allowed, true);
+  assert.equal(blankId.route.legacyCaseId, undefined);
+
+  const wrongTab = resolveOperatorRoute(state, 'operator', {
+    area: 'existing',
+    legacyTab: 'overview',
+    legacyCaseId: 'SUP-002',
+  });
+  assert.equal(wrongTab.allowed, true);
+  assert.equal(wrongTab.route.legacyTab, 'overview');
+  assert.equal(wrongTab.route.legacyCaseId, undefined);
+
+  const denied = resolveOperatorRoute(state, 'operator-commercial', {
+    area: 'existing',
+    legacyTab: 'support',
+    legacyCaseId: 'SUP-002',
+  });
+  assert.equal(denied.allowed, false);
+  assert.equal(denied.deniedReason, 'legacy_tab_denied');
+  assert.equal(denied.route.legacyCaseId, undefined);
+
+  const noPerms = resolveOperatorRoute(state, 'aline', {
+    area: 'existing',
+    legacyTab: 'support',
+    legacyCaseId: 'SUP-002',
+  });
+  assert.equal(noPerms.allowed, false);
+  assert.equal(noPerms.deniedReason, 'no_permissions');
+  assert.equal(noPerms.route.legacyCaseId, undefined);
+});

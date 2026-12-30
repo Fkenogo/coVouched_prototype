@@ -1,8 +1,7 @@
 import type { DemoState, Language, PersonaId } from './types';
 import { canOperate, type OperatorTab } from './operator';
-import type { OperatorPermission } from './operatorExtended';
+import { getExtendedOperations, isOperatorPersona, type OperatorPermission } from './operatorExtended';
 import { hasPartnerRelationship } from './organisationIdentity';
-import { isOperatorPersona } from './operatorExtended';
 
 export type OperatorAreaId =
   | 'overview'
@@ -324,6 +323,19 @@ export function resolveOperatorRoute(
         deniedReason: 'legacy_tab_denied',
         areaDef,
       };
+    }
+    if (legacyTab === 'support' && typeof requested.legacyCaseId === 'string') {
+      const candidateCaseId = requested.legacyCaseId.trim();
+      const caseExists =
+        candidateCaseId.length > 0 &&
+        getExtendedOperations(state).cases.some((c) => c.id === candidateCaseId);
+      if (caseExists) {
+        return {
+          route: { area: 'existing', legacyTab, legacyCaseId: candidateCaseId },
+          allowed: true,
+          areaDef,
+        };
+      }
     }
     return {
       route: { area: 'existing', legacyTab },
