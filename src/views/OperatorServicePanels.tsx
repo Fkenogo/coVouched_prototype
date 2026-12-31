@@ -237,17 +237,24 @@ export function OperatorSupportPanel({
   actor,
   execute,
   initialCaseId,
-}: PanelProps & { initialCaseId?: string }) {
+  initialStatusFilter = 'all',
+}: PanelProps & { initialCaseId?: string; initialStatusFilter?: 'all' | 'unresolved' | CaseStatus }) {
   const ext = getExtendedOperations(state);
   const [query, setQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'unresolved' | CaseStatus>(initialStatusFilter);
   const [selectedId, setSelectedId] = useState(initialCaseId ?? 'SUP-001');
   const q = query.trim().toLowerCase();
   const filtered = ext.cases
     .filter((c) => !q || [c.id, c.titleEn, c.titleFr, c.descriptionEn, c.descriptionFr, c.category].join(' ').toLowerCase().includes(q))
-    .filter((c) => statusFilter === 'all' || c.status === statusFilter)
+    .filter((c) =>
+      statusFilter === 'all'
+        ? true
+        : statusFilter === 'unresolved'
+          ? c.status !== 'resolved'
+          : c.status === statusFilter
+    )
     .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
-  const selected = ext.cases.find((c) => c.id === selectedId) ?? filtered[0];
+  const selected = filtered.find((c) => c.id === selectedId) ?? filtered[0] ?? (statusFilter === 'all' ? ext.cases.find((c) => c.id === selectedId) : undefined);
   const personName = selected?.personId ? state.people[selected.personId]?.fullName : undefined;
   const orgName = selected?.organisationId ? state.organisations.find((o) => o.id === selected.organisationId)?.name : undefined;
   const partnerName = selected?.partnerOrgId ? state.organisations.find((o) => o.id === selected.partnerOrgId)?.name : undefined;
@@ -267,8 +274,9 @@ export function OperatorSupportPanel({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          <select className={`${inputCls} w-full`} aria-label={L(lang, 'Case status filter', 'Filtre d’état du dossier')} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+          <select className={`${inputCls} w-full`} aria-label={L(lang, 'Case status filter', 'Filtre d’état du dossier')} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as 'all' | 'unresolved' | CaseStatus)}>
             <option value="all">{L(lang, 'All statuses', 'Tous les états')}</option>
+            <option value="unresolved">{L(lang, 'Unresolved', 'Non résolus')}</option>
             {(Object.keys(STATUS_LABEL) as CaseStatus[]).map((s) => (
               <option key={s} value={s}>{L(lang, ...STATUS_LABEL[s])}</option>
             ))}

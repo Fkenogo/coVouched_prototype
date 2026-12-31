@@ -15,13 +15,13 @@ import {
 import { applyOperatorCommand, getOperatorOperations } from '../operator';
 import { getExtendedOperations } from '../operatorExtended';
 
-test('P1-NAV: Alternative B exposes 7 primary target areas plus transitional Existing tools', () => {
+test('P1-NAV: Alternative B exposes 6 primary target areas (D-O01) plus transitional Existing tools', () => {
   const primary = ALTERNATIVE_B_AREAS.filter((a) => !a.transitional);
   const transitional = ALTERNATIVE_B_AREAS.filter((a) => a.transitional);
-  assert.equal(primary.length, 7);
+  assert.equal(primary.length, 6);
   assert.deepEqual(
     primary.map((a) => a.id),
-    ['overview', 'directory', 'trust', 'services', 'commercial', 'operations', 'admin']
+    ['overview', 'directory', 'trust', 'operations', 'commercial', 'admin']
   );
   assert.equal(transitional.length, 1);
   assert.equal(transitional[0].id, 'existing');
@@ -68,9 +68,14 @@ test('P1-SHELL: Role-aware projections reflect exact permissions for Admin, Supp
 test('P1-ROUTE: Direct route resolution fails closed on deferred areas, unknown org IDs, and restricted tabs', () => {
   const seed = createInitialDemoState();
 
-  const deferred = resolveOperatorRoute(seed, 'operator', { area: 'services' });
+  const deferred = resolveOperatorRoute(seed, 'operator', { area: 'commercial' });
   assert.equal(deferred.allowed, false);
   assert.equal(deferred.deniedReason, 'deferred_area');
+
+  // Retired 'services' route resolves cleanly to Operations (D-O01 / D-O02 compatibility).
+  const retiredServices = resolveOperatorRoute(seed, 'operator', { area: 'services' });
+  assert.equal(retiredServices.allowed, true);
+  assert.equal(retiredServices.route.area, 'operations');
 
   const unknownOrg = resolveOperatorRoute(seed, 'operator', {
     area: 'directory',

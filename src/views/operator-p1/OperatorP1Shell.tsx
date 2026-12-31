@@ -160,7 +160,7 @@ export function OperatorP1Shell({
         >
           <nav className="rounded border border-[#D9E0E3] bg-white p-3">
             <p className="px-2 text-[11px] font-semibold uppercase tracking-wide text-[#52616B]">
-              {tr(lang, 'Target areas (7)', 'Espaces cibles (7)')}
+              {tr(lang, 'Target areas (6)', 'Espaces cibles (6)')}
             </p>
             <div className="mt-2 space-y-1">
               {primaryAreas.map((area) => {

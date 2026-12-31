@@ -3,6 +3,7 @@ import { canOperate, type OperatorTab } from './operator';
 import { getExtendedOperations, isOperatorPersona, type OperatorPermission } from './operatorExtended';
 import { hasPartnerRelationship } from './organisationIdentity';
 import { getPermittedTrustTabs, getPermittedTrustViewTabs, projectTrustRecords, type TrustTabId, type TrustViewTabId } from './operatorTrust';
+import { getPermittedOpsTabs, getPermittedOpsViewTabs, type OpsViewTabId } from './operatorOps';
 
 export type OperatorAreaId =
   | 'overview'
@@ -74,15 +75,12 @@ export const ALTERNATIVE_B_AREAS: OperatorAreaDef[] = [
     mappedLegacyTabs: ['organisations', 'support'],
   },
   {
-    id: 'services',
-    en: 'Services',
-    fr: 'Services',
-    phase1Active: false,
-    mappedLegacyTabs: ['evaluations'],
-    deferredNoteEn:
-      'Dedicated Services views for opportunities and evaluations are deferred beyond Phase 1. Existing authorised evaluation controls remain in Existing tools.',
-    deferredNoteFr:
-      'Les vues dédiées Services pour les opportunités et évaluations sont reportées après la phase 1. Les contrôles d’évaluation autorisés restent dans Outils existants.',
+    id: 'operations',
+    en: 'Operations',
+    fr: 'Opérations',
+    phase1Active: true,
+    // Entry needs at least one permitted Operations tab (see getPermittedOpsTabs); no single permission.
+    mappedLegacyTabs: ['onboarding', 'support', 'health', 'usage', 'evaluations'],
   },
   {
     id: 'commercial',
@@ -94,17 +92,6 @@ export const ALTERNATIVE_B_AREAS: OperatorAreaDef[] = [
       'Dedicated Commercial workflows are deferred beyond Phase 1. Existing proposal-only commercial controls remain in Existing tools.',
     deferredNoteFr:
       'Les flux Commercial dédiés sont reportés après la phase 1. Les contrôles commerciaux existants (propositions uniquement) restent dans Outils existants.',
-  },
-  {
-    id: 'operations',
-    en: 'Operations',
-    fr: 'Opérations',
-    phase1Active: false,
-    mappedLegacyTabs: ['onboarding', 'support', 'health', 'usage'],
-    deferredNoteEn:
-      'Dedicated Operations dashboards are deferred beyond Phase 1. Existing onboarding, support, analytics and simulated health tools remain in Existing tools.',
-    deferredNoteFr:
-      'Les tableaux de bord Opérations dédiés sont reportés après la phase 1. Les outils existants d’intégration, d’assistance, d’analyse et de santé simulée restent dans Outils existants.',
   },
   {
     id: 'admin',
@@ -240,6 +227,8 @@ export interface OperatorRoute {
   legacyCaseId?: string;
   trustTab?: TrustViewTabId;
   trustRef?: string;
+  opsTab?: OpsViewTabId;
+  opsRef?: string;
 }
 
 export type OperatorDeniedReason =
@@ -294,8 +283,9 @@ export function resolveOperatorRoute(
   requested: OperatorRoute
 ): ResolvedOperatorRoute {
   const allowedLegacy = getAllowedLegacyTabs(state, actor);
+  const requestedArea: OperatorAreaId = requested.area === 'services' ? 'operations' : requested.area;
   const areaDef =
-    ALTERNATIVE_B_AREAS.find((a) => a.id === requested.area) ?? ALTERNATIVE_B_AREAS[0];
+    ALTERNATIVE_B_AREAS.find((a) => a.id === requestedArea) ?? ALTERNATIVE_B_AREAS[0];
 
   if (allowedLegacy.length === 0) {
     return {
@@ -350,6 +340,33 @@ export function resolveOperatorRoute(
       route: { area: areaDef.id },
       allowed: false,
       deniedReason: 'area_denied',
+      areaDef,
+    };
+  }
+
+  if (areaDef.id === 'operations') {
+    const opTabs = getPermittedOpsTabs(state, actor);
+    const viewTabs = getPermittedOpsViewTabs(state, actor);
+    if (!opTabs.length) {
+      return {
+        route: { area: 'operations', opsTab: requested.opsTab, opsRef: requested.opsRef },
+        allowed: false,
+        deniedReason: 'area_denied',
+        areaDef,
+      };
+    }
+    if (requested.opsTab && !viewTabs.includes(requested.opsTab)) {
+      return {
+        route: { area: 'operations', opsTab: requested.opsTab, opsRef: requested.opsRef },
+        allowed: false,
+        deniedReason: 'restricted_tab',
+        areaDef,
+      };
+    }
+    const opsTab: OpsViewTabId = requested.opsTab ?? viewTabs[0];
+    return {
+      route: { area: 'operations', opsTab, opsRef: opsTab === 'summary' ? undefined : requested.opsRef },
+      allowed: true,
       areaDef,
     };
   }

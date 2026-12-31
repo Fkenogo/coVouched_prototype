@@ -742,6 +742,8 @@ export interface DemoState {
   operatorOps?: import('./operator').OperatorOperations;
   /** Trust & Safety prototype outcomes (COU-OP-TRUST-001). Synthetic demonstration state only. */
   trustDemo?: import('./operatorTrust').TrustDemoState;
+  /** Operations prototype outcomes and service notices (COU-OP-OPS-001). Synthetic demonstration state only. */
+  opsDemo?: import('./operatorOps').OpsDemoState;
   /** Bidding firms' private assignment, candidate and report records. */
   bidder?: import('./bidderTypes').BidderState;
   evaluation?: import('./evaluationTypes').EvaluationState;
