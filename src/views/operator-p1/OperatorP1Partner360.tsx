@@ -858,6 +858,30 @@ export function OperatorP1Partner360({
               <p className="rounded border border-[#F2D3A8] bg-[#FDF4E7] px-3 py-2 text-xs text-[#8A4B00]">
                 {tr(lang, projection.commercial.noteEn, projection.commercial.noteFr)}
               </p>
+              <div className="flex flex-wrap gap-2 pt-1">
+                <button
+                  type="button"
+                  data-testid="partner360-open-commercial-workspace"
+                  onClick={() => onNavigate({ area: 'commercial', commercialTab: 'requests', commercialRef: projection.commercial?.proposals[0]?.id })}
+                  className="rounded border border-[#006B5E] bg-white px-3 py-1.5 text-xs font-medium text-[#006B5E] hover:bg-[#F0FAF8]"
+                >
+                  {tr(lang, 'Open in Commercial →', 'Ouvrir dans Commercial →')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate({ area: 'commercial', commercialTab: 'entitlements' })}
+                  className="rounded border border-[#D9E0E3] bg-white px-3 py-1.5 text-xs font-medium text-[#101820] hover:bg-[#F4F7F8]"
+                >
+                  {tr(lang, 'Entitlements →', 'Droits d’accès →')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate({ area: 'commercial', commercialTab: 'payments' })}
+                  className="rounded border border-[#D9E0E3] bg-white px-3 py-1.5 text-xs font-medium text-[#101820] hover:bg-[#F4F7F8]"
+                >
+                  {tr(lang, 'Payments →', 'Paiements →')}
+                </button>
+              </div>
             </section>
           ) : activeTab === 'history' && projection.history ? (
             <section className="rounded border border-[#D9E0E3] bg-white p-4 space-y-3">

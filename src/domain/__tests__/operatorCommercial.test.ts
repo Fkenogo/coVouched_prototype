@@ -1,0 +1,193 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createInitialDemoState } from '../index';
+import { applyOperatorCommand } from '../operator';
+import { ALTERNATIVE_B_AREAS, resolveOperatorRoute } from '../operatorNavigation';
+import {
+  COMMERCIAL_TABS,
+  computeCommercialSummaryMetrics,
+  deriveCommercialAttentionItems,
+  evaluatePaymentApprovalEligibility,
+  formatMinorMoney,
+  getCommercialPricingVersions,
+  getCommercialServices,
+  multiplyMinorUnits,
+  projectBillingDocuments,
+  projectCommercialRequests,
+  projectConsumptionEvents,
+  projectCustomerCommercialContext,
+  projectEntitlements,
+  projectPaymentDestinations,
+  projectPayments,
+  resolveDefaultPaymentCurrency,
+  sumMoneyInCurrency,
+} from '../operatorCommercial';
+
+const asActor = (actor: 'operator' | 'operator-commercial' | 'operator-support') => ({
+  ...createInitialDemoState(),
+  activePersona: actor,
+});
+
+test('COU-OP-COM-001-P1: six primary areas preserved with Commercial activated and 8 tabs', () => {
+  const primary = ALTERNATIVE_B_AREAS.filter((a) => !a.transitional);
+  assert.deepEqual(
+    primary.map((a) => a.id),
+    ['overview', 'directory', 'trust', 'operations', 'commercial', 'admin']
+  );
+  const com = primary.find((a) => a.id === 'commercial')!;
+  assert.equal(com.phase1Active, true);
+  assert.equal(com.requiredPermission, 'commercial.view');
+  assert.equal(COMMERCIAL_TABS.length, 8);
+});
+
+test('COU-OP-COM-001-P1: route access respects commercial.view permission', () => {
+  const admin = asActor('operator');
+  const commercial = asActor('operator-commercial');
+  const support = asActor('operator-support');
+
+  assert.equal(resolveOperatorRoute(admin, 'operator', { area: 'commercial' }).allowed, true);
+  assert.equal(resolveOperatorRoute(commercial, 'operator-commercial', { area: 'commercial', commercialTab: 'billing', commercialRef: 'BILL-001' }).allowed, true);
+  const denied = resolveOperatorRoute(support, 'operator-support', { area: 'commercial' });
+  assert.equal(denied.allowed, false);
+  assert.equal(denied.deniedReason, 'area_denied');
+});
+
+test('COU-OP-COM-001-P1: exact integer minor-unit arithmetic and currency separation', () => {
+  assert.equal(multiplyMinorUnits(25000, 10), 250000);
+  assert.equal(sumMoneyInCurrency([{ amountMinor: 100, currency: 'BIF' }, { amountMinor: 250, currency: 'BIF' }], 'BIF').amountMinor, 350);
+  assert.throws(
+    () => sumMoneyInCurrency([{ amountMinor: 100, currency: 'BIF' }, { amountMinor: 100, currency: 'USD' }], 'BIF'),
+    /unlike currencies/i
+  );
+  assert.equal(formatMinorMoney(45000, 'USD', 'en'), '450.00 USD');
+  assert.equal(formatMinorMoney(45000, 'USD', 'fr'), '450,00 USD');
+  assert.equal(formatMinorMoney(150000, 'BIF', 'en'), '150,000 BIF');
+});
+
+test('COU-OP-COM-001-P1: free core preserved and unpriced services supported', () => {
+  const services = getCommercialServices();
+  const core = services.find((s) => s.id === 'svc-core-passport')!;
+  const unpriced = services.find((s) => s.id === 'svc-assisted-verification')!;
+  assert.equal(core.isCoreFree, true);
+  assert.deepEqual(core.chargingModels, ['free']);
+  assert.equal(unpriced.activePricingVersionId, null);
+  assert.deepEqual(unpriced.chargingModels, ['unpriced']);
+});
+
+test('COU-OP-COM-001-P1: summary indicators agree with destination records and stay currency-specific', () => {
+  const state = asActor('operator');
+  const bif = computeCommercialSummaryMetrics(state, 'operator', 'BIF', 'en');
+  const usd = computeCommercialSummaryMetrics(state, 'operator', 'USD', 'en');
+
+  assert.equal(bif.pendingRequests, projectCommercialRequests(state, 'en').filter((r) => r.status === 'pending' || r.status === 'reviewed').length);
+  assert.equal(bif.activeEntitlements, projectEntitlements(state, 'en').filter((e) => e.status === 'active_demo' || e.status === 'low_units').length);
+  assert.equal(bif.consumptionExceptions, projectConsumptionEvents(state, 'en').filter((c) => c.status === 'exception_open').length);
+  assert.equal(bif.outstandingAmountMinor, 300000);
+  assert.equal(bif.confirmedPaymentsAmountMinor, 150000);
+  assert.equal(usd.outstandingAmountMinor, 45000);
+  assert.equal(usd.confirmedPaymentsAmountMinor, 0);
+
+  const attention = deriveCommercialAttentionItems(state, 'operator', 'BIF', 'en');
+  assert.ok(attention.length > 0 && attention.length <= 8);
+  assert.equal(new Set(attention.map((a) => a.key)).size, attention.length);
+});
+
+test('COU-OP-COM-001-P1: multiple concurrent entitlements & prepaid unit tracking', () => {
+  const state = asActor('operator');
+  const ents = projectEntitlements(state, 'en');
+  assert.ok(ents.filter((e) => e.customer.id === 'org-glpa').length >= 2);
+  assert.ok(ents.filter((e) => e.customer.id === 'org-northfield').length >= 2);
+
+  const ent1 = ents.find((e) => e.id === 'ENT-001')!;
+  assert.equal(ent1.allocatedUnits, 10);
+  assert.equal(ent1.consumedUnits, 2);
+  assert.equal(ent1.remainingUnits, 8);
+});
+
+test('COU-OP-COM-001-P1: historical billing retains v1 rate and v1 destination snapshot after changes', () => {
+  const base = asActor('operator');
+  const pv = getCommercialPricingVersions();
+  assert.equal(pv.find((v) => v.id === 'pv-eval-v1')?.price?.amountMinor, 25000);
+  assert.equal(pv.find((v) => v.id === 'pv-eval-v2')?.price?.amountMinor, 30000);
+
+  const toggled = applyOperatorCommand(base, 'operator', {
+    kind: 'comDestinationToggle',
+    destinationId: 'DEST-BI-BIF-BANK',
+    enabled: false,
+    reason: 'Demo toggle test',
+  });
+  assert.equal(toggled.error, undefined);
+  const destAfter = projectPaymentDestinations(toggled.nextState).find((d) => d.id === 'DEST-BI-BIF-BANK')!;
+  assert.equal(destAfter.enabled, false);
+
+  const bill1 = projectBillingDocuments(toggled.nextState, 'operator', 'en').find((b) => b.id === 'BILL-001')!;
+  assert.equal(bill1.lineItems.length, 2);
+  assert.equal(bill1.lineItems[0].unitPriceMinor, 25000);
+  assert.equal(bill1.paymentInstructionSnapshot.versionNumber, 1);
+  assert.equal(bill1.paymentInstructionSnapshot.accountNumber, '0000-DEMO-0001-V1');
+});
+
+test('COU-OP-COM-001-P1: separation of duties enforces independent approver using immutable actor ID', () => {
+  const state = asActor('operator-commercial');
+  const pay2 = projectPayments(state, 'operator-commercial', 'en').find((p) => p.id === 'PAY-002')!;
+  assert.equal(pay2.recordedBy, 'operator-commercial');
+
+  // Self-approval blocked
+  const selfElig = evaluatePaymentApprovalEligibility(state, 'operator-commercial', pay2);
+  assert.equal(selfElig.canConfirm, false);
+  assert.equal(selfElig.restriction, 'separate_approver');
+  const selfAttempt = applyOperatorCommand(state, 'operator-commercial', {
+    kind: 'comPaymentConfirm',
+    paymentId: 'PAY-002',
+    decision: 'confirm',
+    reason: 'Trying self confirm',
+  });
+  assert.equal(selfAttempt.error, 'self');
+
+  // Separate approver (`operator`) succeeds and generates a simulated receipt
+  const adminAttempt = applyOperatorCommand(state, 'operator', {
+    kind: 'comPaymentConfirm',
+    paymentId: 'PAY-002',
+    decision: 'confirm',
+    reason: 'Independent demo verification',
+  });
+  assert.equal(adminAttempt.error, undefined);
+  const updatedPay2 = projectPayments(adminAttempt.nextState, 'operator', 'en').find((p) => p.id === 'PAY-002')!;
+  assert.equal(updatedPay2.status, 'confirmed_demo');
+  assert.ok(updatedPay2.receipt);
+  assert.equal(updatedPay2.receipt!.amount.amountMinor, 150000);
+});
+
+test('COU-OP-COM-001-P1: consumption adjustment preserves original event and customer isolation holds', () => {
+  const state = asActor('operator-commercial');
+  const res = applyOperatorCommand(state, 'operator-commercial', {
+    kind: 'comConsumptionAdjust',
+    eventId: 'EVT-005',
+    deltaUnits: -1,
+    adjustKind: 'reversal',
+    reason: 'Duplicate demo event reversal',
+  });
+  assert.equal(res.error, undefined);
+  const ev = projectConsumptionEvents(res.nextState, 'en').find((c) => c.id === 'EVT-005')!;
+  assert.equal(ev.quantity, 1);
+  assert.equal(ev.effectiveUnits, 0);
+  assert.equal(ev.adjustments.length, 1);
+
+  const glpa = projectCustomerCommercialContext(state, 'operator-commercial', 'org-glpa', 'en')!;
+  const cedar = projectCustomerCommercialContext(state, 'operator-commercial', 'org-cedar', 'en')!;
+  assert.ok(glpa.bills.every((b) => b.customer.id === 'org-glpa'));
+  assert.ok(cedar.bills.every((b) => b.customer.id === 'org-cedar'));
+  assert.equal(projectCustomerCommercialContext(state, 'operator-support', 'org-glpa', 'en'), null);
+  assert.equal(resolveDefaultPaymentCurrency(state, 'operator-commercial', 'org-riftvalley', 'BIF'), 'USD');
+});
+
+test('COU-OP-COM-001-P1: support role cannot invoke commercial commands', () => {
+  const state = asActor('operator-support');
+  const r = applyOperatorCommand(state, 'operator-support', {
+    kind: 'comDestinationToggle',
+    destinationId: 'DEST-BI-BIF-BANK',
+    enabled: false,
+    reason: 'Unauthorized attempt',
+  });
+  assert.equal(r.error, 'denied');
+});

@@ -4,6 +4,7 @@ import { getExtendedOperations, isOperatorPersona, type OperatorPermission } fro
 import { hasPartnerRelationship } from './organisationIdentity';
 import { getPermittedTrustTabs, getPermittedTrustViewTabs, projectTrustRecords, type TrustTabId, type TrustViewTabId } from './operatorTrust';
 import { getPermittedOpsTabs, getPermittedOpsViewTabs, type OpsViewTabId } from './operatorOps';
+import { canViewCommercial, getPermittedCommercialTabs, type CommercialTabId } from './operatorCommercial';
 
 export type OperatorAreaId =
   | 'overview'
@@ -86,12 +87,9 @@ export const ALTERNATIVE_B_AREAS: OperatorAreaDef[] = [
     id: 'commercial',
     en: 'Commercial',
     fr: 'Commercial',
-    phase1Active: false,
+    phase1Active: true,
+    requiredPermission: 'commercial.view',
     mappedLegacyTabs: ['catalogue'],
-    deferredNoteEn:
-      'Dedicated Commercial workflows are deferred beyond Phase 1. Existing proposal-only commercial controls remain in Existing tools.',
-    deferredNoteFr:
-      'Les flux Commercial dédiés sont reportés après la phase 1. Les contrôles commerciaux existants (propositions uniquement) restent dans Outils existants.',
   },
   {
     id: 'admin',
@@ -229,6 +227,8 @@ export interface OperatorRoute {
   trustRef?: string;
   opsTab?: OpsViewTabId;
   opsRef?: string;
+  commercialTab?: CommercialTabId;
+  commercialRef?: string;
 }
 
 export type OperatorDeniedReason =
@@ -366,6 +366,31 @@ export function resolveOperatorRoute(
     const opsTab: OpsViewTabId = requested.opsTab ?? viewTabs[0];
     return {
       route: { area: 'operations', opsTab, opsRef: opsTab === 'summary' ? undefined : requested.opsRef },
+      allowed: true,
+      areaDef,
+    };
+  }
+
+  if (areaDef.id === 'commercial') {
+    if (!canViewCommercial(state, actor)) {
+      return {
+        route: { area: 'commercial', commercialTab: requested.commercialTab, commercialRef: requested.commercialRef },
+        allowed: false,
+        deniedReason: 'area_denied',
+        areaDef,
+      };
+    }
+    const permittedTabs = getPermittedCommercialTabs(state, actor);
+    const commercialTab: CommercialTabId =
+      requested.commercialTab && permittedTabs.includes(requested.commercialTab)
+        ? requested.commercialTab
+        : 'summary';
+    return {
+      route: {
+        area: 'commercial',
+        commercialTab,
+        commercialRef: commercialTab === 'summary' ? undefined : requested.commercialRef,
+      },
       allowed: true,
       areaDef,
     };

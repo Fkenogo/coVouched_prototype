@@ -68,7 +68,8 @@ test('P1-SHELL: Role-aware projections reflect exact permissions for Admin, Supp
 test('P1-ROUTE: Direct route resolution fails closed on deferred areas, unknown org IDs, and restricted tabs', () => {
   const seed = createInitialDemoState();
 
-  const deferred = resolveOperatorRoute(seed, 'operator', { area: 'commercial' });
+  // Commercial is now active (COU-OP-COM-001-P1 / D-C01); Administration remains deferred.
+  const deferred = resolveOperatorRoute(seed, 'operator', { area: 'admin' });
   assert.equal(deferred.allowed, false);
   assert.equal(deferred.deniedReason, 'deferred_area');
 
