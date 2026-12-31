@@ -39,8 +39,8 @@ readonly STABLE_URL="https://covouched-prototype-preview.pages.dev"
 readonly WRANGLER_VERSION="4.177.0"
 # Hardcoded protected baseline (advance ONLY via reviewed commit after each
 # authorised publication succeeds; never overridable via environment variable).
-# Reconciled to 506a019 under COU-OP-PREVIEW-AUTH-001 (deployment 8cf8e861-0394-4302-80e3-41cbf968d9b7).
-readonly PROTECTED_CANDIDATE_SHA="506a0196ecff528b8a15e686556970ae3fb192f0"
+# Reconciled to 017b1da under COU-OP-ALIGN-002-P3-INT-001 (deployment 9f118b8e-e25a-40d6-ba51-523ff07868ab).
+readonly PROTECTED_CANDIDATE_SHA="017b1da82ebc8e02b1e5b8760df5321b9e314582"
 readonly BUN_BIN="${BUN_BIN:-bun}"
 
 DRY_RUN=false
