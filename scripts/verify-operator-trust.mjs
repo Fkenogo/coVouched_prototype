@@ -225,7 +225,10 @@ try {
   // French
   await setLang('FR');
   await openTrust();
-  await tab('Résumé');
+  check('TRUST-35a: French default landing tab is Résumé',
+    (await page.getByRole('tab', { name: 'Résumé' }).getAttribute('aria-selected')) === 'true' &&
+    (await byId('trust-cards').isVisible()) &&
+    (await byId('trust-needs-attention').isVisible()));
   const fr = await byId('operator-trust').innerText();
   check('TRUST-35: French workspace', /Confiance et sécurité/.test(fr) && /Résumé/.test(fr) && /À traiter/.test(fr) && /Signalements et litiges/.test(fr) && !/Needs attention|Pending verifications/.test(fr));
   await setLang('EN');

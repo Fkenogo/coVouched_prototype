@@ -80,7 +80,7 @@ export function OperatorTrustWorkspace({
   const activeTab: TrustViewTabId = tab && viewTabs.includes(tab) ? tab : viewTabs[0];
   const isSummary = activeTab === 'summary';
   const operationalTab: TrustTabId | null = isSummary ? null : activeTab;
-  const tabDef = operationalTab ? TRUST_TABS.find((t) => t.id === operationalTab)! : null;
+  const tabDef = operationalTab ? TRUST_TABS.find((t) => t.id === operationalTab) ?? null : null;
   const cards = countTrustCards(records).filter((card) => permitted.includes(card.tab));
   const attention = projectTrustNeedsAttention(records);
   const tabRecords = operationalTab ? records.filter((r) => r.tabs.includes(operationalTab)) : [];
@@ -89,17 +89,15 @@ export function OperatorTrustWorkspace({
     ? records.find((r) => r.ref === selectedRef && r.tabs.includes(operationalTab))
     : undefined;
   const statusOptions = [...new Set(tabRecords.map((r) => r.status))];
-  const worklistRef = useRef<HTMLElement>(null);
   const detailRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (selected) detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [selected?.ref]);
 
-  const showTab = (next: TrustViewTabId, status: TrustStatusFilter = 'all', scroll = false) => {
+  const showTab = (next: TrustViewTabId, status: TrustStatusFilter = 'all') => {
     onChangeFilters({ status, priority: 'all', query: '' });
     onSelect(next, undefined);
-    if (scroll) requestAnimationFrame(() => worklistRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   };
 
   const open = (record: TrustRecord) => {
@@ -245,9 +243,9 @@ export function OperatorTrustWorkspace({
             </div>
           )}
 
-          <section className={panelCls} ref={worklistRef} data-testid="trust-worklist">
+          <section className={panelCls} data-testid="trust-worklist">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-semibold text-[#101820]">{tabDef!.label[lang]}</h3>
+              <h3 className="font-semibold text-[#101820]">{tabDef ? tabDef.label[lang] : tr(lang, 'Trust & Safety', 'Confiance et sécurité')}</h3>
               <button
                 type="button"
                 data-testid="trust-back-to-summary"

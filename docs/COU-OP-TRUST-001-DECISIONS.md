@@ -32,3 +32,17 @@ adoption. This approval covers a prototype only: no production engine, enforceme
 - **Founder direction:** Move the five clickable trust indicator cards and the **Needs Attention** worklist into a dedicated **Summary** tab as the default landing experience, keeping all five operational tabs (**Verification activity**, **Claims & authority**, **Credential integrity**, **Reports & disputes**, **Moderation**) uncluttered and task-focused.
 - **Permission-aware Summary:** Summary shows only the cards and Needs Attention records authorised for the current operator (e.g. Commercial operators see only the Claims indicator and authorised Claims metadata, with zero dispute, credential, moderation, or support case data).
 - **No new primary navigation or permissions:** Remains within the existing Alternative B **Trust & Safety** area and existing permission matrix. This refinement does not constitute final Founder experience acceptance.
+
+## D-T06 — Founder acceptance of six-tab Trust & Safety experience (`COU-OP-TRUST-001-INT-001`, 31 December 2026)
+- **Verbatim Founder approval:**
+  > revised six-tab Trust & Safety experience is accepted for integration in protoytpe experience
+  >
+  > proceed
+- **Scope of acceptance:**
+  - `COU-OP-TRUST-001`
+  - `COU-OP-TRUST-001-CORR-001`
+  - `COU-OP-TRUST-001-UX-001`
+  - Decision `D-T05`
+  - Functional candidate `f1347475864ab01e901822134ca7d3d581155cd7`
+  - Immutable candidate preview: `https://4bb410a5.covouched-prototype-preview.pages.dev`
+- **Authority limit:** Authorises prototype integration into `main` and publication to the stable prototype preview under existing standing authority and publication safeguards. Does **not** authorise production engineering adoption, new permissions, database migrations, or additional expenditure.
