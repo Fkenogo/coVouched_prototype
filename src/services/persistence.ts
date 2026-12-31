@@ -76,8 +76,12 @@ export function loadDemoState(): DemoState {
       };
     }
 
+    // COU-OP-TRUST-001 added one synthetic claim; saved demos receive it without a reset.
+    const savedOrgs = parsed.organisations ?? seed.organisations;
+    const addedOrgs = seed.organisations.filter((o) => o.id === 'org-tanganyika' && !savedOrgs.some((s) => s.id === o.id));
+
     const normalisedOrgs = normaliseOrganisationIdentity(
-      (parsed.organisations ?? seed.organisations).map((org) => {
+      [...savedOrgs, ...addedOrgs].map((org) => {
         const seedOrg = seed.organisations.find((s) => s.id === org.id);
         return {
           ...org,

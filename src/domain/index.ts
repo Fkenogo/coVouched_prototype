@@ -6,6 +6,7 @@ export * from './projections';
 export * from './transitions';
 export * from './operator';
 export * from './operatorExtended';
+export * from './operatorTrust';
 export * from './operatorAnalytics';
 export * from './organisationIdentity';
 export * from './evaluationTypes';

@@ -2,6 +2,7 @@ import type { DemoState, Language, PersonaId } from './types';
 import { canOperate, type OperatorTab } from './operator';
 import { getExtendedOperations, isOperatorPersona, type OperatorPermission } from './operatorExtended';
 import { hasPartnerRelationship } from './organisationIdentity';
+import { getPermittedTrustTabs, projectTrustRecords, type TrustTabId } from './operatorTrust';
 
 export type OperatorAreaId =
   | 'overview'
@@ -68,12 +69,9 @@ export const ALTERNATIVE_B_AREAS: OperatorAreaDef[] = [
     id: 'trust',
     en: 'Trust & Safety',
     fr: 'Confiance et sécurité',
-    phase1Active: false,
-    mappedLegacyTabs: [],
-    deferredNoteEn:
-      'Trust & Safety workflows are deferred beyond Phase 1. Existing organisation claim and representative authority controls remain available in Existing tools.',
-    deferredNoteFr:
-      'Les flux Confiance et sécurité sont reportés après la phase 1. Les contrôles existants de demande d’organisation et d’autorité des représentants restent disponibles dans Outils existants.',
+    phase1Active: true,
+    // Entry needs at least one permitted Trust tab (see getPermittedTrustTabs); no single permission.
+    mappedLegacyTabs: ['organisations', 'support'],
   },
   {
     id: 'services',
@@ -240,6 +238,8 @@ export interface OperatorRoute {
   individualAccountRef?: string;
   legacyTab?: OperatorTab;
   legacyCaseId?: string;
+  trustTab?: TrustTabId;
+  trustRef?: string;
 }
 
 export type OperatorDeniedReason =
@@ -253,6 +253,7 @@ export type OperatorDeniedReason =
   | 'not_a_partner'
   | 'unknown_individual'
   | 'restricted_tab'
+  | 'unknown_record'
   | 'legacy_tab_denied';
 
 export interface ResolvedOperatorRoute {
@@ -351,6 +352,26 @@ export function resolveOperatorRoute(
       deniedReason: 'area_denied',
       areaDef,
     };
+  }
+
+  if (areaDef.id === 'trust') {
+    const tabs = getPermittedTrustTabs(state, actor);
+    const deny = (deniedReason: OperatorDeniedReason): ResolvedOperatorRoute => ({
+      route: { area: 'trust', trustTab: requested.trustTab, trustRef: requested.trustRef },
+      allowed: false,
+      deniedReason,
+      areaDef,
+    });
+    if (!tabs.length) return deny('area_denied');
+    if (requested.trustTab && !tabs.includes(requested.trustTab)) return deny('restricted_tab');
+    const trustTab = requested.trustTab ?? tabs[0];
+    if (
+      requested.trustRef &&
+      !projectTrustRecords(state, actor).some((r) => r.ref === requested.trustRef && r.tabs.includes(trustTab))
+    ) {
+      return deny('unknown_record');
+    }
+    return { route: { area: 'trust', trustTab, trustRef: requested.trustRef }, allowed: true, areaDef };
   }
 
   if (areaDef.id === 'directory') {

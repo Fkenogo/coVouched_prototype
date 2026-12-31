@@ -46,6 +46,7 @@ import { OperatorP1Directory } from './operator-p1/OperatorP1Directory';
 import { OperatorP1Organisation360 } from './operator-p1/OperatorP1Organisation360';
 import { OperatorP1Partner360 } from './operator-p1/OperatorP1Partner360';
 import { P1DeferredAreaNotice, P1DeniedState } from './operator-p1/OperatorP1States';
+import { OperatorTrustWorkspace, type TrustViewFilters } from './operator-trust/OperatorTrustWorkspace';
 
 type TabDef = { id: OperatorTab; en: string; fr: string; permission: OperatorPermission };
 
@@ -142,6 +143,7 @@ export function OperatorConsoleView({
     classification: 'all',
     accessStatus: 'all',
   });
+  const [trustFilters, setTrustFilters] = useState<TrustViewFilters>({ status: 'all', priority: 'all', query: '' });
   const [tab, setTab] = useState<OperatorTab>('overview');
   const [message, setMessage] = useState<{ text: string; tone: 'info' | 'warn' } | null>(null);
   const role = operatorRole(state, actor);
@@ -180,6 +182,9 @@ export function OperatorConsoleView({
       orgTab: next.orgId ? (next.orgTab ?? 'summary') : undefined,
       partnerTab: next.partnerOrgId ? (next.partnerTab ?? 'summary') : undefined,
       legacyTab: next.area === 'existing' ? (next.legacyTab ?? activeTab) : undefined,
+      // The Trust tab and open record are kept so returning from a linked record resumes the review.
+      trustTab: next.area === 'trust' && 'trustTab' in next ? next.trustTab : prev.trustTab,
+      trustRef: next.area === 'trust' && 'trustRef' in next ? next.trustRef : prev.trustRef,
     }));
     if (next.area === 'existing' && next.legacyTab && allowedTabs.some((t) => t.id === next.legacyTab)) {
       setTab(next.legacyTab);
@@ -571,6 +576,20 @@ export function OperatorConsoleView({
       );
     }
 
+    if (route.area === 'trust' && resolvedRoute.deniedReason === 'area_denied') {
+      return (
+        <P1DeniedState
+          lang={lang}
+          title={tr(lang, 'Trust & Safety is restricted', 'Confiance et sécurité est restreint')}
+          message={tr(
+            lang,
+            'Your delegated permissions do not include any Trust & Safety view.',
+            'Vos autorisations déléguées ne comprennent aucune vue Confiance et sécurité.'
+          )}
+        />
+      );
+    }
+
     if (resolvedRoute.deniedReason === 'deferred_area') {
       return (
         <P1DeferredAreaNotice
@@ -589,6 +608,24 @@ export function OperatorConsoleView({
 
     if (route.area === 'existing') {
       return legacyConsoleBody;
+    }
+
+    if (route.area === 'trust') {
+      return (
+        <OperatorTrustWorkspace
+          state={state}
+          actor={actor}
+          lang={lang}
+          tab={route.trustTab}
+          selectedRef={route.trustRef}
+          filters={trustFilters}
+          message={message}
+          onChangeFilters={setTrustFilters}
+          onSelect={(trustTab, trustRef) => navigate({ area: 'trust', trustTab, trustRef })}
+          onNavigate={navigate}
+          onCommand={execute}
+        />
+      );
     }
 
     if (route.area === 'directory') {
