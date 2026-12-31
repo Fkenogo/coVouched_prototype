@@ -177,24 +177,71 @@ test('OPS-CMD: Prototype commands enforce permissions and reconcile indicators/s
   assert.equal(withdrawn.error, undefined);
   const afterNtc = projectOpsSummaryCards(withdrawn.nextState, 'operator').find((c) => c.id === 'notices')!.value as number;
   assert.equal(afterNtc, beforeNtc - 1);
-  assert.equal(getOperatorOperations(withdrawn.nextState).maintenanceNotice, false);
 
-  // R2 finding #1: withdrawing one of multiple published notices keeps maintenanceNotice true.
-  const pub2 = applyOperatorCommand(state, 'operator', {
+  // CORR-01: Service notice lifecycle stays independent from Configuration maintenanceNotice banner.
+  // Explicitly showing the banner stays true even if NTC-001 is withdrawn.
+  const bannerOn = applyOperatorCommand(state, 'operator', {
+    kind: 'notice',
+    enabled: true,
+    reason: 'Explicitly show banner',
+  });
+  assert.equal(bannerOn.error, undefined);
+  const afterWithdrawWithBannerOn = applyOperatorCommand(bannerOn.nextState, 'operator', {
+    kind: 'opsNoticeUpdate',
+    ref: 'NTC-001',
+    status: 'withdrawn',
+    reason: 'Withdraw notice without hiding Configuration banner',
+  });
+  assert.equal(afterWithdrawWithBannerOn.error, undefined);
+  assert.equal(getOperatorOperations(afterWithdrawWithBannerOn.nextState).maintenanceNotice, true);
+
+  // Explicitly hiding the banner stays false even if NTC-003 is scheduled or NTC-002 is published.
+  const bannerOff = applyOperatorCommand(bannerOn.nextState, 'operator', {
+    kind: 'notice',
+    enabled: false,
+    reason: 'Explicitly hide banner',
+  });
+  assert.equal(bannerOff.error, undefined);
+  const scheduledNtc3 = applyOperatorCommand(bannerOff.nextState, 'operator', {
+    kind: 'opsNoticeUpdate',
+    ref: 'NTC-003',
+    status: 'scheduled',
+    reason: 'Schedule draft notice while banner remains hidden',
+  });
+  assert.equal(scheduledNtc3.error, undefined);
+  assert.equal(getOperatorOperations(scheduledNtc3.nextState).maintenanceNotice, false);
+  const publishedNtc2 = applyOperatorCommand(scheduledNtc3.nextState, 'operator', {
     kind: 'opsNoticeUpdate',
     ref: 'NTC-002',
     status: 'published',
-    reason: 'Simulate second active notice',
+    reason: 'Simulate notice publish without overriding Configuration banner',
   });
-  assert.equal(pub2.error, undefined);
-  const withdrawOnly2 = applyOperatorCommand(pub2.nextState, 'operator', {
-    kind: 'opsNoticeUpdate',
-    ref: 'NTC-002',
-    status: 'withdrawn',
-    reason: 'Withdraw only NTC-002 while NTC-001 stays published',
+  assert.equal(publishedNtc2.error, undefined);
+  assert.equal(getOperatorOperations(publishedNtc2.nextState).maintenanceNotice, false);
+
+  // CORR-03: Incident history derives transitions from canonical ops.audit, preserving same-day events.
+  const inc1Before = projectOpsIncidents(state, 'operator').find((i) => i.id === 'INC-001')!;
+  const inc1Resolved = applyOperatorCommand(state, 'operator', {
+    kind: 'incident',
+    id: 'INC-001',
+    status: 'resolved',
+    reason: 'Same-day resolution check',
   });
-  assert.equal(withdrawOnly2.error, undefined);
-  assert.equal(getOperatorOperations(withdrawOnly2.nextState).maintenanceNotice, true);
+  assert.equal(inc1Resolved.error, undefined);
+  const inc1AfterFirst = projectOpsIncidents(inc1Resolved.nextState, 'operator').find((i) => i.id === 'INC-001')!;
+  assert.equal(inc1AfterFirst.history.length, inc1Before.history.length + 1);
+  assert.ok(inc1AfterFirst.history.some((h) => h.date === state.currentReferenceDate && h.text.en.includes('Same-day resolution check')));
+
+  const inc1Reinvestigated = applyOperatorCommand(inc1Resolved.nextState, 'operator', {
+    kind: 'incident',
+    id: 'INC-001',
+    status: 'investigating',
+    reason: 'Second same-day transition check',
+  });
+  assert.equal(inc1Reinvestigated.error, undefined);
+  const inc1AfterSecond = projectOpsIncidents(inc1Reinvestigated.nextState, 'operator').find((i) => i.id === 'INC-001')!;
+  assert.equal(inc1AfterSecond.history.length, inc1Before.history.length + 2);
+  assert.ok(inc1AfterSecond.history.some((h) => h.text.en.includes('Second same-day transition check')));
 
   // R2 finding #3: health.view-only operator cannot read notices or delivery projections directly.
   const ops = getOperatorOperations(state);

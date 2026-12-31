@@ -12,7 +12,6 @@ import { recordEvaluationOperatorFlag } from './evaluation';
 import { recordTrustOutcome, type TrustOutcomeStatus } from './operatorTrust';
 import {
   createServiceNoticeDraft,
-  hasAnyPublishedNotice,
   recordDeliveryOutcome,
   recordOnboardingOutcome,
   updateServiceNotice,
@@ -416,7 +415,6 @@ export function applyOperatorCommand(
   if (baseCommand.kind === 'opsNoticeUpdate') {
     const outcome = updateServiceNotice(state, actor, baseCommand.ref, baseCommand.status, baseCommand.reason);
     if (outcome.error) return { nextState: state, error: outcome.error };
-    const maintenanceNotice = hasAnyPublishedNotice(outcome.nextState);
     const entry: OperatorAuditEntry = {
       ...nextAuditMeta(state, ops),
       action: `ops:notice-${baseCommand.status}`,
@@ -426,12 +424,12 @@ export function applyOperatorCommand(
       reason: baseCommand.reason.trim(),
       actor,
       outcome: 'completed',
-      detail: `simulated service notice ${outcome.previous} -> ${baseCommand.status}; no external communication sent`,
+      detail: `simulated service notice ${outcome.previous} -> ${baseCommand.status}; no external communication sent; Configuration maintenance banner unchanged`,
     };
     return {
       nextState: {
         ...outcome.nextState,
-        operatorOps: { ...ops, maintenanceNotice, audit: [entry, ...ops.audit] },
+        operatorOps: { ...ops, audit: [entry, ...ops.audit] },
       },
     };
   }

@@ -476,12 +476,13 @@ export function OperatorOpsWorkspace({
             {backToSummary}
           </div>
           <OperatorSupportPanel
-            key={selectedRef ?? 'ops-support-default'}
+            key={`${selectedRef ?? 'ops-support-default'}-${statusFilter}`}
             state={state}
             lang={lang}
             actor={actor}
             execute={onCommand}
             initialCaseId={selectedRef}
+            initialStatusFilter={statusFilter === 'unresolved' ? 'unresolved' : 'all'}
           />
         </div>
       )}
@@ -676,8 +677,8 @@ export function OperatorOpsWorkspace({
             <p className={`mt-1 ${tinyCls}`}>
               {tr(
                 lang,
-                'Simulated operational communications. No real emails, SMS or push notifications are sent by this prototype.',
-                'Communications opérationnelles simulées. Aucun e-mail, SMS ni notification push réel n’est envoyé.'
+                'Simulated operational communications. No real emails, SMS or push notifications are sent by this prototype. Simulated notice states stay separate from the Configuration maintenance banner.',
+                'Communications opérationnelles simulées. Aucun e-mail, SMS ni notification push réel n’est envoyé. Les états d’avis simulés restent indépendants de la bannière de maintenance.'
               )}
             </p>
             {canOperate(state, actor, 'configuration.manage') && (

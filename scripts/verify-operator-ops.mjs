@@ -92,12 +92,43 @@ try {
   // 4. Summary card navigation & contextual record detail
   await page.locator('[data-testid="ops-back-to-summary"]').click();
   await pause(150);
+  // CORR-02: Customer support Summary card opens canonical panel filtered to unresolved (excludes SUP-006)
+  const supCardText = await page.locator('[data-testid="ops-card-support"]').innerText();
+  const supCardCount = Number(supCardText.match(/\d+/)?.[0] ?? '0');
+  await page.locator('[data-testid="ops-card-support"]').click();
+  await pause(200);
+  const supFilter = page.getByLabel(/Case status filter/i);
+  check('CORR-02: Support card opens panel with unresolved filter', (await supFilter.inputValue()) === 'unresolved');
+  const supTabTextUnresolved = await page.locator('[data-testid="ops-support-tab"]').innerText();
+  check('CORR-02: Unresolved drill-down excludes resolved SUP-006', !supTabTextUnresolved.includes('SUP-006') && supTabTextUnresolved.includes(`${supCardCount} cases`), `count=${supCardCount}`);
+  await supFilter.selectOption('all');
+  await pause(150);
+  const supTabTextAll = await page.locator('[data-testid="ops-support-tab"]').innerText();
+  check('CORR-02: Switching filter to all includes resolved SUP-006', supTabTextAll.includes('SUP-006'));
+
+  // Direct tab click opens with all statuses
+  await page.locator('[data-testid="ops-back-to-summary"]').click();
+  await pause(100);
+  await page.locator('[data-testid="ops-tab-support"]').click();
+  await pause(150);
+  check('CORR-02: Direct Customer support tab defaults to all statuses', (await page.getByLabel(/Case status filter/i).inputValue()) === 'all');
+
+  await page.locator('[data-testid="ops-back-to-summary"]').click();
+  await pause(150);
   await page.locator('[data-testid="ops-card-incidents"]').click();
   await pause(200);
   check('OPS-NAV-INC: Incidents card opens Incidents tab', await page.locator('[data-testid="ops-incidents-tab"]').isVisible());
   await page.locator('[data-testid="ops-incident-row-INC-001"]').click();
   await pause(150);
   check('OPS-INC-DETAIL: INC-001 detail opens', await page.locator('[data-testid="ops-incident-detail"]').isVisible());
+
+  // CORR-03: Resolving INC-001 on the same date (2026-12-19) preserves transition in history
+  const incDetail = page.locator('[data-testid="ops-incident-detail"]');
+  await incDetail.locator('select').selectOption('resolved');
+  await incDetail.locator('input[type="text"], input:not([type])').first().fill('CORR-03 same-day resolve');
+  await incDetail.getByRole('button', { name: /Update incident/i }).click();
+  await pause(200);
+  check('CORR-03: Same-day resolution transition appears in INC-001 history', (await incDetail.innerText()).includes('CORR-03 same-day resolve'));
 
   // 5. Notice preview & simulated publish disclaimer
   await page.locator('[data-testid="ops-tab-notices"]').click();

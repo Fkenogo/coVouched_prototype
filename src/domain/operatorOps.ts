@@ -231,6 +231,17 @@ export function projectOpsIncidents(state: DemoState, actor: PersonaId): OpsInci
       inc.status === 'resolved' || !inc.openedAt
         ? null
         : daysBetween(inc.openedAt, state.currentReferenceDate);
+    const auditHistory: OpsHistoryEntry[] = ops.audit
+      .filter((e) => e.scope === 'health:incidents' && e.target === inc.id)
+      .slice()
+      .reverse()
+      .map((e) => ({
+        date: e.date,
+        text: t(
+          `${e.time} · ${e.detail ?? e.action}${e.reason ? ` — ${e.reason}` : ''}`,
+          `${e.time} · ${e.detail ?? e.action}${e.reason ? ` — ${e.reason}` : ''}`
+        ),
+      }));
     return {
       ...inc,
       severity: meta?.severity ?? 'normal',
@@ -238,12 +249,7 @@ export function projectOpsIncidents(state: DemoState, actor: PersonaId): OpsInci
       impact: meta?.impact ?? t(inc.summaryEn ?? '', inc.summaryFr ?? ''),
       relatedDeliveryRefs: meta?.relatedDeliveryRefs ?? [],
       relatedNoticeRefs: [...new Set([...(meta?.relatedNoticeRefs ?? []), ...relatedNoticeRefs])],
-      history: [
-        ...(meta?.history ?? []),
-        ...(inc.updatedAt && meta?.history.every((h) => h.date !== inc.updatedAt)
-          ? [{ date: inc.updatedAt, text: t(`Status updated to ${inc.status}.`, `Statut mis à jour : ${inc.status}.`) }]
-          : []),
-      ],
+      history: [...(meta?.history ?? []), ...auditHistory],
       waitingDays,
     };
   });
