@@ -541,9 +541,9 @@ export function OperatorConsoleView({
             {activeTab === 'usage' && <OperatorAnalyticsPanel {...panelProps} />}
             {activeTab === 'support' && (
               <OperatorSupportPanel
-                key={route.legacyCaseId ?? 'default'}
+                key={resolvedRoute.route.legacyCaseId ?? 'default'}
                 {...panelProps}
-                initialCaseId={route.legacyCaseId}
+                initialCaseId={resolvedRoute.route.legacyCaseId}
               />
             )}
             {activeTab === 'catalogue' && <OperatorCommercialPanel {...panelProps} />}

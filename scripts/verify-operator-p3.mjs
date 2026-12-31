@@ -259,6 +259,20 @@ try {
     listOverflowY === 'auto' || listOverflowY === 'scroll',
     `overflowY=${listOverflowY}`
   );
+
+  // INT-02 mobile: shortcut reachable at 390px with zero horizontal overflow
+  await page.setViewportSize({ width: 390, height: 844 });
+  await pause(250);
+  await page.getByTestId('individuals-jump-to-search-top').click();
+  await pause(400);
+  const mobileFocus = await page.evaluate(() => document.activeElement?.getAttribute('data-testid'));
+  const inputBox = await page.getByTestId('individuals-search-input').boundingBox();
+  const mobileOverflow3 = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  check(
+    'P3-INT-39: Mobile 390px shortcut focuses search in viewport with zero overflow',
+    mobileFocus === 'individuals-search-input' && !!inputBox && inputBox.y >= 0 && inputBox.y < 844 && mobileOverflow3 <= 0,
+    `focus=${mobileFocus}, y=${inputBox?.y}, overflow=${mobileOverflow3}px`
+  );
 } finally {
   await browser.close();
 }
