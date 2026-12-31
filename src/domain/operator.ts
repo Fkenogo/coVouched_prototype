@@ -332,9 +332,10 @@ export function applyOperatorCommand(
       ...nextAuditMeta(state, ops),
       action: `trust:${baseCommand.status}`,
       target: baseCommand.ref,
-      targetLabel: outcome.targetLabel,
+      targetLabel: baseCommand.ref,
       scope: 'trust:prototype',
-      reason: baseCommand.reason.trim(),
+      // The note stays in the matter history (support.view); audit readers may not hold that permission.
+      reason: 'Trust & Safety prototype outcome recorded; note held in the matter history.',
       actor,
       outcome: 'completed',
       detail: `prototype matter status ${outcome.previous} -> ${baseCommand.status}; no account, claim or credential changed`,

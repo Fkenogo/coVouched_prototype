@@ -109,6 +109,10 @@ try {
   check('TRUST-11: verification offers no certify control', (await byId('trust-detail').getByRole('button', { name: /verify|certify|confirm/i }).count()) === 0);
   await row('INV-ALINE-MARIAM-PENDING');
   check('TRUST-11b: existing request is oversight only', (await byId('trust-actions').count()) === 0 && (await detailText()).includes('Oversight only'));
+  for (const ref of ['VER-021', 'VER-024']) {
+    await row(ref);
+    check(`TRUST-11c: ${ref} offers no outcome action`, (await byId('trust-actions').count()) === 0 && (await detailText()).includes('Oversight only'));
+  }
   await row('VER-024');
   await byId('trust-detail').getByRole('button', { name: /Related: DSP-012/ }).click();
   await pause(350);
@@ -228,6 +232,15 @@ try {
   await row('MOD-006');
   check('TRUST-40: mobile detail opens in view', await byId('trust-detail').isVisible() && (await overflow()) <= 0);
   await shot('14-mobile-case');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openTrust();
+  await tab('Reports & disputes');
+  await row('SUP-002');
+  await reason('SECRET-INTERNAL-NOTE');
+  await action('Add internal note');
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('covouched_demo_state_v1')));
+  const audit = JSON.stringify(stored.operatorOps?.audit ?? []);
+  check('TRUST-41: internal note text is not copied to the audit trail', audit.includes('case:note') && !audit.includes('SECRET-INTERNAL-NOTE') && JSON.stringify(stored).includes('SECRET-INTERNAL-NOTE'));
 } catch (error) {
   failures.push(`exception: ${error.message}`);
   console.error(error);

@@ -576,15 +576,15 @@ export function OperatorConsoleView({
       );
     }
 
-    if (route.area === 'trust' && resolvedRoute.deniedReason === 'area_denied') {
+    if (route.area === 'trust' && resolvedRoute.deniedReason) {
       return (
         <P1DeniedState
           lang={lang}
           title={tr(lang, 'Trust & Safety is restricted', 'Confiance et sécurité est restreint')}
           message={tr(
             lang,
-            'Your delegated permissions do not include any Trust & Safety view.',
-            'Vos autorisations déléguées ne comprennent aucune vue Confiance et sécurité.'
+            'This Trust & Safety view or record is not available with your delegated permissions.',
+            'Cette vue ou ce dossier Confiance et sécurité n’est pas accessible avec vos autorisations.'
           )}
         />
       );

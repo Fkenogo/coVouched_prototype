@@ -54,7 +54,7 @@ test('TRUST-ACCESS: person names need accounts.view', () => {
   const noAccounts = withPermissions('operator-support', ['support.view']);
   const records = projectTrustRecords(noAccounts, 'operator-support');
   const aline = records.find((r) => r.ref === 'SUP-002')!;
-  assert.equal(aline.personLabel, 'aline');
+  assert.equal(aline.personLabel, undefined);
   assert.equal(records.find((r) => r.orgId === 'org-cedar' && r.ref === 'DSP-009')!.orgName, undefined);
 });
 
@@ -146,4 +146,23 @@ test('TRUST-EN-FR: every record carries both languages', () => {
       assert.ok(text.en && text.fr, r.ref);
     }
   }
+});
+
+test('TRUST-OVERSIGHT: no operator outcome on verification records', () => {
+  const refs = projectTrustRecords(seed, 'operator-support')
+    .filter((r) => r.tabs.includes('verification'))
+    .map((r) => r.ref);
+  assert.ok(refs.includes('VER-021') && refs.includes('VER-024'));
+  for (const ref of refs) {
+    const result = applyOperatorCommand(seed, 'operator-support', { kind: 'trustOutcome', ref, status: 'resolved', reason: 'x' });
+    assert.ok(result.error, ref);
+    assert.equal(result.nextState, seed);
+  }
+});
+
+test('TRUST-AUDIT: outcome note text stays out of the audit trail', () => {
+  const result = applyOperatorCommand(seed, 'operator-support', { kind: 'trustOutcome', ref: 'DSP-004', status: 'investigating', reason: 'SECRET-NOTE' });
+  assert.equal(result.error, undefined);
+  assert.ok(!JSON.stringify(result.nextState.operatorOps?.audit).includes('SECRET-NOTE'));
+  assert.ok(JSON.stringify(result.nextState.trustDemo).includes('SECRET-NOTE'));
 });

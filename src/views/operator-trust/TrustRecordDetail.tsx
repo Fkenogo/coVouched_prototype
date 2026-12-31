@@ -116,7 +116,8 @@ export function TrustRecordDetail({
     canOperate(state, actor, 'organisations.review');
   const caseActions = record.source === 'support_case' && !isClosed && canRecord;
   // Verification records are oversight only: operators never certify or change them.
-  const prototypeActions = record.source === 'prototype' && !isClosed && canRecord;
+  const isVerification = record.tabs.includes('verification');
+  const prototypeActions = record.source === 'prototype' && !isVerification && !isClosed && canRecord;
   const needsReason = claimDecision || caseActions || prototypeActions;
 
   return (
@@ -206,7 +207,11 @@ export function TrustRecordDetail({
       {needsReason && (
         <div className="mt-4 border-t border-[#E6ECEF] pt-3" data-testid="trust-actions">
           <label className="block text-sm font-medium text-[#101820]">
-            {tr(lang, 'Reason (recorded in the audit trail)', 'Motif (inscrit au journal d’audit)')}
+            {claimDecision
+              ? tr(lang, 'Reason (recorded in the audit trail)', 'Motif (inscrit au journal d’audit)')
+              : caseActions
+                ? tr(lang, 'Note or reason (only an escalation reason is copied to the audit trail)', 'Note ou motif (seul un motif d’escalade est copié au journal d’audit)')
+                : tr(lang, 'Outcome note (kept in this matter’s history)', 'Note de résultat (conservée dans l’historique du dossier)')}
             <textarea value={reason} onChange={(e) => setReason(e.target.value)} className={`${inputCls} mt-1 w-full`} rows={2} />
           </label>
 
@@ -230,7 +235,7 @@ export function TrustRecordDetail({
 
           {caseActions && (
             <div className="mt-2 flex flex-wrap gap-2">
-              <button type="button" className={btnSecondaryCls} disabled={!reason.trim()} onClick={() => run({ kind: 'caseNote', id: record.ref, note: reason, reason })}>
+              <button type="button" className={btnSecondaryCls} disabled={!reason.trim()} onClick={() => run({ kind: 'caseNote', id: record.ref, note: reason, reason: 'Internal note added from Trust & Safety.' })}>
                 {tr(lang, 'Add internal note', 'Ajouter une note interne')}
               </button>
               {record.status !== 'escalated' && (
@@ -238,7 +243,7 @@ export function TrustRecordDetail({
                   {tr(lang, 'Escalate', 'Escalader')}
                 </button>
               )}
-              <button type="button" className={btnCls} disabled={!reason.trim()} onClick={() => run({ kind: 'caseResolve', id: record.ref, resolution: reason, reason })}>
+              <button type="button" className={btnCls} disabled={!reason.trim()} onClick={() => run({ kind: 'caseResolve', id: record.ref, resolution: reason, reason: 'Resolution recorded from Trust & Safety.' })}>
                 {tr(lang, 'Record resolution', 'Enregistrer la résolution')}
               </button>
             </div>
@@ -271,7 +276,7 @@ export function TrustRecordDetail({
         <p className={`mt-3 ${tinyCls}`}>
           {isClosed
             ? tr(lang, 'This record is closed. No action is available.', 'Ce dossier est clos. Aucune action disponible.')
-            : record.source === 'verification_request'
+            : record.source === 'verification_request' || isVerification
               ? tr(lang, 'Oversight only: operators cannot certify or change a verification.', 'Supervision uniquement : les opérateurs ne peuvent ni certifier ni modifier une vérification.')
               : tr(lang, 'Your permissions allow viewing only, or the action sits with an existing control linked above.', 'Vos autorisations permettent la consultation, ou l’action relève d’un contrôle existant lié ci-dessus.')}
         </p>

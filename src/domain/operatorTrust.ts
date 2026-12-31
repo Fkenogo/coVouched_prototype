@@ -294,7 +294,7 @@ export function projectTrustRecords(state: DemoState, actor: PersonaId): TrustRe
         tabs: matter.tabs.filter((tab) => tabs.includes(tab)),
         source,
         supportCaseId: supportCase?.id,
-        personLabel: person ? (canAccounts ? person.fullName : matter.personId) : undefined,
+        personLabel: person && canAccounts ? person.fullName : undefined,
         orgName: org && canOrgs ? org.name : undefined,
         ownerName: supportCase?.assignedTo ? state.people[supportCase.assignedTo]?.fullName : undefined,
         history: supportCase
@@ -380,6 +380,8 @@ export function recordTrustOutcome(
   if (!note.trim()) return { nextState: state, error: 'reason' };
   const matter = prototypeMatters(state).find((m) => m.ref === ref);
   if (!matter || !['investigating', 'referred', 'resolved'].includes(status)) return { nextState: state, error: 'target' };
+  // Verification records are oversight only: no operator outcome, whatever their source.
+  if (matter.tabs.includes('verification')) return { nextState: state, error: 'target' };
   if (TRUST_STATUSES[matter.status].closed || matter.status === status) return { nextState: state, error: 'unchanged' };
   const outcomes = state.trustDemo?.outcomes ?? {};
   return {
