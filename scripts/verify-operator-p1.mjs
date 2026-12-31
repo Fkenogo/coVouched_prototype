@@ -74,9 +74,10 @@ try {
   check('P1 shell renders for Administrator', await shell.isVisible());
 
   const navText = await page.locator('aside[aria-label="Alternative B operator navigation"]').innerText();
-  for (const label of ['Overview', 'Directory', 'Trust & Safety', 'Services', 'Commercial', 'Operations', 'Administration', 'Existing tools']) {
+  for (const label of ['Overview', 'Directory', 'Trust & Safety', 'Operations', 'Commercial', 'Administration', 'Existing tools']) {
     check(`Alternative B nav includes "${label}"`, navText.includes(label));
   }
+  check('Alternative B nav excludes retired standalone "Services"', !navText.includes('\nServices\n') && !/^Services$/m.test(navText));
 
   const ovText = await page.locator('[data-testid="operator-p1-overview"]').innerText();
   check('Overview shows synthetic disclosure and Needs Attention',
@@ -107,8 +108,8 @@ try {
     `keys=${dedupeKeys.length}, unique=${new Set(dedupeKeys).size}`
   );
 
-  // 3. Deferred area check
-  await page.locator('aside').getByRole('button', { name: /Services/i }).click();
+  // 3. Deferred area check (Commercial remains deferred after D-O01 Operations alignment)
+  await page.locator('aside').getByRole('button', { name: /Commercial/i }).click();
   await pause(200);
   const deferredText = await page.locator('[data-testid="operator-p1-deferred"]').innerText();
   check('Deferred area shows honest Phase 2+ notice with no fake metrics',

@@ -47,6 +47,7 @@ import { OperatorP1Organisation360 } from './operator-p1/OperatorP1Organisation3
 import { OperatorP1Partner360 } from './operator-p1/OperatorP1Partner360';
 import { P1DeferredAreaNotice, P1DeniedState } from './operator-p1/OperatorP1States';
 import { OperatorTrustWorkspace, type TrustViewFilters } from './operator-trust/OperatorTrustWorkspace';
+import { OperatorOpsWorkspace } from './operator-ops/OperatorOpsWorkspace';
 
 type TabDef = { id: OperatorTab; en: string; fr: string; permission: OperatorPermission };
 
@@ -208,6 +209,15 @@ export function OperatorConsoleView({
             ? undefined
             : refKept
               ? prev.trustRef
+              : undefined,
+      opsTab: next.area === 'operations' && 'opsTab' in next ? next.opsTab : next.area === 'operations' ? prev.opsTab : undefined,
+      opsRef:
+        next.area === 'operations' && 'opsRef' in next
+          ? next.opsRef
+          : next.area === 'operations' && 'opsTab' in next && next.opsTab !== prev.opsTab
+            ? undefined
+            : next.area === 'operations'
+              ? prev.opsRef
               : undefined,
       };
     });
@@ -615,6 +625,20 @@ export function OperatorConsoleView({
       );
     }
 
+    if (route.area === 'operations' && (resolvedRoute.deniedReason === 'area_denied' || resolvedRoute.deniedReason === 'restricted_tab')) {
+      return (
+        <P1DeniedState
+          lang={lang}
+          title={tr(lang, 'Operations is restricted', 'Opérations est restreint')}
+          message={tr(
+            lang,
+            'This Operations view or record is not available with your delegated permissions.',
+            'Cette vue ou ce dossier Opérations n’est pas accessible avec vos autorisations.'
+          )}
+        />
+      );
+    }
+
     if (resolvedRoute.deniedReason === 'deferred_area') {
       return (
         <P1DeferredAreaNotice
@@ -633,6 +657,22 @@ export function OperatorConsoleView({
 
     if (route.area === 'existing') {
       return legacyConsoleBody;
+    }
+
+    if (route.area === 'operations' || route.area === 'services') {
+      return (
+        <OperatorOpsWorkspace
+          state={state}
+          actor={actor}
+          lang={lang}
+          tab={resolvedRoute.route.opsTab}
+          selectedRef={resolvedRoute.route.opsRef}
+          message={message}
+          onSelect={(opsTab, opsRef) => navigate({ area: 'operations', opsTab, opsRef })}
+          onNavigate={navigate}
+          onCommand={execute}
+        />
+      );
     }
 
     if (route.area === 'trust') {

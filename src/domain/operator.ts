@@ -10,6 +10,14 @@ import {
 import type { ExtendedCommand, ExtendedOperations, OperatorPermission } from './operatorExtended';
 import { recordEvaluationOperatorFlag } from './evaluation';
 import { recordTrustOutcome, type TrustOutcomeStatus } from './operatorTrust';
+import {
+  createServiceNoticeDraft,
+  recordDeliveryOutcome,
+  recordOnboardingOutcome,
+  updateServiceNotice,
+  type ServiceNoticeStatus,
+  type ServiceNoticeType,
+} from './operatorOps';
 
 export type OperatorTab =
   | 'overview'
@@ -195,10 +203,33 @@ export type OperatorCommand =
   | { kind: 'notice'; enabled: boolean; reason: string }
   | { kind: 'offer'; id: string; listed: boolean; price?: number; currency?: CatalogueOffer['currency']; reason: string }
   | { kind: 'evaluationFlag'; assignmentId: string; reason: string }
-  | { kind: 'trustOutcome'; ref: string; status: TrustOutcomeStatus; reason: string };
+  | { kind: 'trustOutcome'; ref: string; status: TrustOutcomeStatus; reason: string }
+  | { kind: 'opsDeliveryOutcome'; ref: string; status: 'investigating' | 'resolved'; reason: string }
+  | { kind: 'opsOnboardingOutcome'; ref: string; status: 'in_progress' | 'resolved'; reason: string }
+  | { kind: 'opsNoticeUpdate'; ref: string; status: ServiceNoticeStatus; reason: string }
+  | {
+      kind: 'opsNoticeDraft';
+      noticeType: ServiceNoticeType;
+      title: string;
+      audience: string;
+      affectedServiceId: string;
+      message: string;
+      relatedIncidentId?: string;
+      reason: string;
+    };
 
 const BASE_COMMAND_PERMISSION: Record<
-  'account' | 'incident' | 'release' | 'notice' | 'offer' | 'evaluationFlag' | 'trustOutcome',
+  | 'account'
+  | 'incident'
+  | 'release'
+  | 'notice'
+  | 'offer'
+  | 'evaluationFlag'
+  | 'trustOutcome'
+  | 'opsDeliveryOutcome'
+  | 'opsOnboardingOutcome'
+  | 'opsNoticeUpdate'
+  | 'opsNoticeDraft',
   OperatorPermission
 > = {
   account: 'accounts.suspend',
@@ -208,6 +239,10 @@ const BASE_COMMAND_PERMISSION: Record<
   offer: 'commercial.propose',
   evaluationFlag: 'evaluations.flag',
   trustOutcome: 'support.manage',
+  opsDeliveryOutcome: 'support.manage',
+  opsOnboardingOutcome: 'onboarding.assist',
+  opsNoticeUpdate: 'configuration.manage',
+  opsNoticeDraft: 'configuration.manage',
 };
 
 export const EXTENDED_COMMAND_KINDS = Object.keys(EXTENDED_COMMAND_PERMISSION) as ExtendedCommand['kind'][];
@@ -341,6 +376,92 @@ export function applyOperatorCommand(
       detail: `prototype matter status ${outcome.previous} -> ${baseCommand.status}; no account, claim or credential changed`,
     };
     return { nextState: { ...outcome.nextState, operatorOps: { ...ops, audit: [entry, ...ops.audit] } } };
+  }
+
+  if (baseCommand.kind === 'opsDeliveryOutcome') {
+    const outcome = recordDeliveryOutcome(state, actor, baseCommand.ref, baseCommand.status, baseCommand.reason);
+    if (outcome.error) return { nextState: state, error: outcome.error };
+    const entry: OperatorAuditEntry = {
+      ...nextAuditMeta(state, ops),
+      action: `ops:delivery-${baseCommand.status}`,
+      target: baseCommand.ref,
+      targetLabel: baseCommand.ref,
+      scope: 'operations:delivery',
+      reason: baseCommand.reason.trim(),
+      actor,
+      outcome: 'completed',
+      detail: `simulated delivery exception ${outcome.previous} -> ${baseCommand.status}`,
+    };
+    return { nextState: { ...outcome.nextState, operatorOps: { ...ops, audit: [entry, ...ops.audit] } } };
+  }
+
+  if (baseCommand.kind === 'opsOnboardingOutcome') {
+    const outcome = recordOnboardingOutcome(state, actor, baseCommand.ref, baseCommand.status, baseCommand.reason);
+    if (outcome.error) return { nextState: state, error: outcome.error };
+    const entry: OperatorAuditEntry = {
+      ...nextAuditMeta(state, ops),
+      action: `ops:onboarding-${baseCommand.status}`,
+      target: baseCommand.ref,
+      targetLabel: baseCommand.ref,
+      scope: 'operations:onboarding',
+      reason: baseCommand.reason.trim(),
+      actor,
+      outcome: 'completed',
+      detail: `simulated onboarding blocker ${outcome.previous} -> ${baseCommand.status}`,
+    };
+    return { nextState: { ...outcome.nextState, operatorOps: { ...ops, audit: [entry, ...ops.audit] } } };
+  }
+
+  if (baseCommand.kind === 'opsNoticeUpdate') {
+    const outcome = updateServiceNotice(state, actor, baseCommand.ref, baseCommand.status, baseCommand.reason);
+    if (outcome.error) return { nextState: state, error: outcome.error };
+    const maintenanceNotice = baseCommand.status === 'published' ? true : baseCommand.status === 'withdrawn' ? false : ops.maintenanceNotice;
+    const entry: OperatorAuditEntry = {
+      ...nextAuditMeta(state, ops),
+      action: `ops:notice-${baseCommand.status}`,
+      target: baseCommand.ref,
+      targetLabel: baseCommand.ref,
+      scope: 'operations:notices',
+      reason: baseCommand.reason.trim(),
+      actor,
+      outcome: 'completed',
+      detail: `simulated service notice ${outcome.previous} -> ${baseCommand.status}; no external communication sent`,
+    };
+    return {
+      nextState: {
+        ...outcome.nextState,
+        operatorOps: { ...ops, maintenanceNotice, audit: [entry, ...ops.audit] },
+      },
+    };
+  }
+
+  if (baseCommand.kind === 'opsNoticeDraft') {
+    const outcome = createServiceNoticeDraft(state, actor, {
+      type: baseCommand.noticeType,
+      title: baseCommand.title,
+      audience: baseCommand.audience,
+      affectedServiceId: baseCommand.affectedServiceId,
+      message: baseCommand.message,
+      relatedIncidentId: baseCommand.relatedIncidentId,
+    });
+    if (outcome.error) return { nextState: state, error: outcome.error };
+    const entry: OperatorAuditEntry = {
+      ...nextAuditMeta(state, ops),
+      action: 'ops:notice-draft-created',
+      target: outcome.ref ?? 'notice',
+      targetLabel: baseCommand.title.trim(),
+      scope: 'operations:notices',
+      reason: baseCommand.reason.trim(),
+      actor,
+      outcome: 'completed',
+      detail: 'simulated draft service notice created; no external communication sent',
+    };
+    return {
+      nextState: {
+        ...outcome.nextState,
+        operatorOps: { ...ops, audit: [entry, ...ops.audit] },
+      },
+    };
   }
 
   const next: OperatorOperations = {
