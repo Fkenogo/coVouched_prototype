@@ -7,6 +7,8 @@ import { canOperate, type OperatorCommand } from '../../domain/operator';
 import {
   SUPPORTED_COMMERCIAL_CURRENCIES,
   formatMinorMoney,
+  parseStrictPositiveInteger,
+  projectBillingDocuments,
   resolveDefaultPaymentCurrency,
   type CommercialCurrency,
   type CommercialCustomerRef,
@@ -341,15 +343,25 @@ export function ManualPaymentRecordForm({
   onClearNotice: () => void;
 }) {
   const canPropose = canOperate(state, actor, 'commercial.propose');
-  const [orgId, setOrgId] = useState<string>('org-glpa');
+  const initialOrgId = state.organisations.some((o) => o.id === 'org-glpa')
+    ? 'org-glpa'
+    : (state.organisations[0]?.id ?? '');
+  const [orgId, setOrgId] = useState<string>(initialOrgId);
+  const [billingDocumentId, setBillingDocumentId] = useState<string>('');
   const [currency, setCurrency] = useState<CommercialCurrency>(() =>
-    resolveDefaultPaymentCurrency(state, actor, 'org-glpa', 'BIF')
+    initialOrgId ? resolveDefaultPaymentCurrency(state, actor, initialOrgId, 'BIF') : 'BIF'
   );
   const [method, setMethod] = useState<PaymentMethod>('bank_transfer');
   const [amountMinor, setAmountMinor] = useState<string>('50000');
   const [ref, setRef] = useState<string>('DEMO-TRANSFER-REF');
   const [reason, setReason] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
+
+  const openBillsForOrg = orgId
+    ? projectBillingDocuments(state, actor, lang).filter(
+        (b) => b.customer.id === orgId && (b.status === 'issued_demo' || b.status === 'partially_paid_demo')
+      )
+    : [];
 
   if (!canPropose) {
     return (
@@ -361,14 +373,37 @@ export function ManualPaymentRecordForm({
 
   const submit = () => {
     onClearNotice();
-    const parsed = Number.parseInt(amountMinor, 10);
-    if (!Number.isSafeInteger(parsed) || parsed <= 0) {
-      setError(tr(lang, 'Enter a positive integer minor-unit amount.', 'Saisissez un montant entier positif en unités mineures.'));
+    const parsed = parseStrictPositiveInteger(amountMinor);
+    if (parsed === null) {
+      setError(
+        tr(
+          lang,
+          'Enter a valid positive whole-number minor-unit amount (no decimals or extra characters).',
+          'Saisissez un montant entier positif valide en unités mineures (sans décimales ni caractères supplémentaires).'
+        )
+      );
       return;
     }
     if (!ref.trim() || !reason.trim()) {
       setError(tr(lang, 'Reference and audit reason are required.', 'La référence et le motif d’audit sont requis.'));
       return;
+    }
+    if (billingDocumentId) {
+      const match = openBillsForOrg.find((b) => b.id === billingDocumentId);
+      if (!orgId || !match) {
+        setError(tr(lang, 'Selected billing document does not match this customer.', 'Le document sélectionné ne correspond pas à ce client.'));
+        return;
+      }
+      if (match.currency !== currency) {
+        setError(
+          tr(
+            lang,
+            `Currency mismatch: ${match.reference} is denominated in ${match.currency}.`,
+            `Devise incompatible : ${match.reference} est libellé en ${match.currency}.`
+          )
+        );
+        return;
+      }
     }
     const customer: CommercialCustomerRef | null = orgId
       ? { kind: 'organisation', id: orgId, category: 'organisation' }
@@ -380,6 +415,7 @@ export function ManualPaymentRecordForm({
       amountMinor: parsed,
       currency,
       submittedReference: ref.trim(),
+      billingDocumentId: orgId && billingDocumentId ? billingDocumentId : null,
       reason: reason.trim(),
     });
     if (ok) {
@@ -394,22 +430,48 @@ export function ManualPaymentRecordForm({
         <h3 className="text-sm font-semibold text-[#101820]">{tr(lang, 'Record simulated manual transfer (NO REAL FUNDS)', 'Enregistrer un transfert manuel simulé (AUCUN FONDS RÉEL)')}</h3>
         <button type="button" className={btnSecondaryCls} onClick={onCancel}>{tr(lang, 'Cancel', 'Annuler')}</button>
       </div>
-      {error && <p className="text-xs font-medium text-red-700">{error}</p>}
+      {error && <p className="text-xs font-medium text-red-700" data-testid="com-payment-form-error">{error}</p>}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className="text-xs font-medium text-[#334155]">
           {tr(lang, 'Customer (leave blank for unmatched)', 'Client (vide = non rapproché)')}
           <select
+            data-testid="com-payment-customer-select"
             className={`${inputCls} mt-1 w-full`}
             value={orgId}
             onChange={(e) => {
               const nextOrg = e.target.value;
               setOrgId(nextOrg);
+              setBillingDocumentId('');
+              setError(null);
               if (nextOrg) setCurrency(resolveDefaultPaymentCurrency(state, actor, nextOrg, currency));
             }}
           >
             <option value="">{tr(lang, 'Unmatched transfer', 'Transfert non rapproché')}</option>
-            {state.organisations.slice(0, 6).map((o) => (
+            {state.organisations.map((o) => (
               <option key={o.id} value={o.id}>{o.name}</option>
+            ))}
+          </select>
+        </label>
+        <label className="text-xs font-medium text-[#334155]">
+          {tr(lang, 'Billing document (optional)', 'Document de facturation (optionnel)')}
+          <select
+            data-testid="com-payment-bill-select"
+            className={`${inputCls} mt-1 w-full`}
+            value={billingDocumentId}
+            disabled={!orgId || openBillsForOrg.length === 0}
+            onChange={(e) => {
+              const nextBillId = e.target.value;
+              setBillingDocumentId(nextBillId);
+              setError(null);
+              const bill = openBillsForOrg.find((b) => b.id === nextBillId);
+              if (bill) setCurrency(bill.currency);
+            }}
+          >
+            <option value="">{tr(lang, 'None / unallocated', 'Aucun / non affecté')}</option>
+            {openBillsForOrg.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.reference} ({formatMinorMoney(b.outstandingMinor, b.currency, lang)})
+              </option>
             ))}
           </select>
         </label>
@@ -451,14 +513,12 @@ export function ManualPaymentRecordForm({
 export function PaymentDetailPanel({
   payment,
   lang,
-  attempt,
   onConfirm,
   onOpenBilling,
   onClose,
 }: {
   payment: ProjectedPayment;
   lang: Language;
-  attempt: number;
   onConfirm: (paymentId: string, decision: 'confirm' | 'reject', reason: string) => void;
   onOpenBilling: (billingId: string) => void;
   onClose: () => void;
@@ -476,7 +536,7 @@ export function PaymentDetailPanel({
   };
 
   return (
-    <div key={`${payment.id}-${attempt}`} className={`${panelCls} space-y-3 border-emerald-200 bg-emerald-50/20`} data-testid="com-payment-detail">
+    <div className={`${panelCls} space-y-3 border-emerald-200 bg-emerald-50/20`} data-testid="com-payment-detail">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <p className={tinyCls}>{payment.reference} · {payment.method.replace(/_/g, ' ')}</p>
@@ -541,13 +601,11 @@ export function PaymentDetailPanel({
 
 export function DestinationToggleConfirm({
   destination,
-  attempt,
   lang,
   onConfirm,
   onCancel,
 }: {
   destination: PaymentDestination;
-  attempt: number;
   lang: Language;
   onConfirm: (id: string, nextEnabled: boolean, reason: string) => void;
   onCancel: () => void;
@@ -557,7 +615,7 @@ export function DestinationToggleConfirm({
   const nextEnabled = !destination.enabled;
 
   return (
-    <div key={`${destination.id}-${nextEnabled}-${attempt}`} className={`${panelCls} space-y-2 border-amber-200 bg-amber-50/40`} data-testid="com-dest-confirm">
+    <div className={`${panelCls} space-y-2 border-amber-200 bg-amber-50/40`} data-testid="com-dest-confirm">
       <p className="text-sm font-semibold text-[#101820]">
         {nextEnabled
           ? tr(lang, `Enable demo destination ${destination.country} · ${destination.currency} · ${destination.method}?`, `Activer la destination démo ${destination.country} · ${destination.currency} · ${destination.method} ?`)

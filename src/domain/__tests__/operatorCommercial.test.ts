@@ -12,6 +12,8 @@ import {
   getCommercialPricingVersions,
   getCommercialServices,
   multiplyMinorUnits,
+  parseStrictNonZeroInteger,
+  parseStrictPositiveInteger,
   projectBillingDocuments,
   projectCommercialRequests,
   projectConsumptionEvents,
@@ -190,4 +192,160 @@ test('COU-OP-COM-001-P1: support role cannot invoke commercial commands', () => 
     reason: 'Unauthorized attempt',
   });
   assert.equal(r.error, 'denied');
+});
+
+test('CORR-01: strict integer parsers reject decimals, trailing chars, negatives and unsafe ints', () => {
+  assert.equal(parseStrictPositiveInteger('50000'), 50000);
+  assert.equal(parseStrictPositiveInteger('50000.5'), null);
+  assert.equal(parseStrictPositiveInteger('50000abc'), null);
+  assert.equal(parseStrictPositiveInteger('-100'), null);
+  assert.equal(parseStrictPositiveInteger('0'), null);
+  assert.equal(parseStrictPositiveInteger(''), null);
+  assert.equal(parseStrictPositiveInteger('99999999999999999999'), null);
+
+  assert.equal(parseStrictNonZeroInteger('-2'), -2);
+  assert.equal(parseStrictNonZeroInteger('3'), 3);
+  assert.equal(parseStrictNonZeroInteger('0'), null);
+  assert.equal(parseStrictNonZeroInteger('1.5'), null);
+  assert.equal(parseStrictNonZeroInteger('-1x'), null);
+});
+
+test('CORR-02: payment command validates customer existence, bill ownership and currency match', () => {
+  const state = asActor('operator-commercial');
+  // Unknown customer rejected
+  assert.equal(
+    applyOperatorCommand(state, 'operator-commercial', {
+      kind: 'comPaymentRecord',
+      customer: { kind: 'organisation', id: 'org-nonexistent', category: 'organisation' },
+      method: 'bank_transfer',
+      amountMinor: 10000,
+      currency: 'BIF',
+      submittedReference: 'REF-1',
+      reason: 'Invalid org test',
+    }).error,
+    'target'
+  );
+  // Bill belonging to another customer rejected
+  assert.equal(
+    applyOperatorCommand(state, 'operator-commercial', {
+      kind: 'comPaymentRecord',
+      customer: { kind: 'organisation', id: 'org-cedar', category: 'employer' },
+      method: 'bank_transfer',
+      amountMinor: 10000,
+      currency: 'BIF',
+      submittedReference: 'REF-2',
+      billingDocumentId: 'BILL-001',
+      reason: 'Cross-customer bill test',
+    }).error,
+    'target'
+  );
+  // Currency mismatch rejected
+  assert.equal(
+    applyOperatorCommand(state, 'operator-commercial', {
+      kind: 'comPaymentRecord',
+      customer: { kind: 'organisation', id: 'org-glpa', category: 'buyer' },
+      method: 'bank_transfer',
+      amountMinor: 10000,
+      currency: 'USD',
+      submittedReference: 'REF-3',
+      billingDocumentId: 'BILL-001',
+      reason: 'Currency mismatch test',
+    }).error,
+    'price'
+  );
+  // Valid unmatched payment accepted with explicit unmatched status
+  const unmatched = applyOperatorCommand(state, 'operator-commercial', {
+    kind: 'comPaymentRecord',
+    customer: null,
+    method: 'bank_transfer',
+    amountMinor: 12000,
+    currency: 'BIF',
+    submittedReference: 'UNM-TEST',
+    reason: 'Valid unmatched transfer',
+  });
+  assert.equal(unmatched.error, undefined);
+  assert.equal(
+    projectPayments(unmatched.nextState, 'operator-commercial', 'en').find((p) => p.submittedReference === 'UNM-TEST')?.status,
+    'unmatched'
+  );
+});
+
+test('CORR-04: billing settlement status derives strictly from confirmed allocations', () => {
+  const base = asActor('operator');
+  // Before confirmation: PAY-002 is pending so BILL-001 remains issued_demo (300,000 outstanding)
+  const before = projectBillingDocuments(base, 'operator', 'en').find((b) => b.id === 'BILL-001')!;
+  assert.equal(before.status, 'issued_demo');
+  assert.equal(before.outstandingMinor, 300000);
+
+  // After independent confirmation of PAY-002 (150,000 BIF): BILL-001 derives partially_paid_demo
+  const partial = applyOperatorCommand(base, 'operator', {
+    kind: 'comPaymentConfirm',
+    paymentId: 'PAY-002',
+    decision: 'confirm',
+    reason: 'Confirm partial transfer',
+  });
+  assert.equal(partial.error, undefined);
+  const billPartial = projectBillingDocuments(partial.nextState, 'operator', 'en').find((b) => b.id === 'BILL-001')!;
+  assert.equal(billPartial.status, 'partially_paid_demo');
+  assert.equal(billPartial.allocatedTotalMinor, 150000);
+  assert.equal(billPartial.outstandingMinor, 150000);
+
+  // Record remaining 150,000 BIF and confirm by separate approver -> paid_demo
+  const rec = applyOperatorCommand(partial.nextState, 'operator-commercial', {
+    kind: 'comPaymentRecord',
+    customer: { kind: 'organisation', id: 'org-glpa', category: 'buyer' },
+    method: 'bank_transfer',
+    amountMinor: 150000,
+    currency: 'BIF',
+    submittedReference: 'FINAL-150K',
+    billingDocumentId: 'BILL-001',
+    reason: 'Final settlement demo',
+  });
+  assert.equal(rec.error, undefined);
+  // Still partially_paid_demo until confirmed!
+  assert.equal(
+    projectBillingDocuments(rec.nextState, 'operator', 'en').find((b) => b.id === 'BILL-001')!.status,
+    'partially_paid_demo'
+  );
+  const addedPay = projectPayments(rec.nextState, 'operator', 'en').find((p) => p.submittedReference === 'FINAL-150K')!;
+  const settled = applyOperatorCommand(rec.nextState, 'operator', {
+    kind: 'comPaymentConfirm',
+    paymentId: addedPay.id,
+    decision: 'confirm',
+    reason: 'Confirm final settlement',
+  });
+  assert.equal(settled.error, undefined);
+  const billPaid = projectBillingDocuments(settled.nextState, 'operator', 'en').find((b) => b.id === 'BILL-001')!;
+  assert.equal(billPaid.status, 'paid_demo');
+  assert.equal(billPaid.outstandingMinor, 0);
+});
+
+test('CORR-05: COM-002 maps to assisted verification service (not Evaluation services)', () => {
+  const state = asActor('operator');
+  const com002 = projectCommercialRequests(state, 'en').find((r) => r.id === 'COM-002')!;
+  assert.equal(com002.serviceId, 'svc-assisted-verification');
+  assert.ok(com002.serviceName.en.toLowerCase().includes('assisted verification'));
+});
+
+test('CORR-06: multiple destination toggles preserve individual history entries', () => {
+  const base = asActor('operator');
+  const t1 = applyOperatorCommand(base, 'operator', {
+    kind: 'comDestinationToggle',
+    destinationId: 'DEST-BI-BIF-BANK',
+    enabled: false,
+    reason: 'First toggle off',
+  });
+  assert.equal(t1.error, undefined);
+  const t2 = applyOperatorCommand(t1.nextState, 'operator', {
+    kind: 'comDestinationToggle',
+    destinationId: 'DEST-BI-BIF-BANK',
+    enabled: true,
+    reason: 'Second toggle on',
+  });
+  assert.equal(t2.error, undefined);
+  const dest = projectPaymentDestinations(t2.nextState).find((d) => d.id === 'DEST-BI-BIF-BANK')!;
+  assert.equal(dest.enabled, true);
+  assert.equal(dest.history.length, 3); // 2 session toggles + 1 fixture v1 entry
+  assert.equal(dest.history[0].reason, 'Second toggle on');
+  assert.equal(dest.history[1].reason, 'First toggle off');
 });

@@ -21,6 +21,7 @@ import {
 import {
   SUPPORTED_COMMERCIAL_CURRENCIES,
   evaluatePaymentApprovalEligibility,
+  projectBillingDocuments,
   projectConsumptionEvents,
   projectPaymentDestinations,
   projectPayments,
@@ -520,6 +521,24 @@ export function applyOperatorCommand(
       return { nextState: state, error: 'price' };
     }
     if (!baseCommand.submittedReference.trim()) return { nextState: state, error: 'note' };
+    // CORR-02: Validate canonical customer identity & optional billing document match/currency.
+    if (baseCommand.customer) {
+      if (baseCommand.customer.kind === 'individual') {
+        if (!Object.prototype.hasOwnProperty.call(state.people, baseCommand.customer.id)) {
+          return { nextState: state, error: 'target' };
+        }
+      } else if (!state.organisations.some((o) => o.id === baseCommand.customer!.id)) {
+        return { nextState: state, error: 'target' };
+      }
+    }
+    if (baseCommand.billingDocumentId) {
+      if (!baseCommand.customer) return { nextState: state, error: 'target' };
+      const bill = projectBillingDocuments(state, actor, 'en').find((b) => b.id === baseCommand.billingDocumentId);
+      if (!bill) return { nextState: state, error: 'target' };
+      if (bill.customer.id !== baseCommand.customer.id) return { nextState: state, error: 'target' };
+      if (bill.currency !== baseCommand.currency) return { nextState: state, error: 'price' };
+      if (bill.status === 'draft' || bill.status === 'void_demo') return { nextState: state, error: 'target' };
+    }
     const prevDemo: CommercialDemoState = state.commercialDemo ?? {};
     const seq = (prevDemo.addedPayments?.length ?? 0) + 101;
     const payId = `PAY-SIM-${seq}`;
@@ -699,6 +718,19 @@ export function applyOperatorCommand(
     if (dest.enabled === baseCommand.enabled) return { nextState: state, error: 'unchanged' };
     const prevDemo: CommercialDemoState = state.commercialDemo ?? {};
     const now = state.currentReferenceDate;
+    const prevDestHistory = prevDemo.destinationHistory?.[dest.id] ?? [];
+    const nextVersionEntry = {
+      versionNumber: dest.currentVersionNumber,
+      providerName: dest.providerName,
+      accountName: dest.accountName,
+      accountNumber: dest.accountNumber,
+      transferDetails: `${dest.transferDetails} [${baseCommand.enabled ? 'enabled' : 'disabled'}]`,
+      instructionsEn: dest.instructionsEn,
+      instructionsFr: dest.instructionsFr,
+      changedBy: actor,
+      changedAt: now,
+      reason: baseCommand.reason.trim(),
+    };
     const nextDemo: CommercialDemoState = {
       ...prevDemo,
       destinationEnabledOverrides: {
@@ -709,6 +741,10 @@ export function applyOperatorCommand(
           changedAt: now,
           reason: baseCommand.reason.trim(),
         },
+      },
+      destinationHistory: {
+        ...(prevDemo.destinationHistory ?? {}),
+        [dest.id]: [nextVersionEntry, ...prevDestHistory],
       },
       audit: [
         {

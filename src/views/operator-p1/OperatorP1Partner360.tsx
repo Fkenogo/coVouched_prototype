@@ -862,6 +862,7 @@ export function OperatorP1Partner360({
                 <button
                   type="button"
                   data-testid="partner360-open-commercial-workspace"
+                  // Note: `projection.commercial.proposals` projects canonical `ext.commercialRequests`, so `.id` is the canonical request ID (e.g. COM-001).
                   onClick={() => onNavigate({ area: 'commercial', commercialTab: 'requests', commercialRef: projection.commercial?.proposals[0]?.id })}
                   className="rounded border border-[#006B5E] bg-white px-3 py-1.5 text-xs font-medium text-[#006B5E] hover:bg-[#F0FAF8]"
                 >

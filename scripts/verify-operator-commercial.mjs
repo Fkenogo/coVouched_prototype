@@ -106,7 +106,7 @@ try {
   const billText = await page.locator('[data-testid="com-billing-detail"]').textContent();
   check('Billing BILL-001 retains historical v1 destination snapshot', Boolean(billText?.includes('0000-DEMO-0001-V1')));
 
-  // 4. Connected journey: Payment separation of duties (operator-commercial blocked from self-confirming PAY-002)
+  // 4. Connected journey: Payment separation of duties + CORR-01 / CORR-02 / CORR-03 checks
   await switchPersona('operator-commercial');
   await navCommercial().click();
   await pause(250);
@@ -115,6 +115,40 @@ try {
   await page.locator('[data-testid="com-payment-row-PAY-002"]').click();
   await pause(200);
   check('Commercial officer blocked from self-confirming PAY-002', await page.locator('[data-testid="com-approval-restricted"]').isVisible());
+
+  // CORR-01 & CORR-02: full customer list + malformed amount rejected
+  await page.locator('[data-testid="com-record-payment-btn"]').click();
+  await pause(150);
+  const custSelect = page.locator('[data-testid="com-payment-customer-select"]');
+  const custOptionsCount = await custSelect.locator('option').count();
+  check('CORR-02: customer select shows all organisations (not truncated to 6)', custOptionsCount >= 10, String(custOptionsCount));
+  check('CORR-02: selected org-glpa value matches displayed option', (await custSelect.inputValue()) === 'org-glpa');
+  const amtInput = page.locator('[data-testid="com-payment-record-form"] input').first();
+  await amtInput.fill('50000.5');
+  await page.locator('[data-testid="com-payment-record-form"]').getByRole('button', { name: /save simulated record/i }).click();
+  await pause(100);
+  check('CORR-01: decimal amount 50000.5 rejected in form', await page.locator('[data-testid="com-payment-form-error"]').isVisible());
+  await amtInput.fill('50000abc');
+  await page.locator('[data-testid="com-payment-record-form"]').getByRole('button', { name: /save simulated record/i }).click();
+  await pause(100);
+  check('CORR-01: trailing text amount 50000abc rejected in form', await page.locator('[data-testid="com-payment-form-error"]').isVisible());
+
+  // CORR-03: Destination confirmation reason resets when switching target
+  await page.locator('[data-testid="com-tab-destinations"]').click();
+  await pause(200);
+  await page.locator('[data-testid="com-dest-DEST-BI-BIF-BANK"]').getByRole('button', { name: /disable/i }).click();
+  await pause(150);
+  await page.locator('[data-testid="com-dest-confirm"] input').fill('Bank reason only');
+  await page.locator('[data-testid="com-dest-DEST-BI-BIF-MOMO"]').getByRole('button', { name: /disable/i }).click();
+  await pause(150);
+  const momoReason = await page.locator('[data-testid="com-dest-confirm"] input').inputValue();
+  check('CORR-03: destination toggle reason cleared when switching targets', momoReason === '', momoReason);
+
+  // CORR-05: COM-002 maps to Assisted verification (unpriced)
+  await page.locator('[data-testid="com-tab-requests"]').click();
+  await pause(200);
+  const com002Text = await page.locator('[data-testid="com-request-row-COM-002"]').textContent();
+  check('CORR-05: COM-002 displays Assisted verification service', Boolean(com002Text?.includes('Assisted verification')), com002Text || '');
 
   // 5. Connected journey: Partner 360 -> Commercial link
   await page.locator('[data-testid="com-tab-requests"]').click();

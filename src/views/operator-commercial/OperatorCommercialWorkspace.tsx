@@ -18,6 +18,7 @@ import {
   getCommercialPackages,
   getCommercialPricingVersions,
   getCommercialServices,
+  parseStrictNonZeroInteger,
   projectBillingDocuments,
   projectCommercialRequests,
   projectConsumptionEvents,
@@ -724,9 +725,16 @@ export function OperatorCommercialWorkspace({
                       type="button"
                       className={btnSecondaryCls}
                       onClick={() => {
-                        const delta = Number.parseInt(adjustDelta, 10);
-                        if (!Number.isSafeInteger(delta) || delta === 0 || !adjustReason.trim()) {
-                          setLocalNotice({ text: tr(lang, 'Enter non-zero integer delta and audit reason.', 'Saisissez un écart entier non nul et un motif.'), tone: 'warn' });
+                        const delta = parseStrictNonZeroInteger(adjustDelta);
+                        if (delta === null || !adjustReason.trim()) {
+                          setLocalNotice({
+                            text: tr(
+                              lang,
+                              'Enter a valid non-zero whole-number delta (no decimals or extra characters) and an audit reason.',
+                              'Saisissez un écart entier non nul valide (sans décimales ni caractères supplémentaires) et un motif.'
+                            ),
+                            tone: 'warn',
+                          });
                           return;
                         }
                         const ok = onCommand({ kind: 'comConsumptionAdjust', eventId: ev.id, deltaUnits: delta, adjustKind: 'correction', reason: adjustReason.trim() });
@@ -854,16 +862,19 @@ export function OperatorCommercialWorkspace({
 
           {selectedRef && payments.find((p) => p.id === selectedRef) && (
             <PaymentDetailPanel
+              key={`${selectedRef}-${attempt}`}
               payment={payments.find((p) => p.id === selectedRef)!}
               lang={lang}
-              attempt={attempt}
               onConfirm={(paymentId, decision, reason) => {
                 setLocalNotice(null);
                 const ok = onCommand({ kind: 'comPaymentConfirm', paymentId, decision, reason });
                 if (ok) setAttempt((n) => n + 1);
               }}
               onOpenBilling={(bid) => changeTab('billing', bid)}
-              onClose={() => changeTab('payments')}
+              onClose={() => {
+                setAttempt((n) => n + 1);
+                changeTab('payments');
+              }}
             />
           )}
 
@@ -918,8 +929,8 @@ export function OperatorCommercialWorkspace({
 
           {destConfirmId && destinations.find((d) => d.id === destConfirmId) && (
             <DestinationToggleConfirm
+              key={`${destConfirmId}-${!destinations.find((d) => d.id === destConfirmId)!.enabled}-${attempt}`}
               destination={destinations.find((d) => d.id === destConfirmId)!}
-              attempt={attempt}
               lang={lang}
               onConfirm={(destinationId, enabled, reason) => {
                 setLocalNotice(null);
@@ -929,7 +940,10 @@ export function OperatorCommercialWorkspace({
                   setAttempt((n) => n + 1);
                 }
               }}
-              onCancel={() => setDestConfirmId(null)}
+              onCancel={() => {
+                setDestConfirmId(null);
+                setAttempt((n) => n + 1);
+              }}
             />
           )}
 
@@ -944,7 +958,14 @@ export function OperatorCommercialWorkspace({
                   <div className="flex items-center gap-2">
                     <StatusBadge tone={dest.enabled ? 'ok' : 'neutral'}>{dest.enabled ? tr(lang, 'Enabled', 'Activée') : tr(lang, 'Disabled', 'Désactivée')}</StatusBadge>
                     {canDecide && (
-                      <button type="button" className={btnSecondaryCls} onClick={() => setDestConfirmId(dest.id)}>
+                      <button
+                        type="button"
+                        className={btnSecondaryCls}
+                        onClick={() => {
+                          setDestConfirmId(dest.id);
+                          setAttempt((n) => n + 1);
+                        }}
+                      >
                         {dest.enabled ? tr(lang, 'Disable', 'Désactiver') : tr(lang, 'Enable', 'Activer')}
                       </button>
                     )}

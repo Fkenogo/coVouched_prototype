@@ -34,3 +34,13 @@ Programme: `COU-OP-ALIGN-002`. This record extends the programme decision histor
 - **Historical immutability:** Changing catalogue pricing versions or payment destination versions never retrospectively alters previously issued billing documents or payment instruction snapshots.
 - **Monetary precision & currency separation:** All monetary calculations use integer minor units (`bigint`-safe integer arithmetic for BIF/KES/UGX/RWF/USD minor units) with explicit currency codes. Unlike currencies are never aggregated into a single financial total.
 - **Authorised boundary:** P1 establishes the G3 foundation and experience scaffold only. It does not authorise production monetisation, real invoicing, tax documents, payment gateways, production migrations, or changes to live customer access.
+
+## D-C08 — Founder Experience Acceptance of Commercial P1 (`COU-OP-COM-001-P1-CORR-001`, 31 December 2026)
+- **Verbatim Founder feedback:**
+  > I have previewed and the scaffolding for commercial is in place and and right direction
+  >
+  > this is acceptabled for prototype experience
+- **Scope of acceptance (G3 experience prototype only):**
+  - Tied to functional candidate `90a7e91d4722d36026644de5bb40ba17c3438f77` and immutable preview `https://a3422ed1.covouched-prototype-preview.pages.dev`.
+  - Covers the eight-tab Commercial workspace, service-based commercial model, connected synthetic records, contextual Organisation/Partner 360 links, and existing permission boundaries.
+- **Authority limit:** Does **not** authorise actual commercial policies, production pricing, real billing/invoicing, payment providers, production migrations, live customer entitlement activation, merging PR #30, or advancing the protected publication pin.

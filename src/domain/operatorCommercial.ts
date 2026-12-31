@@ -94,6 +94,30 @@ export function multiplyMinorUnits(unitMinor: number, quantity: number): number 
   return result;
 }
 
+/**
+ * Strictly parses a positive base-10 integer string with NO trailing characters,
+ * decimals, signs, or prefix truncation (CORR-01).
+ */
+export function parseStrictPositiveInteger(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const parsed = Number(trimmed);
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) return null;
+  return parsed;
+}
+
+/**
+ * Strictly parses a non-zero signed base-10 integer string with NO trailing characters,
+ * decimals, or prefix truncation (CORR-01).
+ */
+export function parseStrictNonZeroInteger(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!/^-?\d+$/.test(trimmed)) return null;
+  const parsed = Number(trimmed);
+  if (!Number.isSafeInteger(parsed) || parsed === 0) return null;
+  return parsed;
+}
+
 /** Formats integer minor units without floating-point division drift. */
 export function formatMinorMoney(amountMinor: number, currency: CommercialCurrency, lang: Language): string {
   const digits = CURRENCY_MINOR_DIGITS[currency];
@@ -427,7 +451,7 @@ export interface CommercialDemoState {
   addedAllocations?: PaymentAllocation[];
   /** Simulated receipts created on confirmation. */
   addedReceipts?: CommercialReceipt[];
-  /** Simulated destination enabled/disabled toggles keyed by destination ID. */
+  /** Simulated destination enabled/disabled toggles keyed by destination ID (latest state). */
   destinationEnabledOverrides?: Record<
     string,
     {
@@ -437,6 +461,8 @@ export interface CommercialDemoState {
       reason: string;
     }
   >;
+  /** Full per-destination toggle history preserved across multiple session transitions (CORR-06). */
+  destinationHistory?: Record<string, PaymentDestinationVersion[]>;
   /** Simulated consumption adjustments added during the session. */
   addedAdjustments?: ConsumptionAdjustment[];
   /** Simulated proposal drafts created during the session. */
@@ -527,7 +553,7 @@ export function projectCommercialRequests(state: DemoState, lang: Language): Pro
 
   const offerToService: Record<string, string> = {
     enterprise: 'svc-recruitment-tools',
-    assisted: 'svc-evaluation',
+    assisted: 'svc-assisted-verification',
     core: 'svc-core-passport',
   };
 
@@ -759,8 +785,17 @@ export function projectBillingDocuments(state: DemoState, actor: PersonaId, lang
         status: p?.status ?? 'recorded_pending',
       };
     });
+    const derivedStatus: BillingDocumentStatus =
+      doc.status === 'draft' || doc.status === 'void_demo'
+        ? doc.status
+        : allocatedTotalMinor >= doc.totalMinor && doc.totalMinor > 0
+          ? 'paid_demo'
+          : allocatedTotalMinor > 0
+            ? 'partially_paid_demo'
+            : 'issued_demo';
     return {
       ...doc,
+      status: derivedStatus,
       customerName: resolveCommercialCustomerLabel(state, doc.customer, lang),
       allocatedTotalMinor,
       outstandingMinor,
@@ -785,29 +820,36 @@ export function resolveDefaultPaymentCurrency(
 
 export function projectPaymentDestinations(state: DemoState): PaymentDestination[] {
   const overrides = state.commercialDemo?.destinationEnabledOverrides ?? {};
+  const sessionHistories = state.commercialDemo?.destinationHistory ?? {};
   return COMMERCIAL_PAYMENT_DESTINATIONS.map((dest) => {
     const ov = overrides[dest.id];
-    if (!ov) return dest;
+    const recordedHistory = sessionHistories[dest.id];
+    if (!ov && (!recordedHistory || recordedHistory.length === 0)) return dest;
+    const extraHistory: PaymentDestinationVersion[] =
+      recordedHistory && recordedHistory.length > 0
+        ? recordedHistory
+        : ov
+          ? [
+              {
+                versionNumber: dest.currentVersionNumber,
+                providerName: dest.providerName,
+                accountName: dest.accountName,
+                accountNumber: dest.accountNumber,
+                transferDetails: dest.transferDetails,
+                instructionsEn: dest.instructionsEn,
+                instructionsFr: dest.instructionsFr,
+                changedBy: ov.changedBy,
+                changedAt: ov.changedAt,
+                reason: ov.reason,
+              },
+            ]
+          : [];
     return {
       ...dest,
-      enabled: ov.enabled,
-      changedBy: ov.changedBy,
-      changedAt: ov.changedAt,
-      history: [
-        {
-          versionNumber: dest.currentVersionNumber,
-          providerName: dest.providerName,
-          accountName: dest.accountName,
-          accountNumber: dest.accountNumber,
-          transferDetails: dest.transferDetails,
-          instructionsEn: dest.instructionsEn,
-          instructionsFr: dest.instructionsFr,
-          changedBy: ov.changedBy,
-          changedAt: ov.changedAt,
-          reason: ov.reason,
-        },
-        ...dest.history,
-      ],
+      enabled: ov ? ov.enabled : dest.enabled,
+      changedBy: ov ? ov.changedBy : dest.changedBy,
+      changedAt: ov ? ov.changedAt : dest.changedAt,
+      history: [...extraHistory, ...dest.history],
     };
   });
 }
