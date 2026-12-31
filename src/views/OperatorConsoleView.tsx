@@ -172,7 +172,12 @@ export function OperatorConsoleView({
   );
 
   const navigate = (next: OperatorRoute) => {
-    setRoute((prev) => ({
+    setRoute((prev) => {
+      // A retained Trust tab or record that no longer resolves (e.g. authority restored) is dropped.
+      const kept = next.area === 'trust'
+        ? resolveOperatorRoute(state, actor, { area: 'trust', trustTab: prev.trustTab, trustRef: prev.trustRef }).allowed
+        : true;
+      return {
       ...next,
       segment:
         next.segment ??
@@ -183,9 +188,10 @@ export function OperatorConsoleView({
       partnerTab: next.partnerOrgId ? (next.partnerTab ?? 'summary') : undefined,
       legacyTab: next.area === 'existing' ? (next.legacyTab ?? activeTab) : undefined,
       // The Trust tab and open record are kept so returning from a linked record resumes the review.
-      trustTab: next.area === 'trust' && 'trustTab' in next ? next.trustTab : prev.trustTab,
-      trustRef: next.area === 'trust' && 'trustRef' in next ? next.trustRef : prev.trustRef,
-    }));
+      trustTab: next.area === 'trust' && 'trustTab' in next ? next.trustTab : kept ? prev.trustTab : undefined,
+      trustRef: next.area === 'trust' && 'trustRef' in next ? next.trustRef : kept ? prev.trustRef : undefined,
+      };
+    });
     if (next.area === 'existing' && next.legacyTab && allowedTabs.some((t) => t.id === next.legacyTab)) {
       setTab(next.legacyTab);
     }
@@ -576,7 +582,7 @@ export function OperatorConsoleView({
       );
     }
 
-    if (route.area === 'trust' && resolvedRoute.deniedReason) {
+    if (route.area === 'trust' && (resolvedRoute.deniedReason === 'area_denied' || resolvedRoute.deniedReason === 'restricted_tab')) {
       return (
         <P1DeniedState
           lang={lang}

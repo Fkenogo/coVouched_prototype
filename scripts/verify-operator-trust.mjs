@@ -241,6 +241,22 @@ try {
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('covouched_demo_state_v1')));
   const audit = JSON.stringify(stored.operatorOps?.audit ?? []);
   check('TRUST-41: internal note text is not copied to the audit trail', audit.includes('case:note') && !audit.includes('SECRET-INTERNAL-NOTE') && JSON.stringify(stored).includes('SECRET-INTERNAL-NOTE'));
+
+  // Return journey after the open record stops existing (authority restored in the existing control).
+  await openTrust();
+  await tab('Claims & authority');
+  await row('AUT-HORIZON-MARIAM');
+  await link('claim-controls');
+  await byId('operator-existing-tools').getByText('Horizon Skills Institute').first().click();
+  await pause(300);
+  await page.getByRole('button', { name: 'Activate authority' }).first().click();
+  await page.getByLabel('Reason (required)').fill('Delegation renewed (synthetic).');
+  await page.getByLabel('I confirm this representative authority change.').check();
+  await page.getByRole('button', { name: 'Confirm authority change' }).click();
+  await pause(350);
+  await openTrust();
+  check('TRUST-42: returning after the record closes shows the workspace, not a denial',
+    (await byId('trust-worklist').isVisible()) && (await byId('trust-row-AUT-HORIZON-MARIAM').count()) === 0);
 } catch (error) {
   failures.push(`exception: ${error.message}`);
   console.error(error);
