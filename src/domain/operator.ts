@@ -9,6 +9,7 @@ import {
 } from './operatorExtended';
 import type { ExtendedCommand, ExtendedOperations, OperatorPermission } from './operatorExtended';
 import { recordEvaluationOperatorFlag } from './evaluation';
+import { recordTrustOutcome, type TrustOutcomeStatus } from './operatorTrust';
 
 export type OperatorTab =
   | 'overview'
@@ -193,10 +194,11 @@ export type OperatorCommand =
   | { kind: 'release'; reason: string }
   | { kind: 'notice'; enabled: boolean; reason: string }
   | { kind: 'offer'; id: string; listed: boolean; price?: number; currency?: CatalogueOffer['currency']; reason: string }
-  | { kind: 'evaluationFlag'; assignmentId: string; reason: string };
+  | { kind: 'evaluationFlag'; assignmentId: string; reason: string }
+  | { kind: 'trustOutcome'; ref: string; status: TrustOutcomeStatus; reason: string };
 
 const BASE_COMMAND_PERMISSION: Record<
-  'account' | 'incident' | 'release' | 'notice' | 'offer' | 'evaluationFlag',
+  'account' | 'incident' | 'release' | 'notice' | 'offer' | 'evaluationFlag' | 'trustOutcome',
   OperatorPermission
 > = {
   account: 'accounts.suspend',
@@ -205,6 +207,7 @@ const BASE_COMMAND_PERMISSION: Record<
   notice: 'configuration.manage',
   offer: 'commercial.propose',
   evaluationFlag: 'evaluations.flag',
+  trustOutcome: 'support.manage',
 };
 
 export const EXTENDED_COMMAND_KINDS = Object.keys(EXTENDED_COMMAND_PERMISSION) as ExtendedCommand['kind'][];
@@ -320,6 +323,24 @@ export function applyOperatorCommand(
         },
       },
     };
+  }
+
+  if (baseCommand.kind === 'trustOutcome') {
+    const outcome = recordTrustOutcome(state, actor, baseCommand.ref, baseCommand.status, baseCommand.reason);
+    if (outcome.error) return { nextState: state, error: outcome.error };
+    const entry: OperatorAuditEntry = {
+      ...nextAuditMeta(state, ops),
+      action: `trust:${baseCommand.status}`,
+      target: baseCommand.ref,
+      targetLabel: baseCommand.ref,
+      scope: 'trust:prototype',
+      // The note stays in the matter history (support.view); audit readers may not hold that permission.
+      reason: 'Trust & Safety prototype outcome recorded; note held in the matter history.',
+      actor,
+      outcome: 'completed',
+      detail: `prototype matter status ${outcome.previous} -> ${baseCommand.status}; no account, claim or credential changed`,
+    };
+    return { nextState: { ...outcome.nextState, operatorOps: { ...ops, audit: [entry, ...ops.audit] } } };
   }
 
   const next: OperatorOperations = {

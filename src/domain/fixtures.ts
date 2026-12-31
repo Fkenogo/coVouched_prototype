@@ -593,6 +593,22 @@ export function createInitialDemoState(): DemoState {
         representatives: [],
       },
       {
+        // COU-OP-TRUST-001: synthetic claim awaiting review, for the Trust & Safety claim journey.
+        id: 'org-tanganyika',
+        name: 'Tanganyika Works Cooperative',
+        typeEn: 'Works Cooperative (Fictional)',
+        typeFr: 'Coopérative de travaux (fictive)',
+        country: 'Burundi',
+        city: 'Bujumbura',
+        claimStatus: 'under_review',
+        claimEvidenceNote: 'Synthetic delegation letter reference supplied with the claim.',
+        claimHistory: [
+          { id: 'claim-tanganyika-1', date: '2026-12-08', action: 'directory_created', note: 'Cooperative directory entry created.' },
+          { id: 'claim-tanganyika-2', date: '2026-12-12', action: 'submitted', actorName: 'Synthetic claimant', note: 'Claim submitted with a delegation letter reference.' },
+        ],
+        representatives: [],
+      },
+      {
         id: 'org-glpa',
         name: 'Great Lakes Procurement Authority',
         workspaceType: 'procurement',

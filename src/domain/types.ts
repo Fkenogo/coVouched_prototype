@@ -740,6 +740,8 @@ export interface DemoState {
   /** Simulated new-account registrant occupying the single demo registrant slot (persona `jeanne`). */
   registrant?: DemoRegistrant;
   operatorOps?: import('./operator').OperatorOperations;
+  /** Trust & Safety prototype outcomes (COU-OP-TRUST-001). Synthetic demonstration state only. */
+  trustDemo?: import('./operatorTrust').TrustDemoState;
   /** Bidding firms' private assignment, candidate and report records. */
   bidder?: import('./bidderTypes').BidderState;
   evaluation?: import('./evaluationTypes').EvaluationState;

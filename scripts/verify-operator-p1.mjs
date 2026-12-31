@@ -108,7 +108,7 @@ try {
   );
 
   // 3. Deferred area check
-  await page.locator('aside').getByRole('button', { name: /Trust & Safety/i }).click();
+  await page.locator('aside').getByRole('button', { name: /Services/i }).click();
   await pause(200);
   const deferredText = await page.locator('[data-testid="operator-p1-deferred"]').innerText();
   check('Deferred area shows honest Phase 2+ notice with no fake metrics',

@@ -46,6 +46,7 @@ import { OperatorP1Directory } from './operator-p1/OperatorP1Directory';
 import { OperatorP1Organisation360 } from './operator-p1/OperatorP1Organisation360';
 import { OperatorP1Partner360 } from './operator-p1/OperatorP1Partner360';
 import { P1DeferredAreaNotice, P1DeniedState } from './operator-p1/OperatorP1States';
+import { OperatorTrustWorkspace, type TrustViewFilters } from './operator-trust/OperatorTrustWorkspace';
 
 type TabDef = { id: OperatorTab; en: string; fr: string; permission: OperatorPermission };
 
@@ -142,6 +143,7 @@ export function OperatorConsoleView({
     classification: 'all',
     accessStatus: 'all',
   });
+  const [trustFilters, setTrustFilters] = useState<TrustViewFilters>({ status: 'all', priority: 'all', query: '' });
   const [tab, setTab] = useState<OperatorTab>('overview');
   const [message, setMessage] = useState<{ text: string; tone: 'info' | 'warn' } | null>(null);
   const role = operatorRole(state, actor);
@@ -170,7 +172,23 @@ export function OperatorConsoleView({
   );
 
   const navigate = (next: OperatorRoute) => {
-    setRoute((prev) => ({
+    setRoute((prev) => {
+      // CORR-02: Evaluate retained Trust tab and open record separately. If the record closed
+      // or disappeared elsewhere (e.g. representative authority restored), drop only trustRef
+      // and keep the operator on the selected Trust tab if it is still permitted.
+      const tabKept =
+        next.area !== 'trust'
+          ? true
+          : prev.trustTab
+            ? resolveOperatorRoute(state, actor, { area: 'trust', trustTab: prev.trustTab }).allowed
+            : false;
+      const refKept =
+        next.area !== 'trust'
+          ? true
+          : tabKept && prev.trustRef
+            ? resolveOperatorRoute(state, actor, { area: 'trust', trustTab: prev.trustTab, trustRef: prev.trustRef }).allowed
+            : false;
+      return {
       ...next,
       segment:
         next.segment ??
@@ -180,7 +198,19 @@ export function OperatorConsoleView({
       orgTab: next.orgId ? (next.orgTab ?? 'summary') : undefined,
       partnerTab: next.partnerOrgId ? (next.partnerTab ?? 'summary') : undefined,
       legacyTab: next.area === 'existing' ? (next.legacyTab ?? activeTab) : undefined,
-    }));
+      // The Trust tab and open record are kept independently so returning from a linked record resumes the review.
+      // UX-06: If switching tabs without specifying trustRef, drop any prior trustRef to avoid stale references.
+      trustTab: next.area === 'trust' && 'trustTab' in next ? next.trustTab : tabKept ? prev.trustTab : undefined,
+      trustRef:
+        next.area === 'trust' && 'trustRef' in next
+          ? next.trustRef
+          : next.area === 'trust' && 'trustTab' in next && next.trustTab !== prev.trustTab
+            ? undefined
+            : refKept
+              ? prev.trustRef
+              : undefined,
+      };
+    });
     if (next.area === 'existing' && next.legacyTab && allowedTabs.some((t) => t.id === next.legacyTab)) {
       setTab(next.legacyTab);
     }
@@ -571,6 +601,20 @@ export function OperatorConsoleView({
       );
     }
 
+    if (route.area === 'trust' && (resolvedRoute.deniedReason === 'area_denied' || resolvedRoute.deniedReason === 'restricted_tab')) {
+      return (
+        <P1DeniedState
+          lang={lang}
+          title={tr(lang, 'Trust & Safety is restricted', 'Confiance et sécurité est restreint')}
+          message={tr(
+            lang,
+            'This Trust & Safety view or record is not available with your delegated permissions.',
+            'Cette vue ou ce dossier Confiance et sécurité n’est pas accessible avec vos autorisations.'
+          )}
+        />
+      );
+    }
+
     if (resolvedRoute.deniedReason === 'deferred_area') {
       return (
         <P1DeferredAreaNotice
@@ -589,6 +633,24 @@ export function OperatorConsoleView({
 
     if (route.area === 'existing') {
       return legacyConsoleBody;
+    }
+
+    if (route.area === 'trust') {
+      return (
+        <OperatorTrustWorkspace
+          state={state}
+          actor={actor}
+          lang={lang}
+          tab={route.trustTab}
+          selectedRef={route.trustRef}
+          filters={trustFilters}
+          message={message}
+          onChangeFilters={setTrustFilters}
+          onSelect={(trustTab, trustRef) => navigate({ area: 'trust', trustTab, trustRef })}
+          onNavigate={navigate}
+          onCommand={execute}
+        />
+      );
     }
 
     if (route.area === 'directory') {

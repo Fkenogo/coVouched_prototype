@@ -335,11 +335,12 @@ test('Analytics exposes reporting periods, explicit denominators, support age an
   assert.equal(all.verificationCompletion.numerator, 1);
   assert.equal(all.verificationCompletion.denominator, 3);
 
-  // Organisation claims: one recent decision in 90d, three over all records.
+  // Organisation claims: one recent decision in 90d, three over all records, plus the one
+  // synthetic claim still under review (COU-OP-TRUST-001).
   assert.equal(last90.organisationClaimProcessing.numerator, 1);
-  assert.equal(last90.organisationClaimProcessing.denominator, 1);
+  assert.equal(last90.organisationClaimProcessing.denominator, 2);
   assert.equal(all.organisationClaimProcessing.numerator, 3);
-  assert.equal(all.organisationClaimProcessing.denominator, 3);
+  assert.equal(all.organisationClaimProcessing.denominator, 4);
 
   // Partner invitation acceptance and private enquiry responses.
   assert.equal(all.partnerInvitationAcceptance.numerator, 0);
