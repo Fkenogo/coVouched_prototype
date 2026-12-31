@@ -39,8 +39,9 @@ readonly STABLE_URL="https://covouched-prototype-preview.pages.dev"
 readonly WRANGLER_VERSION="4.177.0"
 # Hardcoded protected baseline (advance ONLY via reviewed commit after each
 # authorised publication succeeds; never overridable via environment variable).
-# Reconciled to 017b1da under COU-OP-ALIGN-002-P3-INT-001 (deployment 9f118b8e-e25a-40d6-ba51-523ff07868ab).
-readonly PROTECTED_CANDIDATE_SHA="c2a15a1d523cb478dfd678512fc49b305f3ee7f4"
+# Reconciled to 38d0bbb under COU-OP-COM-001-P1-INT-001 (immutable https://86258ee7.covouched-prototype-preview.pages.dev, bundle assets/index-ChXhSAVc.js).
+# Previous pin c2a15a1 (COU-OP-OPS-001-INT-001, https://64ed50f3.covouched-prototype-preview.pages.dev) preserved as recovery deployment.
+readonly PROTECTED_CANDIDATE_SHA="38d0bbb721bedb23db4ba36e332e5f2e452a6891"
 readonly BUN_BIN="${BUN_BIN:-bun}"
 
 DRY_RUN=false
