@@ -61,6 +61,15 @@ export default defineConfig(() => {
         maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           cleanupOutdatedCaches: true,
+          // INT-03: `injectRegister: false` stops vite-plugin-pwa from applying its
+          // autoUpdate defaults, so the generated worker only skipped waiting on an
+          // explicit message that the autoUpdate client never sends. A new build then
+          // waited behind the old worker while any tab stayed open, and the old
+          // precached index.html kept serving the previous bundle. Set the
+          // autoUpdate defaults explicitly so updates activate and the existing
+          // client reload handler fires. Offline precaching is unchanged.
+          skipWaiting: true,
+          clientsClaim: true,
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

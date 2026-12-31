@@ -231,11 +231,17 @@ function CaseActions({ supportCase, state, lang, actor, execute }: PanelProps & 
   );
 }
 
-export function OperatorSupportPanel({ state, lang, actor, execute }: PanelProps) {
+export function OperatorSupportPanel({
+  state,
+  lang,
+  actor,
+  execute,
+  initialCaseId,
+}: PanelProps & { initialCaseId?: string }) {
   const ext = getExtendedOperations(state);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
-  const [selectedId, setSelectedId] = useState('SUP-001');
+  const [selectedId, setSelectedId] = useState(initialCaseId ?? 'SUP-001');
   const q = query.trim().toLowerCase();
   const filtered = ext.cases
     .filter((c) => !q || [c.id, c.titleEn, c.titleFr, c.descriptionEn, c.descriptionFr, c.category].join(' ').toLowerCase().includes(q))

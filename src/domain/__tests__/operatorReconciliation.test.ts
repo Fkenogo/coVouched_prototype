@@ -350,8 +350,9 @@ test('Analytics exposes reporting periods, explicit denominators, support age an
   assert.equal(last90.privateEnquiryResponses.rate, 0.25);
 
   // Support backlog snapshot with age in days and explicit unavailable list.
-  assert.equal(all.supportBacklog.open, 5);
-  assert.equal(all.supportBacklog.escalated, 0);
+  // Seeded unresolved cases: SUP-001, SUP-002, SUP-003, SUP-004, SUP-005, SUP-007 (escalated), SUP-008.
+  assert.equal(all.supportBacklog.open, 7);
+  assert.equal(all.supportBacklog.escalated, 1);
   assert.ok((all.supportBacklog.averageAgeDays ?? 0) > 0);
   assert.ok((all.supportBacklog.oldestAgeDays ?? 0) >= (all.supportBacklog.averageAgeDays ?? 0));
   assert.ok(all.unavailable.includes('live_traffic'));
@@ -359,7 +360,7 @@ test('Analytics exposes reporting periods, explicit denominators, support age an
 
   // Resolving a case reduces the backlog snapshot.
   const resolved = applyOperatorCommand(s, 'operator-support', { kind: 'caseResolve', id: 'SUP-001', resolution: 'Guidance sent', reason: 'Resolved' }).nextState;
-  assert.equal(getOperatorAnalytics(resolved, 'all').supportBacklog.open, 4);
+  assert.equal(getOperatorAnalytics(resolved, 'all').supportBacklog.open, 6);
 });
 
 test('Explicitly removed permissions persist through state reconstruction and reload', () => {

@@ -1,6 +1,6 @@
 import type { DemoState, Language, PersonaId } from './types';
 import { canOperate, type OperatorTab } from './operator';
-import type { OperatorPermission } from './operatorExtended';
+import { getExtendedOperations, isOperatorPersona, type OperatorPermission } from './operatorExtended';
 import { hasPartnerRelationship } from './organisationIdentity';
 
 export type OperatorAreaId =
@@ -173,7 +173,9 @@ export const DIRECTORY_SEGMENTS: DirectorySegmentDef[] = [
     id: 'individuals',
     en: 'Individuals',
     fr: 'Personnes',
-    phase1Active: false,
+    phase1Active: true,
+    // Aggregate-only entry is also intentionally permitted for `analytics.view` (D05);
+    // individual search and compact Account Summary strictly require `accounts.view` (D06).
     requiredPermission: 'accounts.view',
     legacyTab: 'accounts',
   },
@@ -235,7 +237,9 @@ export interface OperatorRoute {
   orgTab?: Organisation360TabId;
   partnerOrgId?: string;
   partnerTab?: Partner360TabId;
+  individualAccountRef?: string;
   legacyTab?: OperatorTab;
+  legacyCaseId?: string;
 }
 
 export type OperatorDeniedReason =
@@ -247,6 +251,7 @@ export type OperatorDeniedReason =
   | 'unknown_organisation'
   | 'unknown_partner'
   | 'not_a_partner'
+  | 'unknown_individual'
   | 'restricted_tab'
   | 'legacy_tab_denied';
 
@@ -269,6 +274,9 @@ export function getFirstPermittedDirectorySegment(
 ): DirectorySegmentId | null {
   if (canOperate(state, actor, 'organisations.view')) return 'organisations';
   if (canOperate(state, actor, 'partners.view')) return 'partners';
+  if (canOperate(state, actor, 'accounts.view') || canOperate(state, actor, 'analytics.view')) {
+    return 'individuals';
+  }
   return null;
 }
 
@@ -316,6 +324,19 @@ export function resolveOperatorRoute(
         areaDef,
       };
     }
+    if (legacyTab === 'support' && typeof requested.legacyCaseId === 'string') {
+      const candidateCaseId = requested.legacyCaseId.trim();
+      const caseExists =
+        candidateCaseId.length > 0 &&
+        getExtendedOperations(state).cases.some((c) => c.id === candidateCaseId);
+      if (caseExists) {
+        return {
+          route: { area: 'existing', legacyTab, legacyCaseId: candidateCaseId },
+          allowed: true,
+          areaDef,
+        };
+      }
+    }
     return {
       route: { area: 'existing', legacyTab },
       allowed: true,
@@ -335,6 +356,54 @@ export function resolveOperatorRoute(
   if (areaDef.id === 'directory') {
     const segment = requested.segment ?? getFirstPermittedDirectorySegment(state, actor) ?? 'organisations';
     const segDef = DIRECTORY_SEGMENTS.find((s) => s.id === segment) ?? DIRECTORY_SEGMENTS[0];
+    if (segDef.id === 'individuals') {
+      const canViewAccounts = canOperate(state, actor, 'accounts.view');
+      const canViewPopulation = canOperate(state, actor, 'analytics.view');
+      if (!canViewAccounts && !canViewPopulation) {
+        return {
+          route: { area: 'directory', segment: 'individuals' },
+          allowed: false,
+          deniedReason: 'segment_denied',
+          areaDef,
+        };
+      }
+      if (requested.individualAccountRef) {
+        if (!canViewAccounts) {
+          return {
+            route: {
+              area: 'directory',
+              segment: 'individuals',
+              individualAccountRef: requested.individualAccountRef,
+            },
+            allowed: false,
+            deniedReason: 'segment_denied',
+            areaDef,
+          };
+        }
+        const ref = requested.individualAccountRef;
+        if (
+          isOperatorPersona(ref as PersonaId) ||
+          !Object.prototype.hasOwnProperty.call(state.people, ref)
+        ) {
+          return {
+            route: { area: 'directory', segment: 'individuals', individualAccountRef: ref },
+            allowed: false,
+            deniedReason: 'unknown_individual',
+            areaDef,
+          };
+        }
+        return {
+          route: { area: 'directory', segment: 'individuals', individualAccountRef: ref },
+          allowed: true,
+          areaDef,
+        };
+      }
+      return {
+        route: { area: 'directory', segment: 'individuals' },
+        allowed: true,
+        areaDef,
+      };
+    }
     if (!canOperate(state, actor, segDef.requiredPermission)) {
       return {
         route: { area: 'directory', segment: segDef.id },

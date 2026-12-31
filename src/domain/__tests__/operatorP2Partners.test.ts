@@ -25,7 +25,8 @@ test('P2-NAV: Partners segment is active and Partner 360 exposes all 7 required 
 
   const individualsSeg = DIRECTORY_SEGMENTS.find((s) => s.id === 'individuals');
   assert.ok(individualsSeg);
-  assert.equal(individualsSeg.phase1Active, false);
+  // P3-REV-001 activates the search-first Individuals segment.
+  assert.equal(individualsSeg.phase1Active, true);
 
   assert.deepEqual(
     PARTNER_360_TABS.map((t) => t.id),

@@ -31,6 +31,7 @@ Adopt a clean, compact, minimalistic operational interface:
 - Organisation 360, Partner 360, and Individual Account 360 must help operators **understand issues**, **identify relevant destinations**, and **provide authorised assistance**.
 - Actionable summary counts and attention items lead directly to the relevant detail tab or, where supported, the correct entity-scoped workflow.
 - **No duplicated operational engines** inside individual 360 views.
+- *Update (30 December 2026):* Per **`COU-OP-ALIGN-002-P3-REV-001`** ([decisions record](COU-OP-ALIGN-002-P3-REV-001-DECISIONS.md), `D01`–`D06`), the **Individual Account 360** reference above is superseded by a search-first Individuals Directory and a compact Account Summary. Organisation 360 and Partner 360 remain unchanged.
 
 ### D. Prototype Adoption Direction
 The Founder directed that the **complete accepted coVouched prototype will become the application foundation of the main coVouched application** rather than being discarded and rebuilt greenfield.
