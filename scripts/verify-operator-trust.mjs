@@ -222,7 +222,9 @@ try {
   await tab('Reports & disputes');
   check('TRUST-34: prototype outcome persists', (await byId('trust-row-DSP-004').innerText()).includes('Resolved'));
 
-  // French
+  // French (fresh entry after reload ensures default landing tab is verified)
+  await page.reload({ waitUntil: 'networkidle' });
+  await pause(400);
   await setLang('FR');
   await openTrust();
   check('TRUST-35a: French default landing tab is Résumé',
