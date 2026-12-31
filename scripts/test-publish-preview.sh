@@ -9,7 +9,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PUBLISH="${SCRIPT_DIR}/publish-preview.sh"
-EXPECTED_PIN="017b1da82ebc8e02b1e5b8760df5321b9e314582"
+EXPECTED_PIN="443897fa5f783304306eb0654742de32a3cab594"
 PASS=0
 FAIL=0
 

@@ -46,3 +46,19 @@ adoption. This approval covers a prototype only: no production engine, enforceme
   - Functional candidate `f1347475864ab01e901822134ca7d3d581155cd7`
   - Immutable candidate preview: `https://4bb410a5.covouched-prototype-preview.pages.dev`
 - **Authority limit:** Authorises prototype integration into `main` and publication to the stable prototype preview under existing standing authority and publication safeguards. Does **not** authorise production engineering adoption, new permissions, database migrations, or additional expenditure.
+
+## D-T07 — Phase 2 closure: Directory and Trust Management (`COU-OP-TRUST-001-INT-001`, 31 December 2026)
+- **Integration & publication:** PR #26 merged into `main` via history-preserving `--merge` at `443897fa5f783304306eb0654742de32a3cab594` (ancestors verified: `e63cd00`, `f134747`, `1a48b4a`, `ce5a4f9`). Published to stable preview `https://covouched-prototype-preview.pages.dev` (deployment `595981c6-f6fa-4405-b95f-eaafb18abde9`, immutable `https://595981c6.covouched-prototype-preview.pages.dev`, bundle `assets/index-ZMSTKk-D.js`, SHA-256 `c40727007a77097a572bf65fa09c13100064a19e4cd02a5b419f35dff4b6961c`).
+- **Publication-control reconciliation:** `PROTECTED_CANDIDATE_SHA` and `EXPECTED_PIN` advanced to `443897fa5f783304306eb0654742de32a3cab594` in a bounded closure PR (`chore/cou-op-trust-001-closure`, 31/31 safeguards pass).
+- **Phase 2 status:** **CLOSED** (prototype G3 stage). Both **Unified Directory** (Organisations, Partners, Individuals) and **Trust & Safety** (6-tab experience) are integrated, hosted-verified, and Founder-accepted as prototypes.
+- **Next experience alignment area:** **Services** (not started under this assignment).
+- **Retained production engineering deferrals (not implemented in prototype):**
+  - Production authentication and authorisation.
+  - Persistent case management.
+  - Production verification and enforcement engines.
+  - Sanction and appeal policy.
+  - Exceptional evidence access.
+  - Immutable server-side audit.
+  - Production-scale retrieval and aggregation.
+  - Database migrations.
+  - Native French copy review.
