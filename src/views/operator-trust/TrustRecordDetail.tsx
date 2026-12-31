@@ -64,6 +64,7 @@ export function TrustRecordDetail({
   onCommand: (command: OperatorCommand) => boolean;
 }) {
   const [reason, setReason] = useState('');
+  const [escalationReason, setEscalationReason] = useState('');
   const [confirmed, setConfirmed] = useState(false);
   const org = record.orgName ? state.organisations.find((o) => o.id === record.orgId) : undefined;
   const isClaim = record.source === 'organisation_record';
@@ -103,6 +104,7 @@ export function TrustRecordDetail({
   const run = (command: OperatorCommand) => {
     if (onCommand(command)) {
       setReason('');
+      setEscalationReason('');
       setConfirmed(false);
     }
   };
@@ -210,9 +212,15 @@ export function TrustRecordDetail({
             {claimDecision
               ? tr(lang, 'Reason (recorded in the audit trail)', 'Motif (inscrit au journal d’audit)')
               : caseActions
-                ? tr(lang, 'Note or reason (only an escalation reason is copied to the audit trail)', 'Note ou motif (seul un motif d’escalade est copié au journal d’audit)')
+                ? tr(lang, 'Internal note or resolution (kept in this case only — not copied to the audit trail)', 'Note interne ou résolution (conservée dans ce dossier — non copiée au journal d’audit)')
                 : tr(lang, 'Outcome note (kept in this matter’s history)', 'Note de résultat (conservée dans l’historique du dossier)')}
-            <textarea value={reason} onChange={(e) => setReason(e.target.value)} className={`${inputCls} mt-1 w-full`} rows={2} />
+            <textarea
+              data-testid={caseActions ? 'trust-case-note' : 'trust-reason'}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              className={`${inputCls} mt-1 w-full`}
+              rows={2}
+            />
           </label>
 
           {claimDecision && (
@@ -234,18 +242,44 @@ export function TrustRecordDetail({
           )}
 
           {caseActions && (
-            <div className="mt-2 flex flex-wrap gap-2">
-              <button type="button" className={btnSecondaryCls} disabled={!reason.trim()} onClick={() => run({ kind: 'caseNote', id: record.ref, note: reason, reason: 'Internal note added from Trust & Safety.' })}>
-                {tr(lang, 'Add internal note', 'Ajouter une note interne')}
-              </button>
-              {record.status !== 'escalated' && (
-                <button type="button" className={btnSecondaryCls} disabled={!reason.trim()} onClick={() => run({ kind: 'caseEscalate', id: record.ref, reason })}>
-                  {tr(lang, 'Escalate', 'Escalader')}
+            <div className="mt-2 space-y-3">
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={btnSecondaryCls} disabled={!reason.trim()} onClick={() => run({ kind: 'caseNote', id: record.ref, note: reason, reason: 'Internal note added from Trust & Safety.' })}>
+                  {tr(lang, 'Add internal note', 'Ajouter une note interne')}
                 </button>
+                <button type="button" className={btnCls} disabled={!reason.trim()} onClick={() => run({ kind: 'caseResolve', id: record.ref, resolution: reason, reason: 'Resolution recorded from Trust & Safety.' })}>
+                  {tr(lang, 'Record resolution', 'Enregistrer la résolution')}
+                </button>
+              </div>
+              {record.status !== 'escalated' && (
+                <div className="rounded border border-[#E6ECEF] bg-[#F8FBFC] p-2.5">
+                  <label className="block text-xs font-medium text-[#101820]">
+                    {tr(
+                      lang,
+                      'Escalation reason (recorded in the audit trail — do not paste private case notes)',
+                      'Motif d’escalade (inscrit au journal d’audit — ne pas coller de notes internes)'
+                    )}
+                    <input
+                      type="text"
+                      data-testid="trust-escalation-reason"
+                      value={escalationReason}
+                      onChange={(e) => setEscalationReason(e.target.value)}
+                      placeholder={tr(lang, 'e.g. Escalated for senior review', 'ex. Escaladé pour examen senior')}
+                      className={`${inputCls} mt-1 w-full`}
+                    />
+                  </label>
+                  <div className="mt-2">
+                    <button
+                      type="button"
+                      className={btnSecondaryCls}
+                      disabled={!escalationReason.trim()}
+                      onClick={() => run({ kind: 'caseEscalate', id: record.ref, reason: escalationReason })}
+                    >
+                      {tr(lang, 'Escalate', 'Escalader')}
+                    </button>
+                  </div>
+                </div>
               )}
-              <button type="button" className={btnCls} disabled={!reason.trim()} onClick={() => run({ kind: 'caseResolve', id: record.ref, resolution: reason, reason: 'Resolution recorded from Trust & Safety.' })}>
-                {tr(lang, 'Record resolution', 'Enregistrer la résolution')}
-              </button>
             </div>
           )}
 

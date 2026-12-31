@@ -166,3 +166,98 @@ test('TRUST-AUDIT: outcome note text stays out of the audit trail', () => {
   assert.ok(!JSON.stringify(result.nextState.operatorOps?.audit).includes('SECRET-NOTE'));
   assert.ok(JSON.stringify(result.nextState.trustDemo).includes('SECRET-NOTE'));
 });
+
+test('TRUST-CORR-01: support case notes and resolutions stay out of audit and unauthorised views', () => {
+  const noted = applyOperatorCommand(seed, 'operator-support', {
+    kind: 'caseNote',
+    id: 'SUP-002',
+    note: 'PRIVATE-CASE-NOTE-991',
+    reason: 'Internal note added from Trust & Safety.',
+  });
+  assert.equal(noted.error, undefined);
+  assert.ok(!JSON.stringify(noted.nextState.operatorOps?.audit).includes('PRIVATE-CASE-NOTE-991'));
+  assert.ok(JSON.stringify(projectTrustRecords(noted.nextState, 'operator-support')).includes('PRIVATE-CASE-NOTE-991'));
+  assert.ok(!JSON.stringify(projectTrustRecords(noted.nextState, 'operator-commercial')).includes('PRIVATE-CASE-NOTE-991'));
+  assert.ok(!JSON.stringify(projectTrustRecords(noted.nextState, 'aline')).includes('PRIVATE-CASE-NOTE-991'));
+
+  const escalated = applyOperatorCommand(noted.nextState, 'operator-support', {
+    kind: 'caseEscalate',
+    id: 'SUP-002',
+    reason: 'Escalated for senior review.',
+  });
+  assert.equal(escalated.error, undefined);
+  const escAudit = JSON.stringify(escalated.nextState.operatorOps?.audit);
+  assert.ok(escAudit.includes('Escalated for senior review.'));
+  assert.ok(!escAudit.includes('PRIVATE-CASE-NOTE-991'));
+
+  const resolved = applyOperatorCommand(escalated.nextState, 'operator-support', {
+    kind: 'caseResolve',
+    id: 'SUP-002',
+    resolution: 'PRIVATE-RESOLUTION-DETAIL-774',
+    reason: 'Resolution recorded from Trust & Safety.',
+  });
+  assert.equal(resolved.error, undefined);
+  assert.ok(!JSON.stringify(resolved.nextState.operatorOps?.audit).includes('PRIVATE-RESOLUTION-DETAIL-774'));
+  assert.ok(!JSON.stringify(projectTrustRecords(resolved.nextState, 'operator-commercial')).includes('PRIVATE-RESOLUTION-DETAIL-774'));
+});
+
+test('TRUST-CORR-03: Commercial Claims access is strictly read-only metadata with zero decision/enforcement actions', () => {
+  const commRecords = projectTrustRecords(seed, 'operator-commercial');
+  assert.ok(commRecords.length > 0);
+  assert.ok(commRecords.every((r) => r.tabs.length === 1 && r.tabs[0] === 'claims'));
+  assert.ok(commRecords.every((r) => r.source === 'organisation_record'));
+  const serialized = JSON.stringify(commRecords);
+  assert.ok(!serialized.includes('supportCaseId'));
+  assert.ok(!serialized.includes('ownerName'));
+
+  assert.equal(
+    applyOperatorCommand(seed, 'operator-commercial', {
+      kind: 'organisation',
+      id: 'org-tanganyika',
+      decision: 'approved',
+      reason: 'Unauthorised commercial approval',
+    }).error,
+    'denied'
+  );
+  assert.equal(
+    applyOperatorCommand(seed, 'operator-commercial', {
+      kind: 'caseNote',
+      id: 'SUP-002',
+      note: 'Attempt',
+      reason: 'Unauthorised note',
+    }).error,
+    'denied'
+  );
+  assert.equal(
+    applyOperatorCommand(seed, 'operator-commercial', {
+      kind: 'caseEscalate',
+      id: 'SUP-002',
+      reason: 'Unauthorised escalation',
+    }).error,
+    'denied'
+  );
+  assert.equal(
+    applyOperatorCommand(seed, 'operator-commercial', {
+      kind: 'representativeStatus',
+      id: 'org-horizon',
+      personId: 'mariam',
+      status: 'active',
+      reason: 'Unauthorised authority change',
+    }).error,
+    'denied'
+  );
+});
+
+test('TRUST-CORR-04: Synthetic org-tanganyika fixture keeps existing orgs and partner relationships intact', () => {
+  const tanganyika = seed.organisations.find((o) => o.id === 'org-tanganyika');
+  assert.ok(tanganyika, 'org-tanganyika fixture present');
+  assert.equal(tanganyika.claimStatus, 'under_review');
+  assert.ok(seed.organisations.some((o) => o.id === 'org-kigali-advisory'));
+  assert.ok(seed.organisations.some((o) => o.id === 'org-horizon'));
+  assert.ok(seed.organisations.some((o) => o.id === 'org-glpa'));
+  assert.deepEqual(
+    seed.organisations.filter((o) => o.isPartnerWorkspace).map((o) => o.id).sort(),
+    ['org-northfield', 'org-riftvalley']
+  );
+  assert.equal(seed.organisations.length, 11);
+});

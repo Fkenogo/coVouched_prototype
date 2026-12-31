@@ -257,6 +257,29 @@ try {
   await openTrust();
   check('TRUST-42: returning after the record closes shows the workspace, not a denial',
     (await byId('trust-worklist').isVisible()) && (await byId('trust-row-AUT-HORIZON-MARIAM').count()) === 0);
+  check('TRUST-43: CORR-02 returning after record closes keeps the Claims & authority tab selected',
+    (await page.getByRole('tab', { name: 'Claims & authority' }).getAttribute('aria-selected')) === 'true');
+
+  // CORR-01: Escalation uses a dedicated audit-reason field separate from the internal case note box.
+  await tab('Reports & disputes');
+  await row('SUP-002');
+  await byId('trust-case-note').fill('PRIVATE-DO-NOT-AUDIT-NOTE');
+  const escalateBtn = page.getByRole('button', { name: 'Escalate', exact: true });
+  const disabledWithoutEscReason = await escalateBtn.isDisabled();
+  await byId('trust-escalation-reason').fill('Escalated for senior review.');
+  await escalateBtn.click();
+  await pause(300);
+  const storedAfterEsc = await page.evaluate(() => JSON.parse(localStorage.getItem('covouched_demo_state_v1')));
+  const auditAfterEsc = JSON.stringify(storedAfterEsc.operatorOps?.audit ?? []);
+  check('TRUST-44: CORR-01 escalation requires separate reason and keeps note text out of audit',
+    disabledWithoutEscReason && auditAfterEsc.includes('Escalated for senior review.') && !auditAfterEsc.includes('PRIVATE-DO-NOT-AUDIT-NOTE'));
+
+  // CORR-03: Commercial Claims detail is read-only with zero decision/enforcement actions.
+  await switchPersona('operator-commercial');
+  await openTrust();
+  await row('CLM-TANGANYIKA');
+  check('TRUST-45: CORR-03 commercial claim detail has no decision or case actions',
+    (await page.getByRole('button', { name: /Approve claim|Decline claim|Add internal note|Escalate|Record resolution/ }).count()) === 0);
 } catch (error) {
   failures.push(`exception: ${error.message}`);
   console.error(error);

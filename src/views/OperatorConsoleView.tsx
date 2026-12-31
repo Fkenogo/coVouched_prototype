@@ -173,10 +173,21 @@ export function OperatorConsoleView({
 
   const navigate = (next: OperatorRoute) => {
     setRoute((prev) => {
-      // A retained Trust tab or record that no longer resolves (e.g. authority restored) is dropped.
-      const kept = next.area === 'trust'
-        ? resolveOperatorRoute(state, actor, { area: 'trust', trustTab: prev.trustTab, trustRef: prev.trustRef }).allowed
-        : true;
+      // CORR-02: Evaluate retained Trust tab and open record separately. If the record closed
+      // or disappeared elsewhere (e.g. representative authority restored), drop only trustRef
+      // and keep the operator on the selected Trust tab if it is still permitted.
+      const tabKept =
+        next.area !== 'trust'
+          ? true
+          : prev.trustTab
+            ? resolveOperatorRoute(state, actor, { area: 'trust', trustTab: prev.trustTab }).allowed
+            : false;
+      const refKept =
+        next.area !== 'trust'
+          ? true
+          : tabKept && prev.trustRef
+            ? resolveOperatorRoute(state, actor, { area: 'trust', trustTab: prev.trustTab, trustRef: prev.trustRef }).allowed
+            : false;
       return {
       ...next,
       segment:
@@ -187,9 +198,9 @@ export function OperatorConsoleView({
       orgTab: next.orgId ? (next.orgTab ?? 'summary') : undefined,
       partnerTab: next.partnerOrgId ? (next.partnerTab ?? 'summary') : undefined,
       legacyTab: next.area === 'existing' ? (next.legacyTab ?? activeTab) : undefined,
-      // The Trust tab and open record are kept so returning from a linked record resumes the review.
-      trustTab: next.area === 'trust' && 'trustTab' in next ? next.trustTab : kept ? prev.trustTab : undefined,
-      trustRef: next.area === 'trust' && 'trustRef' in next ? next.trustRef : kept ? prev.trustRef : undefined,
+      // The Trust tab and open record are kept independently so returning from a linked record resumes the review.
+      trustTab: next.area === 'trust' && 'trustTab' in next ? next.trustTab : tabKept ? prev.trustTab : undefined,
+      trustRef: next.area === 'trust' && 'trustRef' in next ? next.trustRef : refKept ? prev.trustRef : undefined,
       };
     });
     if (next.area === 'existing' && next.legacyTab && allowedTabs.some((t) => t.id === next.legacyTab)) {

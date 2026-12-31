@@ -22,3 +22,8 @@ adoption. This approval covers a prototype only: no production engine, enforceme
 - One matter may be listed in two tabs (for example a representation dispute) under one reference.
 - Prototype-only matters are labelled, and their outcomes are recorded through the existing operator command and audit path with `support.manage`.
 - One synthetic organisation with a claim under review is seeded so existing claim controls can be demonstrated.
+
+## D-T04 — CORR-001 clarifications (`COU-OP-TRUST-001-CORR-001`, 31 December 2026)
+- **Commercial Claims access (prototype permission reuse):** The Commercial operator role retains read-only access to **Claims & authority** solely through its existing `organisations.view` permission, limited to organisation claim and representative authority metadata. It receives zero support case notes, private evidence, or investigation contents, and cannot decide claims, manage disputes, or take enforcement actions. Finer Trust & Safety permissions remain deferred to production engineering.
+- **Audit and case-note separation:** Escalation uses a dedicated `escalationReason` input separate from the internal case note / resolution field so private case notes are never copied into audit-reason entries.
+- **Tab return position:** Returning to Trust & Safety evaluates tab access and open-record access independently, so closing or resolving a linked record elsewhere keeps the operator on the selected Trust tab (falling back to the first permitted tab only when the tab itself is no longer accessible).
