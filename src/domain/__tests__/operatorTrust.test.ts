@@ -10,12 +10,15 @@ import {
   getExtendedOperations,
   getOperatorOperations,
   getPermittedTrustTabs,
+  getPermittedTrustViewTabs,
+  hasPartnerRelationship,
   projectTrustNeedsAttention,
   projectTrustRecords,
   type DemoState,
   type OperatorPermission,
   type PersonaId,
   type TrustTabId,
+  type TrustViewTabId,
 } from '../index';
 import { resolveOperatorRoute } from '../operatorNavigation';
 import { projectOperatorShell } from '../operatorProjections';
@@ -256,8 +259,31 @@ test('TRUST-CORR-04: Synthetic org-tanganyika fixture keeps existing orgs and pa
   assert.ok(seed.organisations.some((o) => o.id === 'org-horizon'));
   assert.ok(seed.organisations.some((o) => o.id === 'org-glpa'));
   assert.deepEqual(
-    seed.organisations.filter((o) => o.isPartnerWorkspace).map((o) => o.id).sort(),
+    seed.organisations.filter((o) => hasPartnerRelationship(o)).map((o) => o.id).sort(),
     ['org-northfield', 'org-riftvalley']
   );
   assert.equal(seed.organisations.length, 11);
+});
+
+test('TRUST-UX-01: six-tab Summary structure defaults to Summary and enforces permission-aware routes', () => {
+  assert.deepEqual(getPermittedTrustViewTabs(seed, 'operator'), ['summary', ...TABS]);
+  assert.deepEqual(getPermittedTrustViewTabs(seed, 'operator-support'), ['summary', ...TABS]);
+  assert.deepEqual(getPermittedTrustViewTabs(seed, 'operator-commercial'), ['summary', 'claims']);
+  assert.deepEqual(getPermittedTrustViewTabs(seed, 'aline'), []);
+
+  const defaultRoute = resolveOperatorRoute(seed, 'operator', { area: 'trust' });
+  assert.equal(defaultRoute.allowed, true);
+  assert.equal(defaultRoute.route.trustTab, 'summary');
+
+  const commDefault = resolveOperatorRoute(seed, 'operator-commercial', { area: 'trust' });
+  assert.equal(commDefault.allowed, true);
+  assert.equal(commDefault.route.trustTab, 'summary');
+
+  const refOnSummary = resolveOperatorRoute(seed, 'operator', {
+    area: 'trust',
+    trustTab: 'summary' as TrustViewTabId,
+    trustRef: 'DSP-004',
+  });
+  assert.equal(refOnSummary.allowed, false);
+  assert.equal(refOnSummary.deniedReason, 'unknown_record');
 });

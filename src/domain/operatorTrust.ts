@@ -9,6 +9,7 @@ import { hasPartnerRelationship } from './organisationIdentity';
 import type { DemoState, InvitationStatus, Organisation, PersonaId } from './types';
 
 export type TrustTabId = 'verification' | 'claims' | 'credentials' | 'disputes' | 'moderation';
+export type TrustViewTabId = 'summary' | TrustTabId;
 
 export interface Text {
   en: string;
@@ -81,8 +82,20 @@ export const TRUST_TABS: { id: TrustTabId; label: Text; permission: OperatorPerm
   { id: 'moderation', label: t('Moderation', 'Modération'), permission: 'support.view' },
 ];
 
+export const TRUST_SUMMARY_TAB: { id: 'summary'; label: Text } = {
+  id: 'summary',
+  label: t('Summary', 'Résumé'),
+};
+
 export function getPermittedTrustTabs(state: DemoState, actor: PersonaId): TrustTabId[] {
   return TRUST_TABS.filter((tab) => canOperate(state, actor, tab.permission)).map((tab) => tab.id);
+}
+
+/** Contextual Trust & Safety tabs including the permission-aware Summary landing tab. */
+export function getPermittedTrustViewTabs(state: DemoState, actor: PersonaId): TrustViewTabId[] {
+  const operational = getPermittedTrustTabs(state, actor);
+  if (!operational.length) return [];
+  return ['summary', ...operational];
 }
 
 export type TrustStatusFilter = 'all' | 'unresolved' | TrustStatusId;

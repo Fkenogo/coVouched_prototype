@@ -8,7 +8,7 @@ const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
 
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:4245';
-const OUT = join(process.cwd(), 'docs/screenshots/cou-op-trust-001');
+const OUT = join(process.cwd(), 'docs/screenshots/cou-op-trust-001-ux-001');
 const SAVE_SHOTS = process.env.SAVE_SHOTS !== '0';
 if (SAVE_SHOTS) mkdirSync(OUT, { recursive: true });
 
@@ -68,27 +68,51 @@ try {
   await switchPersona('operator');
   await setLang('EN');
 
-  // 1. Landing and summary cards
+  // 1. Landing on dedicated Summary tab (6-tab UX-001 structure)
   await openTrust();
   check('TRUST-01: workspace is an active destination', await byId('operator-trust').isVisible());
-  check('TRUST-02: five contextual tabs', (await page.getByRole('tab', { name: /Verification activity|Claims & authority|Credential integrity|Reports & disputes|Moderation/ }).count()) === 5);
-  check('TRUST-03: five summary cards', (await byId('trust-cards').locator('button').count()) === 5);
-  check('TRUST-04: Needs attention lists work', (await page.locator('[data-testid^="trust-attention-"]').count()) > 0);
-  check('TRUST-05: one worklist only', (await byId('trust-worklist').count()) === 1);
-  await shot('01-landing');
+  check('TRUST-02: six contextual tabs with Summary default',
+    (await page.getByRole('tab', { name: /Summary|Verification activity|Claims & authority|Credential integrity|Reports & disputes|Moderation/ }).count()) === 6 &&
+    (await page.getByRole('tab', { name: 'Summary' }).getAttribute('aria-selected')) === 'true');
+  check('TRUST-03: five summary cards on Summary tab', (await byId('trust-cards').locator('button').count()) === 5);
+  check('TRUST-04: Needs attention lists work on Summary tab', (await page.locator('[data-testid^="trust-attention-"]').count()) > 0);
+  check('TRUST-05: operational worklist NOT rendered on Summary tab', (await byId('trust-worklist').count()) === 0);
+  await shot('01-summary-landing');
 
   for (const key of ['verification', 'claims', 'credentials', 'disputes', 'moderation']) {
+    await tab('Summary');
     const card = byId(`trust-card-${key}`);
     const expected = Number(await card.locator('strong').innerText());
     await card.click();
-    await pause(500);
-    check(`TRUST-CARD-${key}: count ${expected} reconciles with the opened list`, expected > 0 && (await rowCount()) === expected, `rows=${await rowCount()}`);
+    await pause(350);
+    if (key === 'verification') await shot('02-summary-card-navigation');
+    check(`TRUST-CARD-${key}: count ${expected} reconciles and hides Summary blocks`,
+      expected > 0 &&
+      (await rowCount()) === expected &&
+      (await byId('trust-cards').count()) === 0 &&
+      (await byId('trust-needs-attention').count()) === 0,
+      `rows=${await rowCount()}`);
   }
+
+  // Needs Attention opens operational tab + record directly
+  await tab('Summary');
+  const firstAtt = byId('trust-needs-attention').locator('button').first();
+  await firstAtt.click();
+  await pause(350);
+  check('TRUST-UX-01: Needs attention opens operational record without Summary blocks',
+    (await byId('trust-detail').isVisible()) && (await byId('trust-cards').count()) === 0);
+  await shot('03-needs-attention-record');
+
+  // Back to Summary button works cleanly
+  await byId('trust-back-to-summary').click();
+  await pause(250);
+  check('TRUST-UX-02: Back to Summary button returns to Summary tab',
+    (await byId('trust-summary-tab').isVisible()) && (await page.getByRole('tab', { name: 'Summary' }).getAttribute('aria-selected')) === 'true');
 
   // 2. Verification activity, search and filters
   await tab('Verification activity');
   const allVer = await rowCount();
-  await shot('02-verification-tab');
+  await shot('04-verification-tab');
   const search = byId('trust-worklist').getByRole('searchbox');
   await search.pressSequentially('VER-024');
   check('TRUST-06: search by reference', (await rowCount()) === 1);
@@ -120,12 +144,11 @@ try {
 
   // 3. Claims & authority
   await tab('Claims & authority');
-  await shot('03-claims-tab');
+  await shot('05-claims-tab');
   await row('CLM-TANGANYIKA');
   check('TRUST-13: claim controls offered', await byId('trust-actions').getByRole('button', { name: 'Approve claim' }).isVisible());
   await reason('Delegation letter reference checked (synthetic).');
   check('TRUST-14: approval needs confirmation', await byId('trust-actions').getByRole('button', { name: 'Approve claim' }).isDisabled());
-  await shot('04-claim-review');
   await link('org360');
   check('TRUST-15: Organisation 360 opens', (await page.locator('main, body').first().innerText()).includes('Tanganyika Works Cooperative') && (await byId('operator-trust').count()) === 0);
   await openTrust();
@@ -140,12 +163,11 @@ try {
 
   // 4. Credential integrity
   await tab('Credential integrity');
-  await shot('05-credential-tab');
+  await shot('06-credential-tab');
   await row('CRD-018');
   check('TRUST-19: credential concern shows issuer', (await detailText()).includes('Horizon Skills Institute'));
   check('TRUST-20: no issue or revoke control', (await byId('trust-detail').getByRole('button', { name: /issue credential|revoke/i }).count()) === 0);
   await reason('Ask the institution to confirm the award (synthetic).');
-  await shot('06-credential-concern');
   await action('Refer to issuing institution');
   check('TRUST-21: referral recorded', /Referred/.test(await detailText()));
 
@@ -159,7 +181,6 @@ try {
   await reason('Holder asked to correct the dates in their own record (synthetic).');
   await action('Record resolution');
   check('TRUST-23: resolution recorded and closed', /Resolved/.test(await detailText()) && (await byId('trust-actions').count()) === 0);
-  await shot('08-dispute-resolved');
   await row('SUP-002');
   check('TRUST-24: internal history labelled', (await byId('trust-history').innerText()).includes('not sent to customers'));
   await link('case-SUP-002');
@@ -174,10 +195,9 @@ try {
 
   // 6. Moderation
   await tab('Moderation');
-  await shot('09-moderation-tab');
+  await shot('08-moderation-tab');
   await row('MOD-003');
   check('TRUST-28: reported posting shows public fields', await byId('trust-posting').isVisible());
-  await shot('10-opportunity-report');
   await link('partner360');
   check('TRUST-29: Partner 360 opens', (await byId('operator-trust').count()) === 0 && (await page.locator('body').innerText()).includes('Rift'));
   await openTrust();
@@ -187,10 +207,12 @@ try {
   await row('SUP-007');
   check('TRUST-31: appeal is the existing case', (await detailText()).includes('Account restriction appeal'));
 
-  // 7. Needs attention
+  // 7. Needs attention (on Summary tab)
+  await tab('Summary');
   await byId('trust-needs-attention').locator('button').first().click();
   await pause(400);
   check('TRUST-32: Needs attention opens the matter', await byId('trust-detail').isVisible());
+  await tab('Summary');
   check('TRUST-33: resolved matters are not in Needs attention', (await byId('trust-attention-DSP-004').count()) === 0);
 
   // Persistence across reload
@@ -203,17 +225,20 @@ try {
   // French
   await setLang('FR');
   await openTrust();
+  await tab('Résumé');
   const fr = await byId('operator-trust').innerText();
-  check('TRUST-35: French workspace', /Confiance et sécurité/.test(fr) && /À traiter/.test(fr) && /Signalements et litiges/.test(fr) && !/Needs attention|Pending verifications/.test(fr));
-  await shot('11-french');
+  check('TRUST-35: French workspace', /Confiance et sécurité/.test(fr) && /Résumé/.test(fr) && /À traiter/.test(fr) && /Signalements et litiges/.test(fr) && !/Needs attention|Pending verifications/.test(fr));
   await setLang('EN');
 
   // Roles
   await switchPersona('operator-commercial');
   await openTrust();
-  check('TRUST-36: commercial sees claims only', (await page.getByRole('tab', { name: /Verification|Credential|Reports|Moderation/ }).count()) === 0 && (await byId('trust-cards').locator('button').count()) === 1);
+  check('TRUST-36: commercial sees Summary and Claims only',
+    (await page.getByRole('tab', { name: /Verification|Credential|Reports|Moderation/ }).count()) === 0 &&
+    (await page.getByRole('tab', { name: /Summary|Claims & authority/ }).count()) === 2 &&
+    (await byId('trust-cards').locator('button').count()) === 1);
   check('TRUST-37: commercial sees no case data', !/SUP-|DSP-|MOD-|CRD-|VER-|INV-/.test(await byId('operator-trust').innerText()));
-  await shot('12-commercial-restricted');
+  await shot('09-commercial-restricted');
   await switchPersona('operator-support');
   await openTrust();
   await tab('Claims & authority');
@@ -227,11 +252,10 @@ try {
   await openTrust();
   const overflow = async () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   check('TRUST-39: no horizontal overflow at 390px', (await overflow()) <= 0, `${await overflow()}px`);
-  await shot('13-mobile-landing');
+  await shot('10-mobile-summary');
   await tab('Moderation');
   await row('MOD-006');
   check('TRUST-40: mobile detail opens in view', await byId('trust-detail').isVisible() && (await overflow()) <= 0);
-  await shot('14-mobile-case');
   await page.setViewportSize({ width: 1280, height: 900 });
   await openTrust();
   await tab('Reports & disputes');
@@ -260,7 +284,7 @@ try {
   check('TRUST-43: CORR-02 returning after record closes keeps the Claims & authority tab selected',
     (await page.getByRole('tab', { name: 'Claims & authority' }).getAttribute('aria-selected')) === 'true');
 
-  // CORR-01: Escalation uses a dedicated audit-reason field separate from the internal case note box.
+  // CORR-01 + UX-06: Escalation uses dedicated audit-reason field AND preserves unsaved internal note draft.
   await tab('Reports & disputes');
   await row('SUP-002');
   await byId('trust-case-note').fill('PRIVATE-DO-NOT-AUDIT-NOTE');
@@ -269,14 +293,16 @@ try {
   await byId('trust-escalation-reason').fill('Escalated for senior review.');
   await escalateBtn.click();
   await pause(300);
+  const draftAfterEsc = await byId('trust-case-note').inputValue();
   const storedAfterEsc = await page.evaluate(() => JSON.parse(localStorage.getItem('covouched_demo_state_v1')));
   const auditAfterEsc = JSON.stringify(storedAfterEsc.operatorOps?.audit ?? []);
-  check('TRUST-44: CORR-01 escalation requires separate reason and keeps note text out of audit',
-    disabledWithoutEscReason && auditAfterEsc.includes('Escalated for senior review.') && !auditAfterEsc.includes('PRIVATE-DO-NOT-AUDIT-NOTE'));
+  check('TRUST-44: CORR-01/UX-06 escalation keeps note text out of audit and preserves draft note',
+    disabledWithoutEscReason && draftAfterEsc === 'PRIVATE-DO-NOT-AUDIT-NOTE' && auditAfterEsc.includes('Escalated for senior review.') && !auditAfterEsc.includes('PRIVATE-DO-NOT-AUDIT-NOTE'));
 
   // CORR-03: Commercial Claims detail is read-only with zero decision/enforcement actions.
   await switchPersona('operator-commercial');
   await openTrust();
+  await tab('Claims & authority');
   await row('CLM-TANGANYIKA');
   check('TRUST-45: CORR-03 commercial claim detail has no decision or case actions',
     (await page.getByRole('button', { name: /Approve claim|Decline claim|Add internal note|Escalate|Record resolution/ }).count()) === 0);

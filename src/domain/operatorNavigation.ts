@@ -2,7 +2,7 @@ import type { DemoState, Language, PersonaId } from './types';
 import { canOperate, type OperatorTab } from './operator';
 import { getExtendedOperations, isOperatorPersona, type OperatorPermission } from './operatorExtended';
 import { hasPartnerRelationship } from './organisationIdentity';
-import { getPermittedTrustTabs, projectTrustRecords, type TrustTabId } from './operatorTrust';
+import { getPermittedTrustTabs, getPermittedTrustViewTabs, projectTrustRecords, type TrustTabId, type TrustViewTabId } from './operatorTrust';
 
 export type OperatorAreaId =
   | 'overview'
@@ -238,7 +238,7 @@ export interface OperatorRoute {
   individualAccountRef?: string;
   legacyTab?: OperatorTab;
   legacyCaseId?: string;
-  trustTab?: TrustTabId;
+  trustTab?: TrustViewTabId;
   trustRef?: string;
 }
 
@@ -355,19 +355,24 @@ export function resolveOperatorRoute(
   }
 
   if (areaDef.id === 'trust') {
-    const tabs = getPermittedTrustTabs(state, actor);
+    const opTabs = getPermittedTrustTabs(state, actor);
+    const viewTabs = getPermittedTrustViewTabs(state, actor);
     const deny = (deniedReason: OperatorDeniedReason): ResolvedOperatorRoute => ({
       route: { area: 'trust', trustTab: requested.trustTab, trustRef: requested.trustRef },
       allowed: false,
       deniedReason,
       areaDef,
     });
-    if (!tabs.length) return deny('area_denied');
-    if (requested.trustTab && !tabs.includes(requested.trustTab)) return deny('restricted_tab');
-    const trustTab = requested.trustTab ?? tabs[0];
+    if (!opTabs.length) return deny('area_denied');
+    if (requested.trustTab && !viewTabs.includes(requested.trustTab)) return deny('restricted_tab');
+    const trustTab: TrustViewTabId = requested.trustTab ?? viewTabs[0];
+    if (trustTab === 'summary') {
+      if (requested.trustRef) return deny('unknown_record');
+      return { route: { area: 'trust', trustTab: 'summary' }, allowed: true, areaDef };
+    }
     if (
       requested.trustRef &&
-      !projectTrustRecords(state, actor).some((r) => r.ref === requested.trustRef && r.tabs.includes(trustTab))
+      !projectTrustRecords(state, actor).some((r) => r.ref === requested.trustRef && r.tabs.includes(trustTab as TrustTabId))
     ) {
       return deny('unknown_record');
     }

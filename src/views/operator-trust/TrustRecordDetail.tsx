@@ -103,9 +103,16 @@ export function TrustRecordDetail({
 
   const run = (command: OperatorCommand) => {
     if (onCommand(command)) {
-      setReason('');
-      setEscalationReason('');
-      setConfirmed(false);
+      if (command.kind === 'caseEscalate') {
+        // UX-06: Preserve any unsaved internal note draft when a separate escalation succeeds.
+        setEscalationReason('');
+      } else if (command.kind === 'caseNote' || command.kind === 'caseResolve') {
+        setReason('');
+      } else {
+        setReason('');
+        setEscalationReason('');
+        setConfirmed(false);
+      }
     }
   };
 

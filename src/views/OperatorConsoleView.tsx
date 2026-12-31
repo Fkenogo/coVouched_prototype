@@ -199,8 +199,16 @@ export function OperatorConsoleView({
       partnerTab: next.partnerOrgId ? (next.partnerTab ?? 'summary') : undefined,
       legacyTab: next.area === 'existing' ? (next.legacyTab ?? activeTab) : undefined,
       // The Trust tab and open record are kept independently so returning from a linked record resumes the review.
+      // UX-06: If switching tabs without specifying trustRef, drop any prior trustRef to avoid stale references.
       trustTab: next.area === 'trust' && 'trustTab' in next ? next.trustTab : tabKept ? prev.trustTab : undefined,
-      trustRef: next.area === 'trust' && 'trustRef' in next ? next.trustRef : refKept ? prev.trustRef : undefined,
+      trustRef:
+        next.area === 'trust' && 'trustRef' in next
+          ? next.trustRef
+          : next.area === 'trust' && 'trustTab' in next && next.trustTab !== prev.trustTab
+            ? undefined
+            : refKept
+              ? prev.trustRef
+              : undefined,
       };
     });
     if (next.area === 'existing' && next.legacyTab && allowedTabs.some((t) => t.id === next.legacyTab)) {
