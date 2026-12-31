@@ -193,10 +193,6 @@ function getAllNoticesInternal(state: DemoState): ServiceNoticeFixture[] {
   });
 }
 
-export function hasAnyPublishedNotice(state: DemoState): boolean {
-  return getAllNoticesInternal(state).some((n) => n.status === 'published');
-}
-
 export function getOpsServiceOptions(): { id: string; name: OpsText }[] {
   return OPS_SERVICES.map((s) => ({ id: s.id, name: s.name }));
 }
@@ -231,17 +227,29 @@ export function projectOpsIncidents(state: DemoState, actor: PersonaId): OpsInci
       inc.status === 'resolved' || !inc.openedAt
         ? null
         : daysBetween(inc.openedAt, state.currentReferenceDate);
+    const auditStatusFr: Record<string, string> = {
+      'incident:open': 'Statut d’incident : ouvert',
+      'incident:investigating': 'Statut d’incident : en cours d’enquête',
+      'incident:resolved': 'Statut d’incident : résolu',
+    };
+    const auditStatusEn: Record<string, string> = {
+      'incident:open': 'Incident status: open',
+      'incident:investigating': 'Incident status: investigating',
+      'incident:resolved': 'Incident status: resolved',
+    };
     const auditHistory: OpsHistoryEntry[] = ops.audit
       .filter((e) => e.scope === 'health:incidents' && e.target === inc.id)
       .slice()
       .reverse()
-      .map((e) => ({
-        date: e.date,
-        text: t(
-          `${e.time} · ${e.detail ?? e.action}${e.reason ? ` — ${e.reason}` : ''}`,
-          `${e.time} · ${e.detail ?? e.action}${e.reason ? ` — ${e.reason}` : ''}`
-        ),
-      }));
+      .map((e) => {
+        const labelEn = auditStatusEn[e.action] ?? (e.detail ?? e.action);
+        const labelFr = auditStatusFr[e.action] ?? (e.detail ?? e.action);
+        const noteSuffix = e.reason ? ` — ${e.reason}` : '';
+        return {
+          date: e.date,
+          text: t(`${e.time} · ${labelEn}${noteSuffix}`, `${e.time} · ${labelFr}${noteSuffix}`),
+        };
+      });
     return {
       ...inc,
       severity: meta?.severity ?? 'normal',

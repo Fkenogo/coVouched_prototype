@@ -29,3 +29,15 @@ Programme: `COU-OP-ALIGN-002`. This record extends the existing programme's deci
 - **Compatibility for retired `services` route:** Removing `services` from `ALTERNATIVE_B_AREAS` hides it from primary navigation while `resolveOperatorRoute` resolves legacy `{ area: 'services' }` requests to `operations` so bookmarks and contextual links do not break.
 - **All 13 legacy operator tools** remain reachable in `Existing tools` under their existing permission guards.
 - **Prototype-only state (`opsDemo`):** Delivery exception dispositions and simulated service notice lifecycle changes (`draft` / `scheduled` / `published` / `withdrawn`) are recorded via the existing `applyOperatorCommand` + audit trail path and clearly labelled as synthetic prototype state with no external email/SMS/push delivery.
+
+## D-O03 — Founder experience acceptance of Operations prototype (`COU-OP-OPS-001-INT-001`, 31 December 2026)
+- **Verbatim Founder feedback:**
+  > so far the Operations has demostrated acceptable experience for a prototype
+- **Scope of acceptance (G3 experience prototype only):**
+  - Six primary Operator Console areas (`Overview`, `Directory`, `Trust & Safety`, `Operations`, `Commercial`, `Administration`) with standalone `Services` retired and all 13 legacy tools preserved under `Existing tools`.
+  - Seven Operations tabs (`Summary`, `Service health`, `Service delivery`, `Customer support`, `Onboarding`, `Incidents`, `Service notices`).
+  - Summary-first daily triage, clickable indicators, bounded Needs Attention worklist, Service health, Service delivery exceptions, canonical Customer support with unresolved drill-down filter, Onboarding, Incidents with audit-backed same-day history, simulated Service notices independent from the Configuration maintenance banner, and existing privacy and permission restrictions.
+  - Accepted functional candidate: `5de748689d6ba724e8ddf710fd2de14d41fe1a1a`
+  - Accepted immutable candidate preview: `https://cebdeabb.covouched-prototype-preview.pages.dev`
+- **Authority limit:** Authorises prototype integration into `main`, publication to the stable prototype preview, and publication-control reconciliation under existing safeguards. Does **not** authorise production operation, real notifications, production monitoring, new permissions, database migrations, or additional expenditure (USD 0).
+- **Next experience alignment area:** **Commercial** (not started under this assignment).
