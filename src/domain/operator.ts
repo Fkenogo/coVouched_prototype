@@ -18,6 +18,18 @@ import {
   type ServiceNoticeStatus,
   type ServiceNoticeType,
 } from './operatorOps';
+import {
+  SUPPORTED_COMMERCIAL_CURRENCIES,
+  evaluatePaymentApprovalEligibility,
+  projectBillingDocuments,
+  projectConsumptionEvents,
+  projectPaymentDestinations,
+  projectPayments,
+  type CommercialCurrency,
+  type CommercialCustomerRef,
+  type CommercialDemoState,
+  type PaymentMethod,
+} from './operatorCommercial';
 
 export type OperatorTab =
   | 'overview'
@@ -216,6 +228,35 @@ export type OperatorCommand =
       message: string;
       relatedIncidentId?: string;
       reason: string;
+    }
+  | {
+      kind: 'comPaymentRecord';
+      customer: CommercialCustomerRef | null;
+      method: PaymentMethod;
+      amountMinor: number;
+      currency: CommercialCurrency;
+      submittedReference: string;
+      billingDocumentId?: string | null;
+      reason: string;
+    }
+  | {
+      kind: 'comPaymentConfirm';
+      paymentId: string;
+      decision: 'confirm' | 'reject';
+      reason: string;
+    }
+  | {
+      kind: 'comDestinationToggle';
+      destinationId: string;
+      enabled: boolean;
+      reason: string;
+    }
+  | {
+      kind: 'comConsumptionAdjust';
+      eventId: string;
+      deltaUnits: number;
+      adjustKind: 'correction' | 'reversal' | 'goodwill_credit';
+      reason: string;
     };
 
 const BASE_COMMAND_PERMISSION: Record<
@@ -229,7 +270,11 @@ const BASE_COMMAND_PERMISSION: Record<
   | 'opsDeliveryOutcome'
   | 'opsOnboardingOutcome'
   | 'opsNoticeUpdate'
-  | 'opsNoticeDraft',
+  | 'opsNoticeDraft'
+  | 'comPaymentRecord'
+  | 'comPaymentConfirm'
+  | 'comDestinationToggle'
+  | 'comConsumptionAdjust',
   OperatorPermission
 > = {
   account: 'accounts.suspend',
@@ -243,6 +288,10 @@ const BASE_COMMAND_PERMISSION: Record<
   opsOnboardingOutcome: 'onboarding.assist',
   opsNoticeUpdate: 'configuration.manage',
   opsNoticeDraft: 'configuration.manage',
+  comPaymentRecord: 'commercial.propose',
+  comPaymentConfirm: 'commercial.decide',
+  comDestinationToggle: 'commercial.decide',
+  comConsumptionAdjust: 'commercial.propose',
 };
 
 export const EXTENDED_COMMAND_KINDS = Object.keys(EXTENDED_COMMAND_PERMISSION) as ExtendedCommand['kind'][];
@@ -458,6 +507,341 @@ export function applyOperatorCommand(
     return {
       nextState: {
         ...outcome.nextState,
+        operatorOps: { ...ops, audit: [entry, ...ops.audit] },
+      },
+    };
+  }
+
+  if (baseCommand.kind === 'comPaymentRecord') {
+    if (
+      !Number.isSafeInteger(baseCommand.amountMinor) ||
+      baseCommand.amountMinor <= 0 ||
+      !SUPPORTED_COMMERCIAL_CURRENCIES.includes(baseCommand.currency)
+    ) {
+      return { nextState: state, error: 'price' };
+    }
+    if (!baseCommand.submittedReference.trim()) return { nextState: state, error: 'note' };
+    // CORR-02: Validate canonical customer identity & optional billing document match/currency.
+    if (baseCommand.customer) {
+      if (baseCommand.customer.kind === 'individual') {
+        if (!Object.prototype.hasOwnProperty.call(state.people, baseCommand.customer.id)) {
+          return { nextState: state, error: 'target' };
+        }
+      } else if (!state.organisations.some((o) => o.id === baseCommand.customer!.id)) {
+        return { nextState: state, error: 'target' };
+      }
+    }
+    if (baseCommand.billingDocumentId) {
+      if (!baseCommand.customer) return { nextState: state, error: 'target' };
+      const bill = projectBillingDocuments(state, actor, 'en').find((b) => b.id === baseCommand.billingDocumentId);
+      if (!bill) return { nextState: state, error: 'target' };
+      if (bill.customer.id !== baseCommand.customer.id) return { nextState: state, error: 'target' };
+      if (bill.currency !== baseCommand.currency) return { nextState: state, error: 'price' };
+      if (bill.status === 'draft' || bill.status === 'void_demo' || bill.status === 'paid_demo' || bill.outstandingMinor <= 0) {
+        return { nextState: state, error: 'target' };
+      }
+      // INT-01: Fail closed when allocation exceeds remaining balance (excess-payment policy deferred).
+      if (baseCommand.amountMinor > bill.outstandingMinor) {
+        return { nextState: state, error: 'price' };
+      }
+    }
+    const prevDemo: CommercialDemoState = state.commercialDemo ?? {};
+    const seq = (prevDemo.addedPayments?.length ?? 0) + 101;
+    const payId = `PAY-SIM-${seq}`;
+    const ref = `DEMO-PAY-SIM-${seq}`;
+    const now = state.currentReferenceDate;
+    const newPay = {
+      id: payId,
+      reference: ref,
+      customer: baseCommand.customer,
+      method: baseCommand.method,
+      amount: { amountMinor: baseCommand.amountMinor, currency: baseCommand.currency },
+      submittedReference: baseCommand.submittedReference.trim(),
+      paidOn: now,
+      status: baseCommand.customer ? ('awaiting_confirmation' as const) : ('unmatched' as const),
+      unmatchedReason: baseCommand.customer
+        ? null
+        : {
+            en: 'Recorded without a matched customer or billing document (demo).',
+            fr: 'Enregistré sans client ni document de facturation rapproché (démo).',
+          },
+      recordedBy: actor,
+      recordedAt: now,
+      confirmedBy: null,
+      confirmedAt: null,
+      confirmationReason: null,
+      history: [
+        {
+          date: now,
+          actor,
+          text: {
+            en: 'Simulated manual transfer recorded (awaiting separate confirmation).',
+            fr: 'Transfert manuel simulé enregistré (en attente de confirmation distincte).',
+          },
+        },
+      ],
+      syntheticOnly: true as const,
+    };
+    const addedAllocations = [...(prevDemo.addedAllocations ?? [])];
+    if (baseCommand.billingDocumentId && baseCommand.customer) {
+      addedAllocations.push({
+        id: `ALLOC-SIM-${seq}`,
+        paymentId: payId,
+        billingDocumentId: baseCommand.billingDocumentId,
+        allocatedAmount: { amountMinor: baseCommand.amountMinor, currency: baseCommand.currency },
+        allocatedAt: now,
+        note: { en: 'Simulated pending allocation.', fr: 'Affectation simulée en attente.' },
+      });
+    }
+    const nextDemo: CommercialDemoState = {
+      ...prevDemo,
+      addedPayments: [...(prevDemo.addedPayments ?? []), newPay],
+      addedAllocations,
+      audit: [
+        {
+          id: `CAUD-SIM-${seq}`,
+          at: now,
+          actor,
+          action: 'payment.recorded_demo',
+          targetTab: 'payments',
+          targetRef: payId,
+          detail: {
+            en: `Simulated transfer ${ref} recorded; no real funds received.`,
+            fr: `Transfert simulé ${ref} enregistré ; aucun fonds réel reçu.`,
+          },
+        },
+        ...(prevDemo.audit ?? []),
+      ],
+    };
+    const entry: OperatorAuditEntry = {
+      ...nextAuditMeta(state, ops),
+      action: 'commercial:payment-recorded-demo',
+      target: payId,
+      targetLabel: ref,
+      scope: 'commercial:payments',
+      reason: baseCommand.reason.trim(),
+      actor,
+      outcome: 'completed',
+      detail: `simulated payment ${ref} (${baseCommand.amountMinor} minor ${baseCommand.currency}) recorded; no real transfer`,
+    };
+    return {
+      nextState: {
+        ...state,
+        commercialDemo: nextDemo,
+        operatorOps: { ...ops, audit: [entry, ...ops.audit] },
+      },
+    };
+  }
+
+  if (baseCommand.kind === 'comPaymentConfirm') {
+    const payments = projectPayments(state, actor, 'en');
+    const targetPay = payments.find((p) => p.id === baseCommand.paymentId);
+    if (!targetPay) return { nextState: state, error: 'target' };
+    const elig = evaluatePaymentApprovalEligibility(state, actor, targetPay);
+    if (!elig.canConfirm) return { nextState: state, error: elig.restriction === 'separate_approver' ? 'self' : 'denied' };
+    const prevDemo: CommercialDemoState = state.commercialDemo ?? {};
+    const now = state.currentReferenceDate;
+    const nextStatus = baseCommand.decision === 'confirm' ? ('confirmed_demo' as const) : ('rejected_demo' as const);
+    const seq = (prevDemo.addedReceipts?.length ?? 0) + 101;
+    const addedReceipts = [...(prevDemo.addedReceipts ?? [])];
+    if (baseCommand.decision === 'confirm' && targetPay.customer) {
+      addedReceipts.push({
+        id: `RCT-SIM-${seq}`,
+        reference: `DEMO-RCT-SIM-${seq}`,
+        paymentId: targetPay.id,
+        billingDocumentId: targetPay.allocations[0]?.billingDocumentId ?? null,
+        customer: targetPay.customer,
+        amount: targetPay.amount,
+        method: targetPay.method,
+        issuedAt: now,
+        confirmedBy: actor,
+        evidenceNote: {
+          en: 'DEMO RECEIPT — Simulated independent confirmation only. Not a tax receipt.',
+          fr: 'REÇU DÉMO — Confirmation indépendante simulée uniquement. Pas un reçu fiscal.',
+        },
+        syntheticOnly: true as const,
+      });
+    }
+    const nextDemo: CommercialDemoState = {
+      ...prevDemo,
+      paymentUpdates: {
+        ...(prevDemo.paymentUpdates ?? {}),
+        [targetPay.id]: {
+          status: nextStatus,
+          confirmedBy: actor,
+          confirmedAt: now,
+          confirmationReason: baseCommand.reason.trim(),
+          historyEntry: {
+            date: now,
+            actor,
+            text: {
+              en: baseCommand.decision === 'confirm' ? 'Confirmed independently in simulation.' : 'Rejected in simulation.',
+              fr: baseCommand.decision === 'confirm' ? 'Confirmé indépendamment en simulation.' : 'Rejeté en simulation.',
+            },
+          },
+        },
+      },
+      addedReceipts,
+      audit: [
+        {
+          id: `CAUD-CONF-${seq}-${targetPay.id}`,
+          at: now,
+          actor,
+          action: baseCommand.decision === 'confirm' ? 'payment.confirmed_demo' : 'payment.rejected_demo',
+          targetTab: 'payments',
+          targetRef: targetPay.id,
+          detail: {
+            en: `${targetPay.reference} ${baseCommand.decision === 'confirm' ? 'confirmed' : 'rejected'} in simulation.`,
+            fr: `${targetPay.reference} ${baseCommand.decision === 'confirm' ? 'confirmé' : 'rejeté'} en simulation.`,
+          },
+        },
+        ...(prevDemo.audit ?? []),
+      ],
+    };
+    const entry: OperatorAuditEntry = {
+      ...nextAuditMeta(state, ops),
+      action: baseCommand.decision === 'confirm' ? 'commercial:payment-confirmed-demo' : 'commercial:payment-rejected-demo',
+      target: targetPay.id,
+      targetLabel: targetPay.reference,
+      scope: 'commercial:payments',
+      reason: baseCommand.reason.trim(),
+      actor,
+      outcome: 'completed',
+      detail: `simulated ${baseCommand.decision} on ${targetPay.reference}; separate approver verified`,
+    };
+    return {
+      nextState: {
+        ...state,
+        commercialDemo: nextDemo,
+        operatorOps: { ...ops, audit: [entry, ...ops.audit] },
+      },
+    };
+  }
+
+  if (baseCommand.kind === 'comDestinationToggle') {
+    const dest = projectPaymentDestinations(state).find((d) => d.id === baseCommand.destinationId);
+    if (!dest) return { nextState: state, error: 'target' };
+    if (dest.enabled === baseCommand.enabled) return { nextState: state, error: 'unchanged' };
+    const prevDemo: CommercialDemoState = state.commercialDemo ?? {};
+    const now = state.currentReferenceDate;
+    const prevDestHistory = prevDemo.destinationHistory?.[dest.id] ?? [];
+    const nextVersionEntry = {
+      versionNumber: dest.currentVersionNumber,
+      providerName: dest.providerName,
+      accountName: dest.accountName,
+      accountNumber: dest.accountNumber,
+      transferDetails: `${dest.transferDetails} [${baseCommand.enabled ? 'enabled' : 'disabled'}]`,
+      instructionsEn: dest.instructionsEn,
+      instructionsFr: dest.instructionsFr,
+      changedBy: actor,
+      changedAt: now,
+      reason: baseCommand.reason.trim(),
+    };
+    const nextDemo: CommercialDemoState = {
+      ...prevDemo,
+      destinationEnabledOverrides: {
+        ...(prevDemo.destinationEnabledOverrides ?? {}),
+        [dest.id]: {
+          enabled: baseCommand.enabled,
+          changedBy: actor,
+          changedAt: now,
+          reason: baseCommand.reason.trim(),
+        },
+      },
+      destinationHistory: {
+        ...(prevDemo.destinationHistory ?? {}),
+        [dest.id]: [nextVersionEntry, ...prevDestHistory],
+      },
+      audit: [
+        {
+          id: `CAUD-DEST-${dest.id}-${(prevDemo.audit?.length ?? 0) + 1}`,
+          at: now,
+          actor,
+          action: baseCommand.enabled ? 'destination.enabled_demo' : 'destination.disabled_demo',
+          targetTab: 'destinations',
+          targetRef: dest.id,
+          detail: {
+            en: `${dest.country} ${dest.currency} ${dest.method} ${baseCommand.enabled ? 'enabled' : 'disabled'} (historical snapshots unchanged).`,
+            fr: `${dest.country} ${dest.currency} ${dest.method} ${baseCommand.enabled ? 'activée' : 'désactivée'} (instantanés historiques inchangés).`,
+          },
+        },
+        ...(prevDemo.audit ?? []),
+      ],
+    };
+    const entry: OperatorAuditEntry = {
+      ...nextAuditMeta(state, ops),
+      action: baseCommand.enabled ? 'commercial:destination-enabled' : 'commercial:destination-disabled',
+      target: dest.id,
+      targetLabel: `${dest.country} ${dest.currency} ${dest.method}`,
+      scope: 'commercial:destinations',
+      reason: baseCommand.reason.trim(),
+      actor,
+      outcome: 'completed',
+      detail: `demo destination enabled ${dest.enabled} -> ${baseCommand.enabled}; historical billing instructions unchanged`,
+    };
+    return {
+      nextState: {
+        ...state,
+        commercialDemo: nextDemo,
+        operatorOps: { ...ops, audit: [entry, ...ops.audit] },
+      },
+    };
+  }
+
+  if (baseCommand.kind === 'comConsumptionAdjust') {
+    const ev = projectConsumptionEvents(state, 'en').find((e) => e.id === baseCommand.eventId);
+    if (!ev) return { nextState: state, error: 'target' };
+    if (!Number.isSafeInteger(baseCommand.deltaUnits) || baseCommand.deltaUnits === 0) {
+      return { nextState: state, error: 'unchanged' };
+    }
+    const prevDemo: CommercialDemoState = state.commercialDemo ?? {};
+    const seq = (prevDemo.addedAdjustments?.length ?? 0) + 101;
+    const now = state.currentReferenceDate;
+    const adj = {
+      id: `ADJ-SIM-${seq}`,
+      eventId: ev.id,
+      reference: `DEMO-ADJ-SIM-${seq}`,
+      deltaUnits: baseCommand.deltaUnits,
+      reason: baseCommand.reason.trim(),
+      actor,
+      recordedAt: now,
+      kind: baseCommand.adjustKind,
+      syntheticOnly: true as const,
+    };
+    const nextDemo: CommercialDemoState = {
+      ...prevDemo,
+      addedAdjustments: [...(prevDemo.addedAdjustments ?? []), adj],
+      audit: [
+        {
+          id: `CAUD-ADJ-${seq}`,
+          at: now,
+          actor,
+          action: 'consumption.adjusted_demo',
+          targetTab: 'consumption',
+          targetRef: ev.id,
+          detail: {
+            en: `Adjustment ${adj.reference} (${baseCommand.deltaUnits}) recorded on ${ev.reference}; original event preserved.`,
+            fr: `Ajustement ${adj.reference} (${baseCommand.deltaUnits}) enregistré sur ${ev.reference} ; événement d’origine conservé.`,
+          },
+        },
+        ...(prevDemo.audit ?? []),
+      ],
+    };
+    const entry: OperatorAuditEntry = {
+      ...nextAuditMeta(state, ops),
+      action: 'commercial:consumption-adjusted-demo',
+      target: ev.id,
+      targetLabel: ev.reference,
+      scope: 'commercial:consumption',
+      reason: baseCommand.reason.trim(),
+      actor,
+      outcome: 'completed',
+      detail: `traceable adjustment ${adj.reference} (${baseCommand.deltaUnits}) on ${ev.reference}; original record preserved`,
+    };
+    return {
+      nextState: {
+        ...state,
+        commercialDemo: nextDemo,
         operatorOps: { ...ops, audit: [entry, ...ops.audit] },
       },
     };

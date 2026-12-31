@@ -108,8 +108,8 @@ try {
     `keys=${dedupeKeys.length}, unique=${new Set(dedupeKeys).size}`
   );
 
-  // 3. Deferred area check (Commercial remains deferred after D-O01 Operations alignment)
-  await page.locator('aside').getByRole('button', { name: /Commercial/i }).click();
+  // 3. Deferred area check (Administration remains deferred after D-C01 Commercial activation)
+  await page.locator('aside').getByRole('button', { name: /Administration/i }).click();
   await pause(200);
   const deferredText = await page.locator('[data-testid="operator-p1-deferred"]').innerText();
   check('Deferred area shows honest Phase 2+ notice with no fake metrics',

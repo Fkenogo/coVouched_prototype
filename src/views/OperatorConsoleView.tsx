@@ -48,6 +48,7 @@ import { OperatorP1Partner360 } from './operator-p1/OperatorP1Partner360';
 import { P1DeferredAreaNotice, P1DeniedState } from './operator-p1/OperatorP1States';
 import { OperatorTrustWorkspace, type TrustViewFilters } from './operator-trust/OperatorTrustWorkspace';
 import { OperatorOpsWorkspace } from './operator-ops/OperatorOpsWorkspace';
+import { OperatorCommercialWorkspace } from './operator-commercial/OperatorCommercialWorkspace';
 
 type TabDef = { id: OperatorTab; en: string; fr: string; permission: OperatorPermission };
 
@@ -218,6 +219,20 @@ export function OperatorConsoleView({
             ? undefined
             : next.area === 'operations'
               ? prev.opsRef
+              : undefined,
+      commercialTab:
+        next.area === 'commercial' && 'commercialTab' in next
+          ? next.commercialTab
+          : next.area === 'commercial'
+            ? prev.commercialTab
+            : undefined,
+      commercialRef:
+        next.area === 'commercial' && 'commercialRef' in next
+          ? next.commercialRef
+          : next.area === 'commercial' && 'commercialTab' in next && next.commercialTab !== prev.commercialTab
+            ? undefined
+            : next.area === 'commercial'
+              ? prev.commercialRef
               : undefined,
       };
     });
@@ -657,6 +672,24 @@ export function OperatorConsoleView({
 
     if (route.area === 'existing') {
       return legacyConsoleBody;
+    }
+
+    if (route.area === 'commercial') {
+      return (
+        <OperatorCommercialWorkspace
+          state={state}
+          actor={actor}
+          lang={lang}
+          tab={resolvedRoute.route.commercialTab}
+          selectedRef={resolvedRoute.route.commercialRef}
+          message={message}
+          onSelect={(commercialTab, commercialRef) =>
+            navigate({ area: 'commercial', commercialTab, commercialRef })
+          }
+          onNavigate={navigate}
+          onCommand={execute}
+        />
+      );
     }
 
     if (route.area === 'operations' || route.area === 'services') {
