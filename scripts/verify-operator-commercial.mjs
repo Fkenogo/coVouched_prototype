@@ -133,6 +133,16 @@ try {
   await pause(100);
   check('CORR-01: trailing text amount 50000abc rejected in form', await page.locator('[data-testid="com-payment-form-error"]').isVisible());
 
+  // INT-01: excess payment against BILL-001 (300,000 BIF outstanding) fails closed in UI
+  await page.locator('[data-testid="com-payment-bill-select"]').selectOption('BILL-001');
+  await amtInput.fill('300001');
+  await page.locator('[data-testid="com-payment-record-form"]').locator('input').nth(1).fill('EXCESS-UI');
+  await page.locator('[data-testid="com-payment-record-form"]').locator('input').nth(2).fill('Excess test');
+  await page.locator('[data-testid="com-payment-record-form"]').getByRole('button', { name: /save simulated record/i }).click();
+  await pause(100);
+  const excessErr = await page.locator('[data-testid="com-payment-form-error"]').textContent();
+  check('INT-01: excess payment (> remaining balance) rejected in form', Boolean(excessErr?.includes('exceeds remaining balance')), excessErr || '');
+
   // CORR-03: Destination confirmation reason resets when switching target
   await page.locator('[data-testid="com-tab-destinations"]').click();
   await pause(200);

@@ -349,3 +349,79 @@ test('CORR-06: multiple destination toggles preserve individual history entries'
   assert.equal(dest.history[0].reason, 'Second toggle on');
   assert.equal(dest.history[1].reason, 'First toggle off');
 });
+
+test('INT-01: comPaymentRecord rejects allocation to settled bills and fails closed on excess amounts', () => {
+  const base = asActor('operator');
+  // Settle BILL-001 (300,000 BIF) via independent confirmations of PAY-002 (150k) + final (150k).
+  const partial = applyOperatorCommand(base, 'operator', {
+    kind: 'comPaymentConfirm',
+    paymentId: 'PAY-002',
+    decision: 'confirm',
+    reason: 'Confirm partial transfer',
+  });
+  assert.equal(partial.error, undefined);
+
+  // Excess payment (> remaining 150,000 BIF) fails closed and leaves state unchanged.
+  const excessOnPartial = applyOperatorCommand(partial.nextState, 'operator-commercial', {
+    kind: 'comPaymentRecord',
+    customer: { kind: 'organisation', id: 'org-glpa', category: 'buyer' },
+    method: 'bank_transfer',
+    amountMinor: 150001,
+    currency: 'BIF',
+    submittedReference: 'EXCESS-150001',
+    billingDocumentId: 'BILL-001',
+    reason: 'Excess payment test',
+  });
+  assert.equal(excessOnPartial.error, 'price');
+  assert.deepEqual(excessOnPartial.nextState, partial.nextState);
+
+  // Exact remaining balance succeeds.
+  const exactFinal = applyOperatorCommand(partial.nextState, 'operator-commercial', {
+    kind: 'comPaymentRecord',
+    customer: { kind: 'organisation', id: 'org-glpa', category: 'buyer' },
+    method: 'bank_transfer',
+    amountMinor: 150000,
+    currency: 'BIF',
+    submittedReference: 'EXACT-150K',
+    billingDocumentId: 'BILL-001',
+    reason: 'Exact settlement test',
+  });
+  assert.equal(exactFinal.error, undefined);
+  const finalPay = projectPayments(exactFinal.nextState, 'operator', 'en').find((p) => p.submittedReference === 'EXACT-150K')!;
+  const settled = applyOperatorCommand(exactFinal.nextState, 'operator', {
+    kind: 'comPaymentConfirm',
+    paymentId: finalPay.id,
+    decision: 'confirm',
+    reason: 'Confirm final settlement',
+  });
+  assert.equal(settled.error, undefined);
+  assert.equal(projectBillingDocuments(settled.nextState, 'operator', 'en').find((b) => b.id === 'BILL-001')!.status, 'paid_demo');
+
+  // Allocation to already-settled (paid_demo) bill is rejected and leaves state unchanged.
+  const onSettled = applyOperatorCommand(settled.nextState, 'operator-commercial', {
+    kind: 'comPaymentRecord',
+    customer: { kind: 'organisation', id: 'org-glpa', category: 'buyer' },
+    method: 'bank_transfer',
+    amountMinor: 5000,
+    currency: 'BIF',
+    submittedReference: 'AFTER-PAID',
+    billingDocumentId: 'BILL-001',
+    reason: 'Attempt allocation to paid bill',
+  });
+  assert.equal(onSettled.error, 'target');
+  assert.deepEqual(onSettled.nextState, settled.nextState);
+
+  // Draft bill remains rejected.
+  const onDraft = applyOperatorCommand(base, 'operator-commercial', {
+    kind: 'comPaymentRecord',
+    customer: { kind: 'organisation', id: 'org-cedar', category: 'employer' },
+    method: 'bank_transfer',
+    amountMinor: 1000,
+    currency: 'USD',
+    submittedReference: 'ON-DRAFT',
+    billingDocumentId: 'BILL-002',
+    reason: 'Attempt allocation to draft bill',
+  });
+  assert.equal(onDraft.error, 'target');
+  assert.deepEqual(onDraft.nextState, base);
+});

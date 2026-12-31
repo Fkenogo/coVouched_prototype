@@ -537,7 +537,13 @@ export function applyOperatorCommand(
       if (!bill) return { nextState: state, error: 'target' };
       if (bill.customer.id !== baseCommand.customer.id) return { nextState: state, error: 'target' };
       if (bill.currency !== baseCommand.currency) return { nextState: state, error: 'price' };
-      if (bill.status === 'draft' || bill.status === 'void_demo') return { nextState: state, error: 'target' };
+      if (bill.status === 'draft' || bill.status === 'void_demo' || bill.status === 'paid_demo' || bill.outstandingMinor <= 0) {
+        return { nextState: state, error: 'target' };
+      }
+      // INT-01: Fail closed when allocation exceeds remaining balance (excess-payment policy deferred).
+      if (baseCommand.amountMinor > bill.outstandingMinor) {
+        return { nextState: state, error: 'price' };
+      }
     }
     const prevDemo: CommercialDemoState = state.commercialDemo ?? {};
     const seq = (prevDemo.addedPayments?.length ?? 0) + 101;

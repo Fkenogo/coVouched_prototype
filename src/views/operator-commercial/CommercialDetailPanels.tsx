@@ -404,6 +404,26 @@ export function ManualPaymentRecordForm({
         );
         return;
       }
+      if (match.status === 'paid_demo' || match.outstandingMinor <= 0) {
+        setError(
+          tr(
+            lang,
+            `Document already settled: ${match.reference} has no remaining balance.`,
+            `Document déjà réglé : ${match.reference} n’a aucun solde restant.`
+          )
+        );
+        return;
+      }
+      if (parsed > match.outstandingMinor) {
+        setError(
+          tr(
+            lang,
+            `Amount exceeds remaining balance (${formatMinorMoney(match.outstandingMinor, match.currency, lang)}) for ${match.reference}. Excess-payment allocation is deferred.`,
+            `Le montant dépasse le solde restant (${formatMinorMoney(match.outstandingMinor, match.currency, lang)}) pour ${match.reference}. La gestion des trop-perçus est différée.`
+          )
+        );
+        return;
+      }
     }
     const customer: CommercialCustomerRef | null = orgId
       ? { kind: 'organisation', id: orgId, category: 'organisation' }
