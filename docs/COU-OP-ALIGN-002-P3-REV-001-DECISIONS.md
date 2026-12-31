@@ -98,3 +98,28 @@ Not authorised in `COU-OP-ALIGN-002-P3-REV-001`:
 ## 6. Governance Reconciliation Note
 
 - **Programme Controller / Architecture & Decision Controller reconciliation:** Scope, decision numbering (`D01`–`D06`), and superseded provisions have been recorded in this file and cross-referenced in `COU-OP-ALIGN-002-360-EXPERIENCES.md` and `COU-OP-ALIGN-002-P1-UX-001-DECISIONS.md`. No controller identities, sign-offs, or external approvals are invented here; final approval remains at the Technical Lead review and Founder experience acceptance gate.
+
+---
+
+## 7. Founder Experience Acceptance Record (`COU-OP-ALIGN-002-P3-INT-001`)
+
+**Date:** 30 December 2026  
+**Authority:** Standing prototype integration and preview publication authority (`COU-OP-PREVIEW-AUTH-001` and subsequent approved amendments)
+
+The Founder completed the corrected hosted Individuals Directory walkthrough and confirmed:
+
+> "Completed the walkthrough. It is acceptable and we can proceed."
+
+| Record | Value |
+|---|---|
+| Accepted assignments | `COU-OP-ALIGN-002-P3-REV-001`, `COU-OP-ALIGN-002-P3-REV-001-CORR-001` |
+| Accepted functional SHA | `23f2566abf709c9d73d6892a1c34345bb80296c6` |
+| Accepted immutable preview | https://dd774feb.covouched-prototype-preview.pages.dev |
+| Accepted served bundle | `assets/index-AThcnrSB.js` (`SHA-256: 4c6f3fa5605c84c3fbed1be1c602f6d8dd4c2eddaef34f8e614b953a607742a9`) |
+| Acceptance date | 30 December 2026 |
+| Routine engineering refinements | `INT-01` (exact-case route consistency + console wiring), `INT-02` (jump-to-search shortcuts + bounded worklist + mobile check), `INT-03` (Workbox `autoUpdate` flags `skipWaiting: true` / `clientsClaim: true` with `injectRegister: false`) |
+| Final integration functional candidate | `9792d85ab5faaf25cf7f94e3f4356832df47fd3e` (independent targeted R2: `PASS`, 0 blocking) |
+| Carry-forward production requirements | Retained in Section 4 above (`INT-04`); not implemented in prototype closure |
+| Additional expenditure | USD 0 |
+
+Historical review and correction records (`HOV-01-COU-OP-ALIGN-002-P3-REV-001.md` and `HOV-01-COU-OP-ALIGN-002-P3-REV-001-CORR-001.md`) are preserved unchanged.
