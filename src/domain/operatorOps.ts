@@ -183,10 +183,7 @@ export function getOpsDemo(state: DemoState): OpsDemoState {
   };
 }
 
-export function projectOpsNotices(state: DemoState, actor: PersonaId): ServiceNoticeFixture[] {
-  if (!canOperate(state, actor, 'configuration.view') && !canOperate(state, actor, 'health.view')) {
-    return [];
-  }
+function getAllNoticesInternal(state: DemoState): ServiceNoticeFixture[] {
   const demo = getOpsDemo(state);
   const all = [...OPS_SERVICE_NOTICES, ...demo.customNotices];
   return all.map((n) => {
@@ -194,6 +191,21 @@ export function projectOpsNotices(state: DemoState, actor: PersonaId): ServiceNo
     if (!override) return n;
     return { ...n, status: override.status, updatedAt: override.updatedAt };
   });
+}
+
+export function hasAnyPublishedNotice(state: DemoState): boolean {
+  return getAllNoticesInternal(state).some((n) => n.status === 'published');
+}
+
+export function getOpsServiceOptions(): { id: string; name: OpsText }[] {
+  return OPS_SERVICES.map((s) => ({ id: s.id, name: s.name }));
+}
+
+export function projectOpsNotices(state: DemoState, actor: PersonaId): ServiceNoticeFixture[] {
+  if (!canOperate(state, actor, 'configuration.view')) {
+    return [];
+  }
+  return getAllNoticesInternal(state);
 }
 
 export interface OpsIncidentRow extends OperatorIncident {
@@ -209,7 +221,7 @@ export interface OpsIncidentRow extends OperatorIncident {
 export function projectOpsIncidents(state: DemoState, actor: PersonaId): OpsIncidentRow[] {
   if (!canOperate(state, actor, 'health.view')) return [];
   const ops = getOperatorOperations(state);
-  const notices = projectOpsNotices(state, actor);
+  const notices = getAllNoticesInternal(state);
   return ops.incidents.map((inc) => {
     const meta = OPS_INCIDENT_META[inc.id];
     const relatedNoticeRefs = notices
@@ -240,7 +252,7 @@ export function projectOpsIncidents(state: DemoState, actor: PersonaId): OpsInci
 export function projectOpsServiceHealth(state: DemoState, actor: PersonaId): ServiceHealthRow[] {
   if (!canOperate(state, actor, 'health.view')) return [];
   const incidents = projectOpsIncidents(state, actor);
-  const notices = projectOpsNotices(state, actor);
+  const notices = getAllNoticesInternal(state);
   return OPS_SERVICES.map((svc) => {
     const relatedIncidents = incidents.filter(
       (i) => i.affectedServiceIds.includes(svc.id) || svc.incidentServices.includes(i.service)
@@ -257,7 +269,7 @@ export function projectOpsServiceHealth(state: DemoState, actor: PersonaId): Ser
         status = 'degraded';
       } else if (svc.id === 'evaluations') {
         // Reconcile with delivery exceptions: if all evaluation exceptions are resolved, return operational.
-        const evalOpen = projectOpsDeliveryExceptions(state, actor).some(
+        const evalOpen = getAllDeliveryInternal(state).some(
           (d) => d.serviceId === 'evaluations' && d.status !== 'resolved'
         );
         status = evalOpen ? 'degraded' : 'operational';
@@ -274,24 +286,14 @@ export function projectOpsServiceHealth(state: DemoState, actor: PersonaId): Ser
   });
 }
 
-export function projectOpsDeliveryExceptions(state: DemoState, actor: PersonaId): DeliveryExceptionRow[] {
-  if (!canOperate(state, actor, 'support.view') && !canOperate(state, actor, 'health.view')) {
-    return [];
-  }
-  const canOrgs = canOperate(state, actor, 'organisations.view');
+function getAllDeliveryInternal(state: DemoState): (DeliveryExceptionFixture & { status: DeliveryExceptionStatus })[] {
   const demo = getOpsDemo(state);
   return OPS_DELIVERY_EXCEPTIONS.map((item) => {
     const outcomes = demo.deliveryOutcomes[item.ref] ?? [];
     const status = outcomes.length ? outcomes[outcomes.length - 1].status : item.status;
-    const org = item.orgId && canOrgs ? state.organisations.find((o) => o.id === item.orgId) : undefined;
-    const waitingDays =
-      status === 'resolved' ? null : daysBetween(item.raisedAt, state.currentReferenceDate);
     return {
       ...item,
       status,
-      orgName: org?.name,
-      partnerOrgId: org && hasPartnerRelationship(org) ? org.id : item.partnerOrgId,
-      waitingDays,
       history: [
         ...item.history,
         ...outcomes.map((o) => ({
@@ -299,6 +301,24 @@ export function projectOpsDeliveryExceptions(state: DemoState, actor: PersonaId)
           text: t(`${o.status}: ${o.note}`, `${o.status} : ${o.note}`),
         })),
       ],
+    };
+  });
+}
+
+export function projectOpsDeliveryExceptions(state: DemoState, actor: PersonaId): DeliveryExceptionRow[] {
+  if (!canOperate(state, actor, 'support.view')) {
+    return [];
+  }
+  const canOrgs = canOperate(state, actor, 'organisations.view');
+  return getAllDeliveryInternal(state).map((item) => {
+    const org = item.orgId && canOrgs ? state.organisations.find((o) => o.id === item.orgId) : undefined;
+    const waitingDays =
+      item.status === 'resolved' ? null : daysBetween(item.raisedAt, state.currentReferenceDate);
+    return {
+      ...item,
+      orgName: org?.name,
+      partnerOrgId: org && hasPartnerRelationship(org) ? org.id : item.partnerOrgId,
+      waitingDays,
     };
   });
 }

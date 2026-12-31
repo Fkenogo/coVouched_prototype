@@ -358,7 +358,7 @@ export function IncidentDetailPanel({
   onCommand,
 }: {
   item: OpsIncidentRow;
-  services: ServiceHealthRow[];
+  services: { id: string; name: { en: string; fr: string } }[];
   state: DemoState;
   actor: PersonaId;
   lang: Language;
@@ -407,7 +407,7 @@ export function IncidentDetailPanel({
       </div>
 
       <div className="mt-3 flex flex-wrap gap-2 text-xs">
-        {item.relatedDeliveryRefs.map((ref) => (
+        {canOperate(state, actor, 'support.view') && item.relatedDeliveryRefs.map((ref) => (
           <button
             key={ref}
             type="button"
@@ -417,7 +417,7 @@ export function IncidentDetailPanel({
             {tr(lang, 'Delivery exception', 'Exception de livraison')}: {ref} ↗
           </button>
         ))}
-        {item.relatedNoticeRefs.map((ref) => (
+        {canOperate(state, actor, 'configuration.view') && item.relatedNoticeRefs.map((ref) => (
           <button
             key={ref}
             type="button"
@@ -503,7 +503,7 @@ export function NoticeDetailPanel({
   onCommand,
 }: {
   item: ServiceNoticeFixture;
-  services: ServiceHealthRow[];
+  services: { id: string; name: { en: string; fr: string } }[];
   state: DemoState;
   actor: PersonaId;
   lang: Language;
@@ -622,7 +622,7 @@ export function NewNoticeDraftForm({
   lang,
   onCommand,
 }: {
-  services: ServiceHealthRow[];
+  services: { id: string; name: { en: string; fr: string } }[];
   incidents: OpsIncidentRow[];
   lang: Language;
   onCommand: (command: OperatorCommand) => boolean;

@@ -178,4 +178,39 @@ test('OPS-CMD: Prototype commands enforce permissions and reconcile indicators/s
   const afterNtc = projectOpsSummaryCards(withdrawn.nextState, 'operator').find((c) => c.id === 'notices')!.value as number;
   assert.equal(afterNtc, beforeNtc - 1);
   assert.equal(getOperatorOperations(withdrawn.nextState).maintenanceNotice, false);
+
+  // R2 finding #1: withdrawing one of multiple published notices keeps maintenanceNotice true.
+  const pub2 = applyOperatorCommand(state, 'operator', {
+    kind: 'opsNoticeUpdate',
+    ref: 'NTC-002',
+    status: 'published',
+    reason: 'Simulate second active notice',
+  });
+  assert.equal(pub2.error, undefined);
+  const withdrawOnly2 = applyOperatorCommand(pub2.nextState, 'operator', {
+    kind: 'opsNoticeUpdate',
+    ref: 'NTC-002',
+    status: 'withdrawn',
+    reason: 'Withdraw only NTC-002 while NTC-001 stays published',
+  });
+  assert.equal(withdrawOnly2.error, undefined);
+  assert.equal(getOperatorOperations(withdrawOnly2.nextState).maintenanceNotice, true);
+
+  // R2 finding #3: health.view-only operator cannot read notices or delivery projections directly.
+  const ops = getOperatorOperations(state);
+  const ext = getExtendedOperations(state);
+  const healthOnly = {
+    ...state,
+    operatorOps: {
+      ...ops,
+      extended: {
+        ...ext,
+        staff: ext.staff.map((s) =>
+          s.id === 'operator-support' ? { ...s, permissions: ['health.view' as const] } : s
+        ),
+      },
+    },
+  };
+  assert.equal(projectOpsNotices(healthOnly, 'operator-support').length, 0);
+  assert.equal(projectOpsDeliveryExceptions(healthOnly, 'operator-support').length, 0);
 });

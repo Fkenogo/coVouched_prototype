@@ -9,6 +9,7 @@ import type { OperatorRoute } from '../../domain/operatorNavigation';
 import {
   OPS_SUMMARY_TAB,
   OPS_TABS,
+  getOpsServiceOptions,
   getPermittedOpsTabs,
   getPermittedOpsViewTabs,
   projectOpsDeliveryExceptions,
@@ -105,6 +106,7 @@ export function OperatorOpsWorkspace({
   const activeTab: OpsViewTabId = tab && viewTabs.includes(tab) ? tab : viewTabs[0];
   const isSummary = activeTab === 'summary';
 
+  const serviceOptions = useMemo(() => getOpsServiceOptions(), []);
   const services = useMemo(() => projectOpsServiceHealth(state, actor), [state, actor]);
   const delivery = useMemo(() => projectOpsDeliveryExceptions(state, actor), [state, actor]);
   const onboarding = useMemo(() => projectOpsOnboardingBlockers(state, actor), [state, actor]);
@@ -350,7 +352,7 @@ export function OperatorOpsWorkspace({
                             {id}
                           </button>
                         ))}
-                        {svc.relatedNoticeRefs.map((ref) => (
+                        {canOperate(state, actor, 'configuration.view') && svc.relatedNoticeRefs.map((ref) => (
                           <button
                             key={ref}
                             type="button"
@@ -360,7 +362,7 @@ export function OperatorOpsWorkspace({
                             {ref}
                           </button>
                         ))}
-                        {svc.relatedIncidentIds.length === 0 && svc.relatedNoticeRefs.length === 0 && (
+                        {svc.relatedIncidentIds.length === 0 && (!canOperate(state, actor, 'configuration.view') || svc.relatedNoticeRefs.length === 0) && (
                           <span className="text-[#52616B]">—</span>
                         )}
                       </div>
@@ -572,7 +574,7 @@ export function OperatorOpsWorkspace({
             <IncidentDetailPanel
               key={selectedIncident.id}
               item={selectedIncident}
-              services={services}
+              services={serviceOptions}
               state={state}
               actor={actor}
               lang={lang}
@@ -657,7 +659,7 @@ export function OperatorOpsWorkspace({
             <NoticeDetailPanel
               key={selectedNotice.ref}
               item={selectedNotice}
-              services={services}
+              services={serviceOptions}
               state={state}
               actor={actor}
               lang={lang}
@@ -681,7 +683,7 @@ export function OperatorOpsWorkspace({
             {canOperate(state, actor, 'configuration.manage') && (
               <div className="mt-2">
                 <NewNoticeDraftForm
-                  services={services}
+                  services={serviceOptions}
                   incidents={incidents}
                   lang={lang}
                   onCommand={onCommand}
