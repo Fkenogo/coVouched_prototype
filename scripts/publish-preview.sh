@@ -43,6 +43,7 @@ readonly EXPECTED_ACCOUNT_ID="eab63490062c69841585cbf6ee376d84"
 readonly PRODUCTION_BRANCH="main"
 readonly STABLE_URL="https://covouched-prototype-preview.pages.dev"
 readonly WRANGLER_VERSION="4.177.0"
+readonly MAX_CF_API_PAGES=10
 # Authorised non-production candidate branches (hardcoded; no env override allowed).
 readonly AUTHORIZED_CANDIDATE_BRANCHES=(
   "feat/cou-op-adm-001"
@@ -61,6 +62,7 @@ CONFIRM_REVIEWED_CANDIDATE=false
 CANDIDATE_BRANCH=""
 CANDIDATE_BRANCH_SET=false
 AUTHORITY_REF=""
+AUTHORITY_REF_SET=false
 TARGET_SHA=""
 ROLLBACK_DEPLOYMENT_ID=""
 WORKTREE=""
@@ -136,6 +138,147 @@ validate_authority_ref() {
     echo "ERROR: Malformed --authority-ref: '$ref' (must be 3-121 safe chars starting with alphanumeric)." >&2
     exit 1
   fi
+}
+
+validate_origin_url() {
+  local url="$1"
+  local https_re='^https://github\.com/Fkenogo/coVouched_prototype(\.git)?$'
+  local scp_ssh_re='^git@github\.com:Fkenogo/coVouched_prototype(\.git)?$'
+  local url_ssh_re='^ssh://git@github\.com/Fkenogo/coVouched_prototype(\.git)?$'
+  if [[ "$url" =~ $https_re ]] || [[ "$url" =~ $scp_ssh_re ]] || [[ "$url" =~ $url_ssh_re ]]; then
+    return 0
+  fi
+  echo "ERROR: Unexpected origin remote URL: '$url' (expected Fkenogo/coVouched_prototype on github.com)." >&2
+  return 1
+}
+
+parse_production_deployment_json() {
+  local json="$1"
+  node -e '
+    let d;
+    try {
+      d = JSON.parse(process.argv[1]);
+    } catch {
+      console.log("STATUS:PARSE_ERROR");
+      process.exit(0);
+    }
+    if (d?.success !== true || !Array.isArray(d?.result)) {
+      console.log("STATUS:API_ERROR");
+      process.exit(0);
+    }
+    const prodBranch = process.argv[2];
+    const totalPages = Number(d?.result_info?.total_pages ?? 1);
+    const page = Number(d?.result_info?.page ?? 1);
+    const p = d.result.find(x =>
+      x?.environment === "production" ||
+      (!x?.environment && x?.deployment_trigger?.metadata?.branch === prodBranch)
+    );
+    if (p) {
+      const branch = p?.deployment_trigger?.metadata?.branch ?? "";
+      const commit = p?.deployment_trigger?.metadata?.commit_hash ?? "";
+      if (branch && branch !== prodBranch) {
+        console.log("STATUS:WRONG_BRANCH:" + branch);
+      } else if (!commit) {
+        console.log("STATUS:MISSING_COMMIT");
+      } else {
+        console.log("STATUS:FOUND:" + commit);
+      }
+    } else if (Number.isFinite(totalPages) && page < totalPages) {
+      console.log("STATUS:NEXT_PAGE:" + (page + 1));
+    } else {
+      console.log("STATUS:NOT_FOUND");
+    }
+  ' "$json" "$PRODUCTION_BRANCH" 2>/dev/null || echo "STATUS:PARSE_ERROR"
+}
+
+parse_candidate_deployment_json() {
+  local json="$1"
+  local target_url="$2"
+  local expected_branch="$3"
+  node -e '
+    let d;
+    try {
+      d = JSON.parse(process.argv[1]);
+    } catch {
+      console.log("STATUS:PARSE_ERROR");
+      process.exit(0);
+    }
+    if (d?.success !== true || !Array.isArray(d?.result)) {
+      console.log("STATUS:API_ERROR");
+      process.exit(0);
+    }
+    const normalizeUrl = (u) => String(u ?? "").trim().replace(/\/+$/, "");
+    const targetUrl = normalizeUrl(process.argv[2]);
+    const expectedBranch = process.argv[3];
+    const totalPages = Number(d?.result_info?.total_pages ?? 1);
+    const page = Number(d?.result_info?.page ?? 1);
+    const c = d.result.find(x => normalizeUrl(x?.url) === targetUrl);
+    if (c) {
+      const branch = c?.deployment_trigger?.metadata?.branch ?? "";
+      const commit = c?.deployment_trigger?.metadata?.commit_hash ?? "";
+      if (branch && branch !== expectedBranch) {
+        console.log("STATUS:WRONG_BRANCH:" + branch);
+      } else if (!commit) {
+        console.log("STATUS:MISSING_COMMIT");
+      } else {
+        console.log("STATUS:FOUND:" + commit);
+      }
+    } else if (Number.isFinite(totalPages) && page < totalPages) {
+      console.log("STATUS:NEXT_PAGE:" + (page + 1));
+    } else {
+      console.log("STATUS:NOT_FOUND");
+    }
+  ' "$json" "$target_url" "$expected_branch" 2>/dev/null || echo "STATUS:PARSE_ERROR"
+}
+
+lookup_production_commit() {
+  local page=1
+  local url resp status
+  while [[ "$page" -le "$MAX_CF_API_PAGES" ]]; do
+    url="https://api.cloudflare.com/client/v4/accounts/${EXPECTED_ACCOUNT_ID}/pages/projects/${PROJECT_NAME}/deployments?env=production&page=${page}&per_page=25"
+    resp="$(curl -sf --max-time 15 -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" "$url" || true)"
+    if [[ -z "$resp" ]]; then
+      echo "STATUS:FETCH_ERROR"
+      return 0
+    fi
+    status="$(parse_production_deployment_json "$resp")"
+    case "$status" in
+      STATUS:NEXT_PAGE:*)
+        page=$((page + 1))
+        ;;
+      *)
+        echo "$status"
+        return 0
+        ;;
+    esac
+  done
+  echo "STATUS:PAGE_LIMIT_EXCEEDED"
+}
+
+lookup_candidate_commit() {
+  local deploy_url="$1"
+  local expected_branch="$2"
+  local page=1
+  local url resp status
+  while [[ "$page" -le "$MAX_CF_API_PAGES" ]]; do
+    url="https://api.cloudflare.com/client/v4/accounts/${EXPECTED_ACCOUNT_ID}/pages/projects/${PROJECT_NAME}/deployments?env=preview&page=${page}&per_page=25"
+    resp="$(curl -sf --max-time 15 -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" "$url" || true)"
+    if [[ -z "$resp" ]]; then
+      echo "STATUS:FETCH_ERROR"
+      return 0
+    fi
+    status="$(parse_candidate_deployment_json "$resp" "$deploy_url" "$expected_branch")"
+    case "$status" in
+      STATUS:NEXT_PAGE:*)
+        page=$((page + 1))
+        ;;
+      *)
+        echo "$status"
+        return 0
+        ;;
+    esac
+  done
+  echo "STATUS:PAGE_LIMIT_EXCEEDED"
 }
 
 validate_candidate_branch() {
@@ -214,14 +357,24 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     --authority-ref=*)
+      if [[ "$AUTHORITY_REF_SET" == "true" ]]; then
+        echo "ERROR: --authority-ref may only be supplied once." >&2
+        exit 1
+      fi
+      AUTHORITY_REF_SET=true
       AUTHORITY_REF="${1#*=}"
       shift
       ;;
     --authority-ref)
+      if [[ "$AUTHORITY_REF_SET" == "true" ]]; then
+        echo "ERROR: --authority-ref may only be supplied once." >&2
+        exit 1
+      fi
       if [[ $# -lt 2 ]]; then
         echo "ERROR: --authority-ref requires a value." >&2
         exit 1
       fi
+      AUTHORITY_REF_SET=true
       AUTHORITY_REF="$2"
       shift 2
       ;;
@@ -346,13 +499,25 @@ if [[ "$OBJ_TYPE" != "commit" ]]; then
   exit 1
 fi
 
+# Verify origin remote belongs to expected repository BEFORE fetching candidate branch
+if [[ "$CANDIDATE_BRANCH_SET" == "true" ]]; then
+  if ORIGIN_URL="$(git -C "$REPO_ROOT" remote get-url origin 2>/dev/null)"; then
+    if ! validate_origin_url "$ORIGIN_URL"; then
+      exit 1
+    fi
+  elif [[ "$DRY_RUN" != "true" ]]; then
+    echo "ERROR: Cannot verify repository origin remote for live candidate publication." >&2
+    exit 1
+  fi
+fi
+
 # 2. Fetch and verify origin/main (and candidate branch) authority
 if [[ "$SKIP_FETCH" == "false" ]]; then
   echo "==> Fetching origin/main..."
   git -C "$REPO_ROOT" fetch origin main --quiet
   if [[ "$CANDIDATE_BRANCH_SET" == "true" ]]; then
     echo "==> Fetching candidate branch origin/${CANDIDATE_BRANCH}..."
-    git -C "$REPO_ROOT" fetch origin "$CANDIDATE_BRANCH" --quiet
+    git -C "$REPO_ROOT" fetch origin "+refs/heads/${CANDIDATE_BRANCH}:refs/remotes/origin/${CANDIDATE_BRANCH}" --quiet
   fi
 else
   echo "==> Skipping git fetch (--skip-fetch with --dry-run)."
@@ -380,16 +545,6 @@ if [[ "$CANDIDATE_BRANCH_SET" == "true" ]]; then
   # Defense in depth: guarantee candidate mode can never deploy to PRODUCTION_BRANCH
   if [[ "$DEPLOY_BRANCH" == "$PRODUCTION_BRANCH" ]]; then
     echo "ERROR: Candidate mode resolved to production branch '$PRODUCTION_BRANCH'; aborting." >&2
-    exit 1
-  fi
-  # Verify origin remote belongs to expected repository (unless offline dry-run without origin)
-  if ORIGIN_URL="$(git -C "$REPO_ROOT" remote get-url origin 2>/dev/null)"; then
-    if [[ ! "$ORIGIN_URL" =~ (github\.com[:/])Fkenogo/coVouched_prototype(\.git)?$ ]]; then
-      echo "ERROR: Unexpected origin remote URL: '$ORIGIN_URL' (expected Fkenogo/coVouched_prototype)." >&2
-      exit 1
-    fi
-  elif [[ "$DRY_RUN" != "true" ]]; then
-    echo "ERROR: Cannot verify repository origin remote for live candidate publication." >&2
     exit 1
   fi
   # Verify target SHA belongs to the declared candidate branch ancestry
@@ -632,21 +787,24 @@ if [[ "$CANDIDATE_BRANCH_SET" == "true" ]]; then
   fi
 
   if [[ -n "${CLOUDFLARE_API_TOKEN:-}" ]]; then
-    DEPS_JSON="$(curl -sf --max-time 15 -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
-      "https://api.cloudflare.com/client/v4/accounts/${EXPECTED_ACCOUNT_ID}/pages/projects/${PROJECT_NAME}/deployments" || true)"
-    PROD_COMMIT="$(echo "$DEPS_JSON" | node -e "const d = JSON.parse(require('fs').readFileSync(0,'utf8')); const p = (d?.result ?? []).find(x => x?.deployment_trigger?.metadata?.branch === 'main'); console.log(p?.deployment_trigger?.metadata?.commit_hash ?? '');" 2>/dev/null || true)"
-    if [[ "$PROD_COMMIT" != "$PROTECTED_CANDIDATE_SHA" ]]; then
-      echo "FAIL: Production branch commit_hash changed! Expected '$PROTECTED_CANDIDATE_SHA', got '$PROD_COMMIT'." >&2
-      smoke_fail=1
+    PROD_STATUS="$(lookup_production_commit)"
+    if [[ "$PROD_STATUS" == "STATUS:FOUND:${PROTECTED_CANDIDATE_SHA}" ]]; then
+      echo "PASS: Stable production branch commit_hash preserved ($PROTECTED_CANDIDATE_SHA)"
     else
-      echo "PASS: Stable production branch commit_hash preserved ($PROD_COMMIT)"
-    fi
-    CAND_COMMIT="$(echo "$DEPS_JSON" | node -e "const d = JSON.parse(require('fs').readFileSync(0,'utf8')); const url = process.argv[1]; const c = (d?.result ?? []).find(x => x?.url === url); console.log(c?.deployment_trigger?.metadata?.commit_hash ?? '');" "$DEPLOY_URL" 2>/dev/null || true)"
-    if [[ -n "$CAND_COMMIT" && "$CAND_COMMIT" != "$TARGET_SHA" ]]; then
-      echo "FAIL: Candidate deployment commit_hash mismatch! Expected '$TARGET_SHA', got '$CAND_COMMIT'." >&2
+      echo "FAIL: Production branch commit_hash verification failed! Expected '$PROTECTED_CANDIDATE_SHA', got '$PROD_STATUS'." >&2
       smoke_fail=1
-    elif [[ "$CAND_COMMIT" == "$TARGET_SHA" ]]; then
-      echo "PASS: Candidate deployment commit_hash verified ($CAND_COMMIT)"
+    fi
+    if [[ -n "$DEPLOY_URL" ]]; then
+      CAND_STATUS="$(lookup_candidate_commit "$DEPLOY_URL" "$DEPLOY_BRANCH")"
+      if [[ "$CAND_STATUS" == "STATUS:FOUND:${TARGET_SHA}" ]]; then
+        echo "PASS: Candidate deployment commit_hash verified ($TARGET_SHA)"
+      else
+        echo "FAIL: Candidate deployment commit_hash verification failed! Expected '$TARGET_SHA', got '$CAND_STATUS'." >&2
+        smoke_fail=1
+      fi
+    else
+      echo "FAIL: Cannot verify candidate deployment metadata without DEPLOY_URL." >&2
+      smoke_fail=1
     fi
   fi
 
@@ -703,14 +861,12 @@ fi
 
 # Verify deployed commit_hash metadata via API when CLOUDFLARE_API_TOKEN is set
 if [[ -n "${CLOUDFLARE_API_TOKEN:-}" ]]; then
-  DEPS_JSON="$(curl -sf --max-time 15 -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
-    "https://api.cloudflare.com/client/v4/accounts/${EXPECTED_ACCOUNT_ID}/pages/projects/${PROJECT_NAME}/deployments" || true)"
-  DEPLOYED_COMMIT="$(echo "$DEPS_JSON" | node -e "const d = JSON.parse(require('fs').readFileSync(0,'utf8')); console.log(d?.result?.[0]?.deployment_trigger?.metadata?.commit_hash ?? '');" 2>/dev/null || true)"
-  if [[ "$DEPLOYED_COMMIT" != "$TARGET_SHA" ]]; then
-    echo "FAIL: Deployed commit_hash mismatch! Expected '$TARGET_SHA', got '$DEPLOYED_COMMIT'." >&2
-    smoke_fail=1
+  DEPLOYED_STATUS="$(lookup_production_commit)"
+  if [[ "$DEPLOYED_STATUS" == "STATUS:FOUND:${TARGET_SHA}" ]]; then
+    echo "PASS: Deployed commit_hash verified ($TARGET_SHA)"
   else
-    echo "PASS: Deployed commit_hash verified ($DEPLOYED_COMMIT)"
+    echo "FAIL: Deployed commit_hash verification failed! Expected '$TARGET_SHA', got '$DEPLOYED_STATUS'." >&2
+    smoke_fail=1
   fi
 fi
 

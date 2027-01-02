@@ -282,6 +282,259 @@ assert_fails "candidate mode rejects unexpected origin remote URL" \
   "Unexpected origin remote URL" \
   bash -c 'cd "$1" && git remote add origin https://github.com/evil/other-repo.git && exec "$2" --skip-fetch --dry-run --candidate-branch="feat/cou-op-adm-001" --authority-ref="COU-OP-ADM-001-CORR-PREVIEW-001" --confirm-reviewed-candidate "$3"' _ "$TEST_REPO" "$FIXTURE_PUBLISH" "$CANDIDATE_FIXTURE_SHA"
 
+# 9. Duplicate --authority-ref rejection (R2 note)
+assert_fails "rejects duplicate --authority-ref= flags" \
+  "--authority-ref may only be supplied once" \
+  run_in_repo "$FIXTURE_PUBLISH" --skip-fetch --dry-run --candidate-branch="feat/cou-op-adm-001" --authority-ref="AUTH-ONE" --authority-ref="AUTH-TWO" --confirm-reviewed-candidate "$CANDIDATE_FIXTURE_SHA"
+
+assert_fails "rejects duplicate --authority-ref space-separated flags" \
+  "--authority-ref may only be supplied once" \
+  run_in_repo "$FIXTURE_PUBLISH" --skip-fetch --dry-run --candidate-branch="feat/cou-op-adm-001" --authority-ref "AUTH-ONE" --authority-ref "AUTH-TWO" --confirm-reviewed-candidate "$CANDIDATE_FIXTURE_SHA"
+
+assert_fails "rejects mixed duplicate --authority-ref forms" \
+  "--authority-ref may only be supplied once" \
+  run_in_repo "$FIXTURE_PUBLISH" --skip-fetch --dry-run --allow-exceptional-revision --authority-ref="AUTH-ONE" --authority-ref "AUTH-TWO" "$UNMERGED_FIXTURE_SHA"
+
+# Helper harness that extracts only pure helper functions + constants from publish-preview.sh
+# without executing the main publication flow.
+HELPER_SH="${TMP_ROOT}/publish-helpers.sh"
+{
+  sed -n '/^readonly PROJECT_NAME=/,/^readonly BUN_BIN=/p' "$PUBLISH"
+  sed -n '/^validate_origin_url()/,/^validate_candidate_branch()/p' "$PUBLISH" | sed '$d'
+} > "$HELPER_SH"
+
+# 10. CORR-03 — Strict GitHub origin validation (positive + negative)
+for valid_origin in \
+  "https://github.com/Fkenogo/coVouched_prototype.git" \
+  "https://github.com/Fkenogo/coVouched_prototype" \
+  "git@github.com:Fkenogo/coVouched_prototype.git" \
+  "git@github.com:Fkenogo/coVouched_prototype" \
+  "ssh://git@github.com/Fkenogo/coVouched_prototype.git" \
+  "ssh://git@github.com/Fkenogo/coVouched_prototype"
+do
+  assert_passes "CORR-03 accepts origin: $valid_origin" "" \
+    bash -c 'source "$1" && validate_origin_url "$2"' _ "$HELPER_SH" "$valid_origin"
+done
+
+for invalid_origin in \
+  "https://notgithub.com/Fkenogo/coVouched_prototype.git" \
+  "https://evil.example/github.com/Fkenogo/coVouched_prototype.git" \
+  "https://github.com.evil.example/Fkenogo/coVouched_prototype.git" \
+  "https://user@github.com/Fkenogo/coVouched_prototype.git" \
+  "https://github.com/evil/coVouched_prototype.git" \
+  "https://github.com/Fkenogo/other_repo.git" \
+  "https://github.com/Fkenogo/coVouched_prototype.git/extra" \
+  "https://github.com/Fkenogo/coVouched_prototype.git?foo=bar" \
+  "http://github.com/Fkenogo/coVouched_prototype.git" \
+  "git@notgithub.com:Fkenogo/coVouched_prototype.git" \
+  "evil@github.com:Fkenogo/coVouched_prototype.git" \
+  "ssh://evil@github.com/Fkenogo/coVouched_prototype.git" \
+  "ssh://git@github.com:2222/Fkenogo/coVouched_prototype.git" \
+  "file:///tmp/github.com/Fkenogo/coVouched_prototype.git" \
+  "git://github.com/Fkenogo/coVouched_prototype.git" \
+  "https://github.com/Fkenogo/coVouched_prototype.git.evil" \
+  "git@github.com/Fkenogo/coVouched_prototype.git" \
+  "https://github.com//Fkenogo/coVouched_prototype.git"
+do
+  assert_fails "CORR-03 rejects origin: $invalid_origin" "Unexpected origin remote URL" \
+    bash -c 'source "$1" && validate_origin_url "$2"' _ "$HELPER_SH" "$invalid_origin"
+done
+
+assert_fails "CORR-03 end-to-end rejects lookalike origin https://notgithub.com/..." \
+  "Unexpected origin remote URL" \
+  bash -c 'cd "$1" && git remote set-url origin https://notgithub.com/Fkenogo/coVouched_prototype.git && exec "$2" --skip-fetch --dry-run --candidate-branch="feat/cou-op-adm-001" --authority-ref="COU-OP-PREVIEW-CANDIDATE-CORR-001" --confirm-reviewed-candidate "$3"' _ "$TEST_REPO" "$FIXTURE_PUBLISH" "$CANDIDATE_FIXTURE_SHA"
+
+assert_fails "CORR-03 end-to-end rejects host with github.com in path" \
+  "Unexpected origin remote URL" \
+  bash -c 'cd "$1" && git remote set-url origin https://evil.example/github.com/Fkenogo/coVouched_prototype.git && exec "$2" --skip-fetch --dry-run --candidate-branch="feat/cou-op-adm-001" --authority-ref="COU-OP-PREVIEW-CANDIDATE-CORR-001" --confirm-reviewed-candidate "$3"' _ "$TEST_REPO" "$FIXTURE_PUBLISH" "$CANDIDATE_FIXTURE_SHA"
+
+# 11. CORR-02 — Explicit candidate remote-tracking ref in single-branch clone
+BARE_ORIGIN="${TMP_ROOT}/origin.git"
+git clone -q --bare "$TEST_REPO" "$BARE_ORIGIN"
+
+SINGLE_CLONE="${TMP_ROOT}/single-clone"
+git clone -q --single-branch --branch main "$BARE_ORIGIN" "$SINGLE_CLONE"
+git -C "$SINGLE_CLONE" remote set-url origin "https://github.com/Fkenogo/coVouched_prototype.git"
+
+# Also make the unrelated commit object available locally in SINGLE_CLONE so we can test ancestry rejection
+git -C "$SINGLE_CLONE" fetch -q "$BARE_ORIGIN" "+refs/heads/feature-unmerged:refs/heads/local-unmerged"
+
+assert_fails "CORR-02 setup: single-branch clone initially lacks candidate remote-tracking ref" "" \
+  git -C "$SINGLE_CLONE" rev-parse --verify refs/remotes/origin/feat/cou-op-adm-001
+
+# Local git shim solely so CORR-02 tests can exercise the real `git fetch` against a local bare
+# repo via url.<bare>.insteadOf while publish-preview.sh continues enforcing strict GitHub origin
+# validation on `git remote get-url origin`.
+CORR02_BIN="${TMP_ROOT}/corr02-bin"
+mkdir -p "$CORR02_BIN"
+REAL_GIT="$(command -v git)"
+cat <<EOF > "${CORR02_BIN}/git"
+#!/usr/bin/env bash
+if [[ "\$*" == *"remote get-url origin"* ]]; then
+  echo "https://github.com/Fkenogo/coVouched_prototype.git"
+  exit 0
+fi
+exec "$REAL_GIT" "\$@"
+EOF
+chmod +x "${CORR02_BIN}/git"
+
+# Positive single-branch clone test: real fetch runs with explicit refspec, populates refs/remotes/origin/feat/cou-op-adm-001,
+# verifies candidate ancestry, and proceeds past ancestry gate to the offline install check.
+assert_passes "CORR-02 single-branch clone populates candidate ref and verifies ancestry" \
+  "Candidate ancestry verified: ${CANDIDATE_FIXTURE_SHA} is on origin/feat/cou-op-adm-001" \
+  bash -c '
+    cd "$1"
+    out="$(PATH="$5:$PATH" GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.$2.insteadOf" GIT_CONFIG_VALUE_0="https://github.com/Fkenogo/coVouched_prototype.git" BUN_BIN=/nonexistent/bun "$3" --dry-run --candidate-branch="feat/cou-op-adm-001" --authority-ref="CORR-02-TEST" --confirm-reviewed-candidate "$4" 2>&1 || true)"
+    echo "$out"
+    echo "$out" | grep -qF "Candidate ancestry verified: $4 is on origin/feat/cou-op-adm-001"
+  ' _ "$SINGLE_CLONE" "$BARE_ORIGIN" "$FIXTURE_PUBLISH" "$CANDIDATE_FIXTURE_SHA" "$CORR02_BIN"
+
+assert_passes "CORR-02 single-branch clone remote-tracking ref matches candidate tip" "$CANDIDATE_FIXTURE_SHA" \
+  git -C "$SINGLE_CLONE" rev-parse --verify refs/remotes/origin/feat/cou-op-adm-001
+
+# Wrong ancestry test in single-branch clone
+assert_fails "CORR-02 single-branch clone rejects SHA not on declared candidate branch" \
+  "does NOT belong to declared candidate branch" \
+  env PATH="${CORR02_BIN}:$PATH" GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.${BARE_ORIGIN}.insteadOf" GIT_CONFIG_VALUE_0="https://github.com/Fkenogo/coVouched_prototype.git" \
+    bash -c 'cd "$1" && exec "$2" --dry-run --candidate-branch="feat/cou-op-adm-001" --authority-ref="CORR-02-TEST" --confirm-reviewed-candidate "$3"' _ "$SINGLE_CLONE" "$FIXTURE_PUBLISH" "$UNMERGED_FIXTURE_SHA"
+
+# Stale/spoofed local ref test: even if refs/remotes/origin/feat/cou-op-adm-001 is poisoned locally to point to UNMERGED_FIXTURE_SHA,
+# fetching with the explicit refspec overwrites it with the true remote tip and rejects UNMERGED_FIXTURE_SHA.
+git -C "$SINGLE_CLONE" update-ref refs/remotes/origin/feat/cou-op-adm-001 "$UNMERGED_FIXTURE_SHA"
+assert_fails "CORR-02 explicit refspec overwrites stale remote-tracking ref and rejects wrong SHA" \
+  "does NOT belong to declared candidate branch" \
+  env PATH="${CORR02_BIN}:$PATH" GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="url.${BARE_ORIGIN}.insteadOf" GIT_CONFIG_VALUE_0="https://github.com/Fkenogo/coVouched_prototype.git" \
+    bash -c 'cd "$1" && exec "$2" --dry-run --candidate-branch="feat/cou-op-adm-001" --authority-ref="CORR-02-TEST" --confirm-reviewed-candidate "$3"' _ "$SINGLE_CLONE" "$FIXTURE_PUBLISH" "$UNMERGED_FIXTURE_SHA"
+
+# 12. CORR-01 & R2 — Cloudflare Pages API deployment lookup and parsing tests
+MOCK_BIN="${TMP_ROOT}/mock-bin"
+mkdir -p "$MOCK_BIN"
+cat <<'EOF' > "${MOCK_BIN}/curl"
+#!/usr/bin/env bash
+url=""
+for arg in "$@"; do
+  case "$arg" in
+    https://*) url="$arg" ;;
+  esac
+done
+case "${MOCK_CF_SCENARIO:-}" in
+  paginated-prod-outside-first-page)
+    if [[ "$url" == *"env=production&page=1"* ]]; then
+      printf '{"success":true,"result":[{"environment":"production","url":"https://86258ee7.covouched-prototype-preview.pages.dev","deployment_trigger":{"metadata":{"branch":"main","commit_hash":"%s"}}}],"result_info":{"page":1,"per_page":25,"total_pages":1}}\n' "$MOCK_PROD_SHA"
+    else
+      # Unfiltered request returns only preview deployments (production pushed off page 1)
+      printf '{"success":true,"result":[{"environment":"preview","url":"https://cand-01.covouched-prototype-preview.pages.dev","deployment_trigger":{"metadata":{"branch":"feat/cou-op-adm-001","commit_hash":"%s"}}}],"result_info":{"page":1,"per_page":25,"total_pages":2}}\n' "$MOCK_CAND_SHA"
+    fi
+    ;;
+  prod-mismatch)
+    printf '{"success":true,"result":[{"environment":"production","url":"https://old.covouched-prototype-preview.pages.dev","deployment_trigger":{"metadata":{"branch":"main","commit_hash":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}}],"result_info":{"page":1,"per_page":25,"total_pages":1}}\n'
+    ;;
+  prod-wrong-branch)
+    printf '{"success":true,"result":[{"environment":"production","url":"https://bad.covouched-prototype-preview.pages.dev","deployment_trigger":{"metadata":{"branch":"feat/other","commit_hash":"%s"}}}],"result_info":{"page":1,"per_page":25,"total_pages":1}}\n' "$MOCK_PROD_SHA"
+    ;;
+  prod-missing-commit)
+    printf '{"success":true,"result":[{"environment":"production","url":"https://bad.covouched-prototype-preview.pages.dev","deployment_trigger":{"metadata":{"branch":"main"}}}],"result_info":{"page":1,"per_page":25,"total_pages":1}}\n'
+    ;;
+  prod-page-2)
+    if [[ "$url" == *"env=production&page=1"* ]]; then
+      printf '{"success":true,"result":[],"result_info":{"page":1,"per_page":25,"total_pages":2}}\n'
+    elif [[ "$url" == *"env=production&page=2"* ]]; then
+      printf '{"success":true,"result":[{"environment":"production","url":"https://86258ee7.covouched-prototype-preview.pages.dev","deployment_trigger":{"metadata":{"branch":"main","commit_hash":"%s"}}}],"result_info":{"page":2,"per_page":25,"total_pages":2}}\n' "$MOCK_PROD_SHA"
+    fi
+    ;;
+  cand-trailing-slash-page-2)
+    if [[ "$url" == *"env=preview&page=1"* ]]; then
+      printf '{"success":true,"result":[{"environment":"preview","url":"https://other.covouched-prototype-preview.pages.dev/","deployment_trigger":{"metadata":{"branch":"feat/cou-op-adm-001","commit_hash":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}}],"result_info":{"page":1,"per_page":25,"total_pages":2}}\n'
+    elif [[ "$url" == *"env=preview&page=2"* ]]; then
+      printf '{"success":true,"result":[{"environment":"preview","url":"https://5657e067.covouched-prototype-preview.pages.dev/","deployment_trigger":{"metadata":{"branch":"feat/cou-op-adm-001","commit_hash":"%s"}}}],"result_info":{"page":2,"per_page":25,"total_pages":2}}\n' "$MOCK_CAND_SHA"
+    fi
+    ;;
+  cand-missing-commit)
+    printf '{"success":true,"result":[{"environment":"preview","url":"https://5657e067.covouched-prototype-preview.pages.dev","deployment_trigger":{"metadata":{"branch":"feat/cou-op-adm-001"}}}],"result_info":{"page":1,"per_page":25,"total_pages":1}}\n'
+    ;;
+  cand-wrong-branch)
+    printf '{"success":true,"result":[{"environment":"preview","url":"https://5657e067.covouched-prototype-preview.pages.dev","deployment_trigger":{"metadata":{"branch":"main","commit_hash":"%s"}}}],"result_info":{"page":1,"per_page":25,"total_pages":1}}\n' "$MOCK_CAND_SHA"
+    ;;
+  cand-not-found)
+    printf '{"success":true,"result":[],"result_info":{"page":1,"per_page":25,"total_pages":1}}\n'
+    ;;
+  api-error)
+    printf '{"success":false,"result":null,"errors":[{"message":"Unauthorized"}]}\n'
+    ;;
+  invalid-json)
+    printf 'not-json\n'
+    ;;
+  empty-response)
+    exit 1
+    ;;
+esac
+EOF
+chmod +x "${MOCK_BIN}/curl"
+
+assert_passes "CORR-01 finds production via env=production even when absent from unfiltered page 1" \
+  "STATUS:FOUND:${EXPECTED_PIN}" \
+  env PATH="${MOCK_BIN}:$PATH" CLOUDFLARE_API_TOKEN="mock-token" MOCK_CF_SCENARIO="paginated-prod-outside-first-page" MOCK_PROD_SHA="$EXPECTED_PIN" MOCK_CAND_SHA="$CANDIDATE_FIXTURE_SHA" \
+    bash -c 'source "$1" && lookup_production_commit' _ "$HELPER_SH"
+
+assert_passes "CORR-01 reports real production mismatch SHA" \
+  "STATUS:FOUND:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" \
+  env PATH="${MOCK_BIN}:$PATH" CLOUDFLARE_API_TOKEN="mock-token" MOCK_CF_SCENARIO="prod-mismatch" MOCK_PROD_SHA="$EXPECTED_PIN" \
+    bash -c 'source "$1" && lookup_production_commit' _ "$HELPER_SH"
+
+assert_passes "CORR-01 detects wrong production branch" \
+  "STATUS:WRONG_BRANCH:feat/other" \
+  env PATH="${MOCK_BIN}:$PATH" CLOUDFLARE_API_TOKEN="mock-token" MOCK_CF_SCENARIO="prod-wrong-branch" MOCK_PROD_SHA="$EXPECTED_PIN" \
+    bash -c 'source "$1" && lookup_production_commit' _ "$HELPER_SH"
+
+assert_passes "CORR-01 fails closed on missing production commit_hash" \
+  "STATUS:MISSING_COMMIT" \
+  env PATH="${MOCK_BIN}:$PATH" CLOUDFLARE_API_TOKEN="mock-token" MOCK_CF_SCENARIO="prod-missing-commit" MOCK_PROD_SHA="$EXPECTED_PIN" \
+    bash -c 'source "$1" && lookup_production_commit' _ "$HELPER_SH"
+
+assert_passes "CORR-01 follows bounded pagination for production lookup" \
+  "STATUS:FOUND:${EXPECTED_PIN}" \
+  env PATH="${MOCK_BIN}:$PATH" CLOUDFLARE_API_TOKEN="mock-token" MOCK_CF_SCENARIO="prod-page-2" MOCK_PROD_SHA="$EXPECTED_PIN" \
+    bash -c 'source "$1" && lookup_production_commit' _ "$HELPER_SH"
+
+assert_passes "CORR-01 fails closed on Cloudflare API error (success=false)" \
+  "STATUS:API_ERROR" \
+  env PATH="${MOCK_BIN}:$PATH" CLOUDFLARE_API_TOKEN="mock-token" MOCK_CF_SCENARIO="api-error" \
+    bash -c 'source "$1" && lookup_production_commit' _ "$HELPER_SH"
+
+assert_passes "CORR-01 fails closed on malformed API JSON" \
+  "STATUS:PARSE_ERROR" \
+  env PATH="${MOCK_BIN}:$PATH" CLOUDFLARE_API_TOKEN="mock-token" MOCK_CF_SCENARIO="invalid-json" \
+    bash -c 'source "$1" && lookup_production_commit' _ "$HELPER_SH"
+
+assert_passes "CORR-01 fails closed on empty/failed HTTP response" \
+  "STATUS:FETCH_ERROR" \
+  env PATH="${MOCK_BIN}:$PATH" CLOUDFLARE_API_TOKEN="mock-token" MOCK_CF_SCENARIO="empty-response" \
+    bash -c 'source "$1" && lookup_production_commit' _ "$HELPER_SH"
+
+assert_passes "R2 candidate lookup normalizes trailing slashes and follows bounded pagination" \
+  "STATUS:FOUND:${CANDIDATE_FIXTURE_SHA}" \
+  env PATH="${MOCK_BIN}:$PATH" CLOUDFLARE_API_TOKEN="mock-token" MOCK_CF_SCENARIO="cand-trailing-slash-page-2" MOCK_CAND_SHA="$CANDIDATE_FIXTURE_SHA" \
+    bash -c 'source "$1" && lookup_candidate_commit "https://5657e067.covouched-prototype-preview.pages.dev" "feat/cou-op-adm-001"' _ "$HELPER_SH"
+
+assert_passes "R2 candidate lookup fails closed on missing commit_hash" \
+  "STATUS:MISSING_COMMIT" \
+  env PATH="${MOCK_BIN}:$PATH" CLOUDFLARE_API_TOKEN="mock-token" MOCK_CF_SCENARIO="cand-missing-commit" \
+    bash -c 'source "$1" && lookup_candidate_commit "https://5657e067.covouched-prototype-preview.pages.dev" "feat/cou-op-adm-001"' _ "$HELPER_SH"
+
+assert_passes "R2 candidate lookup rejects wrong branch" \
+  "STATUS:WRONG_BRANCH:main" \
+  env PATH="${MOCK_BIN}:$PATH" CLOUDFLARE_API_TOKEN="mock-token" MOCK_CF_SCENARIO="cand-wrong-branch" MOCK_CAND_SHA="$CANDIDATE_FIXTURE_SHA" \
+    bash -c 'source "$1" && lookup_candidate_commit "https://5657e067.covouched-prototype-preview.pages.dev" "feat/cou-op-adm-001"' _ "$HELPER_SH"
+
+assert_passes "R2 candidate lookup fails closed when deployment not found" \
+  "STATUS:NOT_FOUND" \
+  env PATH="${MOCK_BIN}:$PATH" CLOUDFLARE_API_TOKEN="mock-token" MOCK_CF_SCENARIO="cand-not-found" \
+    bash -c 'source "$1" && lookup_candidate_commit "https://5657e067.covouched-prototype-preview.pages.dev" "feat/cou-op-adm-001"' _ "$HELPER_SH"
+
+assert_passes "CORR-01 script uses env=production query filter" 'deployments?env=production' grep 'deployments?env=production' "$PUBLISH"
+assert_passes "R2 script uses env=preview query filter" 'deployments?env=preview' grep 'deployments?env=preview' "$PUBLISH"
+assert_passes "CORR-02 script fetches explicit candidate refspec" '+refs/heads/${CANDIDATE_BRANCH}:refs/remotes/origin/${CANDIDATE_BRANCH}' grep '+refs/heads/${CANDIDATE_BRANCH}:refs/remotes/origin/${CANDIDATE_BRANCH}' "$PUBLISH"
+
 assert_passes "help documents --candidate-branch" "--candidate-branch" "$PUBLISH" --help
 assert_passes "hardcodes authorised candidate branch allowlist" 'AUTHORIZED_CANDIDATE_BRANCHES=' grep 'readonly AUTHORIZED_CANDIDATE_BRANCHES=' "$PUBLISH"
 assert_passes "deploys using dynamic DEPLOY_BRANCH (not hardcoded main in wrangler call)" '--branch="$DEPLOY_BRANCH"' grep -- '--branch=' "$PUBLISH"
