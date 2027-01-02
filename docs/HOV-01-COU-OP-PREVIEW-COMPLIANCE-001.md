@@ -16,6 +16,7 @@
 - **Repository:** `https://github.com/Fkenogo/coVouched_prototype.git`
 - **Starting `origin/main`:** `0431e2ecd59af13242e7da9b521a4629bcc2836b`
 - **Published application SHA / `PROTECTED_CANDIDATE_SHA` / `EXPECTED_PIN`:** `38d0bbb721bedb23db4ba36e332e5f2e452a6891`
+- **Functional candidate to merge relationship (`66fd55f` → `38d0bbb`):** `38d0bbb721bedb23db4ba36e332e5f2e452a6891` is the history-preserving GitHub merge commit of PR #30 (`Merge: 5a25c02 66fd55f`), integrating the final R2-reviewed functional candidate `66fd55f847dfee348d8db397ec43691508e93b7b` (`feat/cou-op-com-001-p1`) into `5a25c026df9a565fca414b19ee0a0bea226f43de`. Both commits resolve to the exact same Git tree hash (`a36cf147d427c5453b99899d82e43bf68d4ce876`), and `git diff 66fd55f 38d0bbb` is empty. Consequently, source-tree checks executed on `66fd55f` (including the local `dist/` secret scan) apply identically to `38d0bbb`.
 - **Relevant merged PRs:**
   - PR #30 — `MERGED` (`38d0bbb721bedb23db4ba36e332e5f2e452a6891`)
   - PR #31 — `MERGED` (`0431e2ecd59af13242e7da9b521a4629bcc2836b`)
@@ -39,7 +40,7 @@
 | Previous Commercial CORR-001 UUID `b8e88d79-3c41-430c-a7aa-8ab89b9166e1` | **Verified** (live CLI) | Source `364324c`, preserved |
 | Served JS bundle SHA-256 on stable & `86258ee7` | **Verified** (live HTTPS download) | `assets/index-ChXhSAVc.js` = `17c3f42c7704e4ff9ffce8bd77a7b8485b0068e33eaa4f4fffbc2094d8ea7074` |
 | Live `/robots.txt` | **Verified** (live HTTPS download) | `User-agent: *` / `Disallow: /` |
-| Local `dist/` secret scan (`66fd55f` worktree) | **Verified** (executed regex scan) | `CLEAN (0 matches)` against `SECRET_PATTERN` |
+| Local `dist/` secret scan (`66fd55f` worktree; identical tree to `38d0bbb`) | **Verified** (executed regex scan) | `CLEAN (0 matches)` against `SECRET_PATTERN` (`66fd55f^{tree}` = `38d0bbb^{tree}` = `a36cf147d427c5453b99899d82e43bf68d4ce876`) |
 | Exact deploy command executed | **Agent-reported** (prior session `task-379` log) | Direct `wrangler pages deploy dist --project-name=covouched-prototype-preview --branch=main --commit-hash=38d0bbb721bedb23db4ba36e332e5f2e452a6891 --commit-dirty=false` with `CLOUDFLARE_ACCOUNT_ID=eab63490062c69841585cbf6ee376d84` |
 | Wrangler binary & version used | **Verified** (present on host) | `/Volumes/PRODUCTION/Projects/Aktivate-agency/node_modules/.bin/wrangler` — **`4.166.0`** (update available: `4.177.0`) |
 | Dependency install / reuse | **Agent-reported** (prior session `task-379` log) | `ln -s "$REPO_ROOT/node_modules" "$BUILD_WT/node_modules"` (no `bun install --frozen-lockfile`) |
@@ -126,7 +127,7 @@ This audit does **not** retroactively classify deployment `86258ee7-cd93-40de-bb
 For the Technical Lead to decide:
 1. **Accept this compliance reconciliation** recording the four procedural deviations of deployment `86258ee7-cd93-40de-bb02-e34f7e8a3c03` without weakening `scripts/publish-preview.sh`, **and**
 2. **Either:**
-   - **(a)** Retain `86258ee7` as the live prototype preview (given zero secret findings, verified `robots.txt`/headers, and 650/650 + 1,128/1,128 tests) and mandate `BUN_BIN=<bun-1.5.0> scripts/publish-preview.sh` for the **next** authorised publication; **or**
+   - **(a)** Retain `86258ee7` as the live prototype preview (given zero secret findings, verified `robots.txt`/headers, and 650/650 domain + 1,128/1,128 local browser tests — see `docs/HOV-01-COU-OP-COM-001-P1-INT-001.md` §4 for the full 17-suite breakdown: 6/6 Operator Console suites, 243/243 checks; 11/11 Customer workspace suites, 885/885 checks) and mandate `BUN_BIN=<bun-1.5.0> scripts/publish-preview.sh` for the **next** authorised publication; **or**
    - **(b)** Authorise installing Bun (USD 0) and running a fresh compliant republish of `origin/main` via `scripts/publish-preview.sh` with pinned `wrangler@4.177.0` to achieve full clean-build attestation of the live preview.
 
 **Additional expenditure:** **USD 0**.  
