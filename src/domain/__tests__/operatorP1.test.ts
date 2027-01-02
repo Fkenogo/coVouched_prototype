@@ -74,8 +74,8 @@ test('P1-ROUTE: Direct route resolution fails closed on restricted tabs and unkn
   assert.equal(adminRoute.route.area, 'admin');
   assert.equal(adminRoute.route.adminTab, 'summary');
 
-  const commercialSettings = resolveOperatorRoute(seed, 'operator', { area: 'admin', adminTab: 'settings' });
-  assert.equal(commercialSettings.allowed, true);
+  const adminSettings = resolveOperatorRoute(seed, 'operator', { area: 'admin', adminTab: 'settings' });
+  assert.equal(adminSettings.allowed, true);
   const supportSettings = resolveOperatorRoute(seed, 'operator-support', { area: 'admin', adminTab: 'settings' });
   assert.equal(supportSettings.allowed, false);
   assert.equal(supportSettings.deniedReason, 'restricted_tab');

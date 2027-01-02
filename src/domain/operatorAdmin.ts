@@ -281,8 +281,11 @@ export function classifyAuditEntry(entry: Pick<OperatorAuditEntry, 'scope' | 'ac
   if (s.startsWith('trust:') || a.startsWith('trust:')) {
     return { category: 'trust', requiredReadPermission: 'support.view' };
   }
-  if (s.startsWith('support:') || a.startsWith('case:') || s.startsWith('onboarding:') || a.startsWith('onboarding:')) {
+  if (s.startsWith('support:') || a.startsWith('case:')) {
     return { category: 'operations', requiredReadPermission: 'support.view' };
+  }
+  if (s.startsWith('onboarding:') || a.startsWith('onboarding:')) {
+    return { category: 'operations', requiredReadPermission: 'onboarding.view' };
   }
   if (s.startsWith('operations:') || a.startsWith('ops:')) {
     if (s.includes('notice')) return { category: 'platform', requiredReadPermission: 'configuration.view' };
@@ -363,7 +366,8 @@ export function projectAdminAuditEntries(state: DemoState, actor: PersonaId): Ad
         actorName,
         target: '',
         targetDisplay: 'Restricted record',
-        scope: entry.scope,
+        // ADM-R03 / R2-M1: Mask raw scope so case IDs (e.g. support:SUP-001) never leak via filters, search, or detail.
+        scope: `${category}:restricted`,
         date: entry.date,
         time: entry.time,
         reason: `Details require ${requiredReadPermission} permission.`,

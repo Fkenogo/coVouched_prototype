@@ -345,9 +345,37 @@ test('ADM-08: ADM-R03 Audit privacy redacts restricted scopes without indirect l
   const configEntry = supportAudit.find((e) => e.category === 'platform');
   const staffEntry = supportAudit.find((e) => e.category === 'admin');
   assert.ok(configEntry && configEntry.redacted === true);
+  assert.equal(configEntry.scope, 'platform:restricted');
   assert.equal(configEntry.reason.includes('SECRET_CONFIG_REASON_XYZ'), false);
   assert.ok(staffEntry && staffEntry.redacted === false);
   assert.ok(staffEntry.reason.includes('SECRET_STAFF_REASON_ABC'));
+
+  // R2-M1: Support case scope (support:SUP-001) must NOT leak case ID to Commercial
+  state = applyOperatorCommand(state, 'operator-support', {
+    kind: 'caseNote',
+    id: 'SUP-001',
+    note: 'PRIVATE_SUPPORT_NOTE_999',
+    reason: 'PRIVATE_CASE_REASON_888',
+  }).nextState;
+  const comAfterCase = projectAdminAuditEntries(state, 'operator-commercial');
+  const caseEntry = comAfterCase.find((e) => e.action === 'case:note');
+  assert.ok(caseEntry && caseEntry.redacted === true);
+  assert.equal(caseEntry.scope, 'operations:restricted');
+  assert.equal(caseEntry.scope.includes('SUP-001'), false);
+  assert.equal(caseEntry.reason.includes('PRIVATE_CASE_REASON_888'), false);
+
+  // R2-M2: onboarding:assist maps to onboarding.view (not support.view)
+  state = applyOperatorCommand(state, 'operator', {
+    kind: 'assist',
+    targetType: 'organisation',
+    targetId: 'org-lakeview',
+    reason: 'ONBOARDING_ASSIST_REASON_777',
+  }).nextState;
+  const comAfterAssist = projectAdminAuditEntries(state, 'operator-commercial');
+  const assistEntry = comAfterAssist.find((e) => e.action.startsWith('onboarding:assist-created'));
+  assert.ok(assistEntry);
+  assert.equal(assistEntry.requiredReadPermission, 'onboarding.view');
+  assert.equal(assistEntry.redacted, false); // Commercial holds onboarding.view
 });
 
 test('ADM-09: Canonical state stays synchronized between Administration and legacy tools (ADM-R05)', () => {

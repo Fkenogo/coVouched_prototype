@@ -7,6 +7,7 @@ import { getPermittedOpsTabs, getPermittedOpsViewTabs, type OpsViewTabId } from 
 import { canViewCommercial, getPermittedCommercialTabs, type CommercialTabId } from './operatorCommercial';
 import { getPermittedAdminTabs, getPermittedAdminViewTabs, projectAdminInvitations, projectAdminOperators, type AdminTabId, type AdminViewTabId } from './operatorAdmin';
 import { getOperatorOperations } from './operator';
+import { ROLE_PERMISSIONS } from './operatorExtended';
 
 export type OperatorAreaId =
   | 'overview'
@@ -423,10 +424,7 @@ export function resolveOperatorRoute(
         const exists = getOperatorOperations(state).audit.some((a) => a.id === requested.adminRef);
         if (!exists) return deny('unknown_record');
       } else if (adminTab === 'roles') {
-        const exists = Object.prototype.hasOwnProperty.call(
-          { admin: true, support: true, commercial: true },
-          requested.adminRef
-        );
+        const exists = Object.prototype.hasOwnProperty.call(ROLE_PERMISSIONS, requested.adminRef);
         if (!exists) return deny('unknown_record');
       }
     }

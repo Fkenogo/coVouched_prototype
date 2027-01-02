@@ -351,6 +351,7 @@ export function AdminOperatorDetail({
 }) {
   const canManage = canOperate(state, actor, 'operators.manage');
   const editable = canManage && !operator.isSelf;
+  const actorPerms = operatorPermissions(state, actor);
   const roleKeys = Object.keys(ROLE_PERMISSIONS) as StaffRole[];
 
   const [roleDraft, setRoleDraft] = useState<StaffRole>(operator.role);
@@ -646,7 +647,7 @@ export function AdminOperatorDetail({
                       type="checkbox"
                       className="mt-0.5 h-4 w-4"
                       checked={permsDraft.includes(permission)}
-                      disabled={!editable}
+                      disabled={!editable || !actorPerms.includes(permission)}
                       onChange={() => togglePermission(permission)}
                     />
                     <span>
@@ -661,7 +662,7 @@ export function AdminOperatorDetail({
                       type="checkbox"
                       className="mt-0.5 h-4 w-4"
                       checked={permsDraft.includes(permission)}
-                      disabled={!editable}
+                      disabled={!editable || !actorPerms.includes(permission)}
                       onChange={() => togglePermission(permission)}
                     />
                     <span>

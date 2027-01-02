@@ -692,16 +692,29 @@ export function OperatorConsoleView({
       return legacyConsoleBody;
     }
 
-    if (route.area === 'admin' && (resolvedRoute.deniedReason === 'area_denied' || resolvedRoute.deniedReason === 'restricted_tab')) {
+    if (route.area === 'admin' && (resolvedRoute.deniedReason === 'area_denied' || resolvedRoute.deniedReason === 'restricted_tab' || resolvedRoute.deniedReason === 'unknown_record')) {
+      const isUnknown = resolvedRoute.deniedReason === 'unknown_record';
       return (
         <P1DeniedState
           lang={lang}
-          title={tr(lang, 'Administration is restricted', 'Administration est restreint')}
-          message={tr(
-            lang,
-            'This Administration view or record is not available with your delegated permissions.',
-            'Cette vue ou ce dossier Administration n’est pas accessible avec vos autorisations déléguées.'
-          )}
+          title={
+            isUnknown
+              ? tr(lang, 'Administration record not found', 'Enregistrement d’administration introuvable')
+              : tr(lang, 'Administration is restricted', 'Administration est restreint')
+          }
+          message={
+            isUnknown
+              ? tr(
+                  lang,
+                  'The requested Administration record could not be found or is no longer available.',
+                  'L’enregistrement d’administration demandé est introuvable ou n’est plus disponible.'
+                )
+              : tr(
+                  lang,
+                  'This Administration view or record is not available with your delegated permissions.',
+                  'Cette vue ou ce dossier Administration n’est pas accessible avec vos autorisations déléguées.'
+                )
+          }
         />
       );
     }
