@@ -8,6 +8,12 @@ set -euo pipefail
 #   Routine publication (exact current origin/main HEAD, containing protected candidate):
 #     scripts/publish-preview.sh <40-char-commit-sha> [--dry-run]
 #
+#   Non-production candidate preview publication (immutable branch deploy; never touches main):
+#     scripts/publish-preview.sh <40-char-commit-sha> \
+#       --candidate-branch="<authorised-branch>" \
+#       --authority-ref="<ref>" \
+#       --confirm-reviewed-candidate [--dry-run]
+#
 #   Exceptional pre-merge candidate or rollback publication:
 #     scripts/publish-preview.sh <40-char-commit-sha> \
 #       --allow-exceptional-revision --authority-ref="<ref>" [--dry-run]
@@ -37,6 +43,11 @@ readonly EXPECTED_ACCOUNT_ID="eab63490062c69841585cbf6ee376d84"
 readonly PRODUCTION_BRANCH="main"
 readonly STABLE_URL="https://covouched-prototype-preview.pages.dev"
 readonly WRANGLER_VERSION="4.177.0"
+readonly MAX_CF_API_PAGES=10
+# Authorised non-production candidate branches (hardcoded; no env override allowed).
+readonly AUTHORIZED_CANDIDATE_BRANCHES=(
+  "feat/cou-op-adm-001"
+)
 # Hardcoded protected baseline (advance ONLY via reviewed commit after each
 # authorised publication succeeds; never overridable via environment variable).
 # Reconciled to 38d0bbb under COU-OP-COM-001-P1-INT-001 (immutable https://86258ee7.covouched-prototype-preview.pages.dev, bundle assets/index-ChXhSAVc.js).
@@ -47,7 +58,11 @@ readonly BUN_BIN="${BUN_BIN:-bun}"
 DRY_RUN=false
 ALLOW_EXCEPTIONAL=false
 SKIP_FETCH=false
+CONFIRM_REVIEWED_CANDIDATE=false
+CANDIDATE_BRANCH=""
+CANDIDATE_BRANCH_SET=false
 AUTHORITY_REF=""
+AUTHORITY_REF_SET=false
 TARGET_SHA=""
 ROLLBACK_DEPLOYMENT_ID=""
 WORKTREE=""
@@ -86,15 +101,19 @@ usage() {
   cat >&2 <<'EOF'
 Usage:
   scripts/publish-preview.sh <40-char-commit-sha> [--dry-run]
+  scripts/publish-preview.sh <40-char-commit-sha> --candidate-branch="<branch>" --authority-ref="<ref>" --confirm-reviewed-candidate [--dry-run]
   scripts/publish-preview.sh <40-char-commit-sha> --allow-exceptional-revision --authority-ref="<ref>" [--dry-run]
   scripts/publish-preview.sh --rollback-plan <deployment-id> --authority-ref="<ref>"
 
 Options:
   --dry-run                    Run all validation, build, test, and privacy checks without uploading.
+  --candidate-branch="<br>"    Publish to an authorised non-production branch preview (never main).
+                               Requires --authority-ref and --confirm-reviewed-candidate.
+  --confirm-reviewed-candidate Explicitly confirm the SHA is the intended reviewed candidate.
   --allow-exceptional-revision Allow a non-origin/main or pre-integration revision (requires --authority-ref).
   --authority-ref="<ref>"      Recorded Founder/TL approval reference (3-121 chars, starts alphanumeric).
   --rollback-plan <id>         Print validated rollback commands for the given deployment ID (does not execute).
-  --skip-fetch                 Skip 'git fetch origin main' (STRICTLY restricted to --dry-run).
+  --skip-fetch                 Skip 'git fetch origin' (STRICTLY restricted to --dry-run).
 EOF
 }
 
@@ -121,6 +140,182 @@ validate_authority_ref() {
   fi
 }
 
+validate_origin_url() {
+  local url="$1"
+  local https_re='^https://github\.com/Fkenogo/coVouched_prototype(\.git)?$'
+  local scp_ssh_re='^git@github\.com:Fkenogo/coVouched_prototype(\.git)?$'
+  local url_ssh_re='^ssh://git@github\.com/Fkenogo/coVouched_prototype(\.git)?$'
+  if [[ "$url" =~ $https_re ]] || [[ "$url" =~ $scp_ssh_re ]] || [[ "$url" =~ $url_ssh_re ]]; then
+    return 0
+  fi
+  echo "ERROR: Unexpected origin remote URL: '$url' (expected Fkenogo/coVouched_prototype on github.com)." >&2
+  return 1
+}
+
+parse_production_deployment_json() {
+  local json="$1"
+  node -e '
+    let d;
+    try {
+      d = JSON.parse(process.argv[1]);
+    } catch {
+      console.log("STATUS:PARSE_ERROR");
+      process.exit(0);
+    }
+    if (d?.success !== true || !Array.isArray(d?.result)) {
+      console.log("STATUS:API_ERROR");
+      process.exit(0);
+    }
+    const prodBranch = process.argv[2];
+    const totalPages = Number(d?.result_info?.total_pages ?? 1);
+    const page = Number(d?.result_info?.page ?? 1);
+    const p = d.result.find(x =>
+      x?.environment === "production" ||
+      (!x?.environment && x?.deployment_trigger?.metadata?.branch === prodBranch)
+    );
+    if (p) {
+      const branch = p?.deployment_trigger?.metadata?.branch ?? "";
+      const commit = p?.deployment_trigger?.metadata?.commit_hash ?? "";
+      if (branch && branch !== prodBranch) {
+        console.log("STATUS:WRONG_BRANCH:" + branch);
+      } else if (!commit) {
+        console.log("STATUS:MISSING_COMMIT");
+      } else {
+        console.log("STATUS:FOUND:" + commit);
+      }
+    } else if (Number.isFinite(totalPages) && page < totalPages) {
+      console.log("STATUS:NEXT_PAGE:" + (page + 1));
+    } else {
+      console.log("STATUS:NOT_FOUND");
+    }
+  ' "$json" "$PRODUCTION_BRANCH" 2>/dev/null || echo "STATUS:PARSE_ERROR"
+}
+
+parse_candidate_deployment_json() {
+  local json="$1"
+  local target_url="$2"
+  local expected_branch="$3"
+  node -e '
+    let d;
+    try {
+      d = JSON.parse(process.argv[1]);
+    } catch {
+      console.log("STATUS:PARSE_ERROR");
+      process.exit(0);
+    }
+    if (d?.success !== true || !Array.isArray(d?.result)) {
+      console.log("STATUS:API_ERROR");
+      process.exit(0);
+    }
+    const normalizeUrl = (u) => String(u ?? "").trim().replace(/\/+$/, "");
+    const targetUrl = normalizeUrl(process.argv[2]);
+    const expectedBranch = process.argv[3];
+    const totalPages = Number(d?.result_info?.total_pages ?? 1);
+    const page = Number(d?.result_info?.page ?? 1);
+    const c = d.result.find(x => normalizeUrl(x?.url) === targetUrl);
+    if (c) {
+      const branch = c?.deployment_trigger?.metadata?.branch ?? "";
+      const commit = c?.deployment_trigger?.metadata?.commit_hash ?? "";
+      if (branch && branch !== expectedBranch) {
+        console.log("STATUS:WRONG_BRANCH:" + branch);
+      } else if (!commit) {
+        console.log("STATUS:MISSING_COMMIT");
+      } else {
+        console.log("STATUS:FOUND:" + commit);
+      }
+    } else if (Number.isFinite(totalPages) && page < totalPages) {
+      console.log("STATUS:NEXT_PAGE:" + (page + 1));
+    } else {
+      console.log("STATUS:NOT_FOUND");
+    }
+  ' "$json" "$target_url" "$expected_branch" 2>/dev/null || echo "STATUS:PARSE_ERROR"
+}
+
+lookup_production_commit() {
+  local page=1
+  local url resp status
+  while [[ "$page" -le "$MAX_CF_API_PAGES" ]]; do
+    url="https://api.cloudflare.com/client/v4/accounts/${EXPECTED_ACCOUNT_ID}/pages/projects/${PROJECT_NAME}/deployments?env=production&page=${page}&per_page=25"
+    resp="$(curl -sf --max-time 15 -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" "$url" || true)"
+    if [[ -z "$resp" ]]; then
+      echo "STATUS:FETCH_ERROR"
+      return 0
+    fi
+    status="$(parse_production_deployment_json "$resp")"
+    case "$status" in
+      STATUS:NEXT_PAGE:*)
+        page=$((page + 1))
+        ;;
+      *)
+        echo "$status"
+        return 0
+        ;;
+    esac
+  done
+  echo "STATUS:PAGE_LIMIT_EXCEEDED"
+}
+
+lookup_candidate_commit() {
+  local deploy_url="$1"
+  local expected_branch="$2"
+  local page=1
+  local url resp status
+  while [[ "$page" -le "$MAX_CF_API_PAGES" ]]; do
+    url="https://api.cloudflare.com/client/v4/accounts/${EXPECTED_ACCOUNT_ID}/pages/projects/${PROJECT_NAME}/deployments?env=preview&page=${page}&per_page=25"
+    resp="$(curl -sf --max-time 15 -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" "$url" || true)"
+    if [[ -z "$resp" ]]; then
+      echo "STATUS:FETCH_ERROR"
+      return 0
+    fi
+    status="$(parse_candidate_deployment_json "$resp" "$deploy_url" "$expected_branch")"
+    case "$status" in
+      STATUS:NEXT_PAGE:*)
+        page=$((page + 1))
+        ;;
+      *)
+        echo "$status"
+        return 0
+        ;;
+    esac
+  done
+  echo "STATUS:PAGE_LIMIT_EXCEEDED"
+}
+
+validate_candidate_branch() {
+  local branch="$1"
+  if [[ -z "$branch" ]]; then
+    echo "ERROR: --candidate-branch requires a non-empty authorised branch name." >&2
+    exit 1
+  fi
+  if [[ "$branch" == -* ]]; then
+    echo "ERROR: Malformed --candidate-branch (looks like a flag): '$branch'." >&2
+    exit 1
+  fi
+  if [[ ! "$branch" =~ ^[a-z][a-z0-9._/-]{2,99}$ ]] || [[ "$branch" == *".."* ]] || [[ "$branch" == *"//"* ]] || [[ "$branch" == */ ]] || [[ "$branch" == *. ]]; then
+    echo "ERROR: Malformed --candidate-branch: '$branch' (must be lowercase safe branch name)." >&2
+    exit 1
+  fi
+  case "$branch" in
+    "$PRODUCTION_BRANCH"|master|production|prod)
+      echo "ERROR: Production branch '$branch' is strictly forbidden in --candidate-branch mode." >&2
+      exit 1
+      ;;
+  esac
+  local allowed=false
+  local candidate
+  for candidate in "${AUTHORIZED_CANDIDATE_BRANCHES[@]}"; do
+    if [[ "$branch" == "$candidate" ]]; then
+      allowed=true
+      break
+    fi
+  done
+  if [[ "$allowed" != "true" ]]; then
+    echo "ERROR: Unauthorised --candidate-branch: '$branch'." >&2
+    echo "Permitted candidate branches: ${AUTHORIZED_CANDIDATE_BRANCHES[*]}" >&2
+    exit 1
+  fi
+}
+
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --dry-run)
@@ -131,19 +326,55 @@ while [[ $# -gt 0 ]]; do
       ALLOW_EXCEPTIONAL=true
       shift
       ;;
+    --confirm-reviewed-candidate)
+      CONFIRM_REVIEWED_CANDIDATE=true
+      shift
+      ;;
+    --candidate-branch=*)
+      if [[ "$CANDIDATE_BRANCH_SET" == "true" ]]; then
+        echo "ERROR: --candidate-branch may only be supplied once." >&2
+        exit 1
+      fi
+      CANDIDATE_BRANCH_SET=true
+      CANDIDATE_BRANCH="${1#*=}"
+      shift
+      ;;
+    --candidate-branch)
+      if [[ "$CANDIDATE_BRANCH_SET" == "true" ]]; then
+        echo "ERROR: --candidate-branch may only be supplied once." >&2
+        exit 1
+      fi
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --candidate-branch requires a value." >&2
+        exit 1
+      fi
+      CANDIDATE_BRANCH_SET=true
+      CANDIDATE_BRANCH="$2"
+      shift 2
+      ;;
     --skip-fetch)
       SKIP_FETCH=true
       shift
       ;;
     --authority-ref=*)
+      if [[ "$AUTHORITY_REF_SET" == "true" ]]; then
+        echo "ERROR: --authority-ref may only be supplied once." >&2
+        exit 1
+      fi
+      AUTHORITY_REF_SET=true
       AUTHORITY_REF="${1#*=}"
       shift
       ;;
     --authority-ref)
+      if [[ "$AUTHORITY_REF_SET" == "true" ]]; then
+        echo "ERROR: --authority-ref may only be supplied once." >&2
+        exit 1
+      fi
       if [[ $# -lt 2 ]]; then
         echo "ERROR: --authority-ref requires a value." >&2
         exit 1
       fi
+      AUTHORITY_REF_SET=true
       AUTHORITY_REF="$2"
       shift 2
       ;;
@@ -176,12 +407,30 @@ while [[ $# -gt 0 ]]; do
 done
 
 AUTHORITY_REF="$(trim "$AUTHORITY_REF")"
+CANDIDATE_BRANCH="$(trim "$CANDIDATE_BRANCH")"
 
 # Restrict --skip-fetch strictly to --dry-run
 if [[ "$SKIP_FETCH" == "true" && "$DRY_RUN" != "true" ]]; then
   echo "ERROR: --skip-fetch is strictly restricted to --dry-run mode." >&2
-  echo "Real deployments must always fetch origin/main to prevent stale publishes." >&2
+  echo "Real deployments must always fetch origin refs to prevent stale publishes." >&2
   exit 1
+fi
+
+# Reject incompatible publication mode combinations
+if [[ "$CANDIDATE_BRANCH_SET" == "true" && "$ALLOW_EXCEPTIONAL" == "true" ]]; then
+  echo "ERROR: Incompatible modes: --candidate-branch cannot be combined with --allow-exceptional-revision." >&2
+  exit 1
+fi
+if [[ "$CANDIDATE_BRANCH_SET" == "true" && -n "$ROLLBACK_DEPLOYMENT_ID" ]]; then
+  echo "ERROR: Incompatible modes: --candidate-branch cannot be combined with --rollback-plan." >&2
+  exit 1
+fi
+if [[ "$ALLOW_EXCEPTIONAL" == "true" && -n "$ROLLBACK_DEPLOYMENT_ID" ]]; then
+  echo "ERROR: Incompatible modes: --allow-exceptional-revision cannot be combined with --rollback-plan." >&2
+  exit 1
+fi
+if [[ "$CANDIDATE_BRANCH_SET" == "true" ]]; then
+  validate_candidate_branch "$CANDIDATE_BRANCH"
 fi
 
 # Validate rollback-plan mode
@@ -224,7 +473,13 @@ if [[ ! "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]; then
   exit 1
 fi
 
-if [[ "$ALLOW_EXCEPTIONAL" == "true" ]]; then
+if [[ "$CANDIDATE_BRANCH_SET" == "true" ]]; then
+  validate_authority_ref "$AUTHORITY_REF"
+  if [[ "$CONFIRM_REVIEWED_CANDIDATE" != "true" ]]; then
+    echo "ERROR: Candidate publication mode requires explicit --confirm-reviewed-candidate confirmation." >&2
+    exit 1
+  fi
+elif [[ "$ALLOW_EXCEPTIONAL" == "true" ]]; then
   validate_authority_ref "$AUTHORITY_REF"
 elif [[ -n "$AUTHORITY_REF" ]]; then
   validate_authority_ref "$AUTHORITY_REF"
@@ -244,10 +499,26 @@ if [[ "$OBJ_TYPE" != "commit" ]]; then
   exit 1
 fi
 
-# 2. Fetch and verify origin/main authority
+# Verify origin remote belongs to expected repository BEFORE fetching candidate branch
+if [[ "$CANDIDATE_BRANCH_SET" == "true" ]]; then
+  if ORIGIN_URL="$(git -C "$REPO_ROOT" remote get-url origin 2>/dev/null)"; then
+    if ! validate_origin_url "$ORIGIN_URL"; then
+      exit 1
+    fi
+  elif [[ "$DRY_RUN" != "true" ]]; then
+    echo "ERROR: Cannot verify repository origin remote for live candidate publication." >&2
+    exit 1
+  fi
+fi
+
+# 2. Fetch and verify origin/main (and candidate branch) authority
 if [[ "$SKIP_FETCH" == "false" ]]; then
   echo "==> Fetching origin/main..."
   git -C "$REPO_ROOT" fetch origin main --quiet
+  if [[ "$CANDIDATE_BRANCH_SET" == "true" ]]; then
+    echo "==> Fetching candidate branch origin/${CANDIDATE_BRANCH}..."
+    git -C "$REPO_ROOT" fetch origin "+refs/heads/${CANDIDATE_BRANCH}:refs/remotes/origin/${CANDIDATE_BRANCH}" --quiet
+  fi
 else
   echo "==> Skipping git fetch (--skip-fetch with --dry-run)."
 fi
@@ -257,14 +528,38 @@ if ! ORIGIN_MAIN="$(git -C "$REPO_ROOT" rev-parse --verify origin/main 2>/dev/nu
   exit 1
 fi
 
+DEPLOY_BRANCH="$PRODUCTION_BRANCH"
+if [[ "$CANDIDATE_BRANCH_SET" == "true" ]]; then
+  DEPLOY_BRANCH="$CANDIDATE_BRANCH"
+fi
+
 echo "==> Target SHA:          $TARGET_SHA"
+echo "==> Deploy branch:       $DEPLOY_BRANCH$([[ "$CANDIDATE_BRANCH_SET" == "true" ]] && echo ' (NON-PRODUCTION CANDIDATE)' || echo ' (STABLE PREVIEW)')"
 echo "==> origin/main HEAD:    $ORIGIN_MAIN"
 echo "==> Protected candidate: $PROTECTED_CANDIDATE_SHA"
 echo "==> Project / Account:   $PROJECT_NAME ($EXPECTED_PROJECT_ID) / $EXPECTED_ACCOUNT_ID"
 echo "==> Pinned Wrangler:     $WRANGLER_VERSION"
 
-# 3. Routine publication gate: exact current origin/main + contains protected candidate
-if [[ "$ALLOW_EXCEPTIONAL" != "true" ]]; then
+# 3. Mode-specific publication gate
+if [[ "$CANDIDATE_BRANCH_SET" == "true" ]]; then
+  # Defense in depth: guarantee candidate mode can never deploy to PRODUCTION_BRANCH
+  if [[ "$DEPLOY_BRANCH" == "$PRODUCTION_BRANCH" ]]; then
+    echo "ERROR: Candidate mode resolved to production branch '$PRODUCTION_BRANCH'; aborting." >&2
+    exit 1
+  fi
+  # Verify target SHA belongs to the declared candidate branch ancestry
+  CANDIDATE_REF="refs/remotes/origin/${CANDIDATE_BRANCH}"
+  if ! CANDIDATE_TIP="$(git -C "$REPO_ROOT" rev-parse --verify "$CANDIDATE_REF" 2>/dev/null)"; then
+    echo "ERROR: Candidate branch ref '$CANDIDATE_REF' could not be resolved." >&2
+    exit 1
+  fi
+  if ! git -C "$REPO_ROOT" merge-base --is-ancestor "$TARGET_SHA" "$CANDIDATE_TIP" 2>/dev/null; then
+    echo "ERROR: Target SHA $TARGET_SHA does NOT belong to declared candidate branch origin/${CANDIDATE_BRANCH} ($CANDIDATE_TIP)." >&2
+    exit 1
+  fi
+  echo "==> Candidate ancestry verified: $TARGET_SHA is on origin/${CANDIDATE_BRANCH} ($CANDIDATE_TIP)."
+  echo "==> Authority: $AUTHORITY_REF (confirmed reviewed candidate; stable preview untouched)."
+elif [[ "$ALLOW_EXCEPTIONAL" != "true" ]]; then
   if [[ "$TARGET_SHA" != "$ORIGIN_MAIN" ]]; then
     if git -C "$REPO_ROOT" merge-base --is-ancestor "$TARGET_SHA" "$ORIGIN_MAIN" 2>/dev/null; then
       echo "ERROR: $TARGET_SHA is an older/stale revision of origin/main ($ORIGIN_MAIN)." >&2
@@ -408,16 +703,26 @@ else
 fi
 
 # Record commit metadata
-COMMIT_MSG="COU-OP-PREVIEW-002: Publish ${TARGET_SHA:0:12}"
-if [[ -n "$AUTHORITY_REF" ]]; then
-  COMMIT_MSG="${COMMIT_MSG} (authority: ${AUTHORITY_REF})"
+if [[ "$CANDIDATE_BRANCH_SET" == "true" ]]; then
+  COMMIT_MSG="COU-OP-PREVIEW-CANDIDATE: ${TARGET_SHA:0:12} on ${DEPLOY_BRANCH} (authority: ${AUTHORITY_REF})"
+else
+  COMMIT_MSG="COU-OP-PREVIEW-002: Publish ${TARGET_SHA:0:12}"
+  if [[ -n "$AUTHORITY_REF" ]]; then
+    COMMIT_MSG="${COMMIT_MSG} (authority: ${AUTHORITY_REF})"
+  fi
 fi
 
-echo "==> Deploying to Cloudflare Pages project '$PROJECT_NAME' (account: $EXPECTED_ACCOUNT_ID, wrangler@${WRANGLER_VERSION})..."
+# Final production isolation check before Wrangler invocation
+if [[ "$CANDIDATE_BRANCH_SET" == "true" && "$DEPLOY_BRANCH" == "$PRODUCTION_BRANCH" ]]; then
+  echo "ERROR: Refusing candidate deploy targeting production branch '$PRODUCTION_BRANCH'." >&2
+  exit 1
+fi
+
+echo "==> Deploying to Cloudflare Pages project '$PROJECT_NAME' branch '$DEPLOY_BRANCH' (account: $EXPECTED_ACCOUNT_ID, wrangler@${WRANGLER_VERSION})..."
 DEPLOY_LOG="$(mktemp "${TMPDIR:-/tmp}/covouched-deploy.XXXXXX")"
 if ! CLOUDFLARE_ACCOUNT_ID="$EXPECTED_ACCOUNT_ID" npx -y "wrangler@${WRANGLER_VERSION}" pages deploy dist \
   --project-name="$PROJECT_NAME" \
-  --branch="$PRODUCTION_BRANCH" \
+  --branch="$DEPLOY_BRANCH" \
   --commit-hash="$TARGET_SHA" \
   --commit-message="$COMMIT_MSG" \
   --commit-dirty=false 2>&1 | tee "$DEPLOY_LOG"; then
@@ -430,6 +735,92 @@ DEPLOY_URL="$(grep -Eo "https://[0-9a-f]+\.${PROJECT_NAME}\.pages\.dev" "$DEPLOY
 # 10. Post-deploy hosted smoke & served artifact verification
 echo "==> Running post-deploy hosted smoke and artifact verification..."
 smoke_fail=0
+if [[ "$CANDIDATE_BRANCH_SET" == "true" ]]; then
+  if [[ -z "$DEPLOY_URL" ]]; then
+    echo "FAIL: Could not extract immutable deployment URL for candidate upload." >&2
+    smoke_fail=1
+  else
+    for check_url in "$DEPLOY_URL/" "$DEPLOY_URL/operator/admin"; do
+      HDR="$(curl -sI --max-time 15 "$check_url" || true)"
+      if ! echo "$HDR" | grep -qiE '^HTTP/[0-9.]+ 200'; then
+        echo "FAIL: $check_url did not return HTTP 200." >&2
+        smoke_fail=1
+      elif ! echo "$HDR" | grep -qi 'x-robots-tag:.*noindex'; then
+        echo "FAIL: $check_url missing X-Robots-Tag: noindex header." >&2
+        smoke_fail=1
+      else
+        echo "PASS: $check_url (HTTP 200 + noindex)"
+      fi
+    done
+
+    if ! curl -sf --max-time 15 "$DEPLOY_URL/robots.txt" | grep -q "Disallow: /"; then
+      echo "FAIL: $DEPLOY_URL/robots.txt missing Disallow: /." >&2
+      smoke_fail=1
+    else
+      echo "PASS: $DEPLOY_URL/robots.txt (Disallow: /)"
+    fi
+
+    SERVED_JS="$(mktemp "${TMPDIR:-/tmp}/covouched-served-js.XXXXXX")"
+    if curl -sf --max-time 30 "${DEPLOY_URL}${JS_REL_PATH}" -o "$SERVED_JS"; then
+      SERVED_JS_SHA="$(sha256_file "$SERVED_JS")"
+      rm -f "$SERVED_JS"
+      if [[ "$SERVED_JS_SHA" != "$LOCAL_JS_SHA" ]]; then
+        echo "FAIL: Candidate served JS SHA-256 mismatch! Local=$LOCAL_JS_SHA, Served=$SERVED_JS_SHA" >&2
+        smoke_fail=1
+      else
+        echo "PASS: Candidate served JS bundle SHA-256 matches clean build ($SERVED_JS_SHA)"
+      fi
+    else
+      rm -f "$SERVED_JS"
+      echo "FAIL: Could not fetch ${DEPLOY_URL}${JS_REL_PATH} for artifact verification." >&2
+      smoke_fail=1
+    fi
+  fi
+
+  # Verify stable preview remains live and unchanged
+  STABLE_HDR="$(curl -sI --max-time 15 "$STABLE_URL/" || true)"
+  if ! echo "$STABLE_HDR" | grep -qiE '^HTTP/[0-9.]+ 200'; then
+    echo "FAIL: Stable preview $STABLE_URL/ did not return HTTP 200 after candidate upload." >&2
+    smoke_fail=1
+  else
+    echo "PASS: Stable preview $STABLE_URL/ remains HTTP 200."
+  fi
+
+  if [[ -n "${CLOUDFLARE_API_TOKEN:-}" ]]; then
+    PROD_STATUS="$(lookup_production_commit)"
+    if [[ "$PROD_STATUS" == "STATUS:FOUND:${PROTECTED_CANDIDATE_SHA}" ]]; then
+      echo "PASS: Stable production branch commit_hash preserved ($PROTECTED_CANDIDATE_SHA)"
+    else
+      echo "FAIL: Production branch commit_hash verification failed! Expected '$PROTECTED_CANDIDATE_SHA', got '$PROD_STATUS'." >&2
+      smoke_fail=1
+    fi
+    if [[ -n "$DEPLOY_URL" ]]; then
+      CAND_STATUS="$(lookup_candidate_commit "$DEPLOY_URL" "$DEPLOY_BRANCH")"
+      if [[ "$CAND_STATUS" == "STATUS:FOUND:${TARGET_SHA}" ]]; then
+        echo "PASS: Candidate deployment commit_hash verified ($TARGET_SHA)"
+      else
+        echo "FAIL: Candidate deployment commit_hash verification failed! Expected '$TARGET_SHA', got '$CAND_STATUS'." >&2
+        smoke_fail=1
+      fi
+    else
+      echo "FAIL: Cannot verify candidate deployment metadata without DEPLOY_URL." >&2
+      smoke_fail=1
+    fi
+  fi
+
+  if [[ "$smoke_fail" -ne 0 ]]; then
+    echo "ERROR: Candidate post-deploy verification FAILED." >&2
+    exit 1
+  fi
+
+  echo "==> Candidate publication verified."
+  echo "    Immutable URL:  $DEPLOY_URL"
+  echo "    Branch:         $DEPLOY_BRANCH (NON-PRODUCTION)"
+  echo "    Source SHA:     $TARGET_SHA"
+  echo "    Stable URL:     $STABLE_URL (UNCHANGED; PROTECTED_CANDIDATE_SHA remains $PROTECTED_CANDIDATE_SHA)"
+  exit 0
+fi
+
 for check_url in "$STABLE_URL/" "$STABLE_URL/operator/directory" "${DEPLOY_URL:+$DEPLOY_URL/}"; do
   [[ -z "$check_url" ]] && continue
   HDR="$(curl -sI --max-time 15 "$check_url" || true)"
@@ -470,14 +861,12 @@ fi
 
 # Verify deployed commit_hash metadata via API when CLOUDFLARE_API_TOKEN is set
 if [[ -n "${CLOUDFLARE_API_TOKEN:-}" ]]; then
-  DEPS_JSON="$(curl -sf --max-time 15 -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
-    "https://api.cloudflare.com/client/v4/accounts/${EXPECTED_ACCOUNT_ID}/pages/projects/${PROJECT_NAME}/deployments" || true)"
-  DEPLOYED_COMMIT="$(echo "$DEPS_JSON" | node -e "const d = JSON.parse(require('fs').readFileSync(0,'utf8')); console.log(d?.result?.[0]?.deployment_trigger?.metadata?.commit_hash ?? '');" 2>/dev/null || true)"
-  if [[ "$DEPLOYED_COMMIT" != "$TARGET_SHA" ]]; then
-    echo "FAIL: Deployed commit_hash mismatch! Expected '$TARGET_SHA', got '$DEPLOYED_COMMIT'." >&2
-    smoke_fail=1
+  DEPLOYED_STATUS="$(lookup_production_commit)"
+  if [[ "$DEPLOYED_STATUS" == "STATUS:FOUND:${TARGET_SHA}" ]]; then
+    echo "PASS: Deployed commit_hash verified ($TARGET_SHA)"
   else
-    echo "PASS: Deployed commit_hash verified ($DEPLOYED_COMMIT)"
+    echo "FAIL: Deployed commit_hash verification failed! Expected '$TARGET_SHA', got '$DEPLOYED_STATUS'." >&2
+    smoke_fail=1
   fi
 fi
 
