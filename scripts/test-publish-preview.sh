@@ -54,6 +54,13 @@ git -C "$TEST_REPO" add README.md
 git -C "$TEST_REPO" commit -q -m "unmerged feature candidate"
 UNMERGED_FIXTURE_SHA="$(git -C "$TEST_REPO" rev-parse HEAD)"
 
+git -C "$TEST_REPO" checkout -q -b feat/cou-op-adm-001 "$BASE_COMMIT"
+echo "admin-candidate" >> "$TEST_REPO/README.md"
+git -C "$TEST_REPO" add README.md
+git -C "$TEST_REPO" commit -q -m "authorised candidate branch commit"
+CANDIDATE_FIXTURE_SHA="$(git -C "$TEST_REPO" rev-parse HEAD)"
+git -C "$TEST_REPO" update-ref refs/remotes/origin/feat/cou-op-adm-001 "$CANDIDATE_FIXTURE_SHA"
+
 git -C "$TEST_REPO" checkout -q main
 
 # Prepare a copy of publish-preview.sh pinned to the fixture protected candidate
@@ -201,6 +208,83 @@ assert_passes "rollback-plan prints valid plan with authority ref" \
 
 # 7. Help output positive test
 assert_passes "--help exits 0 and documents options" "--allow-exceptional-revision" "$PUBLISH" --help
+
+# 8. Candidate publication mode negative tests (PREVIEW-01)
+assert_fails "candidate mode rejects missing branch value" \
+  "--candidate-branch requires a value" \
+  run_in_repo "$FIXTURE_PUBLISH" --skip-fetch --dry-run --candidate-branch
+
+assert_fails "candidate mode rejects empty branch" \
+  "--candidate-branch requires a non-empty" \
+  run_in_repo "$FIXTURE_PUBLISH" --skip-fetch --dry-run --candidate-branch="" --authority-ref="COU-OP-ADM-001-CORR-PREVIEW-001" --confirm-reviewed-candidate "$CANDIDATE_FIXTURE_SHA"
+
+assert_fails "candidate mode rejects flag-like branch" \
+  "Malformed --candidate-branch" \
+  run_in_repo "$FIXTURE_PUBLISH" --skip-fetch --dry-run --candidate-branch --dry-run --authority-ref="COU-OP-ADM-001-CORR-PREVIEW-001" --confirm-reviewed-candidate "$CANDIDATE_FIXTURE_SHA"
+
+assert_fails "candidate mode rejects malformed branch" \
+  "Malformed --candidate-branch" \
+  run_in_repo "$FIXTURE_PUBLISH" --skip-fetch --dry-run --candidate-branch="FEAT/bad..branch" --authority-ref="COU-OP-ADM-001-CORR-PREVIEW-001" --confirm-reviewed-candidate "$CANDIDATE_FIXTURE_SHA"
+
+assert_fails "candidate mode rejects production branch main" \
+  "strictly forbidden in --candidate-branch mode" \
+  run_in_repo "$FIXTURE_PUBLISH" --skip-fetch --dry-run --candidate-branch="main" --authority-ref="COU-OP-ADM-001-CORR-PREVIEW-001" --confirm-reviewed-candidate "$CANDIDATE_FIXTURE_SHA"
+
+assert_fails "candidate mode rejects production branch master" \
+  "strictly forbidden in --candidate-branch mode" \
+  run_in_repo "$FIXTURE_PUBLISH" --skip-fetch --dry-run --candidate-branch="master" --authority-ref="COU-OP-ADM-001-CORR-PREVIEW-001" --confirm-reviewed-candidate "$CANDIDATE_FIXTURE_SHA"
+
+assert_fails "candidate mode rejects unauthorised branch" \
+  "Unauthorised --candidate-branch" \
+  run_in_repo "$FIXTURE_PUBLISH" --skip-fetch --dry-run --candidate-branch="feat/unauthorised-branch" --authority-ref="COU-OP-ADM-001-CORR-PREVIEW-001" --confirm-reviewed-candidate "$CANDIDATE_FIXTURE_SHA"
+
+assert_fails "candidate mode rejects missing --authority-ref" \
+  "non-empty --authority-ref" \
+  run_in_repo "$FIXTURE_PUBLISH" --skip-fetch --dry-run --candidate-branch="feat/cou-op-adm-001" --confirm-reviewed-candidate "$CANDIDATE_FIXTURE_SHA"
+
+assert_fails "candidate mode rejects missing --confirm-reviewed-candidate" \
+  "requires explicit --confirm-reviewed-candidate" \
+  run_in_repo "$FIXTURE_PUBLISH" --skip-fetch --dry-run --candidate-branch="feat/cou-op-adm-001" --authority-ref="COU-OP-ADM-001-CORR-PREVIEW-001" "$CANDIDATE_FIXTURE_SHA"
+
+assert_fails "candidate mode rejects SHA not on declared branch" \
+  "does NOT belong to declared candidate branch" \
+  run_in_repo "$FIXTURE_PUBLISH" --skip-fetch --dry-run --candidate-branch="feat/cou-op-adm-001" --authority-ref="COU-OP-ADM-001-CORR-PREVIEW-001" --confirm-reviewed-candidate "$UNMERGED_FIXTURE_SHA"
+
+assert_fails "candidate mode rejects combining with --allow-exceptional-revision" \
+  "Incompatible modes" \
+  run_in_repo "$FIXTURE_PUBLISH" --skip-fetch --dry-run --candidate-branch="feat/cou-op-adm-001" --allow-exceptional-revision --authority-ref="COU-OP-ADM-001-CORR-PREVIEW-001" --confirm-reviewed-candidate "$CANDIDATE_FIXTURE_SHA"
+
+assert_fails "candidate mode rejects combining with --rollback-plan" \
+  "Incompatible modes" \
+  run_in_repo "$FIXTURE_PUBLISH" --candidate-branch="feat/cou-op-adm-001" --rollback-plan 3654c205-621e-4d43-a403-3366322f40f2 --authority-ref="COU-OP-ADM-001-CORR-PREVIEW-001"
+
+assert_fails "candidate mode rejects duplicate --candidate-branch" \
+  "may only be supplied once" \
+  run_in_repo "$FIXTURE_PUBLISH" --candidate-branch="feat/cou-op-adm-001" --candidate-branch="feat/cou-op-adm-001" --authority-ref="COU-OP-ADM-001-CORR-PREVIEW-001" --confirm-reviewed-candidate "$CANDIDATE_FIXTURE_SHA"
+
+assert_fails "candidate mode rejects --skip-fetch without --dry-run" \
+  "strictly restricted to --dry-run" \
+  run_in_repo "$FIXTURE_PUBLISH" --skip-fetch --candidate-branch="feat/cou-op-adm-001" --authority-ref="COU-OP-ADM-001-CORR-PREVIEW-001" --confirm-reviewed-candidate "$CANDIDATE_FIXTURE_SHA"
+
+assert_fails "candidate mode rejects arbitrary --project-name override" \
+  "Unknown flag" \
+  run_in_repo "$FIXTURE_PUBLISH" --project-name="evil-project" --candidate-branch="feat/cou-op-adm-001" --authority-ref="COU-OP-ADM-001-CORR-PREVIEW-001" --confirm-reviewed-candidate "$CANDIDATE_FIXTURE_SHA"
+
+assert_fails "candidate mode rejects arbitrary --account-id override" \
+  "Unknown flag" \
+  run_in_repo "$FIXTURE_PUBLISH" --account-id="00000000000000000000000000000000" --candidate-branch="feat/cou-op-adm-001" --authority-ref="COU-OP-ADM-001-CORR-PREVIEW-001" --confirm-reviewed-candidate "$CANDIDATE_FIXTURE_SHA"
+
+assert_fails "candidate mode fails closed when bun is unavailable (no symlink reuse)" \
+  "No lockfile-controlled installer available" \
+  env BUN_BIN=/nonexistent/bun bash -c 'cd "$1" && shift && exec "$@"' _ "$TEST_REPO" "$FIXTURE_PUBLISH" --skip-fetch --dry-run --candidate-branch="feat/cou-op-adm-001" --authority-ref="COU-OP-ADM-001-CORR-PREVIEW-001" --confirm-reviewed-candidate "$CANDIDATE_FIXTURE_SHA"
+
+assert_fails "candidate mode rejects unexpected origin remote URL" \
+  "Unexpected origin remote URL" \
+  bash -c 'cd "$1" && git remote add origin https://github.com/evil/other-repo.git && exec "$2" --skip-fetch --dry-run --candidate-branch="feat/cou-op-adm-001" --authority-ref="COU-OP-ADM-001-CORR-PREVIEW-001" --confirm-reviewed-candidate "$3"' _ "$TEST_REPO" "$FIXTURE_PUBLISH" "$CANDIDATE_FIXTURE_SHA"
+
+assert_passes "help documents --candidate-branch" "--candidate-branch" "$PUBLISH" --help
+assert_passes "hardcodes authorised candidate branch allowlist" 'AUTHORIZED_CANDIDATE_BRANCHES=' grep 'readonly AUTHORIZED_CANDIDATE_BRANCHES=' "$PUBLISH"
+assert_passes "deploys using dynamic DEPLOY_BRANCH (not hardcoded main in wrangler call)" '--branch="$DEPLOY_BRANCH"' grep -- '--branch=' "$PUBLISH"
 
 echo ""
 echo "Summary: ${PASS} passed, ${FAIL} failed"
