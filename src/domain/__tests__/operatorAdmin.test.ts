@@ -17,6 +17,7 @@ import {
   canEnterAdmin,
   getPermittedAdminTabs,
   getPermittedAdminViewTabs,
+  matchesAdminAuditCategoryFilter,
   projectAdminAuditEntries,
   projectAdminIntentionalStates,
   projectAdminInvitations,
@@ -24,6 +25,7 @@ import {
   projectAdminOperators,
   projectAdminRoleComparison,
   projectAdminSummaryCards,
+  sanitizeRedactedAuditAction,
 } from '../operatorAdmin';
 import { resolveOperatorRoute } from '../operatorNavigation';
 import { projectOperatorShell } from '../operatorProjections';
@@ -394,4 +396,124 @@ test('ADM-09: Canonical state stays synchronized between Administration and lega
     'Paused'
   );
   assert.equal(getPermittedAdminTabs(state, 'operator').length, 4);
+});
+
+test('CORR-01: Redacted audit entries sanitize embedded identifiers from action strings', () => {
+  let state = createInitialDemoState();
+
+  // Revoke onboarding.view from operator-commercial so assisted-onboarding entries are redacted for it
+  state = applyOperatorCommand(state, 'operator', {
+    kind: 'staff',
+    id: 'operator-commercial',
+    role: 'commercial',
+    enabled: true,
+    permissions: ROLE_PERMISSIONS.commercial.filter((p) => p !== 'onboarding.view'),
+    reason: 'Scope test: remove onboarding.view.',
+  }).nextState;
+
+  // Create an assisted onboarding entry (produces action "onboarding:assist-created:SUP-009" or similar)
+  const assistRes = applyOperatorCommand(state, 'operator', {
+    kind: 'assist',
+    targetType: 'organisation',
+    targetId: 'org-lakeview',
+    reason: 'Assisted onboarding confidential reason.',
+  });
+  assert.equal(assistRes.error, undefined);
+  state = assistRes.nextState;
+
+  const rawAssist = getOperatorOperations(state).audit.find((e) => e.action.startsWith('onboarding:assist-created'));
+  assert.ok(rawAssist);
+  const embeddedCaseId = rawAssist.action.split(':')[2];
+  assert.ok(embeddedCaseId, 'Expected canonical audit entry to contain an embedded case ID');
+  assert.ok(rawAssist.action.includes(embeddedCaseId));
+
+  // Authorised viewer (admin) still sees full canonical action with ID intact
+  const adminAssist = projectAdminAuditEntries(state, 'operator').find((e) => e.id === rawAssist.id);
+  assert.ok(adminAssist);
+  assert.equal(adminAssist.redacted, false);
+  assert.equal(adminAssist.action, rawAssist.action);
+
+  // Unauthorised viewer (commercial without onboarding.view) sees sanitized action with NO embedded ID
+  const comAssist = projectAdminAuditEntries(state, 'operator-commercial').find((e) => e.id === rawAssist.id);
+  assert.ok(comAssist);
+  assert.equal(comAssist.redacted, true);
+  assert.equal(comAssist.action, 'onboarding:assist-created');
+  assert.equal(comAssist.action.includes(embeddedCaseId), false);
+  assert.equal(comAssist.scope, 'operations:restricted');
+  assert.equal(comAssist.scope.includes(embeddedCaseId), false);
+  assert.equal(comAssist.target, '');
+  assert.equal(comAssist.targetDisplay, 'Restricted record');
+
+  // Representative search index across projected entries must not match the restricted ID
+  const matchesRestrictedId = projectAdminAuditEntries(state, 'operator-commercial').filter((a) =>
+    [a.id, a.action, a.target, a.targetDisplay, a.scope, a.reason, a.detail ?? '', a.actorName, a.category]
+      .join(' ')
+      .toLowerCase()
+      .includes(embeddedCaseId.toLowerCase())
+  );
+  assert.equal(matchesRestrictedId.length, 0);
+
+  // Stored canonical audit record remains unmutated
+  const storedAfter = getOperatorOperations(state).audit.find((e) => e.id === rawAssist.id);
+  assert.equal(storedAfter?.action, rawAssist.action);
+
+  // Representative sanitization across onboarding, support, trust, commercial, and unknown actions
+  assert.equal(sanitizeRedactedAuditAction('onboarding:assist-created:SUP-009', 'operations'), 'onboarding:assist-created');
+  assert.equal(sanitizeRedactedAuditAction('case:note:SUP-009', 'operations'), 'case:note');
+  assert.equal(sanitizeRedactedAuditAction('trust:TS-042', 'trust'), 'trust:restricted');
+  assert.equal(sanitizeRedactedAuditAction('commercial:PAY-009', 'commercial'), 'commercial:restricted');
+  assert.equal(sanitizeRedactedAuditAction('ops:delivery-DEL-777', 'operations'), 'ops:delivery-updated');
+  assert.equal(sanitizeRedactedAuditAction('ops:onboarding-ONB-888', 'operations'), 'ops:onboarding-updated');
+  assert.equal(sanitizeRedactedAuditAction('custom:SECRET-123', 'platform'), 'platform:restricted');
+});
+
+test('CORR-02: Administrative activity card and drill-down share the same admin+platform event set', () => {
+  let state = createInitialDemoState();
+
+  // Pause partner onboarding on fresh state (platform event only)
+  state = applyOperatorCommand(state, 'operator', {
+    kind: 'configuration',
+    paused: true,
+    reason: 'CORR-02 platform setting change.',
+    confirmed: true,
+  }).nextState;
+
+  // Add an unrelated operations event (support case note)
+  state = applyOperatorCommand(state, 'operator-support', {
+    kind: 'caseNote',
+    id: 'SUP-001',
+    note: 'Internal support note.',
+    reason: 'Unrelated operations event.',
+  }).nextState;
+
+  const cards = projectAdminSummaryCards(state, 'operator');
+  const activityCard = cards.find((c) => c.id === 'admin_activity');
+  assert.ok(activityCard);
+  assert.equal(activityCard.value, 1);
+  assert.equal(activityCard.targetTab, 'audit');
+  assert.equal(activityCard.targetFilter, 'admin_platform');
+
+  const projected = projectAdminAuditEntries(state, 'operator');
+  const combinedMatches = projected.filter((e) => matchesAdminAuditCategoryFilter(e, 'admin_platform'));
+  assert.equal(combinedMatches.length, activityCard.value);
+  assert.equal(combinedMatches[0].category, 'platform');
+  assert.equal(combinedMatches.some((e) => e.category === 'operations'), false);
+
+  // Add an admin event (staff update) and verify both categories appear in admin_platform
+  state = applyOperatorCommand(state, 'operator', {
+    kind: 'staffInvite',
+    displayName: 'Audit Check User',
+    syntheticEmail: 'audit.check@demo.covouched.invalid',
+    role: 'support',
+    reason: 'CORR-02 admin event.',
+  }).nextState;
+
+  const activityCard2 = projectAdminSummaryCards(state, 'operator').find((c) => c.id === 'admin_activity');
+  assert.equal(activityCard2?.value, 2);
+
+  const projected2 = projectAdminAuditEntries(state, 'operator');
+  assert.equal(projected2.filter((e) => matchesAdminAuditCategoryFilter(e, 'admin_platform')).length, 2);
+  assert.equal(projected2.filter((e) => matchesAdminAuditCategoryFilter(e, 'admin')).length, 1);
+  assert.equal(projected2.filter((e) => matchesAdminAuditCategoryFilter(e, 'platform')).length, 1);
+  assert.equal(projected2.filter((e) => matchesAdminAuditCategoryFilter(e, 'operations')).length, 1);
 });

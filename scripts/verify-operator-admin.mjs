@@ -149,12 +149,18 @@ try {
   check('Roles & permissions renders 25 permission keys & 13 groups', (await rolesTab.innerText()).includes('25 permission keys') && (await rolesTab.innerText()).includes('13 groups'));
   await shot(page, '06-roles-permissions.png');
 
-  // 7. Platform settings tab
+  // 7. Platform settings tab (including CORR-02 real platform-setting change)
   await ws.getByRole('tab', { name: /Platform settings/i }).click();
   await pause(200);
   const settingsTab = ws.locator('[data-testid="admin-tab-settings"]');
   check('Platform settings shows both canonical settings and deferred policies', (await settingsTab.innerText()).includes('Partner batch onboarding') && (await settingsTab.locator('[data-testid="admin-deferred-policies"]').isVisible()));
   await shot(page, '07-platform-settings.png');
+  const onboardingSection = settingsTab.locator('section', { hasText: /Partner batch onboarding/i }).first();
+  await onboardingSection.getByRole('radio', { name: /Paused/i }).check();
+  await onboardingSection.getByLabel(/Change reason/i).fill('CORR-02 browser verification pause.');
+  await onboardingSection.locator('input[type="checkbox"]').check();
+  await onboardingSection.getByRole('button', { name: /Apply configuration change/i }).click();
+  await pause(200);
 
   // 8. Audit & activity tab
   await ws.getByRole('tab', { name: /Audit & activity/i }).click();
@@ -162,6 +168,30 @@ try {
   const auditTab = ws.locator('[data-testid="admin-tab-audit"]');
   check('Audit & activity shows recorded invitation and status events', (await auditTab.innerText()).includes('operator:invitation-created'));
   await shot(page, '08-audit-activity.png');
+
+  // 8b. CORR-02: Administrative activity card & recent activity link include platform settings changes
+  await ws.getByRole('tab', { name: /Summary/i }).click();
+  await pause(200);
+  const activityCardBtn = ws.locator('[data-testid="admin-tab-summary"] button', { hasText: /Administrative activity/i });
+  const activityCardCount = Number((await activityCardBtn.locator('strong').innerText()).trim());
+  check('Administrative activity card count is positive after team and platform changes', activityCardCount >= 2, `count=${activityCardCount}`);
+  await activityCardBtn.click();
+  await pause(200);
+  const areaSelect = auditTab.getByLabel(/Filter by area/i);
+  check('Administrative activity card selects combined admin_platform filter', (await areaSelect.inputValue()) === 'admin_platform');
+  const combinedText = await auditTab.innerText();
+  check('Combined admin_platform filter displays platform setting event', combinedText.includes('configuration:onboarding-paused') && combinedText.includes('operator:invitation-created'));
+  await areaSelect.selectOption('platform');
+  await pause(150);
+  check('Individual platform filter remains available', (await auditTab.innerText()).includes('configuration:onboarding-paused') && !(await auditTab.innerText()).includes('operator:invitation-created'));
+  await areaSelect.selectOption('admin');
+  await pause(150);
+  check('Individual admin filter remains available', (await auditTab.innerText()).includes('operator:invitation-created') && !(await auditTab.innerText()).includes('configuration:onboarding-paused'));
+  await ws.getByRole('tab', { name: /Summary/i }).click();
+  await pause(200);
+  await ws.getByRole('button', { name: /View audit log/i }).click();
+  await pause(200);
+  check('Recent administrative activity link selects admin_platform filter', (await auditTab.getByLabel(/Filter by area/i).inputValue()) === 'admin_platform');
 
   // 9. Open Existing tools and verify canonical sync
   await ws.getByRole('button', { name: /Open Existing tools/i }).click();

@@ -159,6 +159,10 @@ export type AdminAuditCategory =
   | 'evaluations'
   | 'platform';
 
+export type AdminAuditCategoryFilter = 'all' | 'admin_platform' | AdminAuditCategory;
+
+export const ADMIN_PLATFORM_FILTER_CATEGORIES: readonly AdminAuditCategory[] = ['admin', 'platform'];
+
 export const ADMIN_AUDIT_CATEGORY_LABELS: Record<AdminAuditCategory, BilingualText> = {
   admin: { en: 'Administration', fr: 'Administration' },
   accounts: { en: 'Platform accounts', fr: 'Comptes plateforme' },
@@ -170,6 +174,86 @@ export const ADMIN_AUDIT_CATEGORY_LABELS: Record<AdminAuditCategory, BilingualTe
   evaluations: { en: 'Evaluations', fr: 'Évaluations' },
   platform: { en: 'Platform settings', fr: 'Paramètres plateforme' },
 };
+
+export const ADMIN_AUDIT_COMBINED_FILTER_LABEL: BilingualText = {
+  en: 'Administration & platform settings',
+  fr: 'Administration et paramètres plateforme',
+};
+
+export function matchesAdminAuditCategoryFilter(
+  entry: Pick<AdminAuditEntryDTO, 'category'>,
+  filter: AdminAuditCategoryFilter
+): boolean {
+  if (filter === 'all') return true;
+  if (filter === 'admin_platform') {
+    return ADMIN_PLATFORM_FILTER_CATEGORIES.includes(entry.category);
+  }
+  return entry.category === filter;
+}
+
+const REDACTED_ACTION_ALLOWLIST: Record<string, string[]> = {
+  operator: ['permissions-updated', 'invitation-created', 'updated'],
+  configuration: ['onboarding-paused', 'onboarding-resumed'],
+  notice: ['enabled', 'disabled', 'updated', 'drafted'],
+  account: ['suspended', 'restored'],
+  organisation: ['approved', 'rejected', 'changes_requested', 'reviewed'],
+  representative: ['granted', 'revoked', 'suspended', 'active'],
+  partner: ['access-suspended', 'access-restored'],
+  onboarding: ['assist-created'],
+  case: ['open', 'in_progress', 'assigned', 'note', 'escalated', 'resolved'],
+  trust: ['open', 'under_review', 'resolved', 'dismissed', 'escalated', 'actioned', 'no_action'],
+  ops: [
+    'delivery-investigating',
+    'delivery-resolved',
+    'onboarding-in_progress',
+    'onboarding-resolved',
+  ],
+  commercial: [
+    'payment-recorded',
+    'payment-confirmed',
+    'payment-rejected',
+    'destination-enabled',
+    'destination-disabled',
+    'consumption-adjusted-demo',
+    'approved',
+    'rejected',
+    'reviewed',
+    'pending',
+    'shortlisted',
+  ],
+  evaluation: ['flagged'],
+  incident: ['open', 'investigating', 'resolved'],
+  release: ['simulated'],
+  offer: ['listed', 'unlisted'],
+};
+
+/**
+ * CORR-01 / ADM-R03: Normalize redacted audit action strings using a strict
+ * allowlist so embedded case/record identifiers (e.g. onboarding:assist-created:SUP-009)
+ * can never leak through rendered labels, search indexes, filters, or details.
+ */
+export function sanitizeRedactedAuditAction(
+  action: string,
+  category: AdminAuditCategory
+): string {
+  const parts = action.trim().toLowerCase().split(':');
+  const prefix = parts[0] ?? '';
+  const verb = parts[1] ?? '';
+  const allowed = REDACTED_ACTION_ALLOWLIST[prefix];
+  if (allowed && allowed.includes(verb)) {
+    return `${prefix}:${verb}`;
+  }
+  if (prefix === 'ops' && verb.startsWith('delivery-')) {
+    return 'ops:delivery-updated';
+  }
+  if (prefix === 'ops' && verb.startsWith('onboarding-')) {
+    return 'ops:onboarding-updated';
+  }
+  if (allowed) {
+    return `${prefix}:restricted`;
+  }
+  return `${category}:restricted`;
+}
 
 export interface AdminAuditEntryDTO {
   id: string;
@@ -358,7 +442,8 @@ export function projectAdminAuditEntries(state: DemoState, actor: PersonaId): Ad
     if (!hasScopePermission) {
       return {
         id: entry.id,
-        action: entry.action,
+        // CORR-01 / ADM-R03: Strip/allowlist embedded identifiers so restricted IDs never leak via action.
+        action: sanitizeRedactedAuditAction(entry.action, category),
         category,
         requiredReadPermission,
         redacted: true,
@@ -577,7 +662,9 @@ export function projectAdminSummaryCards(state: DemoState, actor: PersonaId): Ad
 
   if (canViewAudit) {
     const entries = projectAdminAuditEntries(state, actor);
-    const adminCount = entries.filter((e) => e.category === 'admin' || e.category === 'platform').length;
+    const adminCount = entries.filter((e) =>
+      matchesAdminAuditCategoryFilter(e, 'admin_platform')
+    ).length;
     cards.push({
       id: 'admin_activity',
       label: { en: 'Administrative activity', fr: 'Activité administrative' },
@@ -588,7 +675,7 @@ export function projectAdminSummaryCards(state: DemoState, actor: PersonaId): Ad
       },
       tone: 'neutral',
       targetTab: 'audit',
-      targetFilter: 'admin',
+      targetFilter: 'admin_platform',
     });
   }
 

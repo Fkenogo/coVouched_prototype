@@ -19,12 +19,14 @@ import { getExtendedOperations, ROLE_PERMISSIONS, type StaffRole } from '../../d
 import type { OperatorRoute } from '../../domain/operatorNavigation';
 import {
   ADMIN_AUDIT_CATEGORY_LABELS,
+  ADMIN_AUDIT_COMBINED_FILTER_LABEL,
   ADMIN_ROLE_LABELS,
   ADMIN_SUMMARY_TAB,
   ADMIN_TABS,
   DEFERRED_PLATFORM_POLICIES,
   getPermittedAdminTabs,
   getPermittedAdminViewTabs,
+  matchesAdminAuditCategoryFilter,
   projectAdminAuditEntries,
   projectAdminIntentionalStates,
   projectAdminInvitations,
@@ -33,6 +35,7 @@ import {
   projectAdminRoleComparison,
   projectAdminSummaryCards,
   type AdminAuditCategory,
+  type AdminAuditCategoryFilter,
   type AdminAuditEntryDTO,
   type AdminSummaryCardId,
   type AdminViewTabId,
@@ -105,7 +108,7 @@ export function OperatorAdminWorkspace({
   const [auditQuery, setAuditQuery] = useState('');
   const [auditScopeFilter, setAuditScopeFilter] = useState('all');
   const [auditActorFilter, setAuditActorFilter] = useState('all');
-  const [auditCategoryFilter, setAuditCategoryFilter] = useState<'all' | AdminAuditCategory>('all');
+  const [auditCategoryFilter, setAuditCategoryFilter] = useState<AdminAuditCategoryFilter>('all');
   const [auditPage, setAuditPage] = useState(1);
 
   const permitted = useMemo(() => getPermittedAdminTabs(state, actor), [state, actor]);
@@ -130,7 +133,7 @@ export function OperatorAdminWorkspace({
     ...ADMIN_TABS.filter((t) => permitted.includes(t.id)),
   ];
 
-  const openTab = (next: AdminViewTabId, opts?: { ref?: string; teamFilter?: string; auditCategory?: AdminAuditCategory }) => {
+  const openTab = (next: AdminViewTabId, opts?: { ref?: string; teamFilter?: string; auditCategory?: AdminAuditCategoryFilter }) => {
     setInviteOpen(false);
     if (opts?.teamFilter) {
       setTeamStatusFilter(opts.teamFilter as typeof teamStatusFilter);
@@ -179,7 +182,7 @@ export function OperatorAdminWorkspace({
   const filteredAudit = auditEntries
     .filter((a) => auditScopeFilter === 'all' || a.scope === auditScopeFilter)
     .filter((a) => auditActorFilter === 'all' || a.actorName === auditActorFilter)
-    .filter((a) => auditCategoryFilter === 'all' || a.category === auditCategoryFilter)
+    .filter((a) => matchesAdminAuditCategoryFilter(a, auditCategoryFilter))
     .filter((a) => {
       if (!auditQ) return true;
       return [a.id, a.action, a.target, a.targetDisplay, a.scope, a.reason, a.detail ?? '', a.actorName, a.category]
@@ -196,7 +199,7 @@ export function OperatorAdminWorkspace({
 
   const recentAdminActivity = canViewAudit
     ? auditEntries
-        .filter((e) => e.category === 'admin' || e.category === 'platform')
+        .filter((e) => matchesAdminAuditCategoryFilter(e, 'admin_platform'))
         .slice(0, 4)
     : [];
 
@@ -284,7 +287,7 @@ export function OperatorAdminWorkspace({
                 onClick={() =>
                   openTab(card.targetTab, {
                     teamFilter: card.targetTab === 'team' ? card.targetFilter : undefined,
-                    auditCategory: card.targetTab === 'audit' && card.targetFilter ? (card.targetFilter as AdminAuditCategory) : undefined,
+                    auditCategory: card.targetTab === 'audit' && card.targetFilter ? (card.targetFilter as AdminAuditCategoryFilter) : undefined,
                   })
                 }
                 className="flex flex-col justify-between rounded-xl border border-[#D9E0E3] bg-white p-4 text-left transition-colors hover:border-[#176480] hover:bg-[#F8FBFC]"
@@ -403,7 +406,7 @@ export function OperatorAdminWorkspace({
                 <button
                   type="button"
                   className="text-xs font-medium text-[#176480] hover:underline"
-                  onClick={() => openTab('audit', { auditCategory: 'admin' })}
+                  onClick={() => openTab('audit', { auditCategory: 'admin_platform' })}
                 >
                   {tr(lang, 'View audit log →', 'Voir le journal d’audit →')}
                 </button>
@@ -1070,11 +1073,14 @@ export function OperatorAdminWorkspace({
                   aria-label={tr(lang, 'Filter by area', 'Filtrer par domaine')}
                   value={auditCategoryFilter}
                   onChange={(e) => {
-                    setAuditCategoryFilter(e.target.value as typeof auditCategoryFilter);
+                    setAuditCategoryFilter(e.target.value as AdminAuditCategoryFilter);
                     setAuditPage(1);
                   }}
                 >
                   <option value="all">{tr(lang, 'All areas', 'Tous les domaines')}</option>
+                  <option value="admin_platform">
+                    {tr(lang, ADMIN_AUDIT_COMBINED_FILTER_LABEL.en, ADMIN_AUDIT_COMBINED_FILTER_LABEL.fr)}
+                  </option>
                   {(Object.keys(ADMIN_AUDIT_CATEGORY_LABELS) as AdminAuditCategory[]).map((cat) => (
                     <option key={cat} value={cat}>
                       {tr(lang, ADMIN_AUDIT_CATEGORY_LABELS[cat].en, ADMIN_AUDIT_CATEGORY_LABELS[cat].fr)}
