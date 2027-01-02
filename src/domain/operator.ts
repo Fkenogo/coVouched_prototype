@@ -308,6 +308,8 @@ function extendedAuditAction(actor: PersonaId, command: ExtendedCommand, state: 
   switch (command.kind) {
     case 'staff':
       return 'operator:permissions-updated';
+    case 'staffInvite':
+      return 'operator:invitation-created';
     case 'case':
       return `case:${command.status}`;
     case 'caseAssign':

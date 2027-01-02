@@ -108,12 +108,12 @@ try {
     `keys=${dedupeKeys.length}, unique=${new Set(dedupeKeys).size}`
   );
 
-  // 3. Deferred area check (Administration remains deferred after D-C01 Commercial activation)
+  // 3. Active Administration check (COU-OP-ADM-001 / D-A01 activates all 6 areas)
   await page.locator('aside').getByRole('button', { name: /Administration/i }).click();
   await pause(200);
-  const deferredText = await page.locator('[data-testid="operator-p1-deferred"]').innerText();
-  check('Deferred area shows honest Phase 2+ notice with no fake metrics',
-    deferredText.includes('Deferred · Phase 2+') && deferredText.includes('Open Existing tools')
+  const adminWs = page.locator('[data-testid="operator-admin-workspace"]');
+  check('Administration workspace renders for Administrator after D-A01 activation',
+    await adminWs.isVisible() && (await adminWs.locator('[data-testid="admin-tab-summary"]').isVisible())
   );
 
   // 4. Unified Directory -> Organisations -> Kigali bidder profile

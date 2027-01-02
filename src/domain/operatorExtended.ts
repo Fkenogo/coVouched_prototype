@@ -183,8 +183,22 @@ export interface OperatorStaffMember {
   updatedAt?: string;
 }
 
+export interface StaffInvitation {
+  id: string;
+  displayName: string;
+  syntheticEmail: string;
+  role: StaffRole;
+  permissions: OperatorPermission[];
+  status: 'pending_invite';
+  invitedBy: StaffId;
+  invitedAt: string;
+  reason: string;
+  syntheticOnly: true;
+}
+
 export interface ExtendedOperations {
   staff: OperatorStaffMember[];
+  staffInvites?: StaffInvitation[];
   cases: SupportCase[];
   commercialRequests: CommercialRequest[];
   partnerOnboardingPaused: boolean;
@@ -203,6 +217,7 @@ export function getDefaultExtendedOperations(): ExtendedOperations {
       { id: 'operator-support', role: 'support', enabled: true, permissions: [...ROLE_PERMISSIONS.support], updatedAt: '2026-12-01' },
       { id: 'operator-commercial', role: 'commercial', enabled: true, permissions: [...ROLE_PERMISSIONS.commercial], updatedAt: '2026-12-01' },
     ],
+    staffInvites: [],
     cases: [
       {
         id: 'SUP-001',
@@ -408,8 +423,19 @@ export function getExtendedOperations(state: DemoState): ExtendedOperations {
     category: c.category ?? 'account',
     notes: c.notes ?? [],
   }));
+  const staffInvites: StaffInvitation[] = (stored.staffInvites ?? []).map((inv) => {
+    const role = isStaffRole(inv.role) ? inv.role : 'support';
+    return {
+      ...inv,
+      role,
+      permissions: migrateStoredPermissions(inv.permissions, role),
+      status: 'pending_invite',
+      syntheticOnly: true,
+    };
+  });
   return {
     staff,
+    staffInvites,
     cases,
     commercialRequests: (stored.commercialRequests ?? defaults.commercialRequests).map((c) => ({
       ...c,
@@ -459,6 +485,7 @@ export function isPartnerAccessSuspended(state: DemoState, partnerOrgId: string)
 
 export type ExtendedCommand =
   | { kind: 'staff'; id: StaffId; role: StaffRole; enabled: boolean; permissions?: OperatorPermission[]; reason: string }
+  | { kind: 'staffInvite'; displayName: string; syntheticEmail: string; role: StaffRole; permissions?: OperatorPermission[]; reason: string }
   | { kind: 'case'; id: string; status: CaseStatus; reason: string }
   | { kind: 'caseAssign'; id: string; assignee: StaffId | null; reason: string }
   | { kind: 'caseNote'; id: string; note: string; reason: string }
@@ -474,6 +501,7 @@ export type ExtendedCommand =
 
 export const EXTENDED_COMMAND_PERMISSION: Record<ExtendedCommand['kind'], OperatorPermission> = {
   staff: 'operators.manage',
+  staffInvite: 'operators.manage',
   case: 'support.manage',
   caseAssign: 'support.manage',
   caseNote: 'support.manage',
@@ -510,6 +538,7 @@ export function applyExtendedCommand(
   let next: ExtendedOperations = {
     ...ext,
     staff: ext.staff.map((s) => ({ ...s, permissions: [...s.permissions] })),
+    staffInvites: (ext.staffInvites ?? []).map((inv) => ({ ...inv, permissions: [...inv.permissions] })),
     cases: ext.cases.map((c) => ({ ...c, notes: [...c.notes] })),
     commercialRequests: [...ext.commercialRequests],
     partnerAccessSuspended: [...ext.partnerAccessSuspended],
@@ -564,6 +593,51 @@ export function applyExtendedCommand(
         ? { ...s, role: command.role, enabled: command.enabled, permissions: nextPermissions, updatedAt: state.currentReferenceDate }
         : s
     );
+  } else if (command.kind === 'staffInvite') {
+    const displayName = command.displayName.trim();
+    const syntheticEmail = command.syntheticEmail.trim().toLowerCase();
+    if (!displayName) return { nextState: state, error: 'displayName' };
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(syntheticEmail)) {
+      return { nextState: state, error: 'email' };
+    }
+    if (!isStaffRole(command.role)) {
+      return { nextState: state, error: 'target' };
+    }
+    const existingInvites = next.staffInvites ?? [];
+    if (existingInvites.some((inv) => inv.syntheticEmail.toLowerCase() === syntheticEmail)) {
+      return { nextState: state, error: 'duplicate_invite' };
+    }
+    let nextPermissions: OperatorPermission[];
+    if (command.permissions !== undefined) {
+      if (command.permissions.some((p) => !isOperatorPermission(p))) {
+        return { nextState: state, error: 'target' };
+      }
+      nextPermissions = ALL_OPERATOR_PERMISSIONS.filter((p) => command.permissions!.includes(p));
+    } else {
+      nextPermissions = [...ROLE_PERMISSIONS[command.role]];
+    }
+    const actorPermissions = operatorPermissions(state, actor);
+    if (nextPermissions.some((p) => !actorPermissions.includes(p))) {
+      return { nextState: state, error: 'escalation' };
+    }
+    const inviteId = `INV-OP-${String(existingInvites.length + 1).padStart(3, '0')}`;
+    const newInvite: StaffInvitation = {
+      id: inviteId,
+      displayName,
+      syntheticEmail,
+      role: command.role,
+      permissions: nextPermissions,
+      status: 'pending_invite',
+      invitedBy: actor,
+      invitedAt: state.currentReferenceDate,
+      reason: command.reason.trim(),
+      syntheticOnly: true,
+    };
+    next.staffInvites = [newInvite, ...existingInvites];
+    target = inviteId;
+    targetLabel = displayName;
+    scope = 'operator:invitation';
+    detail = `simulated pending invitation ${inviteId} (${command.role}, ${nextPermissions.length} permissions); no email sent, no credentials or access granted`;
   } else if (command.kind === 'case' || command.kind === 'caseAssign' || command.kind === 'caseNote' || command.kind === 'caseEscalate' || command.kind === 'caseResolve') {
     const current = next.cases.find((c) => c.id === command.id);
     if (!current) return { nextState: state, error: 'target' };

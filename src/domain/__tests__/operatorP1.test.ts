@@ -65,13 +65,20 @@ test('P1-SHELL: Role-aware projections reflect exact permissions for Admin, Supp
   assert.equal(projectOrganisation360(revoked, 'operator-support', 'org-cedar').permitted, false);
 });
 
-test('P1-ROUTE: Direct route resolution fails closed on deferred areas, unknown org IDs, and restricted tabs', () => {
+test('P1-ROUTE: Direct route resolution fails closed on restricted tabs and unknown org IDs (all 6 areas active)', () => {
   const seed = createInitialDemoState();
 
-  // Commercial is now active (COU-OP-COM-001-P1 / D-C01); Administration remains deferred.
-  const deferred = resolveOperatorRoute(seed, 'operator', { area: 'admin' });
-  assert.equal(deferred.allowed, false);
-  assert.equal(deferred.deniedReason, 'deferred_area');
+  // Administration is now active (COU-OP-ADM-001 / D-A01); verify entry and restricted tab handling.
+  const adminRoute = resolveOperatorRoute(seed, 'operator', { area: 'admin' });
+  assert.equal(adminRoute.allowed, true);
+  assert.equal(adminRoute.route.area, 'admin');
+  assert.equal(adminRoute.route.adminTab, 'summary');
+
+  const adminSettings = resolveOperatorRoute(seed, 'operator', { area: 'admin', adminTab: 'settings' });
+  assert.equal(adminSettings.allowed, true);
+  const supportSettings = resolveOperatorRoute(seed, 'operator-support', { area: 'admin', adminTab: 'settings' });
+  assert.equal(supportSettings.allowed, false);
+  assert.equal(supportSettings.deniedReason, 'restricted_tab');
 
   // Retired 'services' route resolves cleanly to Operations (D-O01 / D-O02 compatibility).
   const retiredServices = resolveOperatorRoute(seed, 'operator', { area: 'services' });
