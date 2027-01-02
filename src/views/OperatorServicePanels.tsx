@@ -11,6 +11,11 @@ import {
   getOperatorOperations,
 } from '../domain';
 import {
+  ADMIN_AUDIT_CATEGORY_LABELS,
+  projectAdminAuditEntries,
+  type AdminAuditEntryDTO,
+} from '../domain/operatorAdmin';
+import {
   btnCls,
   btnDangerCls,
   btnSecondaryCls,
@@ -685,7 +690,7 @@ export function OperatorHealthPanel({ state, lang, actor, execute }: PanelProps)
   );
 }
 
-function OnboardingPauseConfig({ state, lang, actor, execute }: PanelProps) {
+export function OnboardingPauseConfig({ state, lang, actor, execute }: PanelProps) {
   const ext = getExtendedOperations(state);
   const canManage = canOperate(state, actor, 'configuration.manage');
   const current = ext.partnerOnboardingPaused;
@@ -757,7 +762,7 @@ function OnboardingPauseConfig({ state, lang, actor, execute }: PanelProps) {
   );
 }
 
-function NoticeConfig({ state, lang, actor, execute }: PanelProps) {
+export function NoticeConfig({ state, lang, actor, execute }: PanelProps) {
   const ops = getOperatorOperations(state);
   const canManage = canOperate(state, actor, 'configuration.manage');
   const current = ops.maintenanceNotice;
@@ -847,41 +852,55 @@ export function OperatorConfigurationPanel(props: PanelProps) {
   );
 }
 
-function AuditEntryCard({ entry, state, lang }: { entry: OperatorAuditEntry; state: PanelProps['state']; lang: PanelProps['lang'] }) {
-  const actorName = entry.actor && entry.actor !== 'visitor' ? state.people[entry.actor as Exclude<typeof entry.actor, 'visitor'>]?.fullName ?? entry.actor : L(lang, 'Unknown operator', 'Opérateur inconnu');
+function AuditEntryCard({ entry, lang }: { entry: AdminAuditEntryDTO; lang: PanelProps['lang'] }) {
   return (
     <li className="rounded border border-[#D9E0E3] p-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <strong className="text-[#101820]">{entry.action}</strong>
-        <StatusBadge tone="ok">{L(lang, 'Completed', 'Terminé')}</StatusBadge>
+        <div className="flex items-center gap-1.5">
+          {entry.redacted && (
+            <StatusBadge tone="warn">{L(lang, 'Restricted details', 'Détails restreints')}</StatusBadge>
+          )}
+          <StatusBadge tone="ok">{L(lang, 'Completed', 'Terminé')}</StatusBadge>
+        </div>
       </div>
       <dl className="mt-1 grid gap-1 text-xs text-[#52616B] sm:grid-cols-2">
-        <div><dt className="inline">{L(lang, 'Actor', 'Acteur')}: </dt><dd className="inline">{actorName}</dd></div>
-        <div><dt className="inline">{L(lang, 'Target', 'Cible')}: </dt><dd className="inline">{entry.targetLabel ? `${entry.targetLabel} (${entry.target})` : entry.target}</dd></div>
+        <div><dt className="inline">{L(lang, 'Actor', 'Acteur')}: </dt><dd className="inline">{entry.actorName}</dd></div>
+        <div><dt className="inline">{L(lang, 'Target', 'Cible')}: </dt><dd className="inline">{entry.redacted ? L(lang, 'Restricted record', 'Enregistrement restreint') : entry.targetDisplay}</dd></div>
+        <div><dt className="inline">{L(lang, 'Area', 'Domaine')}: </dt><dd className="inline">{L(lang, ADMIN_AUDIT_CATEGORY_LABELS[entry.category].en, ADMIN_AUDIT_CATEGORY_LABELS[entry.category].fr)}</dd></div>
         <div><dt className="inline">{L(lang, 'Scope', 'Portée')}: </dt><dd className="inline">{entry.scope}</dd></div>
         <div><dt className="inline">{L(lang, 'Time', 'Heure')}: </dt><dd className="inline">{entry.date} {entry.time}</dd></div>
       </dl>
-      <p className="mt-1 text-xs text-[#101820]"><strong>{L(lang, 'Reason', 'Motif')}:</strong> {entry.reason}</p>
-      {entry.detail && <p className="mt-1 text-xs text-[#52616B]">{entry.detail}</p>}
+      <p className="mt-1 text-xs text-[#101820]">
+        <strong>{L(lang, 'Reason', 'Motif')}:</strong>{' '}
+        {entry.redacted
+          ? L(
+              lang,
+              `Details require ${entry.requiredReadPermission} permission.`,
+              `Les détails requièrent l’autorisation ${entry.requiredReadPermission}.`
+            )
+          : entry.reason}
+      </p>
+      {!entry.redacted && entry.detail && <p className="mt-1 text-xs text-[#52616B]">{entry.detail}</p>}
       <p className="mt-1 text-[11px] text-[#52616B]">{L(lang, 'Outcome', 'Résultat')}: {L(lang, 'completed', 'terminé')} · {L(lang, 'Audit record', 'Entrée d’audit')} {entry.id}</p>
     </li>
   );
 }
 
-export function OperatorAuditPanel({ state, lang }: PanelProps) {
-  const ops = getOperatorOperations(state);
+export function OperatorAuditPanel({ state, lang, actor }: PanelProps) {
+  const projected = projectAdminAuditEntries(state, actor);
   const [query, setQuery] = useState('');
   const [scopeFilter, setScopeFilter] = useState('all');
   const [page, setPage] = useState(1);
   const pageSize = 10;
-  const scopes = Array.from(new Set(ops.audit.map((a) => a.scope))).sort();
+  const scopes = Array.from(new Set(projected.map((a) => a.scope))).sort();
   const q = query.trim().toLowerCase();
-  const filtered = ops.audit
+  const filtered = projected
     .filter((a) => scopeFilter === 'all' || a.scope === scopeFilter)
     .filter((a) => {
       if (!q) return true;
-      const actorName = a.actor && a.actor !== 'visitor' ? state.people[a.actor as Exclude<typeof a.actor, 'visitor'>]?.fullName ?? '' : '';
-      return [a.id, a.action, a.target, a.targetLabel ?? '', a.scope, a.reason, a.detail ?? '', a.outcome, a.actor ?? '', actorName]
+      // Search operates strictly on projected (already redacted) fields so restricted content cannot be probed.
+      return [a.id, a.action, a.target, a.targetDisplay, a.scope, a.reason, a.detail ?? '', a.outcome, a.actorName]
         .join(' ')
         .toLowerCase()
         .includes(q);
@@ -895,7 +914,7 @@ export function OperatorAuditPanel({ state, lang }: PanelProps) {
       <section className={panelCls}>
         <h2 className={titleCls}>{L(lang, 'Operator audit history', 'Journal d’audit opérateur')}</h2>
         <p className={`mt-1 ${mutedCls}`}>
-          {L(lang, 'Searchable record of sensitive operator actions with actor, target, scope, time, reason and outcome. Denied actions are rejected before a state change and are not stored as records.', 'Historique recherchable des actions opérateur sensibles avec acteur, cible, portée, heure, motif et résultat. Les actions refusées sont rejetées avant tout changement et ne sont pas stockées.')}
+          {L(lang, 'Searchable record of sensitive operator actions with actor, target, scope, time, reason and outcome. Denied actions are rejected before a state change and are not comprehensively logged in this prototype.', 'Historique recherchable des actions opérateur sensibles avec acteur, cible, portée, heure, motif et résultat. Les actions refusées sont rejetées avant tout changement et ne sont pas journalisées de manière exhaustive dans ce prototype.')}
         </p>
         <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_220px]">
           <input
@@ -926,12 +945,12 @@ export function OperatorAuditPanel({ state, lang }: PanelProps) {
 
       {!filtered.length ? (
         <section className={panelCls}>
-          <p className={mutedCls}>{ops.audit.length ? L(lang, 'No audit entries match this search.', 'Aucune entrée d’audit ne correspond à cette recherche.') : L(lang, 'No operator actions recorded yet.', 'Aucune action opérateur enregistrée.')}</p>
+          <p className={mutedCls}>{projected.length ? L(lang, 'No audit entries match this search.', 'Aucune entrée d’audit ne correspond à cette recherche.') : L(lang, 'No operator actions recorded yet.', 'Aucune action opérateur enregistrée.')}</p>
         </section>
       ) : (
         <ul className="space-y-2">
           {pageItems.map((entry) => (
-            <AuditEntryCard key={entry.id} entry={entry} state={state} lang={lang} />
+            <AuditEntryCard key={entry.id} entry={entry} lang={lang} />
           ))}
         </ul>
       )}

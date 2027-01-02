@@ -49,6 +49,7 @@ import { P1DeferredAreaNotice, P1DeniedState } from './operator-p1/OperatorP1Sta
 import { OperatorTrustWorkspace, type TrustViewFilters } from './operator-trust/OperatorTrustWorkspace';
 import { OperatorOpsWorkspace } from './operator-ops/OperatorOpsWorkspace';
 import { OperatorCommercialWorkspace } from './operator-commercial/OperatorCommercialWorkspace';
+import { OperatorAdminWorkspace } from './operator-admin/OperatorAdminWorkspace';
 
 type TabDef = { id: OperatorTab; en: string; fr: string; permission: OperatorPermission };
 
@@ -115,6 +116,9 @@ const ERROR_MESSAGES: Record<string, [string, string]> = {
   resolution: ['Enter a resolution note.', 'Saisissez une note de résolution.'],
   assignee: ['Select an enabled operator.', 'Sélectionnez un opérateur actif.'],
   assignment_not_found: ['Select a valid evaluation assignment.', 'Sélectionnez une mission d’évaluation valide.'],
+  displayName: ['Enter a display name for the invitation.', 'Saisissez un nom affiché pour l’invitation.'],
+  email: ['Enter a valid synthetic email address.', 'Saisissez une adresse e-mail synthétique valide.'],
+  duplicate_invite: ['A pending invitation with this email already exists.', 'Une invitation en attente existe déjà pour cet e-mail.'],
 };
 
 export function OperatorConsoleView({
@@ -233,6 +237,20 @@ export function OperatorConsoleView({
             ? undefined
             : next.area === 'commercial'
               ? prev.commercialRef
+              : undefined,
+      adminTab:
+        next.area === 'admin' && 'adminTab' in next
+          ? next.adminTab
+          : next.area === 'admin'
+            ? prev.adminTab
+            : undefined,
+      adminRef:
+        next.area === 'admin' && 'adminRef' in next
+          ? next.adminRef
+          : next.area === 'admin' && 'adminTab' in next && next.adminTab !== prev.adminTab
+            ? undefined
+            : next.area === 'admin'
+              ? prev.adminRef
               : undefined,
       };
     });
@@ -672,6 +690,36 @@ export function OperatorConsoleView({
 
     if (route.area === 'existing') {
       return legacyConsoleBody;
+    }
+
+    if (route.area === 'admin' && (resolvedRoute.deniedReason === 'area_denied' || resolvedRoute.deniedReason === 'restricted_tab')) {
+      return (
+        <P1DeniedState
+          lang={lang}
+          title={tr(lang, 'Administration is restricted', 'Administration est restreint')}
+          message={tr(
+            lang,
+            'This Administration view or record is not available with your delegated permissions.',
+            'Cette vue ou ce dossier Administration n’est pas accessible avec vos autorisations déléguées.'
+          )}
+        />
+      );
+    }
+
+    if (route.area === 'admin') {
+      return (
+        <OperatorAdminWorkspace
+          state={state}
+          actor={actor}
+          lang={lang}
+          tab={resolvedRoute.route.adminTab}
+          selectedRef={resolvedRoute.route.adminRef}
+          message={message}
+          onSelect={(adminTab, adminRef) => navigate({ area: 'admin', adminTab, adminRef })}
+          onNavigate={navigate}
+          onCommand={execute}
+        />
+      );
     }
 
     if (route.area === 'commercial') {

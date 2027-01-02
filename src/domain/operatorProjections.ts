@@ -1,5 +1,6 @@
 import { getPermittedTrustTabs } from './operatorTrust';
 import { getPermittedOpsTabs } from './operatorOps';
+import { getPermittedAdminTabs } from './operatorAdmin';
 import type {
   ClaimHistoryEntry,
   DemoState,
@@ -706,6 +707,8 @@ export function projectOperatorShell(state: DemoState, actor: PersonaId): Operat
             ? getPermittedTrustTabs(state, actor).length > 0
             : area.id === 'operations'
               ? getPermittedOpsTabs(state, actor).length > 0
+            : area.id === 'admin'
+              ? getPermittedAdminTabs(state, actor).length > 0
             : area.phase1Active
             ? !area.requiredPermission || canOperate(state, actor, area.requiredPermission)
             : false;

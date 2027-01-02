@@ -5,6 +5,8 @@ import { hasPartnerRelationship } from './organisationIdentity';
 import { getPermittedTrustTabs, getPermittedTrustViewTabs, projectTrustRecords, type TrustTabId, type TrustViewTabId } from './operatorTrust';
 import { getPermittedOpsTabs, getPermittedOpsViewTabs, type OpsViewTabId } from './operatorOps';
 import { canViewCommercial, getPermittedCommercialTabs, type CommercialTabId } from './operatorCommercial';
+import { getPermittedAdminTabs, getPermittedAdminViewTabs, projectAdminInvitations, projectAdminOperators, type AdminTabId, type AdminViewTabId } from './operatorAdmin';
+import { getOperatorOperations } from './operator';
 
 export type OperatorAreaId =
   | 'overview'
@@ -95,12 +97,9 @@ export const ALTERNATIVE_B_AREAS: OperatorAreaDef[] = [
     id: 'admin',
     en: 'Administration',
     fr: 'Administration',
-    phase1Active: false,
+    phase1Active: true,
+    // Entry needs at least one permitted Administration tab (see getPermittedAdminTabs); no single permission.
     mappedLegacyTabs: ['operators', 'configuration', 'audit'],
-    deferredNoteEn:
-      'Dedicated Administration workflows are deferred beyond Phase 1. Existing operator access, configuration and audit tools remain in Existing tools.',
-    deferredNoteFr:
-      'Les flux Administration dédiés sont reportés après la phase 1. Les outils existants d’accès opérateurs, de configuration et d’audit restent dans Outils existants.',
   },
   {
     id: 'existing',
@@ -229,6 +228,8 @@ export interface OperatorRoute {
   opsRef?: string;
   commercialTab?: CommercialTabId;
   commercialRef?: string;
+  adminTab?: AdminViewTabId;
+  adminRef?: string;
 }
 
 export type OperatorDeniedReason =
@@ -390,6 +391,50 @@ export function resolveOperatorRoute(
         area: 'commercial',
         commercialTab,
         commercialRef: commercialTab === 'summary' ? undefined : requested.commercialRef,
+      },
+      allowed: true,
+      areaDef,
+    };
+  }
+
+  if (areaDef.id === 'admin') {
+    const opTabs = getPermittedAdminTabs(state, actor);
+    const viewTabs = getPermittedAdminViewTabs(state, actor);
+    const deny = (deniedReason: OperatorDeniedReason): ResolvedOperatorRoute => ({
+      route: { area: 'admin', adminTab: requested.adminTab, adminRef: requested.adminRef },
+      allowed: false,
+      deniedReason,
+      areaDef,
+    });
+    if (!opTabs.length) return deny('area_denied');
+    if (requested.adminTab && !viewTabs.includes(requested.adminTab)) return deny('restricted_tab');
+    const adminTab: AdminViewTabId = requested.adminTab ?? viewTabs[0];
+    if (adminTab === 'summary') {
+      if (requested.adminRef) return deny('unknown_record');
+      return { route: { area: 'admin', adminTab: 'summary' }, allowed: true, areaDef };
+    }
+    if (requested.adminRef) {
+      if (adminTab === 'team') {
+        const exists =
+          projectAdminOperators(state, actor).some((o) => o.id === requested.adminRef) ||
+          projectAdminInvitations(state, actor).some((i) => i.id === requested.adminRef);
+        if (!exists) return deny('unknown_record');
+      } else if (adminTab === 'audit') {
+        const exists = getOperatorOperations(state).audit.some((a) => a.id === requested.adminRef);
+        if (!exists) return deny('unknown_record');
+      } else if (adminTab === 'roles') {
+        const exists = Object.prototype.hasOwnProperty.call(
+          { admin: true, support: true, commercial: true },
+          requested.adminRef
+        );
+        if (!exists) return deny('unknown_record');
+      }
+    }
+    return {
+      route: {
+        area: 'admin',
+        adminTab: adminTab as AdminTabId | 'summary',
+        adminRef: requested.adminRef,
       },
       allowed: true,
       areaDef,
